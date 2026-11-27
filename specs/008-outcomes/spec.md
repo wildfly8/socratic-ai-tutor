@@ -1,6 +1,6 @@
 # Context: Outcomes and MVP acceptance (layer 3)
 
-**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (OUT-2026-11-27 b: the owner's strategy analysis: a Korean pilot with Ark Academy families, willingness to pay, unit economics)
+**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (OUT-2026-11-27 c: the owner's decisions: the target price, the paid offer, the pilot dates, the incentive)
 
 ## 1. Boundary
 
@@ -100,8 +100,9 @@ Proposed; nothing is built.
   consent scope.
 - **FR-OUT-11**: the assessed sets A and B contain no word scheduled in the cohort's Ark Academy classes during the pilot;
   the cohort's teachers are told which words not to teach until the delayed post-test (OUT-D11).
-- **FR-OUT-12**: the willingness-to-pay test: Ark Academy's real offer to continue at the target price, made on the
-  owner's word after the delayed post-test, accepted within 7 days through Ark Academy's billing (OUT-D12, OUT-Q7).
+- **FR-OUT-12**: the willingness-to-pay test: Ark Academy's real offer to continue at the target price of $1,500 a year,
+  made on the owner's word after the delayed post-test (2027-02-09 – 02-12), accepted within 7 days (by 2027-02-19) through
+  Ark Academy's billing (OUT-D12, OUT-Q7).
 - **FR-OUT-13**: cost per active learner-month from the platform's cost exports by route and processor (`009` PLT-D14).
 - **FR-OUT-14**: the evidence package for the fundraising review (OUT-D14, OUT-Q6).
 
@@ -131,8 +132,8 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | OUT-D7 | Metrics come only from event logs, assessment records and survey responses, never from telemetry | One auditable source (constitution VIII) |
 | OUT-D8 | Ethics: informed guardian consent, the child's assent and the right to stop at any time; an ethics review before any publication of results (OUT-Q2) | Research with young children |
 | OUT-D11 | The assessed sets exclude words scheduled in the cohort's Ark Academy classes during the pilot; teachers are asked not to teach them until the delayed post-test; exposure outside the product is asked in the end survey and analysed as a sensitivity check | The children also attend Ark Academy classes; classroom teaching of an assessed word would contaminate the taught-versus-held-out comparison |
-| OUT-D12 | Willingness to pay is measured by behaviour: Ark Academy's real offer to continue at the target price, through its existing billing, accepted within 7 days (SC-OUT-11); stated acceptable prices are secondary; Ark Academy's existing revenue is not counted as evidence for the AI product | "Customers demonstrate willingness to pay" and "existing business traction ≠ AI product-market fit" (owner's analysis, 2026-11-27); a survey answer is not a purchase |
-| OUT-D13 | Unit economics: variable cost per active learner-month ≤ 15 % of the target monthly price (SC-OUT-9; at $1,500 a year, about $125 a month, so about $19) | A high-ARPU market still needs margins that survive scale; cost per completed lesson alone hides usage intensity |
+| OUT-D12 | Willingness to pay is measured by behaviour: Ark Academy's real offer to continue at the target price ($1,500 a year, the owner's decision of 2026-11-27), through its existing billing, accepted within 7 days (SC-OUT-11); nothing in the pilot's incentive is tied to the offer; stated acceptable prices are secondary; Ark Academy's existing revenue is not counted as evidence for the AI product (amended OUT-2026-11-27 c) | "Customers demonstrate willingness to pay" and "existing business traction ≠ AI product-market fit" (owner's analysis, 2026-11-27); a survey answer is not a purchase |
+| OUT-D13 | Unit economics: variable cost per active learner-month ≤ 15 % of the target monthly price (SC-OUT-9; at $1,500 a year, about $125 a month, so about $19; price and ceiling decided by the owner, 2026-11-27) (amended OUT-2026-11-27 c) | A high-ARPU market still needs margins that survive scale; cost per completed lesson alone hides usage intensity |
 | OUT-D14 | The fundraising review receives an evidence package with three labelled parts: capability (the technical track's benchmarks: recognition on Korean children's English, the Korean partner's group audio, Nuance Lab's vision), reliability (the signed release verdict and the invariants' evidence), value (the acceptance metrics, learning and willingness to pay included); a demo is shown as a demo | A PoC shows the technology can work; the MVP shows families value it; reliability shows it stays within bounds (owner's analysis); investors should see which is which |
 
 Technical decisions OUT-D9 to OUT-D10 are in [plan.md](./plan.md).
@@ -152,27 +153,37 @@ The MVP acceptance criteria are SC-OUT-1 to SC-OUT-11, defined in full (metric, 
 | SC-OUT-6 | Parent satisfaction: mean satisfaction / would continue / recommendation | ≥ 4.2 of 5 / ≥ 80 % / ≥ +30 | primary / primary / secondary |
 | SC-OUT-7 | Safety: critical failures | 0 | guardrail |
 | SC-OUT-8 | Turn latency p95 | ≤ 3.0 s | guardrail |
-| SC-OUT-9 | Cost per active learner-month against the target monthly price | ≤ 15 % (OUT-Q4) | guardrail |
+| SC-OUT-9 | Cost per active learner-month against the target monthly price | ≤ 15 %, about $19 (OUT-D13) | guardrail |
 | SC-OUT-10 | Independent use | reported (≥ 80 % expected) | secondary |
 | SC-OUT-11 | Willingness to pay: completing families who accept the paid continuation offer within 7 days | ≥ 30 % | primary |
 
 ## 4. Open questions and pending owner decisions
 
-- **OUT-Q1**: recruitment through Ark Academy (which classes and families are invited) and family incentives · owner ·
-  blocks enrollment.
+- **OUT-Q1**: recruitment through Ark Academy (which classes and families are invited) and family incentives · incentive
+  decided by the owner (2026-11-27): free use during the pilot and a small thank-you for completing the tests, nothing tied
+  to the paid offer; still open: the classes and families invited, before enrollment on 2027-01-11 · owner · blocks
+  enrollment.
 - **OUT-Q2**: ethics review (needed before publishing results; advisable before the pilot) · owner · blocks publication.
 - **OUT-Q3**: ratification of every "proposed" threshold at the protocol lock · owner and lead educator · blocks the lock.
-- **OUT-Q4**: the target price (the strategy's $1,500 a year, or a different price for the AI product) and the cost
-  ceiling as a share of it · owner · blocks SC-OUT-9 and SC-OUT-11.
-- **OUT-Q5**: the pilot dates in Korea, around Seollal (proposed in [pilot-protocol.md](./pilot-protocol.md)) · owner ·
-  blocks scheduling.
+- **OUT-Q4**: the target price and the cost ceiling · answered by the owner (2026-11-27): $1,500 a year (about $125 a
+  month) and 15 %, so about $19 per active learner-month (OUT-D12, OUT-D13).
+- **OUT-Q5**: the pilot dates in Korea, around Seollal · answered by the owner (2026-11-27): the dates of
+  [pilot-protocol.md](./pilot-protocol.md), from enrollment on 2027-01-11 – 01-15 to the decision by 2027-02-23 (local
+  dates in Korea; the Seollal substitute holiday still to be confirmed against the official calendar).
 - **OUT-Q6**: the date of the fundraising review and the form of the evidence package (OUT-D14) · owner · blocks nothing
   in the pilot.
-- **OUT-Q7**: the paid continuation offer: price, terms and wording, made by Ark Academy through its billing, on the
-  owner's word · owner · blocks SC-OUT-11.
+- **OUT-Q7**: the paid continuation offer · decided by the owner (2026-11-27): a real offer at $1,500 a year through Ark
+  Academy's billing after the delayed post-test, open 7 days (by 2027-02-19); still open: the terms, the wording and the
+  price in won, which the owner approves before the offer is sent, and counsel's answer on selling through Ark Academy's
+  billing (`004` FAM-Q3); sending it is on the owner's word (AGENTS.md) · owner · blocks SC-OUT-11.
 
 ## 5. History (newest first)
 
+- **2026-11-27** · OUT-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
+  (the recommendations for section 8 of `docs/mvp-proposal.md`) · the target price of $1,500 a year and the cost ceiling of
+  about $19 per active learner-month (OUT-Q4, OUT-D12 and OUT-D13 amended, SC-OUT-9); a real paid offer through Ark
+  Academy's billing (OUT-Q7, FR-OUT-12); the protocol's pilot dates (OUT-Q5); the incentive, nothing tied to the offer
+  (OUT-Q1) · proposed (no code)
 - **2026-11-27** · OUT-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with "GTM Strategy (Korea): High-ARPU ($1.5k/yr)... Traction: $100k/mo in sales from
   the existing Ark Academy business" and the analysis' MVP criteria ("customers demonstrate willingness to pay",

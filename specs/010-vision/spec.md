@@ -45,7 +45,7 @@
 
 ## 3. Current model (as of 2026-11-27)
 
-Proposed; nothing is built; the gate is closed.
+Approved by the owner as a specification (2026-11-27); nothing is built; the gate is closed.
 
 ### User scenarios and acceptance
 
@@ -124,5 +124,6 @@ Proofs and evidence: [invariants.md](./invariants.md).
 - **2026-11-27** · VIS-2026-11-27 context created · owner request (2026-11-27): "Based on below ChatGPT analysis as
   reference, improve ALL your SpecKit artifacts and analysis accordingly", with "Vision: Nuance Lab's API adds visual
   context (e.g., body language)" and the analysis' "a reliable product should distinguish observed evidence, AI
-  interpretation, confidence, educational action" · boundary, model, invariants VIS-I1, VIS-I2 and VIS-P1 with their proofs
-  and evidence, decisions VIS-D1 to VIS-D6; the gate stays closed · proposed (no code)
+  interpretation, confidence, educational action"; the context approved by the owner the same day ("Confirm revise all
+  the artifacts as that approval") · boundary, model, invariants VIS-I1, VIS-I2 and VIS-P1 with their proofs and evidence,
+  decisions VIS-D1 to VIS-D6; the gate stays closed · proposed (no code)

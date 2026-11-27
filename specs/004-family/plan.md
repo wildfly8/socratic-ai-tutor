@@ -1,6 +1,6 @@
 # Plan: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27 c)
 
 ## Decisions in force
 
@@ -17,7 +17,7 @@ Domain decisions FAM-D1 to FAM-D8 and FAM-D11 to FAM-D13 are in [spec.md](./spec
 src/arkacademy/family/
 ├── domain/        # household.py, child_gate.py (the commands of invariants.md)
 ├── application/   # consent.py (verification, disclosure, AI notice), gate_service.py (co-transactions, tokens, permits), revocation.py (closes open lessons), reconsent.py (FAM-D11), purge.py
-├── adapters/      # pg_family.py, verification.py (Korean identity verification or US VPC vendor ACL, pending FAM-Q1)
+├── adapters/      # pg_family.py, verification.py (ACL: the pilot's signed-consent records from Ark Academy, later a Korean identity-verification provider, or a US VPC vendor; FAM-D5)
 └── contracts/     # ChildGate, GateToken, GuardianContact, deletion and safety_ack events
 web/               # parent portal: account, consent, child profile, limits, start and stop, safety acknowledgement, deletion
 ```

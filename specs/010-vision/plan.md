@@ -39,7 +39,8 @@ tutoring service except as counts
 ## Constitution check
 
 - [x] Child images never stored; a separate `vision` scope off by default; frames only to a disclosed processor (I)
-- [x] Context created on the owner's request of 2026-11-27 ("improve ALL your SpecKit artifacts"), inside its boundary (II)
+- [x] Context created on the owner's request of 2026-11-27 ("improve ALL your SpecKit artifacts"), approved by the owner
+  the same day, inside its boundary (II)
 - [x] Every invariant has its proof and evidence plan before any code touches a child's camera (III)
 - [x] The partner behind an anti-corruption layer with an alternative benchmarked; cues cannot decide moves (IV)
 - [x] Nothing persisted; a restart is Init (V)

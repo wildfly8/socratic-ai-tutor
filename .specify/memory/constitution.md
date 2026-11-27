@@ -1,4 +1,24 @@
 <!--
+Sync Impact Report (1.1.1, 2026-11-27)
+- Version change: 1.1.0 → 1.1.1 (PATCH: approvals and decisions recorded, deferred items resolved, a list moved; no rule
+  changed)
+- Owner's confirmation (2026-11-27): "Confirm revise all the artifacts as that approval": the request of 2026-11-27 to
+  "improve ALL your SpecKit artifacts" is the owner's approval of amendment 1.1.0, including the creation of the context
+  `010-vision` (Governance: a new context and an amendment need the owner's approval)
+- Owner request (2026-11-27): "update AGENTS.md with the new owner-only actions": the four actions that 1.1.0 listed in
+  Governance now stand in AGENTS.md, and Governance points to it
+- Owner's decision (2026-11-27): "accept your recommendations" (the recommendations for section 8 of
+  `docs/mvp-proposal.md`): the constitution is ratified; TODO(INFERENCE_GEO) resolved: the Claude API with
+  `inference_geo: "us"` under zero data retention for the pilot, disclosed as a transfer abroad, conditional on the legal
+  review, and a cloud platform's Korean region if counsel rejects it (009 PLT-D11); TODO(CONSENT_METHOD) resolved for the
+  pilot: a signed consent form collected through Ark Academy with a confirmation in the app, and a Korean mobile
+  identity-verification service before a wider launch, both conditional on the legal review (004 FAM-D5); TODO(HOSTING)
+  narrowed to AWS or Google Cloud in Seoul, whichever account the owner already holds (009 PLT-Q1)
+- Contexts amended in the same change: FAM, VOX, OUT, PLT -2026-11-27 c; VIS-2026-11-27 (its approval recorded)
+- Templates: no change. Still deferred: TODO(HOSTING) the provider's name (009 PLT-Q1); the legal review under Korean
+  law (004 FAM-Q3, 005 SAF-Q1, 008 OUT-Q2), answers due by 2027-01-04; "proposed" thresholds of 008 ratified at the
+  protocol lock (OUT-I1)
+
 Sync Impact Report (1.1.0, 2026-11-27)
 - Version change: 1.0.0 → 1.1.0 (MINOR: a principle added, four materially expanded, one context added)
 - Owner request (2026-11-27): "Based on below ChatGPT analysis as reference, improve ALL your SpecKit artifacts and
@@ -261,10 +281,10 @@ A change inside a row is an amendment of the context named in its first column (
 | Storage | PostgreSQL 16 with pgvector: event stores, outboxes, checkpoints, read models; one schema per context |
 | Voice | Pipecat pipeline in the voice gateway; WebSocket audio for the MVP; Silero VAD; speech recognition and synthesis behind ports, two vendors evaluated for each on Korean children's English |
 | Languages | English for the tutor's own words; approved Korean lines for the child; Korean for guardians' screens, notices and reports; English, Korean and mixed input understood |
-| Models | Anthropic Claude through the platform model gateway: `claude-opus-5-5` by default, `claude-haiku-5-5` for the latency-critical classifiers; structured outputs; zero data retention; inference geography TODO(INFERENCE_GEO): US-pinned on the Claude API and disclosed, or a cloud platform's Korean region (`009-platform` PLT-D11) |
+| Models | Anthropic Claude through the platform model gateway: `claude-opus-5-5` by default, `claude-haiku-5-5` for the latency-critical classifiers; structured outputs; zero data retention; inference geography (owner's decision, 2026-11-27): US-pinned on the Claude API and disclosed for the pilot, conditional on the legal review; a cloud platform's Korean region if counsel rejects it (`009-platform` PLT-D11) |
 | Property and mutation testing | Hypothesis; mutmut |
 | Telemetry | OpenTelemetry SDK and Collector to one backend (`009-platform`) |
-| Deploy | Containers and the database in one region in Korea; provider TODO(HOSTING) (`009-platform` PLT-Q1) |
+| Deploy | Containers and the database in one region in Korea; provider TODO(HOSTING): AWS or Google Cloud in Seoul, whichever account the owner already holds (`009-platform` PLT-Q1) |
 
 ## Dependency Rules
 1. Domain depends on nothing but the standard library and `arkacademy.shared`. Application depends on its own domain and
@@ -284,14 +304,15 @@ A change inside a row is an amendment of the context named in its first column (
 - A new context, a boundary change, or a weakened invariant is an amendment and needs the owner's approval.
 - `specs/README.md` holds the context map, the invariant registry and the amendment procedure; `AGENTS.md` holds the
   owner's approval rules for commits, pushes and anything that reaches children.
-- Besides AGENTS.md's list, these also run only on the owner's word: sharing any recording or child data with a partner
-  (PoC recordings included); opening the vision gate for any deployment; any paid offer or price communication to
-  families; changing the processor disclosure shown to guardians.
+- AGENTS.md lists every action that runs only on the owner's word; since 2026-11-27 (1.1.1) the list includes sharing any
+  recording or child data with a partner (PoC recordings included), opening the vision gate for any deployment, any paid
+  offer or price communication to families, and changing the processor disclosure shown to guardians.
 
-**Version**: 1.1.0 | **Ratified**: TODO(RATIFICATION_DATE): on the owner's approval | **Last Amended**: 2026-11-27
+**Version**: 1.1.1 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
 **Created**: 2026-11-27, proposed for the January 2027 MVP. Owner request (2026-11-27): "setup SpecKit artifacts and
 constitution, make sure following DDD, each aggregate invariant and process invariant has inductive strengthened proof or
 property and mutation test suite as empirical evidence in addition to unit/integration tests." This constitution requires
 the proof and the property tests and the mutation suite for every invariant, not one or the other. Amended to 1.1.0 on
 the owner's request (2026-11-27): "Based on below ChatGPT analysis as reference, improve ALL your SpecKit artifacts and
-analysis accordingly".
+analysis accordingly", which the owner confirmed the same day as the approval of that amendment and of the context
+`010-vision` (1.1.1). Ratified by the owner on 2026-11-27 ("accept your recommendations").

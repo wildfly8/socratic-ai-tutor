@@ -36,7 +36,7 @@ description: "Tasks of the outcomes context"
 ### Phase 4: Scenarios
 
 - [ ] T030 [US1] `PilotProtocol` and the lock; the protocol content from [pilot-protocol.md](./pilot-protocol.md)
-  (FR-OUT-1); blocked on OUT-Q3 (thresholds) and OUT-Q5 (dates)
+  (FR-OUT-1); blocked on OUT-Q3 (thresholds); the dates are decided (OUT-Q5)
 - [ ] T031 [US2] Enrollment with consent, assent and the locked list (FR-OUT-2, FR-OUT-3)
 - [ ] T032 [US3] Assessment module (receptive and expressive, scripted envelope) in `web/` and
   `src/arkacademy/outcomes/domain/assessment.py` (FR-OUT-4, OUT-D10)
@@ -45,7 +45,8 @@ description: "Tasks of the outcomes context"
 - [ ] T035 [US5] Metrics of [acceptance-criteria.md](./acceptance-criteria.md) and the descriptive dashboard (FR-OUT-7)
 - [ ] T036 [US5] Snapshot export and the pinned analysis package (FR-OUT-8, OUT-D9)
 - [ ] T037 [US7] Willingness-to-pay test with Ark Academy: the offer's record, its 7-day window, the acceptance import from
-  Ark Academy's billing (FR-OUT-12, OUT-D12); the offer itself only on the owner's word (OUT-Q7)
+  Ark Academy's billing (FR-OUT-12, OUT-D12); the offer at $1,500 a year (OUT-D12), its wording and price in won
+  approved by the owner and sent only on the owner's word (OUT-Q7)
 - [ ] T038 Cost per active learner-month from the platform's cost exports (FR-OUT-13, OUT-D13)
 - [ ] T039 Class-exposure exclusion with Ark Academy's curriculum team; teacher briefing; the survey's exposure question
   (FR-OUT-11, OUT-D11)

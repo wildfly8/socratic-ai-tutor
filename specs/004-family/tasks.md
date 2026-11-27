@@ -40,7 +40,8 @@ description: "Tasks of the family and consent context"
 
 - [ ] T030 [US1] `Household`, `ChildGate` in `src/arkacademy/family/domain/` (FR-FAM-1, FR-FAM-2)
 - [ ] T031 [US1] [US7] Consent flow in Korean with the verification adapter `src/arkacademy/family/adapters/verification.py`,
-  the disclosure list and the AI notice (FR-FAM-2, FR-FAM-8, FR-FAM-9); blocked on FAM-Q1, FAM-Q3, FAM-Q4
+  the disclosure list and the AI notice (FR-FAM-2, FR-FAM-8, FR-FAM-9); blocked on FAM-Q3 (counsel confirms FAM-D5's
+  method and the disclosure of FAM-Q4)
 - [ ] T037 [US8] Re-consent flow for a changed disclosure and `GateToken.permits` (FAM-D11)
 - [ ] T038 Entitlement record from enrolment and from Ark Academy's billing (FR-FAM-10, FAM-D13)
 - [ ] T032 [US3] [US4] Gate service: co-transactions for start, unsafe response and close (FR-FAM-4, FAM-D3)

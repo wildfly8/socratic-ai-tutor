@@ -1,6 +1,6 @@
 # Pilot protocol (draft for pre-registration)
 
-**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-27 (OUT-2026-11-27 b)
+**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-27 (OUT-2026-11-27 c)
 
 ## Aim and hypotheses
 
@@ -29,9 +29,11 @@ can follow simple spoken English instructions (Ark Academy's placement). A guard
 law with the `core` and `research` scopes, after reading the AI notice and the list of processors and countries
 (`004-family` FAM-D5, FAM-D11, FAM-D12); the child gives assent through a short scripted question in Korean and English
 and can stop at any time. Children with speech or language differences are welcome and reported as a separate stratum.
-Recruitment through Ark Academy and family incentives: OUT-Q1.
+Recruitment through Ark Academy: the classes and families invited are the owner's choice (OUT-Q1). Incentive (the
+owner's decision, 2026-11-27): free use during the pilot and a small thank-you for completing the tests; nothing is tied
+to the paid offer, which would bias SC-OUT-11.
 
-## Procedure (proposed local dates in Korea, OUT-Q5)
+## Procedure (local dates in Korea, approved by the owner on 2026-11-27, OUT-Q5)
 
 Seollal (Lunar New Year) 2027 falls on Saturday 6 February; its public holidays run from Friday 5 February to Monday
 8 February (the Monday by the substitute-holiday rule, to be confirmed against the official calendar), and many families
@@ -44,7 +46,7 @@ travel. No assessment is scheduled on those days.
 | 2027-01-18 – 01-31 | Teaching window (days 1–14): lessons of the taught set with reviews, then set C; free use within the daily limit; no reminders to the child |
 | 2027-02-01 – 02-02 | Immediate post-test (day 15) |
 | 2027-02-01 – 02-08 | Delay window: lessons of set C only; assessed words concealed (OUT-P1); Seollal holidays from 02-05 |
-| 2027-02-09 – 02-12 | Delayed post-test (each word at least 7 days after its last exposure, OUT-I4); end-of-pilot survey; optional interview; the paid continuation offer, made by Ark Academy on the owner's word (OUT-D12, OUT-Q7) |
+| 2027-02-09 – 02-12 | Delayed post-test (each word at least 7 days after its last exposure, OUT-I4); end-of-pilot survey; optional interview; the paid continuation offer at $1,500 a year, made by Ark Academy through its billing on the owner's word (OUT-D12, OUT-Q7) |
 | by 2027-02-19 | The offer's 7-day acceptance window closes |
 | by 2027-02-23 | Snapshot frozen, analysis run, acceptance decision recorded (OUT-I5) |
 

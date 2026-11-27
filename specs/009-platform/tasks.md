@@ -50,7 +50,8 @@ description: "Tasks of the platform context"
 
 ### Phase 5: Environments and deploy
 
-- [ ] T040 Environments dev, staging, pilot (in a Korean region) and secrets per process; blocked on PLT-Q1
+- [ ] T040 Environments dev, staging, pilot (in a Korean region) and secrets per process; blocked on PLT-Q1 (the owner
+  names AWS or Google Cloud, Seoul)
 - [ ] T041 Deploy job with the release-gate check (EVL-P1) and the owner's approval step; the pilot accepts only the job's
   identity (FR-PLT-7)
 - [ ] T042 Backups with point-in-time recovery and the monthly restore drill (FR-PLT-9, SC-PLT-3)
@@ -63,7 +64,8 @@ description: "Tasks of the platform context"
   PLT-D12)
 - [ ] T015 The processor registry and the startup endpoint check in `src/arkacademy/platform/processors/` (FR-PLT-12,
   PLT-D13)
-- [ ] T016 Inference geography per route in the model gateway (FR-PLT-5, PLT-D11); blocked on PLT-Q4
+- [ ] T016 Inference geography per route in the model gateway (FR-PLT-5): `inference_geo: "us"` per PLT-D11 (decided
+  2026-11-27)
 
 ## Done
 

@@ -6,9 +6,10 @@ its hard behavioural rules with inductive invariants, property-based tests and m
 Ark Academy's families and curriculum; a technical PoC track measures the partners' capabilities (speech, group audio,
 vision) in parallel, outside the pilot build.
 
-**Status (2026-11-27)**: specification only, proposed for the owner's approval (constitution 1.1.0, revised after the
-owner's strategy analysis). Ten bounded contexts, 53 invariants with proofs and evidence plans, 60 golden scenarios. No
-product code yet.
+**Status (2026-11-27)**: specification only. The owner approved the revision after the strategy analysis, with the new
+context `010-vision`, ratified the constitution (1.1.1) and accepted the recommendations of section 8 of the proposal; the
+legal review under Korean law and the materials only the owner can provide are open. Ten bounded contexts, 53 invariants
+with proofs and evidence plans, 60 golden scenarios. No product code yet.
 
 | Where | What |
 |---|---|

@@ -1,6 +1,6 @@
 # Context: Voice
 
-**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (VOX-2026-11-27 b: the owner's strategy analysis: Korean children's English, the group-audio partner as a PoC)
+**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (VOX-2026-11-27 c: the owner's decision: a vendor processing in Korea preferred at equal quality)
 
 ## 1. Boundary
 
@@ -99,7 +99,7 @@ Proposed; nothing is built.
   word error rate on children's speech, overlap handling and latency as capability benchmarks (`007` EVL-I6); it is not
   part of the pilot build, and a classroom mode would be a new amendment with its own invariants (VOX-D11).
 - **FR-VOX-11**: audio and transcripts go only to recognition and synthesis processors disclosed in the guardian's consent
-  (`004` FAM-P2); a vendor processing in Korea is preferred where quality allows (PLT-Q4).
+  (`004` FAM-P2); a vendor processing in Korea is preferred at equal measured quality (VOX-D3).
 
 ### Aggregates and invariants
 
@@ -117,7 +117,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 |---|---|---|
 | VOX-D1 | WebSocket audio for the MVP | Works behind home NATs without TURN servers or a media partner; WebRTC (a managed media server) only if measurements require it (constitution IX) |
 | VOX-D2 | Pipecat pipeline with Silero voice activity detection, endpointing tuned for children | Open source, Python, built for cascaded voice agents; children pause mid-sentence, so adult defaults cut them off |
-| VOX-D3 | Two recognition and two synthesis vendors in a bake-off (the Korean research partner as a candidate if it offers single-speaker recognition): target-word accuracy on consented recordings of Korean four-to-six-year-olds speaking English (Korean-transfer pronunciations and code-switching included) and a licensed children's corpus, confidence calibration, latency, processing region, zero-retention and DPA terms, cost (amended VOX-2026-11-27 b) | Children's speech is the weakest point of recognition, and Korean-accented children's English more so (`001` research R5, R10); the choice is measured |
+| VOX-D3 | Two recognition and two synthesis vendors in a bake-off (the Korean research partner as a candidate if it offers single-speaker recognition): target-word accuracy on consented recordings of Korean four-to-six-year-olds speaking English (Korean-transfer pronunciations and code-switching included) and a licensed children's corpus, confidence calibration, latency, processing region, zero-retention and DPA terms, cost; at equal measured quality, a vendor processing in Korea is preferred (amended VOX-2026-11-27 b, c: the owner's decision of 2026-11-27) | Children's speech is the weakest point of recognition, and Korean-accented children's English more so (`001` research R5, R10); the choice is measured |
 | VOX-D4 | Keyterm or phrase biasing with the open question's target, variants and distractors | Raises target-word accuracy where it matters most |
 | VOX-D5 | Barge-in on, with echo cancellation | Children interrupt; a tutor that keeps talking over them is frustrating |
 | VOX-D6 | No raw audio kept unless the `audio` scope is granted; then encrypted for 30 days for quality review | Minimization (constitution I) |
@@ -142,7 +142,8 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
-- **VOX-Q1**: recognition and synthesis vendors, after the bake-off · owner · blocks SC-VOX-1, SC-TUT-3.
+- **VOX-Q1**: recognition and synthesis vendors, after the bake-off (a vendor processing in Korea preferred at equal
+  quality, VOX-D3) · owner · blocks SC-VOX-1, SC-TUT-3.
 - **VOX-Q2**: target tablets and browsers for the pilot (iPad Safari, Android Chrome) · owner · blocks client testing.
 - **VOX-Q3**: the tutor's voice (with `001` TUT-Q5) · owner and educators · blocks the synthesis configuration.
 - **VOX-Q4**: consented recordings of Korean children speaking English for the bake-off and T3, and of classroom sessions
@@ -154,6 +155,9 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 5. History (newest first)
 
+- **2026-11-27** · VOX-2026-11-27 c the owner's decision · owner's decision (2026-11-27): "accept your recommendations",
+  for speech "prefer a vendor that processes in Korea; the bake-off decides" · VOX-D3 amended, FR-VOX-11, VOX-Q1 ·
+  proposed (no code)
 - **2026-11-27** · VOX-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with "Voice: A Korean research partner provides group audio processing for
   classroom use" and the analysis' question whether it "can actually identify individual speakers in simultaneous

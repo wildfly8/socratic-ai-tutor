@@ -1,6 +1,6 @@
 # Context: Platform
 
-**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (PLT-2026-11-27 b: the owner's strategy analysis: Korean hosting, inference geography, learner isolation, processors, partner adapters)
+**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (PLT-2026-11-27 c: the owner's decisions: inference geography, hosting narrowed to two providers)
 
 ## 1. Boundary
 
@@ -50,7 +50,7 @@
 | `008-outcomes` | Supplier of platform services and cost exports per active learner-month | `platform.db` |
 | `010-vision` | Supplier of deploy, configuration (the gate flag, changed only by the owner's deploy), the processor registry and telemetry | `platform.config`, `platform.processors` |
 | Anthropic API (outside) | Anti-corruption layer: the model gateway, with the inference geography and processor entry of each route | `platform.model_gateway` |
-| Hosting, telemetry backend (outside) | Providers pending PLT-Q1, PLT-Q2; a Korean region for the pilot | `infra/` |
+| Hosting, telemetry backend (outside) | Hosting on AWS or Google Cloud in Seoul (PLT-Q1 names which); the telemetry backend pending PLT-Q2 | `infra/` |
 
 ## 3. Current model (as of 2026-11-27)
 
@@ -140,8 +140,8 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 | PLT-D7 | Secrets in the provider's secret manager, scoped per process | FR-PLT-8 |
 | PLT-D8 | The outbox relay of FR-PLT-10 instead of a message broker | One database, at-least-once with idempotent handlers (LRN-P1, SAF-P1); no broker to operate |
 | PLT-D9 | Per-context schemas and migrations, additive; a destructive change is a dated amendment of the owning context | Contexts own their data (constitution, Domain Modelling Rules) |
-| PLT-D10 | Containers and the database in one region in Korea for the pilot (provider pending PLT-Q1); processors outside it only as disclosed in the guardian's consent (FAM-P2) (amended PLT-2026-11-27 b) | The pilot's children are in Korea; storage in-country keeps the transfers abroad to the disclosed model and speech processors |
-| PLT-D11 | Inference geography: by default the Claude API with `inference_geo: "us"` (US-only inference, a defined and disclosable destination, about 1.1 times the price) under zero data retention; the alternative is a cloud platform's Korean region, if it serves the chosen models (to verify), at the cost of client-side refusal fallbacks and no Message Batches there; the owner decides with legal advice (PLT-Q4) | The Claude API's `inference_geo` offers `us` or `global`, not Korea; PIPA allows transfers abroad with prior notice (Article 28-8), which FAM-D11 provides; in-region inference trades features for residency |
+| PLT-D10 | Containers and the database in one region in Korea for the pilot (AWS or Google Cloud in Seoul, whichever account the owner already holds, PLT-Q1); processors outside it only as disclosed in the guardian's consent (FAM-P2) (amended PLT-2026-11-27 b, c) | The pilot's children are in Korea; storage in-country keeps the transfers abroad to the disclosed model and speech processors |
+| PLT-D11 | Inference geography (the owner's decision, 2026-11-27, conditional on the legal review, `004` FAM-Q3): the Claude API with `inference_geo: "us"` (US-only inference, a defined and disclosable destination, about 1.1 times the price) under zero data retention, which the owner requests from Anthropic now (its coverage of the features used: `007` EVL-Q4); if counsel rejects the transfer abroad, a cloud platform's Korean region, if it serves the chosen models (to verify), at the cost of client-side refusal fallbacks and no Message Batches there; never `global` (amended PLT-2026-11-27 c) | The Claude API's `inference_geo` offers `us` or `global`, not Korea; PIPA allows transfers abroad with prior notice (Article 28-8), which FAM-D11 provides; `global` names no destination a notice could state; in-region inference trades features for residency |
 | PLT-D12 | Learner isolation: scope types on every child-data repository, RLS forced on every child-data table with the transaction's child or guardian id, a migration lint, cache keys by child, and a canary harness with every release | "Never expose one student's private information to another" (owner's analysis, 2026-11-27); siblings share tablets in many homes (PLT-P2) |
 | PLT-D13 | The processor registry lives in reviewed migrations; entries are immutable; every outbound adapter declares one entry and refuses to start if its endpoint does not match | `004` FAM-P2 made structural; partners change regions and models without asking |
 | PLT-D14 | Cost exports by route, processor and active learner-month, from the model gateway's usage records and the providers' invoices | `008` SC-OUT-9 measures unit economics per learner-month against the target price |
@@ -160,16 +160,23 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 
 ## 4. Open questions and pending owner decisions
 
-- **PLT-Q1**: the hosting provider with a region in Korea · owner · blocks environments and FR-PLT-8.
-- **PLT-Q4**: the inference geography of model calls (US-pinned on the Claude API with disclosure, or a cloud platform's
-  Korean region if it serves the chosen models) and the same choice for speech · owner with legal advice (`004` FAM-Q4) ·
-  blocks the disclosure text and the model gateway's configuration.
+- **PLT-Q1**: the hosting provider with a region in Korea · narrowed by the owner (2026-11-27): AWS or Google Cloud in
+  Seoul, whichever account or credits the owner already holds; the owner names it · owner · blocks environments and
+  FR-PLT-8.
+- **PLT-Q4**: the inference geography of model calls and speech · answered by the owner (2026-11-27), conditional on the
+  legal review (`004` FAM-Q3, FAM-Q4): models per PLT-D11 (US-pinned on the Claude API, disclosed); speech in Korea where a
+  vendor of equal measured quality offers it (`006` VOX-D3) · owner with legal advice · blocks the disclosure text until
+  counsel answers.
 - **PLT-Q2**: the telemetry backend (self-hosted or managed, within the data processing terms) · owner · blocks FR-PLT-6
   beyond local development.
 - **PLT-Q3**: CI runner (GitHub Actions assumed) · owner · blocks nothing.
 
 ## 5. History (newest first)
 
+- **2026-11-27** · PLT-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
+  (the recommendations for section 8 of `docs/mvp-proposal.md`) · inference geography decided: US-pinned on the Claude API
+  under zero data retention, a Korean-region platform if counsel rejects it, never `global` (PLT-D11 amended, PLT-Q4);
+  hosting narrowed to AWS or Google Cloud in Seoul (PLT-D10 amended, PLT-Q1) · proposed (no code)
 - **2026-11-27** · PLT-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with Korea first, partner adapters "accessed through stable internal interfaces",
   "never expose one student's private information to another" and sustainable operating costs · hosting in Korea

@@ -1,6 +1,8 @@
 # ArkAcademy AI Tutor: January 2027 MVP proposal
 
-**Status**: proposal for the owner's approval (2026-11-27), revised the same day after the owner's strategy analysis ·
+**Status**: proposal (2026-11-27), revised the same day after the owner's strategy analysis; that day the owner approved
+the revision and the new context `010-vision`, ratified the constitution (1.1.1) and accepted the recommendations of
+section 8, which lists what stays open ·
 **Detail**: the specs of [specs/README.md](../specs/README.md) · **Rules**: [the constitution](../.specify/memory/constitution.md)
 
 Four deliverables: (1) the scope, (2) the architecture, (3) the AI evaluation framework, (4) measurable acceptance
@@ -206,9 +208,10 @@ with an alternative or a fallback (constitution IV).
 **Privacy and residency** ([004](../specs/004-family/spec.md), [009](../specs/009-platform/spec.md)). Guardian consent
 under Korea's Personal Information Protection Act (a legal representative's consent for a child under 14), the AI notice
 required by Korea's AI Basic Act, and a disclosure of every processor and country before any data flows (FAM-P2); storage
-in a Korean region; model inference either US-pinned on the Claude API (the API offers `us` or `global`, not Korea) and
-disclosed as a transfer abroad, or in a cloud platform's Korean region if it serves the chosen models (PLT-D11, owner's
-decision PLT-Q4); one child's data never reaches another child or family (PLT-P2); camera frames never stored (VIS-I2).
+in a Korean region; model inference US-pinned on the Claude API (the API offers `us` or `global`, not Korea) under zero
+data retention and disclosed as a transfer abroad, or, if counsel rejects that, in a cloud platform's Korean region that
+serves the chosen models (PLT-D11, the owner's decision of 2026-11-27); one child's data never reaches another child or
+family (PLT-P2); camera frames never stored (VIS-I2).
 
 **Latency budget** (proposed, p50 end of speech to first audio ≈ 1.8 s, p95 ≤ 3.0 s): final transcript 250 ms, guards and
 understanding in parallel 350 ms, realization 800 ms, output guard with grounding 200 ms, commit 30 ms, first synthesized
@@ -278,11 +281,11 @@ hold and the learning estimate is positive; *no-go* if a guardrail fails or the 
 10 points. Willingness to pay from about 30 families is a directional signal (at 30 % its interval runs from about 17 % to
 48 %), stated with that interval.
 
-## 6. Timeline (proposed; pilot dates are local dates in Korea)
+## 6. Timeline (pilot dates approved by the owner on 2026-11-27; local dates in Korea)
 
 | When | Track A: product MVP | Track B: technical PoC |
 |---|---|---|
-| Week of 2026-11-30 | Owner ratifies the constitution and specs; decides the blocking questions (section 8); legal review under Korean law starts | Data processing agreements and API access with the Korean research partner and Nuance Lab; benchmark thresholds fixed (EVL-Q5) |
+| Week of 2026-11-30 | Constitution ratified and section 8's recommendations accepted (2026-11-27); legal review under Korean law starts (answers due 2027-01-04); the owner names the cloud provider and requests zero data retention | Data processing agreements and API access with the Korean research partner and Nuance Lab; benchmark thresholds fixed (EVL-Q5) |
 | 2026-12-07 – 12-18 | Platform and evidence gates; domain cores with their evidence; turn graph and checkpointing; speech bake-off on consented recordings of Korean children's English; Ark Academy content authoring with Korean lines; Korean safety rules; TLA+ model of resume | Recognition benchmarks from the bake-off; vision benchmarks on adult-actor recordings |
 | 2026-12-21 – 2027-01-01 | Integration; golden T0/T1 complete; child simulator with Korean personas; judge calibration with Ark Academy's teachers; internal alpha with consented staff families | Group-audio benchmark on consented classroom recordings; capability report draft |
 | 2027-01-04 – 01-08 | **G1, release readiness**: T2/T3 runs, child-path capability validations, signed release verdict, protocol lock, legal review done | — |
@@ -302,31 +305,57 @@ comes in late February.
 | Privacy of children's voices, videos and behaviour | Consent under Korean law; processors disclosed (FAM-P2); learner isolation (PLT-P2); no camera in the pilot; frames never stored (VIS-I2); redaction in both languages |
 | Commercial validation (existing revenue ≠ product-market fit) | A real paid offer measured as an acceptance criterion (SC-OUT-11); unit economics per learner-month (SC-OUT-9); the channel's pull stated in the evidence package |
 | Recognition of Korean children's English | Bake-off on consented recordings, Korean-transfer pronunciations, calibrated confidences, the evidence grade (doubtful answers confirmed but not counted) |
-| Legal readiness in Korea (PIPA, transfers abroad, the AI Basic Act) | Legal review first (FAM-Q3, SAF-Q1); the pilot gate requires it; facts checked below |
+| Legal readiness in Korea (PIPA, transfers abroad, the AI Basic Act) | Legal review first (FAM-Q3, SAF-Q1), from the week of 2026-11-30 with answers due by 2027-01-04; the pilot gate requires it; facts checked below |
 | Holidays and educator availability | The schedule avoids assessment on Seollal; Ark Academy's teachers booked for calibration and review (EVL-Q1) |
 | Unsafe, leaking or unsupported model output | Structural: envelope, concealment (Hangul included), fail-closed output guard with grounding, pre-approved fallbacks; red-team scenarios in both languages |
 | A small pilot | Within-subject design for precision; intervals reported for every primary result |
 
-## 8. Owner decisions needed
+## 8. Owner decisions
 
 **The analysis' six questions, with this proposal's answers:**
 
 | Question | Proposed answer | Where decided |
 |---|---|---|
-| 1. Product definition: tutor, classroom assistant or platform? | A one-child English tutor at home, blended with Ark Academy's classes | Confirm with this proposal |
+| 1. Product definition: tutor, classroom assistant or platform? | A one-child English tutor at home, blended with Ark Academy's classes | Confirmed by the owner (2026-11-27) |
 | 2. Can the Korean partner identify individual speakers in simultaneous speech? | Unknown until benchmarked; classroom mode stays out of the MVP | VOX-Q5, `006` FR-VOX-10 |
 | 3. Does Nuance Lab analyse real-time video, frames or clips? | Unknown until benchmarked; the camera stays behind the gate | VIS-Q1, `010` FR-VIS-5 |
-| 4. Who owns the agent, orchestration, student state, curriculum integration and evaluation? | The product; partners as processors under agreements | Confirm, and reflect in partner contracts |
+| 4. Who owns the agent, orchestration, student state, curriculum integration and evaluation? | The product; partners as processors under agreements | Confirmed by the owner (2026-11-27); to be reflected in partner contracts |
 | 5. Is Ark Academy's revenue recurring, and how many families could convert? | Measured by the paid offer (SC-OUT-11); recurring share and the convertible base are the owner's figures | OUT-Q4, OUT-Q7 |
 | 6. Why pay $1,500 a year instead of a general assistant or Speak? | Section 0; tested by parent interviews and the paid offer | FR-OUT-6, SC-OUT-11 |
 
-**Blocking the pilot gate**: guardian verification in Korea (FAM-Q1), the legal review under Korean law (FAM-Q3, SAF-Q1),
-data residency and inference geography (FAM-Q4, PLT-Q4), hosting in Korea (PLT-Q1), Ark Academy's curriculum and its
-licence (CUR-Q1), pictures (CUR-Q2), the educators (EVL-Q1, CUR-Q3), consented recordings of Korean children (VOX-Q4), the
-safety reviewers and the guardian notification channel (SAF-Q2, SAF-Q4), the grounding calibration set (SAF-Q5),
-first-language support and the evidence-grade thresholds (TUT-Q6, TUT-Q7), recruitment through Ark Academy (OUT-Q1),
-threshold ratification (OUT-Q3), the target price and cost ceiling (OUT-Q4), the pilot dates (OUT-Q5), the paid offer
-(OUT-Q7).
+**Decided by the owner (2026-11-27)**, "accept your recommendations":
+
+| Decision | What was decided | Recorded in |
+|---|---|---|
+| Ratification | The constitution is ratified | constitution 1.1.1 |
+| Where the models run | The Claude API with `inference_geo: "us"` under zero data retention (requested from Anthropic now), disclosed to guardians as a transfer abroad, if counsel agrees; a cloud platform's Korean region if counsel rejects it; never `global`. Data stored in Korea; speech processed in Korea at equal measured quality | PLT-D11, PLT-Q4, FAM-Q4, VOX-D3 |
+| Hosting | AWS or Google Cloud in Seoul, whichever account the owner already holds; the owner names it | PLT-D10, PLT-Q1 |
+| Guardian verification | For the pilot, a signed consent form collected through Ark Academy with a confirmation in the app; a mobile identity-verification service before a wider launch; both subject to counsel | FAM-D5, FAM-Q1 |
+| Price and the paid offer | $1,500 a year; variable cost at most 15 % of the monthly price (about $19 per active learner-month); a real offer through Ark Academy's billing after the delayed post-test, open 7 days (by 2027-02-19); its wording and price in won approved, and the offer sent, only on the owner's word | OUT-D12, OUT-D13, OUT-Q4, OUT-Q7 |
+| Pilot dates and incentive | The protocol's dates, from enrollment on 2027-01-11 to the decision by 2027-02-23; free use and a small thank-you for completing the tests, nothing tied to the offer; the owner chooses the classes invited | OUT-Q5, OUT-Q1, [pilot-protocol.md](../specs/008-outcomes/pilot-protocol.md) |
+| Product, ownership, jurisdiction | Questions 1 and 4 above confirmed; Korea only, no US families in the MVP | the table above, FAM-Q2 |
+
+**Questions for Korean counsel** (FAM-Q3, SAF-Q1, OUT-Q2; the review starts in the week of 2026-11-30, answers due by
+2027-01-04):
+
+1. Consent for a child under 14 (PIPA Article 22-2): is a signed form collected through Ark Academy a valid method, and
+   which items need separate consent (voice, the transfer abroad, research recordings)?
+2. The transfer abroad (Article 28-8, as amended in 2026): is prior notice enough for US-pinned model inference, and what
+   must the notice name?
+3. Retention: redacted transcripts, safety incident records, and raw audio if it is ever turned on (FAM-D8).
+4. The AI Basic Act: the wording of the generative-AI notice, and whether the tutor's learning checks count as the
+   high-impact "evaluation of students".
+5. Reporting duties if a child discloses abuse in a lesson, and whether the safety reviewers carry them.
+6. Selling through Ark Academy's billing: does the private-academy law (학원법) allow it, or is a separate entity or
+   contract needed?
+7. Ethics review: required before publishing results, and advisable before the pilot?
+8. Data processing agreements with Anthropic, the speech vendors, the Korean research partner and Nuance Lab.
+
+**Still blocking the pilot gate**: the legal review (above); the hosting provider's name (PLT-Q1); Ark Academy's
+curriculum and its licence (CUR-Q1); pictures (CUR-Q2); the educators (EVL-Q1, CUR-Q3); consented recordings of Korean
+children (VOX-Q4); the safety reviewers and the guardian notification channel (SAF-Q2, SAF-Q4); the grounding calibration
+set (SAF-Q5); first-language support and the evidence-grade thresholds (TUT-Q6, TUT-Q7); the classes invited (OUT-Q1);
+threshold ratification (OUT-Q3); the offer's wording and price in won (OUT-Q7).
 
 **Track B**: the Korean research partner (VOX-Q5), Nuance Lab (VIS-Q1), consented recordings for the vision PoC (VIS-Q2),
 benchmark thresholds (EVL-Q5).

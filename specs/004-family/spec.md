@@ -1,6 +1,6 @@
 # Context: Family and consent
 
-**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (FAM-2026-11-27 b: the owner's strategy analysis: Korea first, processors disclosed, AI notice)
+**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (FAM-2026-11-27 c: the owner's decisions: guardian verification for the pilot, where the data is processed, Korea only)
 
 ## 1. Boundary
 
@@ -27,7 +27,7 @@
 |---|---|
 | Guardian | A parent or legal guardian with an account; the only person who consents, configures and acknowledges |
 | Child | A pseudonymous profile: `ChildId`, nickname, age band (4, 5, 6), optional interests from a fixed list. `001` and `002` call the child *learner* |
-| Verified guardian consent | Consent of the child's legal guardian, verified by a method the jurisdiction accepts: in Korea, the legal representative's consent for a child under 14 confirmed under PIPA Article 22-2 (for example mobile-phone or card verification); in the US, verifiable parental consent under the COPPA Rule (FAM-D5, FAM-Q1). Recorded with its evidence reference (`vpcRef`) |
+| Verified guardian consent | Consent of the child's legal guardian, verified by a method the jurisdiction accepts: in Korea, the legal representative's consent for a child under 14 confirmed under PIPA Article 22-2 (for the pilot, a signed consent form collected through Ark Academy; later, mobile-phone verification); in the US, verifiable parental consent under the COPPA Rule (FAM-D5, FAM-Q1). Recorded with its evidence reference (`vpcRef`) |
 | Scope | What the consent covers: `core` (lessons; required), `audio` (keeping raw audio for quality review; optional, off by default), `research` (pilot participation, with the child's assent), `vision` (camera processing, only where `010-vision`'s gate is open; off by default, never in the pilot build) |
 | Disclosure | The processors, countries, purposes and data categories the guardian was shown and accepted (registry entry hashes); a change needs re-consent (FAM-D11, FAM-P2) |
 | AI notice | The statement, before the first lesson and in the portal, that the tutor is an AI system, what it does and what it does not do (FAM-D12) |
@@ -49,7 +49,7 @@
 | `008-outcomes` | Supplier of the `research` scope, the deletion event and the entitlement state (pilot or paid) | `family.contracts.ChildGate`, `family.deletion`, `family.contracts.Entitlement` |
 | `009-platform` | Customer of the database, notification delivery runtime, secrets and deploy; owner of the semantics of the processor registry that `009` builds and its adapters check (FAM-P2) | `platform.db`, `platform.processors` |
 | `010-vision` | Supplier of the `vision` scope check for every camera frame (VIS-P1) | `family.contracts.ChildGate` |
-| Guardian verification (outside) | Anti-corruption layer: a Korean identity-verification provider (mobile or card), offered through Ark Academy's enrolment relationship, or a US VPC vendor; the result is translated into a `vpcRef` | `family.adapters.verification` (pending FAM-Q1) |
+| Guardian verification (outside) | Anti-corruption layer: for the pilot, Ark Academy's records of signed consent forms; before a wider launch, a Korean mobile identity-verification provider; a US VPC vendor if US families join; the result is translated into a `vpcRef` (FAM-D5) | `family.adapters.verification` (the wider launch's provider pending FAM-Q1) |
 
 ## 3. Current model (as of 2026-11-27)
 
@@ -121,7 +121,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | FAM-D2 | Scopes `core` (required), `audio` (off by default), `research` (pilot only, with the child's assent), `vision` (off by default; only where `010-vision`'s gate is open, never in the pilot build) | Each use of data is consented separately and can be withdrawn separately |
 | FAM-D3 | **The one exception to one aggregate per transaction**: the child gate is written in the same transaction as (i) `SessionStarted` (lease, reservation), (ii) `ResponseRecorded(Unsafe)` (safety block), (iii) `SessionClosed` (release, ledger); every other child-data write takes the gate's share lock only | Consent, safety blocks and one-lesson-at-a-time need linearizable checks; eventual consistency leaves a window in which a revoked or blocked child gets a lesson (FAM-P1's and SAF-P1's CTIs). The rows are per child, so contention is nil |
 | FAM-D4 | Deletion sets the gate to `Deleted` at once; a purge job removes the child's rows from every schema within 7 days; a deleted `ChildId` is never reused | Immediate cut-off; a bounded purge; redeliveries cannot resurrect data (LRN-P1) |
-| FAM-D5 | Guardian verification through an adapter behind an anti-corruption layer, by jurisdiction: in Korea, the legal representative's consent confirmed under PIPA Article 22-2 by a method of its Enforcement Decree (mobile-phone or card verification), offered through Ark Academy's enrolment relationship; in the US, a COPPA verifiable-parental-consent vendor (amended FAM-2026-11-27 b; method and provider FAM-Q1) | The pilot is in Korea (`008` OUT-D3); the domain keeps only a `vpcRef` whatever the method |
+| FAM-D5 | Guardian verification through an adapter behind an anti-corruption layer, by jurisdiction: in Korea, the legal representative's consent confirmed under PIPA Article 22-2 by a method of its Enforcement Decree: for the pilot's families, whom Ark Academy knows, a signed consent form collected through Ark Academy (a written method) with a confirmation in the app; before any wider launch, a Korean mobile identity-verification service; both conditional on the legal review (FAM-Q3); in the US, a COPPA verifiable-parental-consent vendor (amended FAM-2026-11-27 b, c: the owner's decision of 2026-11-27; the wider launch's provider FAM-Q1) | The pilot is in Korea (`008` OUT-D3) with 40 families Ark Academy already knows, so a signed form is practical and auditable; families Ark Academy does not know need an identity check; the domain keeps only a `vpcRef` whatever the method |
 | FAM-D6 | Daily limit default 20 minutes (10–60), changes apply from the next local day; minimum 3 minutes to start | A captured daily limit keeps the ledger's invariant simple; short lessons for five-year-olds |
 | FAM-D7 | A safety block is cleared only by a guardian's acknowledgement in the portal | A guardian must know before the child talks to the tutor again |
 | FAM-D8 | Retention (proposed, pending legal review under Korean law, FAM-Q3): redacted transcripts 90 days after the lesson (longer only under the research scope, per the pilot protocol); raw audio only with the `audio` scope, 30 days; safety incident records per legal advice; camera frames never (VIS-I2) | Minimization with enough history for quality review and the pilot |
@@ -140,20 +140,33 @@ Technical decisions FAM-D9 to FAM-D10 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
-- **FAM-Q1**: the guardian-verification method and provider for Korea (and whether Ark Academy's enrolment records can
-  serve), and the US vendor if US families join later · owner with legal advice · blocks the pilot gate.
-- **FAM-Q2**: jurisdictions for the pilot · answered by the owner's strategy (2026-11-27): Korea first, families of Ark
-  Academy; the US is not in the MVP · owner to confirm with the pilot protocol's lock (`008`).
+- **FAM-Q1**: the guardian-verification method and provider for Korea · answered for the pilot by the owner (2026-11-27):
+  a signed consent form collected through Ark Academy with a confirmation in the app (FAM-D5), if counsel confirms that it
+  satisfies Article 22-2 (FAM-Q3); still open: the mobile identity-verification provider before a wider launch, and the US
+  vendor if US families join later · owner with legal advice · blocks the pilot gate only through FAM-Q3.
+- **FAM-Q2**: jurisdictions for the pilot · answered by the owner's strategy and confirmed by the owner (2026-11-27): Korea
+  only, families of Ark Academy; the US is not in the MVP.
 - **FAM-Q3**: legal review under Korean law: PIPA (including the 2026 amendments) for a child under 14 (Article 22-2),
   transfers abroad (Article 28-8) to the processors of FAM-D11, retention (FAM-D8), data processing agreements with every
   partner (models, speech, the Korean research partner, Nuance Lab); the AI Basic Act's notice duty and whether a tutor's
   learning checks fall under its high-impact category for "evaluation of students" (the statutory text names schools
-  under the Framework Act on Education); COPPA only if US families join · owner · blocks the pilot gate.
-- **FAM-Q4**: where the child's data is stored and processed: storage in Korea, and model and speech inference abroad
-  (disclosed) or in-region (`009-platform` PLT-Q1, PLT-Q4) · owner with legal advice · blocks the disclosure text.
+  under the Framework Act on Education); COPPA only if US families join · owner; counsel to be engaged in the week of
+  2026-11-30 with the questions of `docs/mvp-proposal.md` section 8 (the owner's decision of 2026-11-27), answers due by
+  2027-01-04 · blocks the pilot gate.
+- **FAM-Q4**: where the child's data is stored and processed · answered by the owner (2026-11-27), conditional on the
+  legal review (FAM-Q3): storage in Korea (`009-platform` PLT-D10); model inference in the US on the Claude API under zero
+  data retention, listed in the disclosure as a transfer abroad (`009-platform` PLT-D11); speech processed in Korea where a
+  vendor of equal measured quality offers it (`006-voice` VOX-D3); a cloud platform's Korean region for the models if
+  counsel rejects the transfer · owner with legal advice · blocks the disclosure text until counsel answers.
 
 ## 5. History (newest first)
 
+- **2026-11-27** · FAM-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
+  (the recommendations for section 8 of `docs/mvp-proposal.md`) · guardian verification for the pilot by a signed consent
+  form collected through Ark Academy with a confirmation in the app, and a mobile identity-verification service before a
+  wider launch, both conditional on the legal review (FAM-D5 amended, FAM-Q1); Korea only (FAM-Q2 confirmed); storage in
+  Korea, model inference in the US and disclosed, speech in Korea where quality is equal (FAM-Q4); the legal review starts
+  in the week of 2026-11-30, answers due by 2027-01-04 (FAM-Q3) · proposed (no code)
 - **2026-11-27** · FAM-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with "GTM Strategy (Korea)" and the analysis' "children's voices, videos and
   behavioral data require particularly careful safeguards" and "partner dependency" · the pilot's jurisdiction is Korea
