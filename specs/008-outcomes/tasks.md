@@ -44,10 +44,17 @@ description: "Tasks of the outcomes context"
 - [ ] T034 [US3] Surveys and the interview guide (FR-OUT-6)
 - [ ] T035 [US5] Metrics of [acceptance-criteria.md](./acceptance-criteria.md) and the descriptive dashboard (FR-OUT-7)
 - [ ] T036 [US5] Snapshot export and the pinned analysis package (FR-OUT-8, OUT-D9)
+- [ ] T037 [US7] Willingness-to-pay test with Ark Academy: the offer's record, its 7-day window, the acceptance import from
+  Ark Academy's billing (FR-OUT-12, OUT-D12); the offer itself only on the owner's word (OUT-Q7)
+- [ ] T038 Cost per active learner-month from the platform's cost exports (FR-OUT-13, OUT-D13)
+- [ ] T039 Class-exposure exclusion with Ark Academy's curriculum team; teacher briefing; the survey's exposure question
+  (FR-OUT-11, OUT-D11)
+- [ ] T040 [US8] Evidence package for the fundraising review (FR-OUT-14, OUT-D14; OUT-Q6)
 
 ### Final phase
 
-- [ ] T090 Protocol pre-registration document finalized and locked; recruitment (OUT-Q1); ethics review if publishing
+- [ ] T090 Protocol pre-registration document finalized and locked (Korean and English versions); recruitment through Ark
+  Academy (OUT-Q1); ethics review if publishing
   (OUT-Q2)
 - [ ] T091 Vision-gate experiment protocol for after the MVP (OUT-D6), as a separate amendment
 

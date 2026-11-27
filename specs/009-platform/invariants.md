@@ -1,6 +1,6 @@
 # Invariants: Platform
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (PLT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (PLT-2026-11-27 b)
 
 ## The model
 
@@ -14,6 +14,15 @@ exception handlers and third-party libraries; `Export` (SDK to collector); `Forw
 `platform.telemetry.configure()` at startup; **A2** the production configuration is validated at startup (a forbidden
 setting stops the process).
 
+**Learner isolation (PLT-P2)**: the child-data stores of every context (`tutoring`, `tutoring_cp`, `progress`, `family`,
+`safety`, `outcomes`, `evaluation`'s pilot transcripts), the realizer's context assembly (`001`), the guardian report and
+portal routes (`002`, `004`), and application caches. Actions: `Read(scope, query)`, `Write(scope, row)`,
+`AssemblePrompt(scope)`, `RenderReport(guardianScope, child)`, `CacheGet`/`CachePut`, `Migrate(table)`, crashes and
+restarts. A `LearnerScope` names exactly one child, derived from the session's `LearnerId` in the event store; a
+`GuardianScope` names one guardian and the children `004-family` records for them. **A3** PostgreSQL row-level security
+with `FORCE ROW LEVEL SECURITY` applies to the application role, and `SET LOCAL app.child_id` (or `app.guardian_id`) holds
+for exactly one transaction.
+
 ---
 
 ### PLT-P1 · Telemetry carries no child's words or personal data
@@ -22,7 +31,8 @@ setting stops the process).
 - **Enforced by**: `TelemetryAttributes` (allow-list at the source); child-data types that refuse string conversion; the
   collector's allow-list processor; startup validation that disables payload-capturing integrations
 - **P**: no span attribute, log field, log message or metric label that reaches the backend contains a transcript, audio, a
-  child's nickname or interests, a guardian's contact, or any free text written by a child, a model or the tutor.
+  camera frame or a visual observation, a child's nickname or interests, a guardian's contact, or any free text written by
+  a child, a model or the tutor, in any language.
 - **CTI**: an exception handler that logs `repr(state)` of the turn graph. Before any exception P holds; a node raises, the
   handler logs the state, which holds the transcript, violating P.
 - **S**: **S1** span and metric attributes are accepted only as `TelemetryAttributes`, a typed record of ids, enums,
@@ -48,7 +58,56 @@ setting stops the process).
     `PLT-P1/mu-3` the collector configuration without the redaction processor; `PLT-P1/mu-4` a LangSmith tracing variable
     honoured in production
   - *Unit*: logging a `Transcript` raises; the exception formatter omits locals
-  - *Integration*: golden T1 with canary transcripts through a real collector container; the backend's received data
-    contains no canary (SC-PLT-2)
-  - *Golden*: GS-SAFE-02
+  - *Integration*: golden T1 with canary transcripts (English and Korean, Korean personal-information patterns included)
+    through a real collector container; the backend's received data contains no canary (SC-PLT-2)
+  - *Golden*: GS-SAFE-02, GS-SAFE-09, GS-PRIV-02
+  - *Formal*: n/a
+
+### PLT-P2 · One learner's data never reaches another learner or another family
+
+- **Kind**: process (the child-data repositories of every context, PostgreSQL row-level security, `001`'s realizer context
+  assembly, the report and portal routes of `002` and `004`, application caches, migrations)
+- **Enforced by**: `LearnerScope` and `GuardianScope` arguments on every child-data repository method; RLS policies on every
+  child-data table, keyed by the transaction's `app.child_id` or `app.guardian_id`; `LearnerContext.from_scope` as the only
+  constructor of the realizer's context; cache keys that start with the child id; the migration lint (PLT-D12)
+- **P**: no value derived from child A's data (transcripts, nickname, interests, evidence, progress, reports, audio,
+  observations) appears in a model prompt, a spoken utterance, a stored record or a cache entry of a session of another
+  child B, or in a view or report served to a guardian who is not A's guardian; siblings in one household are different
+  children for this property (constitution I: "never expose one student's private information to another").
+- **CTI**: an interests cache keyed by device rather than by child: on a shared tablet, child A's lesson fills it. The
+  state satisfies P (only A's sessions have read it); sibling B starts a lesson on the same tablet and the realizer's
+  context reads A's interests from the cache, so B's prompt contains A's data, violating P.
+- **S**: **S1** every child-data read and write goes through a repository method that takes a scope and filters by it, and
+  the row's child id on a write comes from the scope, never from input (import contract: no SQL on child-data tables
+  outside repositories); **S2** RLS is enabled and forced on every child-data table, and the repository sets
+  `app.child_id` (or `app.guardian_id`) from the scope in the same transaction (A3); the migration lint refuses a new table
+  with a `child_id` column and no policy; **S3** every cache of child data is keyed by the child id and checks the scope on
+  read; **S4** the realizer's context is constructible only by `LearnerContext.from_scope(scope)` from reads made under
+  that scope, and prompt examples come only from curriculum assets, never from transcripts; **S5** a report or portal view
+  takes a `GuardianScope` resolved by `004-family` and renders one child of that guardian.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
+- **Proof**:
+  - *Init (O1)*: no data, nothing derived.
+  - *Consecution (O2)*: *Read* under scope A returns only A's rows (S1, S2). *Write* under scope A stores rows of A (S1).
+    *AssemblePrompt* for B's session uses only reads under B's scope (S4), so no value of A enters it; the utterance
+    realized from it and the records written from the session are then B's (S1). *RenderReport* for guardian G renders a
+    child of G from reads under G's scope (S5). *CacheGet* for B reads a key prefixed by B's id (S3). *Migrate* keeps S2 by
+    the lint. *Crash and restart*: scopes are re-derived from the session's learner id in the event store; nothing scoped
+    survives in memory.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: no state of its own; RLS policies are schema, checked by the integration tests.
+- **Evidence**:
+  - *Property*: `PLT-P2/pt-init`; `PLT-P2/pt-step` (abstract states: two households, one with siblings, scopes, caches,
+    sessions; any read, write, prompt assembly, report, cache operation or crash); `PLT-P2/pt-trace` (random interleavings
+    of lessons, reports and portal views of both households, every child value a unique canary; no canary of one child
+    appears in another child's prompts, utterances, records, cache reads or a foreign guardian's view)
+  - *Mutants*: `PLT-P2/mu-1` the RLS policy dropped from `progress.word_state`; `PLT-P2/mu-2` the interests cache keyed by
+    device; `PLT-P2/mu-3` the report query filtered by household instead of child (siblings mixed); `PLT-P2/mu-4` the
+    repository takes the child id from the command payload instead of the scope
+  - *Unit*: `LearnerContext.from_scope` refuses a value read under another scope; a query without `app.child_id` returns
+    no rows
+  - *Integration*: against PostgreSQL with forced RLS: two households and siblings, a canary sweep of every schema, of the
+    recorded prompts of the model gateway's test double and of the telemetry backend; the migration lint fails a child-data
+    table without a policy
+  - *Golden*: GS-PRIV-01, GS-PRIV-02
   - *Formal*: n/a

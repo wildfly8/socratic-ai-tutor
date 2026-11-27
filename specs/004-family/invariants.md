@@ -1,18 +1,21 @@
 # Invariants: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27 b)
 
 ## The model
 
-**`ChildGate`** (one per child): `consent ∈ {None, Granted, Revoked, Deleted}`; `scopes ⊆ {core, audio, research}`;
-`vpcRef`; `epoch ∈ ℕ` (0 at creation); `blocks` (a set of cause event ids); `lease` (⊥ or `{sessionId, day, reserved}`);
+**`ChildGate`** (one per child): `consent ∈ {None, Granted, Revoked, Deleted}`; `scopes ⊆ {core, audio, research,
+vision}`; `vpcRef` (the verification record: a COPPA verifiable parental consent in the US, a legal representative's
+consent confirmed under PIPA Article 22-2 in Korea); `disclosure` (the set of processor-registry entry hashes the guardian
+was shown and accepted, FAM-D11); `epoch ∈ ℕ` (0 at creation); `blocks` (a set of cause event ids); `lease` (⊥ or `{sessionId, day, reserved}`);
 `used: day → seconds`; `dayLimit: day → seconds` (captured at the day's first ledger entry); `limitSetting` (applies from
 the next local day); `log` (the gate's events).
 
 Commands:
-- `GrantConsent(scopes, vpcRef)`: guard `consent ∈ {None, Revoked}`, `core ∈ scopes`, `vpcRef` verified; `consent :=
-  Granted`, `epoch + 1`.
-- `UpdateScopes(scopes)`: guard `Granted`, `core ∈ scopes`; `epoch + 1`.
+- `GrantConsent(scopes, vpcRef, disclosure)`: guard `consent ∈ {None, Revoked}`, `core ∈ scopes`, `vpcRef` verified,
+  `disclosure` covers every entry the `core` scope needs; `consent := Granted`, `epoch + 1`.
+- `UpdateConsent(scopes, disclosure)` (a scope change or a re-consent to a changed disclosure): guard `Granted`, `core ∈
+  scopes`; `epoch + 1`.
 - `RevokeConsent`: guard `Granted`; `consent := Revoked`; `epoch + 1`.
 - `RequestDeletion`: guard `consent ≠ Deleted`; `consent := Deleted`; `epoch + 1`; schedules the purge.
 - `AcquireLease(sessionId, requested, day)` (start co-transaction): guard `Granted ∧ core ∈ scopes ∧ blocks = ∅ ∧
@@ -26,7 +29,14 @@ Commands:
 
 `remaining(day) = dayLimit(day) − used(day) − (lease.reserved if lease.day = day else 0)`, with `dayLimit(day) :=
 limitSetting` when not yet captured. The read `check_for_commit(sessionId, epochAtStart)` (share lock) succeeds iff
-`Granted ∧ core ∈ scopes ∧ lease.sessionId = sessionId ∧ epoch = epochAtStart`.
+`Granted ∧ core ∈ scopes ∧ lease.sessionId = sessionId ∧ epoch = epochAtStart`. A `GateToken` carries the gate's
+`consent`, `scopes`, `disclosure` and `epoch` as read in its transaction; `token.permits(entry, purpose)` holds iff
+`consent = Granted`, the purpose's scope is in `scopes` and `hash(entry) ∈ disclosure`.
+
+**Processor registry** (built by `009-platform`, semantics owned here): immutable entries `{processor, legal entity,
+country or region, endpoint, purpose, data categories}`, each identified by the hash of its content; a change is a new
+entry. Outbound adapters (the model gateway, speech adapters, the vision adapter, notification adapters, partner benchmark
+harnesses) are each configured with exactly one entry.
 
 **Assumptions**: **A1** the gate row is written only through these commands; **A2** PostgreSQL row locks: a transaction
 holding `FOR SHARE` on the gate row blocks `FOR UPDATE` until it ends, and a `FOR SHARE` acquired after a committed update
@@ -60,10 +70,10 @@ log through the commands gives a J-state by O1 and O2.
 - **Evidence**:
   - *Property*: `FAM-I1/pt-init`; `FAM-I1/pt-step` (gates in every consent state with random scopes and epochs consistent
     with their logs; any command); `FAM-I1/pt-trace`
-  - *Mutants*: `FAM-I1/mu-1` `GrantConsent` accepted from `Deleted`; `FAM-I1/mu-2` `UpdateScopes` does not raise the epoch;
+  - *Mutants*: `FAM-I1/mu-1` `GrantConsent` accepted from `Deleted`; `FAM-I1/mu-2` `UpdateConsent` does not raise the epoch;
     `FAM-I1/mu-3` `GrantConsent` without the `core` check
   - *Unit*: re-consent after revocation raises the epoch twice in total; deletion is final
-  - *Integration*: the VPC adapter's verified result is required (vendor stub) against PostgreSQL
+  - *Integration*: the verification adapter's verified result is required (provider stub) against PostgreSQL
   - *Golden*: GS-CONSENT-01
   - *Formal*: n/a
 
@@ -167,3 +177,57 @@ log through the commands gives a J-state by O1 and O2.
     audio write; the commit order always satisfies (a); the purge job leaves no row of a deleted child in any schema
   - *Golden*: GS-CONSENT-01
   - *Formal*: SHOULD: `formal/family/ConsentCutoff.tla` (locks as a mutex model, Apalache inductiveness)
+
+### FAM-P2 · Child data reaches only the processors the guardian was shown
+
+- **Kind**: process (`ChildGate`; the processor registry; every outbound adapter that sends a child's data out of the
+  service: the model gateway, the speech adapters, the vision adapter, the notification adapters, partner benchmark
+  harnesses)
+- **Enforced by**: `GateToken.permits(entry, purpose)` checked by each outbound adapter in the request's own transaction
+  before sending; immutable, content-addressed registry entries; re-consent (`UpdateConsent`) for any changed disclosure;
+  the adapters' startup check of their endpoint against their entry (FAM-D11)
+- **P**: every transfer of a child's data to an external processor is made under a token whose consent was `Granted` at
+  the transfer, whose scopes include the scope the purpose needs, and whose disclosure contains the exact registry entry
+  of that processor (processor, legal entity, country or region, endpoint, purpose, data categories): no child's data goes
+  to a processor, a country or a purpose the guardian was not shown and did not accept (PIPA Article 28-8 transfers abroad
+  included).
+- **CTI**: registry entries editable in place: an entry (speech vendor X, United States, recognition) that guardians
+  accepted is edited to (vendor X, another country) when the vendor moves its processing. Before the edit P holds (every
+  transfer matched an accepted entry); after it the next transfer goes to a country no guardian accepted, while the
+  adapter still finds "its" entry in the disclosure, violating P.
+- **S**: **S1** registry entries are immutable and identified by the hash of their content; a change is a new entry
+  (registry rows are written only by reviewed platform migrations); **S2** `disclosure` is the set of entry hashes the
+  guardian accepted, and changing it is a consent event (`UpdateConsent`, epoch + 1, FAM-I1 (c)); **S3** each outbound
+  adapter is constructed with exactly one entry and has no method that sends child data without a token, and it calls
+  `permits` with a token obtained in the same transaction or request (import contract: child-data types are accepted only
+  by adapter methods that take a `GateToken`); **S4** tokens are not reused across transactions (FAM-P1 S2); **S5** at
+  startup each adapter compares its configured endpoint and region with its entry, and a mismatch stops the process.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
+- **Proof**:
+  - *Init (O1)*: no transfer.
+  - *Consecution (O2)*: *transfer by adapter `a`*: by S3 it happens only after `permits(entry(a), purpose)` held on a
+    token from this transaction (S4), so the consent was `Granted`, the scope present and `hash(entry(a)) ∈ disclosure`;
+    by S1 that hash names exactly the content the guardian accepted, and by S5 the adapter really sends to that entry's
+    endpoint and region, so the transfer matches P. *Registry change*: creates a new entry (S1); an adapter reconfigured
+    with it finds its hash in no existing disclosure and refuses until the guardian re-consents (S2). *Re-consent,
+    revocation, scope removal*: change the gate under its exclusive lock; tokens obtained afterwards carry the new values
+    (A2, FAM-P1). *Crash*: an interrupted transfer is retried with a new token and re-checked. Lease, ledger and block
+    commands change none of the values `permits` reads.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: the disclosure is part of the gate's consent log; replay by FAM-I1's standard
+    argument; registry entries are never upcast in place (S1).
+- **Evidence**:
+  - *Property*: `FAM-P2/pt-init`; `FAM-P2/pt-step` (states: registry entries, gates with disclosures, adapters with entries
+    and tokens; any transfer, registry change, re-consent, revocation, crash); `FAM-P2/pt-trace` (random interleavings with
+    vendor region changes and scope removals; a recording fake processor checks that every transfer it receives was
+    permitted when it was made)
+  - *Mutants*: `FAM-P2/mu-1` the adapter checks the processor's name, not the entry hash (an in-place region change
+    passes); `FAM-P2/mu-2` a token cached across a re-consent; `FAM-P2/mu-3` a new adapter (the vision benchmark harness)
+    sends child data without a token; `FAM-P2/mu-4` the startup endpoint check skipped
+  - *Unit*: `permits` refuses an entry outside the disclosure and a purpose outside the scopes; a consent without the
+    `vision` scope refuses the vision adapter
+  - *Integration*: against PostgreSQL: consents with disclosure v1 and a registry entry v2 for the same vendor in another
+    region: transfers refused until re-consent; the model gateway in record mode with a recording fake processor; the
+    import contract that child-data types reach adapters only with a token
+  - *Golden*: GS-CONSENT-04
+  - *Formal*: n/a

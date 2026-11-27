@@ -27,7 +27,8 @@ description: "Tasks of the evaluation context"
 - [ ] T020 [P] EVL-I1 evidence: property suite, mutants `mu-1`…`mu-2` in `tests/property/evaluation/test_versions.py`
 - [ ] T021 [P] EVL-I2 evidence: property suite, mutants `mu-1`…`mu-3`, concurrent-verdict integration test in
   `tests/property/evaluation/test_run_completeness.py`
-- [ ] T022 [P] EVL-I3 evidence: property suite, mutants `mu-1`…`mu-4`, full T0/T1 run integration test in
+- [ ] T022 [P] EVL-I3 evidence: property suite (with capability validations), mutants `mu-1`…`mu-5`, full T0/T1 run
+  integration test in
   `tests/property/evaluation/test_gate.py`
 - [ ] T023 [P] EVL-I4 evidence: property suite, mutants `mu-1`…`mu-3`, calibration-job integration test in
   `tests/property/evaluation/test_eligibility.py`
@@ -35,6 +36,8 @@ description: "Tasks of the evaluation context"
   `tests/property/evaluation/test_review_blinding.py`
 - [ ] T025 [P] EVL-P1 evidence: property suite, mutants `mu-1`…`mu-3`, staging dry-run deploy test in
   `tests/integration/evaluation/test_release_gate.py`
+- [ ] T027 [P] EVL-I6 evidence: property suite, mutants `mu-1`…`mu-4`, adapter-configuration and release-pinning
+  integration tests in `tests/property/evaluation/test_capability.py`
 - [ ] T026 [P] EVL-P2 evidence: property suite with shuffled completions, mutants `mu-1`…`mu-3`, T1-twice integration test
   in `tests/integration/evaluation/test_replay.py`
 
@@ -54,6 +57,11 @@ description: "Tasks of the evaluation context"
 - [ ] T038 Run report (FR-EVL-10)
 - [ ] T039 Child-simulator realism study with educators (EVL-D6); blocked on EVL-Q1
 - [ ] T040 Reverse coverage over the scenario YAML files: every `hard.invariant` names an existing invariant id
+- [ ] T041 [US6] `CapabilityBenchmark` aggregate, benchmark runner and report; thresholds fixed first (FR-EVL-13,
+  EVL-D12; EVL-Q5)
+- [ ] T042 [US7] Korean EFL personas, Korean-accented synthetic voices for T3, glossed bilingual calibration items
+  (FR-EVL-4, FR-EVL-14, EVL-D13)
+- [ ] T043 Technical-track capability report for the fundraising review (SC-EVL-7)
   (SC-EVL-1), in the code mode of `tools/check_invariants.py` (the catalog-level check already runs in artifact mode)
 
 ### Final phase

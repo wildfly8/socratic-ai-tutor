@@ -51,9 +51,11 @@ Each task writes `pt-init`, `pt-step`, `pt-trace` in `tests/property/tutoring/`,
   `tests/property/tutoring/test_hint_ladder.py`
 - [ ] T024 [P] TUT-I5 evidence (hint versus answer): property suite over the full grid, mutants `mu-1`…`mu-4` in
   `tests/property/tutoring/test_reveal_discipline.py`
-- [ ] T025 [P] TUT-I6 evidence (concealment): property suite, metamorphic properties of `leaks`, mutants `mu-1`…`mu-4`,
-  WF5 over the seed plans in `tests/property/tutoring/test_concealment.py`
-- [ ] T026 [P] TUT-I7 evidence (learned-set soundness): property suite, mutants `mu-1`…`mu-4`, outbox-equals-log test in
+- [ ] T025 [P] TUT-I6 evidence (concealment): property suite, metamorphic properties of `leaks` (including Hangul
+  transliterations followed by particles), mutants `mu-1`…`mu-5`, WF5 over the seed plans in
+  `tests/property/tutoring/test_concealment.py`
+- [ ] T026 [P] TUT-I7 evidence (learned-set soundness and the evidence grade): property suite with responses of both
+  grades, mutants `mu-1`…`mu-6`, outbox-equals-log test with grades, the upcaster of pre-grade events in
   `tests/property/tutoring/test_learned.py`
 - [ ] T027 [P] TUT-I8 evidence (five recovery items): property suite checking `resume(s)` after every step, mutants
   `mu-1`…`mu-4`, stored-projection test in `tests/property/tutoring/test_resume_context.py`
@@ -114,6 +116,18 @@ Each task writes `pt-init`, `pt-step`, `pt-trace` in `tests/property/tutoring/`,
 - [ ] T074 [US9] Timeouts, refusals and guard failures routed to the fallback (TUT-P3)
 - [ ] T075 [US10] Due reviews in the assembler (FR-TUT-2)
 - [ ] T076 [P] [US1] Picture-card events for the client (FR-TUT-17); blocked on TUT-Q3 (owner)
+- [ ] T077 [US11] Evidence grade in the matcher (`Confident`, `Doubtful`) from the recognizer's confidence and tolerance
+  bands, the item's Korean-transfer pronunciations (`003` CUR-D11), the grade on `ResponseRecorded` and `QuestionResolved`
+  in `src/arkacademy/tutoring/application/understanding.py` (FR-TUT-4, TUT-D7, TUT-D18; thresholds TUT-Q7)
+- [ ] T078 [P] [US11] The bilingual stop-phrase floor in `src/arkacademy/tutoring/application/stop_floor.py` with the
+  educators' English and Korean lists (FR-TUT-12, TUT-D20)
+- [ ] T079 [US11] First-language support: the classifier prompt for Korean and code-switched answers (Korean meaning →
+  `Partial`), approved L1 lines quoted verbatim in hint and re-explanation intents, `l1Support` plan parameter
+  (FR-TUT-20, TUT-D19; TUT-Q6)
+- [ ] T080 [US13] Questions outside the lesson: the acknowledgement-and-hand-off intent and its fallback texts; the
+  grounding check consumed from `005` (FR-TUT-19, TUT-D21, SAF-I2)
+- [ ] T081 [P] The realizer's `LearnerContext` built only from the session's `LearnerScope` (PLT-P2), with the canary sweep
+  of `009` T021
 
 ### Final phase: Polish and cross-cutting
 
@@ -121,10 +135,18 @@ Each task writes `pt-init`, `pt-step`, `pt-trace` in `tests/property/tutoring/`,
 - [ ] T091 Explainability fields of FR-TUT-15 asserted in golden T1
 - [ ] T092 Plan "As built and measurements" entry and quickstart numbers after the first end-to-end run
 
+## Later (after `010-vision`'s gate opens; not in the pilot build)
+
+- [ ] T095 Perception cues: the policy's check-in preference, and the signal non-interference invariant (the envelope,
+  `learned`, the ladder, `frus` and the evidence are equal with and without cues) with its proof, differential property
+  test and mutants, as an amendment of this context (FR-TUT-21, TUT-D22)
+
 ## Done
 
 - [x] 2026-11-27 T000 Spec-time model check of data-model §2–§8 in `formal/tutoring/` (TUT-I1–I10, S-P3.1, O4):
   24,000 random lessons clean; 34 curated mutants applied to the model, all killed (TUT-2026-11-27 b)
+- [x] 2026-11-27 T000b Model check re-run with the evidence grade (TUT-I7 (a), (d), S7.2; mutants `TUT-I7/mu-5`,
+  `mu-6`): 24,000 random lessons (six seeds of 4,000; about 703,000 accepted commands) clean, and 2,000 more with `STRICT_TERMINAL=1`; 36 curated mutants applied to the model, 36 killed (`TUT-I7/mu-5` and `mu-6` included) (TUT-2026-11-27 c)
 
 ## Verification before closing a change
 

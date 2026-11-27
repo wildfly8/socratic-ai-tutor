@@ -39,15 +39,16 @@ scenarios T0–T3 (`007-evaluation`)
 
 ## Constitution check
 
-- [ ] Child data only with consent; minimization; every utterance guarded; guards fail closed; no dark patterns (I)
+- [ ] Child data only with consent under the family's law and only to disclosed processors; minimization; learner isolation; every utterance guarded; guards fail closed; no dark patterns (I)
 - [ ] A dated amendment in the owning context's spec, approved before code; the change stays inside the boundary (II)
 - [ ] Every new or changed invariant has its proof (P, CTI, S, J, O1–O5) and its evidence; `tools/check_invariants.py` passes (III)
-- [ ] Moves are decided by the deterministic envelope and policy; models sit behind ports with timeouts and fallbacks (IV)
+- [ ] Moves are decided by the deterministic envelope and policy; models and partners sit behind ports and anti-corruption layers with timeouts, fallbacks and configuration hashes (IV)
 - [ ] The event store is authoritative; command ids are deterministic; the lesson resumes at every crash point (V)
-- [ ] The golden scenarios, rubric and outcome metrics the change affects are updated (VI)
-- [ ] No new input modality without the vision gate (VII)
+- [ ] The capability benchmarks, golden scenarios, rubric and outcome metrics the change affects are updated (VI)
+- [ ] No new input modality or deployment mode without a capability benchmark and the value experiment (VII)
 - [ ] Telemetry carries no transcript, audio or personal information (VIII)
 - [ ] No unrequested framework, database, broker, cloud service or partner (IX)
+- [ ] Uncertain observations are never recorded as facts; reports and claims are computed from evidence; no unsupported content presented as authoritative (X)
 
 ## As built and measurements (newest first)
 

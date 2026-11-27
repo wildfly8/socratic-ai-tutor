@@ -1,6 +1,6 @@
 # Contract: voice protocol
 
-**Owner**: `006-voice` (co-owned with `001-tutoring` for the internal channel) · **Last amended**: 2026-11-27 (VOX-2026-11-27)
+**Owner**: `006-voice` (co-owned with `001-tutoring` for the internal channel) · **Last amended**: 2026-11-27 (VOX-2026-11-27 b)
 
 ## Tablet ↔ gateway (WebSocket over TLS)
 
@@ -19,10 +19,10 @@
 | Direction | Message | Fields |
 |---|---|---|
 | gateway → tutoring | `connection_opened` | `session_id`, `connection_id` (the API commits `ResumeSession`; epoch returned) |
-| gateway → tutoring | `transcript_final` | `session_id`, `connection_id`, `epoch`, `utterance_id`, `text` (redacted at the edge), `asr_confidence`, `at` |
+| gateway → tutoring | `transcript_final` | `session_id`, `connection_id`, `epoch`, `utterance_id`, `text` (redacted at the edge), `hypotheses [{text (redacted), confidence}]` (n-best, calibrated, VOX-D10), `asr_confidence` (of the top hypothesis), `languages_detected`, `at` |
 | tutoring → gateway | `ack` | `utterance_id` (after `RecordResponse` committed or found applied) |
 | tutoring → gateway | `speak` | `session_id`, `event_id`, `text`, `verdict {text_hash, policy_version, kind}` |
-| tutoring → gateway | `keyterms` | `session_id`, `terms[]` (target, variants, distractors of the open question) |
+| tutoring → gateway | `keyterms` | `session_id`, `terms[]` (target, variants, Korean-transfer pronunciations, distractors of the open question) |
 | tutoring → gateway | `fence` | `session_id`, `epoch` (connections with a smaller epoch close) |
 | gateway → tutoring | `connection_closed` | `session_id`, `connection_id`, `reason` (the API may commit `PauseSession(Disconnected)`) |
 

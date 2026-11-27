@@ -1,6 +1,6 @@
 # Research: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 Each entry: the question, the decision, the alternatives and why they lost. Decisions are cited by label in spec.md and
 plan.md.
@@ -47,7 +47,10 @@ its distractors (`006-voice`); a deterministic matcher over the item's variants 
 tolerance and "re-ask" otherwise, never "wrong". The speech bake-off (`006-voice` VOX-Q1) measures target-word accuracy on
 consented recordings of four-to-six-year-olds and on a licensed children's speech corpus. The cost of a false "Correct"
 (a word not yet learned is confirmed) is lower than that of a false "wrong" (a child is discouraged after a right answer),
-and the later independent check (TUT-D8) catches the former.
+and the later independent check (TUT-D8) catches the former. Amended (TUT-2026-11-27 c): the benefit of the doubt applies
+to the conversation, not to the record. A near match on a doubtful transcript is confirmed, but graded `Doubtful` and
+never counted as learned (R11). For the Korean pilot the recognizer and the matcher must also handle Korean-accented
+English (R10), so the bake-off's test set is Korean four-to-six-year-olds speaking English (`006-voice` VOX-D10).
 
 ## R6. Which model writes the words, and how fast? → `claude-opus-5-5` at low effort, measured (TUT-D15, TUT-Q2)
 
@@ -75,11 +78,16 @@ fast mode, against the latency budget; changing the realization model is the own
 - *Expected effect*: vocabulary interventions for young children show substantial average effects (Marulis and Neuman,
   2010, a meta-analysis), which is why `008-outcomes` can test learning against held-out words in a short pilot.
 
-## R8. Vision → not in the MVP core; behind a gate (`008-outcomes` OUT-D6)
+## R8. Vision → not in the MVP core; behind a gate (`010-vision`, `008-outcomes` OUT-D6)
 
 A camera adds privacy exposure for children (images of the child and the home), latency, and consent scope. Its plausible
 value for vocabulary is narrow (concrete nouns: "show me something red"). The MVP is voice-only, with at most a curated
-picture shown, and `008-outcomes` defines the experiment and the thresholds that would admit camera input.
+picture shown, and `008-outcomes` defines the experiment and the thresholds that would admit camera input. The owner's
+strategy (2026-11-27) names a vision partner (Nuance Lab) for visual context such as body language. Body language is
+ambiguous: looking away does not mean confusion. So a visual signal is an *observation* with a confidence, never an
+*interpretation* recorded as fact; at most it prompts the tutor to ask (TUT-D22). `010-vision` holds the partner's
+anti-corruption layer, the observation language without mental-state labels (VIS-I1), and the capability benchmark that
+must pass before any use (`007-evaluation` EVL-I6).
 
 ## R9. Why not let the model decide when to hint or reveal? → because then it could only be evaluated, never guaranteed (TUT-D4)
 
@@ -89,10 +97,36 @@ by golden scenarios, not a property of the code. With the envelope in the domain
 the hard invariants are proved once and tested by property and mutation suites. Flexibility lives inside the envelope:
 the policy can grow (and later be learned) without touching the guarantees.
 
+## R10. Korean children learning English (EFL) → English tutor, Korean only where it helps (TUT-D19, TUT-D20)
+
+The pilot's learners are Korean five-year-olds in Ark Academy's English programme (`008-outcomes` OUT-D3). Three things
+follow. *Pronunciation*: Korean speakers transfer their phonology to English: an epenthetic vowel after final consonants
+("브레이브" /beureibeu/ for *brave*), /r/–/l/ and /f/–/p/ merges, /v/ → /b/, /z/ → /dʒ/. The matcher needs these as
+accepted pronunciations per item, approved by educators (`003-curriculum` CUR-D11), on top of child substitutions.
+*First language*: young EFL learners answer in their first language when they know the meaning but not the English word;
+recognizing that ("용감한" for *brave*) as partial understanding, rather than a wrong answer, keeps the child engaged, and
+an approved Korean meaning cue can be the second hint. Generated Korean is avoided: the guards' readability checks and
+the rubric are calibrated for English, and educators approve every Korean line. *Code-switching and stopping*: answers
+mix languages ("용감한, brave!"), and "stop" may come in Korean ("그만할래"), so the stop floor and the classifier handle
+both. Concealment must also cover Hangul transliterations and loanwords ("바나나" is *banana*), which say the word.
+
+## R11. Evidence under uncertainty → observations carry their confidence; facts need evidence (TUT-D7, TUT-D18, constitution X)
+
+A recognizer's transcript, a classifier's label and a camera's cue are observations, each with a confidence. Pedagogical
+*actions* may act on uncertain observations when acting wrongly is cheap (confirming a probably-right answer, giving a
+hint, asking "are you still there?"). *Records* (learned words, mastery, guardian reports, outcome metrics) are claims of
+fact, and a claim needs evidence that is good enough. Hence the split: the child gets the benefit of the doubt in the
+conversation, while the record keeps the grade and counts only confident, independent recall. The cost is that some
+genuinely learned words are counted later, after a confident recall in a later check or review; that delay is the
+price of a report that never claims progress the evidence does not show (`002-learner-progress` LRN-I4).
+
 ## Accepted limitations
 
 - A review word may be said by the tutor before its check in the same lesson (it is concealed only while its check is
   open); cueing is possible but rare, and the cost of tracking it was judged higher than its value.
-- Concealment is lexical: a synonym is not a leak by design.
+- Concealment is lexical: a synonym, or a Korean gloss of the word, is not a leak by design (a Hangul transliteration
+  is).
+- Doubtful recalls are not counted, so the learned set can lag behind what the child knows when recognition is poor; the
+  share of doubtful grades is reported (SC-TUT-7) and tracked as a recognition problem, not hidden.
 - Invariants hold relative to the recorded classification; the classifier's accuracy is measured by `007-evaluation`
   (understanding accuracy on GS-ASR and labelled transcripts), not proved.

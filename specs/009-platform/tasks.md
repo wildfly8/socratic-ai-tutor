@@ -32,6 +32,8 @@ description: "Tasks of the platform context"
 
 ### Phase 3: Invariant evidence (tests first)
 
+- [ ] T021 [P] PLT-P2 evidence: property suite over two households with siblings, mutants `mu-1`…`mu-4`, forced-RLS
+  integration tests, the canary sweep and the migration lint in `tests/integration/platform/test_learner_isolation.py`
 - [ ] T020 [P] PLT-P1 evidence: property suite with generated child-data values, mutants `mu-1`…`mu-4`, canary-audit
   integration test through a real collector in `tests/integration/platform/test_telemetry_redaction.py`
 
@@ -48,7 +50,7 @@ description: "Tasks of the platform context"
 
 ### Phase 5: Environments and deploy
 
-- [ ] T040 Environments dev, staging, pilot and secrets per process; blocked on PLT-Q1
+- [ ] T040 Environments dev, staging, pilot (in a Korean region) and secrets per process; blocked on PLT-Q1
 - [ ] T041 Deploy job with the release-gate check (EVL-P1) and the owner's approval step; the pilot accepts only the job's
   identity (FR-PLT-7)
 - [ ] T042 Backups with point-in-time recovery and the monthly restore drill (FR-PLT-9, SC-PLT-3)
@@ -56,7 +58,12 @@ description: "Tasks of the platform context"
 
 ### Final phase
 
-- [ ] T090 Cost exports per route and per lesson for `008` SC-OUT-9
+- [ ] T090 Cost exports per route, processor, lesson and active learner-month for `008` SC-OUT-9 (PLT-D14)
+- [ ] T014 Scope types, RLS helpers and the migration lint in `src/arkacademy/platform/scope/` and `db/` (FR-PLT-11,
+  PLT-D12)
+- [ ] T015 The processor registry and the startup endpoint check in `src/arkacademy/platform/processors/` (FR-PLT-12,
+  PLT-D13)
+- [ ] T016 Inference geography per route in the model gateway (FR-PLT-5, PLT-D11); blocked on PLT-Q4
 
 ## Done
 

@@ -26,7 +26,8 @@ description: "Tasks of the curriculum context"
 
 - [ ] T020 [P] CUR-I1 evidence: property suite, mutants `mu-1`…`mu-3`, unit and import integration tests in
   `tests/property/curriculum/test_course.py`
-- [ ] T021 [P] CUR-I2 evidence: property suite, mutants `mu-1`…`mu-4`, publication integration test in
+- [ ] T021 [P] CUR-I2 evidence: property suite with licences, Korean lines and transliterations, mutants `mu-1`…`mu-6`,
+  publication integration test in
   `tests/property/curriculum/test_publication.py`
 - [ ] T022 [P] CUR-I3 evidence: property suite, mutants `mu-1`…`mu-2`, trigger integration test in
   `tests/property/curriculum/test_immutability.py`
@@ -41,7 +42,12 @@ description: "Tasks of the curriculum context"
   `src/arkacademy/curriculum/application/retrieval.py` (FR-CUR-5)
 - [ ] T033 [US1] MVP course content: 18 words in sets A, B, C, 9 plans and assessment pictures in `content/curriculum/`;
   blocked on CUR-Q2 (pictures) and CUR-Q3 (educators)
-- [ ] T034 [P] [US4] Partner anti-corruption layer `src/arkacademy/curriculum/adapters/partner.py`; blocked on CUR-Q1
+- [ ] T034 [P] [US4] Ark Academy anti-corruption layer `src/arkacademy/curriculum/adapters/ark_import.py`; blocked on
+  CUR-Q1
+- [ ] T035 [US6] Source and licence on assets, the `admits` table, the licence check at publication (FR-CUR-8, CUR-D9)
+- [ ] T036 [US7] Hangul transliterations and loanword forms in `LeakSpec` and `leaks` (eojeol-initial match), Korean-transfer
+  pronunciations, with their generators and educator review (FR-CUR-1, CUR-D11)
+- [ ] T037 Korean L1 lines per graded step, bilingual approval (FR-CUR-9, CUR-D10; wording `001` TUT-Q6)
 
 ### Final phase
 

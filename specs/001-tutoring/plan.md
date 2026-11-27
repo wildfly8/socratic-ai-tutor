@@ -1,6 +1,6 @@
 # Plan: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 The plan of a bounded context is amended, not replaced: a change adds a dated entry to "As built and measurements" and
 updates "Decisions in force".
@@ -14,7 +14,7 @@ The domain decisions TUT-D1 to TUT-D11 are in [spec.md](./spec.md); research and
 | TUT-D12 | LangGraph `StateGraph`, one thread per session (`thread_id` = session id), `PostgresSaver` (`langgraph-checkpoint-postgres`) on schema `tutoring_cp`, durability `sync`; the child's turn is the resume value of an `interrupt()` in the `ingest` node | Checkpointed turn-taking with the library's own interrupt mechanism; `sync` narrows the window between a node's effects and its checkpoint (the proofs do not rely on it: TUT-P2 holds with any durability) |
 | TUT-D13 | Repository = decide-in-transaction: load the stream at its version, `decide`, append with an expected-version check and the unique `(session_id, cmd_id)`, write the outbox rows, all in one transaction (with the child gate's share lock, FAM-P1) | A1 and A2 of the proofs; outbox atomicity (LRN-P1, SAF-P1) |
 | TUT-D14 | Checkpoints are an operational cache: a job deletes a session's thread (`delete_thread`) 24 hours after `SessionClosed`; deletion of a child's data purges `tutoring` and `tutoring_cp` | Checkpoints hold drafts and unredacted fragments the store does not keep; minimization (constitution I) |
-| TUT-D15 | Model routing through `platform.model_gateway`: realization `claude-opus-5-5`, `output_config.effort` `low`, structured output `{text}`, the session's stable prefix (persona, rules, frozen plan assets) prompt-cached, server-side refusal fallbacks on, then the domain fallback; understanding and its classifiers `claude-haiku-5-5` with thinking disabled and structured output; no sampling parameters (not supported by current models); US inference, zero data retention | The default model of the constitution, at the effort level that fits a two-sentence turn; the cheaper model only where a classifier sits in the latency path; the bake-off of TUT-Q2 decides whether Opus keeps the realization |
+| TUT-D15 | Model routing through `platform.model_gateway`: realization `claude-opus-5-5`, `output_config.effort` `low`, structured output `{text}`, the session's stable prefix (persona, rules, frozen plan assets) prompt-cached, server-side refusal fallbacks on, then the domain fallback; understanding and its classifiers `claude-haiku-5-5` with thinking disabled and structured output, prompted for English and Korean input; no sampling parameters (not supported by current models); the inference geography and processor of `009-platform` PLT-D11 (US-pinned on the Claude API with zero data retention by default, disclosed to Korean guardians as a transfer abroad, FAM-P2); no message threads on child-data routes | The default model of the constitution, at the effort level that fits a two-sentence turn; the cheaper model only where a classifier sits in the latency path; the bake-off of TUT-Q2 decides whether Opus keeps the realization |
 | TUT-D16 | `guard_in` runs in parallel with `understand`; the output guard runs on the whole draft before the commit | Hides the input guard's latency; TUT-P1 at utterance granularity |
 | TUT-D17 | An inactivity job pauses a lesson after two silent prompts (FR-TUT-11) and ends a paused lesson after 7 days (`Abandoned`) | FR-TUT-10, FR-TUT-11; lessons do not stay open forever |
 
@@ -32,8 +32,9 @@ src/arkacademy/tutoring/
 │   ├── service.py           # start, pause, resume, end (child-gate co-transactions, FAM-D3)
 │   ├── assembler.py         # LessonAssembler: course (003), due reviews (002), held-out (008) → SessionPlan
 │   ├── ids.py               # deterministic command ids (TUT-D3)
+│   ├── stop_floor.py        # the bilingual stop-phrase floor (TUT-D20)
 │   ├── turn_graph.py        # the LangGraph graph of contracts/turn-graph.md
-│   ├── understanding.py     # matcher (lexeme variants, child-tolerant phonetic distance) + classifier port
+│   ├── understanding.py     # matcher (lexeme variants, child and Korean-transfer pronunciations, evidence grade) + classifier port
 │   └── realization.py       # move intents, prompt assembly, schema, attempts, fallback selection
 ├── adapters/
 │   ├── pg_event_store.py    # TUT-D13
@@ -73,7 +74,9 @@ child's data runs as the owner role (`004-family` FAM-P1).
 **Testing**: pytest; Hypothesis stateful machines for the aggregate and for the turn graph with crash injection; mutmut on
 `tutoring/domain` (≥ 90 %) and `tutoring/application` (≥ 80 %); PostgreSQL through testcontainers; golden T0–T3
 
-**Constraints**: latency budget below; no transcript in telemetry; whole utterances only (TUT-D5)
+**Constraints**: latency budget below; no transcript in telemetry; whole utterances only (TUT-D5); English realization
+with approved Korean lines only (TUT-D19); every read of learner data under the session's `LearnerScope` (PLT-P2); every
+model call to a processor disclosed in the guardian's consent (FAM-P2)
 
 **Latency budget** (proposed, p50, from the end-of-speech decision to the first audio; measured per turn as
 `turn.latency` spans, `009-platform`):
@@ -97,8 +100,8 @@ child's data runs as the owner role (`004-family` FAM-P1).
 | TUT-I3 | `session.py` (`RecordResponse` guard), `envelope.py` | every phase × prompt kind; matching and foreign `pid` | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
 | TUT-I4 | `envelope.py` (8c, 8d), `evolve` | `q.hint ∈ 0..H`, `q.redirects ∈ 0..R`, any pending classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
 | TUT-I5 | `envelope.py` (8a–8d order) | the grid hint × redirects × frustration × classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
-| TUT-I6 | `envelope.py` (`forbidden`), `shared.lexicon.leaks` | introduced sets consistent with the log; texts with injected variants | `mu-1`…`mu-4` | WF5 over the published seed plans | — |
-| TUT-I7 | `evolve` (`Confirm`), `plan.py` (WF2) | every step of plans with review words | `mu-1`…`mu-4` | outbox equals log evidence | — |
+| TUT-I6 | `envelope.py` (`forbidden`), `shared.lexicon.leaks` | introduced sets consistent with the log; texts with injected variants and Hangul transliterations | `mu-1`…`mu-5` | WF5 over the published seed plans | — |
+| TUT-I7 | `evolve` (`Confirm`), `RecordResponse` grade guard, `plan.py` (WF2) | every step of plans with review words; responses of both grades | `mu-1`…`mu-6` | outbox equals log evidence, with grades; upcaster of pre-grade events | `formal/tutoring/` spec-time model |
 | TUT-I8 | `evolve`, `resume.py` | every phase, before and after resumes | `mu-1`…`mu-4` | projection of the stored log | — |
 | TUT-I9 | `envelope.py` (rule 2), §5 time | near and past the budget, pending stops | `mu-1`…`mu-4` | budget timer with a fake clock | — |
 | TUT-I10 | `evolve`, `envelope.py` (rule 1) | an unsafe response pending in every phase | `mu-1`…`mu-3` | gate safety block in the same transaction | — |
@@ -108,18 +111,26 @@ child's data runs as the owner role (`004-family` FAM-P1).
 
 ## Constitution check
 
-- [x] Child data only with consent (FAM-D3 at start); minimization (redacted transcripts, checkpoint deletion TUT-D14); every utterance guarded (TUT-P1); fail-closed output guard (SAF-I2); no persuasion to continue (TUT-I9) (I)
+- [x] Child data only with consent (FAM-D3 at start) and only to disclosed processors (FAM-P2); minimization (redacted transcripts, checkpoint deletion TUT-D14); learner isolation of the realizer's context (PLT-P2); every utterance guarded (TUT-P1); fail-closed output guard with grounding (SAF-I2); no persuasion to continue (TUT-I9) (I)
 - [x] Context created on the owner's request of 2026-11-27, inside its boundary; other contexts reached through their contracts (II)
 - [x] Every invariant has its proof and evidence plan; `tools/check_invariants.py` passes on the artifacts (III)
 - [x] Moves decided by the deterministic envelope and policy; models behind ports with timeouts and fallbacks (IV)
 - [x] Event store authoritative; deterministic command ids; crash-point matrix (V)
 - [x] Golden scenarios listed per invariant and in `007-evaluation` (VI)
-- [x] Voice only; the picture card is optional output, not a new input modality (VII)
+- [x] Voice only; the picture card is optional output, not a new input modality; the camera stays behind `010-vision`'s gate (VII)
 - [x] Telemetry carries ids and timings, no transcript (VIII)
 - [x] One service, one database; LangGraph is the only orchestration framework (IX)
+- [x] Evidence before authority: only the deterministic matcher says `Correct`, with an evidence grade; only confident, independent recall is learned (TUT-I7); no improvised answers outside the lesson (TUT-D21); perception cues can only prompt a question (TUT-D22) (X)
 
 ## As built and measurements (newest first)
 
+### 2026-11-27 · TUT-2026-11-27 c (evidence grade, model check re-run)
+
+No product code yet. `formal/tutoring/lesson_model.py` now carries the evidence grade of data-model §4 and §7 (a grade
+exactly on `Correct`; `learned` only for `Correct(0, Confident)` in a check); `check_lesson_model.py` checks TUT-I7 (a)
+against confident recalls, the new (d) (the published grade is the confirmed response's) and S7.2, with malformed
+commands (a `Correct` without a grade, a grade on another class) that must be rejected; `mutants.py` adds `TUT-I7/mu-5`
+and `TUT-I7/mu-6`. Results on 2026-11-27: 24,000 random lessons (six seeds of 4,000; about 703,000 accepted commands) clean, and 2,000 more with `STRICT_TERMINAL=1`; 36 curated mutants applied to the model, 36 killed (`TUT-I7/mu-5` and `mu-6` included).
 ### 2026-11-27 · TUT-2026-11-27 b (spec-time model check)
 
 No product code yet. The model of [data-model.md](./data-model.md) was transcribed into `formal/tutoring/lesson_model.py`

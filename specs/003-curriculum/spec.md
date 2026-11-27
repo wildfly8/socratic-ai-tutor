@@ -1,19 +1,22 @@
 # Context: Curriculum
 
-**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (CUR-2026-11-27: context created for the January 2027 MVP proposal)
+**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (CUR-2026-11-27 b: the owner's strategy analysis: Ark Academy's curriculum, licences, Korean learners)
 
 ## 1. Boundary
 
 - **Purpose**: What is taught, with which words and materials: the course, its lesson plans, the word items (child-friendly
   explanations, concept-story and hint seeds, fallback texts, pictures, leak specs), their educator review and
-  publication, the retrieval of approved materials for a lesson, and the anti-corruption layer to a partner curriculum.
-  Users: educators (authoring and review), `001-tutoring` (assembly, realization, fallbacks), `008-outcomes` (word sets and
-  assessment pictures), `007-evaluation` (scenario plans).
+  publication, the retrieval of approved materials for a lesson, and the anti-corruption layers to content sources: Ark
+  Academy's proprietary curriculum (the product's main source) and, later and only under a written agreement, MIT's Day of
+  AI materials for AI literacy (CUR-D9). Users: educators (Ark Academy's teachers, authoring and review),
+  `001-tutoring` (assembly, realization, fallbacks), `008-outcomes` (word sets and assessment pictures), `007-evaluation`
+  (scenario plans).
 - **In scope**: the `Course`, `LessonPlan` and `CurriculumItem` aggregates; authoring and import; the review workflow with
   approvals bound to content hashes; publication (completeness, leak and readability checks, `005`'s pre-approval of every
   text); immutable published versions; the retrieval port (structured by step for the MVP, semantic by interests later);
-  the shared-kernel module `arkacademy.shared.lexicon` (`LeakSpec`, `leaks`), whose semantics this context owns; the MVP
-  word set.
+  the shared-kernel module `arkacademy.shared.lexicon` (`LeakSpec`, `leaks`, including Hangul transliterations), whose
+  semantics this context owns; each asset's source and licence; Korean first-language lines (CUR-D10); Korean-transfer
+  pronunciations (CUR-D11); the MVP word set.
 - **Out of scope**: lesson behaviour → `001-tutoring`; safety judgement of texts → `005-safety` (this context asks for it at
   publication); progress → `002-learner-progress`; assessment procedure → `008-outcomes` (this context supplies its
   pictures and word sets); the partner's own systems → outside this repository.
@@ -26,7 +29,10 @@
 | Term | Meaning here |
 |---|---|
 | Item | One word to teach, at a version: lexeme, variants, spelled-out form, allow-patterns, child-friendly explanation, example sentences, concept-story seeds, hint seeds (3 levels), fallback texts, pronunciation tolerance, optional picture, age band |
-| Leak spec | The part of an item that defines `leaks(text, item)`: variants, the spelled-out form, allow-patterns for homographs ("kind of") |
+| Leak spec | The part of an item that defines `leaks(text, item)`: variants, the spelled-out form, allow-patterns for homographs ("kind of"), and Hangul transliterations and loanword forms ("브레이브", "바나나") |
+| Source, licence | Where an asset comes from (`ark` for Ark Academy's curriculum, `mit-day-of-ai`, `in-house`) and the licence under which this product uses it, part of the asset's hashed content (CUR-D9) |
+| L1 line | An approved Korean line attached to a step: an instruction or a meaning cue, quoted verbatim by `001` when the plan's `l1Support` is `hints` (CUR-D10) |
+| Korean-transfer pronunciation | An accepted pronunciation of the word as Korean children commonly say it (an added vowel, /r/–/l/, /f/–/p/, /v/–/b/), approved by educators (CUR-D11) |
 | Lesson plan | An ordered set of steps over 2–3 new words, with a fallback text for every move each step can produce; versioned |
 | Course | The ordered lesson plans of an age band, with prerequisites between words |
 | Asset | A text or picture attached to an item or step; `usage` is `teaching` or `assessment` (assessment pictures are never used in teaching) |
@@ -44,7 +50,8 @@
 | `007-evaluation` | Upstream: scenarios use published plans | `curriculum.contracts` |
 | `008-outcomes` | Supplier of the assessed word sets (A, B) and the assessment pictures | `curriculum.contracts.AssessmentAssets` |
 | `009-platform` | Customer of the database, the CLI runtime and deploy | `platform.db` |
-| Partner curriculum (outside) | Anti-corruption layer: partner content is translated into draft items, never published without review | [contracts/curriculum-api.md](./contracts/curriculum-api.md) |
+| Ark Academy curriculum (outside this repository) | Anti-corruption layer: Ark Academy's lesson materials (format pending CUR-Q1) are translated into draft items with source `ark`, never published without review | [contracts/curriculum-api.md](./contracts/curriculum-api.md) |
+| MIT Day of AI (outside, potential) | Anti-corruption layer, later: AI-literacy materials (CC BY-NC-SA 4.0, noncommercial) enter as drafts and can be published only with a recorded written agreement (CUR-D9, CUR-Q5) | [contracts/curriculum-api.md](./contracts/curriculum-api.md) |
 
 ## 3. Current model (as of 2026-11-27)
 
@@ -59,16 +66,22 @@ Proposed; nothing is built.
    published mid-lesson or while the lesson is paused. `CUR-I3`; GS-RES-06.
 3. **The tutor gets only approved materials (P1).** The realizer's retrieval returns approved teaching assets of the
    pinned version only, never a draft, never an assessment picture. `CUR-P1`.
-4. **Partner content enters as draft (P2).** A partner update arrives through the anti-corruption layer as draft items and
-   changes nothing that is published.
+4. **Ark Academy content enters as draft (P1).** Ark Academy's materials for the pilot level arrive through the
+   anti-corruption layer as draft items with source `ark`, are reviewed by Ark Academy's educators and change nothing that
+   is published.
 5. **Prerequisites stay sane (P3).** A prerequisite that would create a cycle, or put a word before its prerequisite in
    the course order, is refused. `CUR-I1`.
+6. **A licence blocks publication (P2).** A plan that includes a Day of AI asset (CC BY-NC-SA 4.0) cannot be published in
+   this paid product until a written agreement is recorded. `CUR-I2`.
+7. **A transliteration is a leak (P1).** A Korean hint that writes the word in Hangul ("브레이브") blocks publication, while
+   the Korean meaning ("용감한") does not. `CUR-I2`; GS-LEAK-05.
 
 ### Requirements
 
 - **FR-CUR-1**: an item carries the fields of the ubiquitous language; its leak spec is generated from a lexicon of
   inflections and edited by educators; `leaks(text, item)` normalizes (Unicode NFKC, case-fold, punctuation) and matches
-  whole-word variants and the spelled-out form, except inside allow-patterns.
+  whole-word variants and the spelled-out form, except inside allow-patterns, and matches a Hangul transliteration at the
+  start of a Korean word (eojeol) whatever particle follows ("바나나를", "브레이브한") (CUR-D11).
 - **FR-CUR-2**: a plan version has, for every step and every move the step can produce in `001`'s envelope, a fallback
   text; for graded steps: a question, hints for levels 1–3, a reveal with an echo invitation, a confirmation.
 - **FR-CUR-3**: publication refuses unless every text has an educator approval for its current hash and a `Preapproved`
@@ -79,8 +92,13 @@ Proposed; nothing is built.
 - **FR-CUR-5**: `retrieve(plan_ref, step, k)` returns approved teaching assets of the pinned version: in the MVP the step's
   attached assets, filtered by the learner's interests when variants exist; semantic retrieval over approved assets
   (pgvector) is P2 behind the same port (CUR-Q4).
-- **FR-CUR-6**: partner content is imported through the anti-corruption layer as draft items and assets, with its source
-  recorded; nothing is published automatically.
+- **FR-CUR-6**: content from Ark Academy (and later Day of AI) is imported through its anti-corruption layer as draft items
+  and assets, with source and licence recorded; nothing is published automatically.
+- **FR-CUR-8**: publication also requires every asset's licence to admit the course's commercial use (CUR-D9), every Korean
+  line to be approved by a bilingual educator (CUR-D10), and every item's accepted pronunciations to include the
+  Korean-transfer variants the educators approved for it (CUR-D11).
+- **FR-CUR-9**: the MVP course's level matches the pilot cohort (Ark Academy's placement); each graded step of a plan whose
+  `l1Support` is `hints` has an approved Korean meaning cue and a Korean re-explanation line.
 - **FR-CUR-7**: the MVP course (CUR-D1) and its assessment pictures exist and are published before the pilot.
 
 ### Aggregates and invariants
@@ -88,7 +106,7 @@ Proposed; nothing is built.
 | Aggregate or process | Invariant | Statement (one line) |
 |---|---|---|
 | `Course` | CUR-I1 | The prerequisite graph is acyclic and the course order respects it |
-| `LessonPlan` | CUR-I2 | Published means complete, leak-free, readable and approved for the exact content |
+| `LessonPlan` | CUR-I2 | Published means complete, leak-free (Hangul transliterations included), readable, licensed for commercial use and approved for the exact content |
 | `LessonPlan` | CUR-I3 | A published version's content never changes |
 | Publication, index, retrieval | CUR-P1 | Retrieval returns only approved teaching assets of the pinned version |
 
@@ -98,12 +116,15 @@ Proofs and evidence: [invariants.md](./invariants.md).
 
 | Label | Decision | Why (and the alternatives rejected) |
 |---|---|---|
-| CUR-D1 | MVP course: 18 Tier Two words for ages 4–6 chosen by educators, in three sets of six: A and B (balanced for difficulty, assessed in the pilot's counterbalanced design) and C (practice, not assessed); 9 lesson plans of 2 words each, plus 3 review-heavy plans | `008-outcomes` needs two balanced assessed sets; Tier Two words are where instruction matters most (`001` research R7) |
+| CUR-D1 | MVP course: 18 words from Ark Academy's young-learner curriculum at the pilot cohort's level, chosen by Ark Academy's educators, in three sets of six: A and B (balanced for difficulty, assessed in the pilot's counterbalanced design, and not taught in the cohort's Ark Academy classes during the pilot, `008` OUT-D11) and C (practice, not assessed); 9 lesson plans of 2 words each, plus 3 review-heavy plans; useful general words (Tier Two, such as *brave*) where the level allows, concrete everyday words otherwise (amended CUR-2026-11-27 b) | `008-outcomes` needs two balanced assessed sets; the words must fit what Korean five-year-olds in Ark Academy's programme can understand in an English story (`001` research R7, R10) |
 | CUR-D2 | Publication needs an educator approval per text hash and a `Preapproved` verdict per text hash | Fallbacks are spoken without a live guard (TUT-P1 relies on pre-approval); approvals bound to hashes cannot be carried over to edited text (CUR-I2's CTI) |
 | CUR-D3 | Versions are immutable once published; sessions pin plan id, version and content hash | Resume and evaluation must see exactly what the child saw (TUT-P2, EVL-P2) |
-| CUR-D4 | Partner content enters only as drafts through the anti-corruption layer | A partner's change must never alter a published lesson |
+| CUR-D4 | Content from any source outside this repository (Ark Academy, Day of AI) enters only as drafts through its anti-corruption layer | A source's change must never alter a published lesson |
 | CUR-D5 | Retrieval: structured by step in the MVP; semantic retrieval later, behind the same port; both confined to approved teaching assets of the pinned version | The MVP's materials per step are few; a vector index earns its place when interest-specific variants multiply (constitution IX) |
 | CUR-D6 | Assessment pictures are separate assets (`usage = assessment`) and never retrieved for teaching | A test must measure the word, not memory of a picture seen in the lesson |
+| CUR-D9 | Every asset records its source and licence as part of its hashed content; publication requires `admits(licence, agreement, commercial)` from a fixed table: Ark Academy's proprietary licence admits it; MIT Day of AI materials (CC BY-NC-SA 4.0, noncommercial) only with a recorded written agreement; anything unknown never | The product is paid (`008` OUT-D12); Day of AI's terms forbid commercial use without permission, so a "potential partnership" is not a licence (owner's analysis, 2026-11-27) |
+| CUR-D10 | Korean first-language lines (instructions, meaning cues, re-explanations) are curriculum assets like any text: authored by Ark Academy's educators, approved by a bilingual educator per hash, pre-approved by `005`, leak-checked | `001` quotes them verbatim (TUT-D19); no Korean is generated |
+| CUR-D11 | The leak spec includes the word's Hangul transliterations and loanword forms, and the pronunciation list its Korean-transfer variants, both proposed by a generator and approved by educators | For a Korean child, "바나나" says *banana* (concealment, TUT-I6); "브레이브" is a right answer said with a Korean accent (TUT-D7) |
 
 Technical decisions CUR-D7 to CUR-D8 are in [plan.md](./plan.md).
 
@@ -117,15 +138,24 @@ Technical decisions CUR-D7 to CUR-D8 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
-- **CUR-Q1**: the partner curriculum provider, its API and licence · owner · blocks FR-CUR-6 (the MVP course is authored
-  in-house if no partner is chosen in time).
+- **CUR-Q1**: Ark Academy's curriculum materials for the pilot level: their format and export, and the licence under
+  which this product uses them (the owner's own content, or an agreement between Ark Academy and the product's company) ·
+  owner · blocks FR-CUR-6 and the pilot course (otherwise authored in-house by Ark Academy's educators in YAML).
 - **CUR-Q2**: source and licence of the pictures · owner · blocks FR-CUR-7.
-- **CUR-Q3**: the educators who author and review (at least two, early-childhood qualified) · owner · blocks SC-CUR-1 and
-  `007-evaluation`.
+- **CUR-Q3**: the educators who author and review: Ark Academy's teachers (at least two, early-childhood qualified, at least
+  one bilingual in Korean and English as lead) · owner · blocks SC-CUR-1 and `007-evaluation`.
 - **CUR-Q4**: the embedding provider for semantic retrieval (P2) · owner · blocks nothing in the MVP.
+- **CUR-Q5**: a partnership with MIT's Day of AI for AI-literacy content (for children and for parents), and its terms for
+  a paid product · owner · blocks nothing in the MVP (AI literacy is a later subject).
 
 ## 5. History (newest first)
 
+- **2026-11-27** · CUR-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
+  artifacts and analysis accordingly", with "Proprietary curriculum from Ark Academy, plus a potential partnership with
+  MIT's 'Day of AI' program" and Korea first · the content source is Ark Academy's curriculum (CUR-D1, CUR-D4 amended,
+  CUR-Q1, CUR-Q3); licences become part of publication (CUR-D9) and Day of AI materials need a written agreement
+  (CC BY-NC-SA 4.0); Korean first-language lines (CUR-D10); Hangul transliterations in the leak spec and Korean-transfer
+  pronunciations (CUR-D11); CUR-I2 strengthened (mutants `mu-5`, `mu-6`); FR-CUR-8, FR-CUR-9 · proposed (no code)
 - **2026-11-27** · CUR-2026-11-27 context created · owner request (2026-11-27), as for `001-tutoring` ("curriculum
   retrieval", "external partner adapters") · boundary, model, invariants CUR-I1 to CUR-I3 and CUR-P1 with their proofs and
   evidence, decisions CUR-D1 to CUR-D8 · proposed (no code)

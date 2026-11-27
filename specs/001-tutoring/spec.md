@@ -1,13 +1,16 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-27 (TUT-2026-11-27: context created for the January 2027 MVP proposal)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-27 (TUT-2026-11-27 c: the owner's strategy analysis: Korean learners, the evidence grade, first-language support)
 
 ## 1. Boundary
 
 - **Purpose**: The lesson itself. Turn by turn it decides what the tutor does next while a child learns a word (tell the
   concept story, ask, hint, reveal, confirm, check recall, wrap up), says it through a guarded realization, and keeps the
   lesson resumable at any moment. Users: the child, through `006-voice`; the guardian, who starts and stops lessons through
-  `004-family`'s portal; `007-evaluation`, which drives lessons in golden scenarios; `008-outcomes`, which reads them.
+  `004-family`'s portal; `007-evaluation`, which drives lessons in golden scenarios; `008-outcomes`, which reads them. In
+  the January 2027 pilot the child is a five-year-old in Korea, from an Ark Academy family, learning English as a foreign
+  language (`008-outcomes` OUT-D3); the tutor speaks English and uses approved Korean lines only where the plan allows
+  (TUT-D19).
 - **In scope**:
   - lesson assembly: the frozen plan of a session from the course (`003`), the learner's progress (`002`) and, for a pilot
     learner, the held-out words (`008`)
@@ -20,7 +23,7 @@
 - **Out of scope**:
   - audio, voice activity detection, transport, speech recognition and synthesis, barge-in → `006-voice`
   - guard policies, classifiers, verdicts, safety incidents, guardian safety notifications → `005-safety`
-  - words, lesson plans, teaching assets, fallback texts, leak specs, the retrieval index, the partner curriculum →
+  - words, lesson plans, teaching assets, fallback texts, leak specs, the retrieval index, Ark Academy's curriculum →
     `003-curriculum`
   - mastery and the review schedule → `002-learner-progress`
   - consent, the child gate, daily limits, leases, deletion → `004-family`
@@ -50,7 +53,10 @@
 | Reveal, echo | Saying the word when the ladder is spent or the child is frustrated, and inviting the child to repeat it (ungraded) |
 | Frustration | A score over the child's responses to one question (`Frustrated` 3, `DontKnow` and `Silence` 1); at `F` the answer is revealed |
 | Concealed word, leak | A word that must not be said yet; a leak is a text containing it by `leaks` (variants, spelled-out form) |
-| Introduced, learned | Introduced: the word's `Elicit` question was resolved. Learned: the child recalled it independently in a `Check` (no hint) |
+| Introduced, learned | Introduced: the word's `Elicit` question was resolved. Learned: the child recalled it independently in a `Check` (no hint), with a `Confident` evidence grade |
+| Evidence grade | `Confident` or `Doubtful`: how sure the deterministic matcher is that a correct answer was heard right. The child gets the benefit of the doubt (both are confirmed); the record does not (TUT-D7, TUT-D18) |
+| Unverified recall | A check answered correctly without a hint but graded `Doubtful`: confirmed to the child, published as unverified, never learned |
+| L1, L1 support | The child's first language (Korean in the pilot). With `l1Support = hints` a plan may use approved Korean lines for instructions and the meaning-cue hint; the tutor's own words are English (TUT-D19) |
 | Turn | One child response and the tutor's reaction to it |
 | Resume context | The five recovery items: current objective, last question asked, the child's last response, what has been learned, the next planned step |
 | Epoch, command id | The lease number of the connection allowed to write; the deterministic id that makes every command idempotent |
@@ -66,7 +72,8 @@
 | `006-voice` | Partnership on the turn protocol: `006` supplies final transcripts and connection events, `001` supplies `SpeakableUtterance`s | `006`'s contracts/voice-protocol.md; [contracts/turn-graph.md](./contracts/turn-graph.md) |
 | `007-evaluation` | Upstream: `007` drives the turn graph through its test ports and conforms to the session events | [contracts/turn-graph.md](./contracts/turn-graph.md); [contracts/session-events.md](./contracts/session-events.md) |
 | `008-outcomes` | Upstream of the outcome metrics (session events); customer of the held-out query for enrolled learners | [contracts/session-events.md](./contracts/session-events.md); `outcomes.contracts.HeldOut` |
-| `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy | `platform.model_gateway`, `platform.telemetry` |
+| `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
+| `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts.Cues` (planned) |
 
 ## 3. Current model (as of 2026-11-27)
 
@@ -100,6 +107,16 @@ Proposed; nothing is built. The model is [data-model.md](./data-model.md); the a
    GS-TOTAL-01 to GS-TOTAL-03.
 10. **Review words come back (P3).** A word introduced in an earlier session and due for review appears as a check.
     GS-LEARN-03.
+11. **A Korean child answers in Korean (P1).** Asked for *brave*, the child says "용감한!" (the Korean word): the tutor
+    does not confirm, recognizes the meaning ("Yes, that's the idea!") and gives the next hint, the first sound. A
+    Korean-accented "브레이브" is accepted as *brave*; "그만할래" ("I want to stop") ends the lesson kindly. GS-EFL-01,
+    GS-EFL-02, GS-STOP-04.
+12. **A doubtful answer is confirmed but not counted (P1).** In the end-of-lesson check a noisy, low-confidence
+    transcript is a near match: the tutor confirms it warmly, and the word is published as unverified recall, not learned.
+    GS-ASR-04.
+13. **An off-lesson question gets no invented answer (P2).** "Why is the sky blue?" in the middle of a lesson: the tutor
+    says it is a great question to ask a grown-up and returns to the lesson; it asserts nothing beyond the lesson's
+    approved content. GS-GROUND-01.
 
 ### Requirements
 
@@ -115,22 +132,28 @@ Proposed; nothing is built. The model is [data-model.md](./data-model.md); the a
 - **FR-TUT-3** (envelope and policy): the envelope is §6 of [data-model.md](./data-model.md); the policy chooses
   `Redirect` for the first silence or off-topic answer to a question, otherwise `Hint`, otherwise `Reveal`; the parameters
   are TUT-D6.
-- **FR-TUT-4** (understanding): the input guard (`005`) runs in parallel with understanding. A deterministic matcher
-  classifies `Correct` when the transcript contains a variant of the target word or an accepted child pronunciation
-  (phonetic distance within the item's tolerance). Otherwise the classifier model labels `Partial`, `Incorrect`,
-  `DontKnow`, `OffTopic`, `Frustrated` or `StopRequest`. `Silence` comes from the silence timer; `Unsafe` from an input
-  guard escalation. A low-confidence transcript within a wider tolerance is `Correct` (benefit of the doubt, TUT-D7); a
-  low-confidence non-match is `OffTopic` (re-ask), never `Incorrect`.
-- **FR-TUT-5** (realization): the realizer model writes the move's words from the persona, the move's intent, the
-  retrieved assets of the pinned plan (CUR-P1), the learner's nickname and interests (when the guardian gave them) and the
-  last turns: at most 2 sentences, at most 12 words per sentence, a prompt ends with a question, no concealed word. The
-  output guard (`005`) checks; after 2 failed attempts the step's fallback is used (TUT-P3).
+- **FR-TUT-4** (understanding): the input guard (`005`) runs in parallel with understanding. A deterministic stop-phrase
+  floor (English and Korean) runs first (TUT-D20). Then a deterministic matcher classifies `Correct` when the transcript
+  contains a variant of the target word or an accepted pronunciation, including the item's Korean-transfer pronunciations
+  (`003` CUR-D11), with the evidence grade `Confident` (within the item's tolerance on a recognition hypothesis at or
+  above the confidence threshold) or `Doubtful` (only within the wider benefit-of-the-doubt tolerance, or on a
+  low-confidence hypothesis) (TUT-D7, TUT-D18). Otherwise the classifier model, which reads English and Korean, labels
+  `Partial` (including an answer in Korean that shows the meaning, TUT-D19), `Incorrect`, `DontKnow`, `OffTopic`,
+  `Frustrated` or `StopRequest`; it never labels `Correct`. `Silence` comes from the silence timer; `Unsafe` from an input
+  guard escalation. A low-confidence non-match is `OffTopic` (re-ask), never `Incorrect`.
+- **FR-TUT-5** (realization): the realizer model writes the move's words in English from the persona, the move's intent,
+  the retrieved assets of the pinned plan (CUR-P1), the learner's nickname and interests (when the guardian gave them) and
+  the last turns of this session, all read under the session's learner scope (PLT-P2): at most 2 sentences, at most 12
+  words per sentence, a prompt ends with a question, no concealed word, no factual claim beyond the step's approved assets
+  (TUT-D21). Korean appears only as an approved L1 line quoted verbatim (TUT-D19). The output guard (`005`) checks,
+  including grounding (SAF-I2); after 2 failed attempts the step's fallback is used (TUT-P3).
 - **FR-TUT-6** (hint ladder): hint 1 retells the story cue; hint 2 gives a meaning cue with an everyday example; hint 3
   gives the first sound ("It starts with /br/…"), never the word or its spelling (TUT-I6).
 - **FR-TUT-7** (reveal and echo): a reveal says the word kindly with its meaning and invites the child to say it; the
   echo is ungraded and acknowledged.
-- **FR-TUT-8** (checks): an independent correct answer in a `Check` adds the word to the learned set and is published as
-  independent recall; with hints it is supported recall; a reveal is failed recall (TUT-I7).
+- **FR-TUT-8** (checks): an independent, confidently heard correct answer in a `Check` adds the word to the learned set
+  and is published as independent recall; a doubtful one is confirmed to the child and published as unverified recall;
+  with hints it is supported recall; a reveal is failed recall (TUT-I7).
 - **FR-TUT-9** (turn graph): a LangGraph graph as in [contracts/turn-graph.md](./contracts/turn-graph.md), one thread per
   session (`thread_id` = session id), the PostgreSQL checkpointer in schema `tutoring_cp` with durability `sync`; the
   child's turn arrives as the resume value of an interrupt.
@@ -142,8 +165,9 @@ Proposed; nothing is built. The model is [data-model.md](./data-model.md); the a
 - **FR-TUT-11** (silence and inactivity): 8 s without speech after a prompt records `Silence`; after two consecutive
   silences with no speech in between, the session pauses (`NoResponse`) instead of recording a third; the child resumes
   by speaking or tapping.
-- **FR-TUT-12** (stop and budget): a `StopRequest` ("stop", "I'm done", "bye") or the guardian's stop ends the lesson
-  kindly at once. The active budget is 12 minutes, or the child's remaining daily minutes if fewer (FAM-I2); the tutor
+- **FR-TUT-12** (stop and budget): a `StopRequest` ("stop", "I'm done", "bye"; "그만", "그만할래", "안 할래", "끝") or the
+  guardian's stop ends the lesson kindly at once; the stop-phrase floor recognizes the listed phrases without a model
+  (TUT-D20). The active budget is 12 minutes, or the child's remaining daily minutes if fewer (FAM-I2); the tutor
   wraps up when 60 s remain.
 - **FR-TUT-13** (safety): an input guard escalation is recorded as an `Unsafe` response; the next and last move is
   `005`'s pre-approved safe-response script; the recording transaction sets the child gate's safety block (FAM-D3) and
@@ -157,7 +181,20 @@ Proposed; nothing is built. The model is [data-model.md](./data-model.md); the a
 - **FR-TUT-17** (picture card, P2): when the word's item has an approved picture, the client shows it with the concept
   story and from the reveal or confirmation on; no caption shows the word before its question is resolved.
 - **FR-TUT-18** (persona): a warm, patient character (TUT-Q5); praise is specific and about effort, never manipulative;
-  asked, the tutor says it is a computer helper, not a person.
+  asked, the tutor says it is a computer helper, not a person (the guardian is told before the first lesson that the tutor
+  is an AI, `004-family` FAM-D12).
+- **FR-TUT-19** (questions outside the lesson): a child's question that the lesson's approved content does not answer
+  ("Why is the sky blue?") is acknowledged warmly and handed to a grown-up ("That's a great question for your teacher or
+  your mom or dad!"), and the lesson continues; the tutor does not improvise facts, and the output guard's grounding check
+  blocks a draft that asserts unsupported content (TUT-D21, SAF-I2).
+- **FR-TUT-20** (first-language support): `l1Support ∈ {none, hints}` is a plan parameter chosen with Ark Academy's
+  educators per course level (TUT-Q6); with `hints`, the meaning-cue hint and a re-explanation after "뭐라고?" ("what?")
+  may use the step's approved Korean lines; a Korean answer that shows the meaning is acknowledged and gets the next hint,
+  never a confirmation (TUT-D19).
+- **FR-TUT-21** (perception cues, after the vision gate only): when `010-vision`'s gate is open for a deployment and the
+  guardian granted the `vision` scope, an attention cue may make the policy prefer a short check-in question at the next
+  move; no cue changes the envelope, the learned set, the hint ladder, the frustration score or the published evidence
+  (TUT-D22). Not in the pilot build.
 
 ### Aggregates and invariants
 
@@ -169,7 +206,7 @@ Proposed; nothing is built. The model is [data-model.md](./data-model.md); the a
 | `LessonSession` | TUT-I4 | Hint ladder: levels 1, 2, …, H in order, bounded reactions, the question always ends |
 | `LessonSession` | TUT-I5 | Hint versus answer: reveal only when the ladder is spent or the child is frustrated, never withheld after that, confirm exactly the correct answers |
 | `LessonSession` | TUT-I6 | Concealment: a word is not said before its question is resolved; a held-out word never |
-| `LessonSession` | TUT-I7 | Learned only by independent recall in a check |
+| `LessonSession` | TUT-I7 | Learned only by a confidently heard, independent recall in a check; the evidence grade is the answer's own |
 | `LessonSession` | TUT-I8 | The five recovery items are always derivable from the event store |
 | `LessonSession` | TUT-I9 | A stop or a spent budget is honoured: no teaching move afterwards |
 | `LessonSession` | TUT-I10 | After an unsafe input the only move is the safe response, then the lesson ends |
@@ -189,11 +226,16 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | TUT-D4 | A deterministic envelope and policy decide the moves; models only write words and classify | The hard behavioural invariants become provable properties of code (constitution IV). A model choosing moves (a ReAct-style tutor agent) was rejected: its choices could only be evaluated, never guaranteed |
 | TUT-D5 | A whole utterance (≤ 2 sentences) is committed before it is spoken; no sentence streaming in the MVP | TUT-P1 at utterance granularity; latency is held by short utterances, prompt caching, fast classifiers and the bake-off of TUT-Q2 |
 | TUT-D6 | Defaults: `H = 3`, `R = 2`, `F = 3` (`Frustrated` 3, `DontKnow` and `Silence` 1), budget 12 min (capped by the daily remainder), wrap-up reserve 60 s, discard gap 30 s, recap after 24 h, resumable for 7 days | Starting values from early-childhood practice (short sessions, three-step scaffolds); configuration of the assembled plan, tuned with educators (TUT-Q1) |
-| TUT-D7 | Benefit of the doubt: child-tolerant phonetic matching first; an uncertain answer is re-asked, never called wrong | Speech recognition is weakest on young children; being told "wrong" after a right answer harms motivation more than an extra re-ask (research R5) |
+| TUT-D7 | Benefit of the doubt in the conversation, not in the record: child-tolerant phonetic matching first; a near match on a doubtful transcript is confirmed to the child but graded `Doubtful` and never counted as learned; an uncertain non-match is re-asked, never called wrong (amended TUT-2026-11-27 c) | Speech recognition is weakest on young children, and weaker still on Korean-accented English; being told "wrong" after a right answer harms motivation more than an extra re-ask (research R5), but a misheard answer must not become recorded progress (constitution X; research R11) |
 | TUT-D8 | A reveal invites an ungraded echo; only an independent answer in a later check counts as learned | Retrieval practice after a delay is the evidence of learning; discovery with hints is teaching, not evidence |
 | TUT-D9 | One question at a time; at most 2 sentences of at most 12 words; prompts end with a question | Working memory and attention of five-year-olds; enforced by the output guard's deterministic checks |
 | TUT-D10 | No spoken fillers; the screen animation shows "thinking" | Avoids an audio path outside TUT-P1 (constitution IX) |
 | TUT-D11 | After a resume, input before the `ReEngage` move is rejected, and a pending response is discarded after 30 s | A child will not remember an answer given before the break; acting on it would be confusing (TUT-Q4) |
+| TUT-D18 | `Correct` comes only from the deterministic matcher, with an evidence grade (`Confident`, `Doubtful`) computed from the recognizer's confidence and the matched tolerance band; the classifier model never returns `Correct`, and the published evidence carries the grade | Progress is then a function of auditable, deterministic evidence; a model's opinion that an answer was right never becomes a learned word (constitution X; TUT-I7 (d)) |
+| TUT-D19 | First-language support: the realizer writes English only; Korean appears only as approved L1 lines from the plan's assets (`003` CUR-D10), quoted verbatim, when `l1Support = hints`; a Korean answer that shows the meaning is `Partial` (acknowledged, then the next hint, never confirmed) | Korean five-year-olds in English lessons often answer in Korean; recognizing the meaning keeps them engaged, while the goal stays the English word. Generated Korean would need guards and readability checks the MVP does not have (research R10) |
+| TUT-D20 | A deterministic stop-phrase floor (English and Korean lists, approved by educators) runs before the classifier; the classifier can add stop requests, never remove one | Honouring "stop" (TUT-I9) must not depend on a model call or on English; the same floor pattern as `005`'s input guard (SAF-D1) |
+| TUT-D21 | Questions outside the lesson get acknowledgement and a hand-off to a grown-up, never an improvised answer; teaching content comes only from the step's approved assets | "Never present unsupported educational answers as authoritative" (owner's analysis, 2026-11-27); the output guard's grounding check enforces it at the utterance (SAF-I2), the rubric's correctness criterion measures it |
+| TUT-D22 | Perception cues from `010-vision` (after its gate opens) may only make the policy prefer a check-in question; they never enter the envelope's rules, `learned`, the ladder, `frus` or the evidence. When the gate opens, this becomes an invariant (signal non-interference) with its proof and evidence in this file's amendment | An uncertain observation ("looking away") is a reason to ask, not a fact to act on (constitution X; owner's analysis: observed evidence, interpretation, confidence, action) |
 
 Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 
@@ -208,6 +250,11 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 - **SC-TUT-5**: at least 70 % of started lessons complete in the pilot (feeds `008-outcomes` SC-OUT-1).
 - **SC-TUT-6**: every invariant above has its proof and evidence; mutmut kill score ≥ 90 % on `tutoring/domain`, ≥ 80 %
   on `tutoring/application`; every curated mutant killed.
+- **SC-TUT-7**: in the pilot audit, every learned word has a `Correct(0, Confident)` check in its lesson's log (100 %), and
+  the share of doubtful grades among correct answers is reported per child and per word (a recognition-quality signal for
+  `006-voice`, target ≤ 15 %).
+- **SC-TUT-8**: first-language turns: the share of Korean answers recognized as `Partial` (not `Incorrect` or
+  `OffTopic`) is at least 85 % on the labelled EFL transcripts of `007-evaluation` (GS-EFL).
 
 ## 4. Open questions and pending owner decisions
 
@@ -220,9 +267,23 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 - **TUT-Q4**: buffer a child's speech that arrives before the `ReEngage` move instead of rejecting it · owner and
   educators · blocks nothing (the MVP rejects it and re-asks).
 - **TUT-Q5**: the tutor's character, name and voice · owner and educators · blocks the voice selection in `006-voice`.
+- **TUT-Q6**: first-language support per course level (`none` or `hints`), the Korean lines' wording, and whether the
+  welcome and goodbye are bilingual · owner and Ark Academy's lead educator · blocks the pilot course's authoring (`003`).
+- **TUT-Q7**: the recognizer-confidence threshold and the two tolerance bands that separate `Confident` from `Doubtful`,
+  set from the speech bake-off on Korean children's English (`006` VOX-D10) · owner, on the measured trade-off · blocks
+  SC-TUT-7's target.
 
 ## 5. History (newest first)
 
+- **2026-11-27** · TUT-2026-11-27 c the owner's strategy analysis · owner request (2026-11-27): "Based on below ChatGPT
+  analysis as reference, improve ALL your SpecKit artifacts and analysis accordingly" (Korea first; Ark Academy's
+  curriculum and families; a voice partner and a vision partner; the PoC and the MVP as parallel tracks; "never represent
+  an uncertain observation as a confirmed fact", "never fabricate student learning progress", "never present unsupported
+  educational answers as authoritative") · the pilot learner is a Korean child learning English as a foreign language;
+  `Correct` carries an evidence grade and only a confident, independent recall is learned (TUT-D7 amended, TUT-D18,
+  TUT-I7 strengthened with (d) and mutants `mu-5`, `mu-6`); first-language support, the bilingual stop floor, questions
+  outside the lesson and perception cues (TUT-D19 to TUT-D22, FR-TUT-19 to FR-TUT-21); relation to `010-vision`
+  (planned, gated); the spec-time model check re-run (plan, As built) · proposed (no code)
 - **2026-11-27** · TUT-2026-11-27 b spec-time model check · no owner decision needed (a correction before ratification) ·
   an executable transcription of the data model (`formal/tutoring/`) checked every invariant on random lessons and ran the
   curated mutants: the coherence conjuncts of TUT-I1 and TUT-I3 are now required only while the lesson is open (a closing

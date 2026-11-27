@@ -1,10 +1,10 @@
 # Plan: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (OUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (OUT-2026-11-27 b)
 
 ## Decisions in force
 
-Domain decisions OUT-D1 to OUT-D8 are in [spec.md](./spec.md).
+Domain decisions OUT-D1 to OUT-D8 and OUT-D11 to OUT-D14 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -23,7 +23,8 @@ web/               # assessment screens, surveys
 ```
 
 **Metrics dashboard (descriptive, during the pilot)**: completion, resumption, return, independent use, latency, safety
-counts, cost; the learning endpoint is not computed before the snapshot (no interim analysis, FR-OUT-9).
+counts, cost per active learner-month; the learning endpoint and the willingness-to-pay result are not computed before
+the snapshot (no interim analysis, FR-OUT-9).
 
 ## Technical context
 
@@ -44,13 +45,14 @@ twice for determinism · **Constraints**: no metric from telemetry (OUT-D7); res
 
 ## Constitution check
 
-- [x] Research data only with the `research` scope and the child's assent (I)
+- [x] Research data only with the `research` scope and the child's assent, under Korean law; offers to families only on the owner's word (I)
 - [x] Context created on the owner's request of 2026-11-27 (II)
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] The decision is a deterministic function; models play no part (IV)
 - [x] Paused lessons are handled at window boundaries (V)
 - [x] Layer 3 here, with layers 1–2 as inputs (VI)
-- [x] The vision gate is defined, not built (VII); metrics from event logs only (VIII); one analysis package (IX)
+- [x] The vision gate is defined, not built, and needs a capability benchmark first (VII); metrics from event logs and billing exports only (VIII); one analysis package (IX)
+- [x] Willingness to pay measured by behaviour, existing revenue not counted, three kinds of evidence labelled (X)
 
 ## As built and measurements (newest first)
 

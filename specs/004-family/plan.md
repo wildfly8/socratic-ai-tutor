@@ -1,10 +1,10 @@
 # Plan: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27 b)
 
 ## Decisions in force
 
-Domain decisions FAM-D1 to FAM-D8 are in [spec.md](./spec.md).
+Domain decisions FAM-D1 to FAM-D8 and FAM-D11 to FAM-D13 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -16,8 +16,8 @@ Domain decisions FAM-D1 to FAM-D8 are in [spec.md](./spec.md).
 ```text
 src/arkacademy/family/
 ├── domain/        # household.py, child_gate.py (the commands of invariants.md)
-├── application/   # consent.py (VPC flow), gate_service.py (co-transactions, tokens), revocation.py (closes open lessons), purge.py
-├── adapters/      # pg_family.py, vpc.py (vendor ACL, pending FAM-Q1)
+├── application/   # consent.py (verification, disclosure, AI notice), gate_service.py (co-transactions, tokens, permits), revocation.py (closes open lessons), reconsent.py (FAM-D11), purge.py
+├── adapters/      # pg_family.py, verification.py (Korean identity verification or US VPC vendor ACL, pending FAM-Q1)
 └── contracts/     # ChildGate, GateToken, GuardianContact, deletion and safety_ack events
 web/               # parent portal: account, consent, child profile, limits, start and stop, safety acknowledgement, deletion
 ```
@@ -33,20 +33,22 @@ guardian contact details are personal data of the guardian and never reach telem
 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
-| FAM-I1 | `child_gate.py` consent commands | every consent state, scopes, epochs | `mu-1`…`mu-3` | VPC stub required | — |
+| FAM-I1 | `child_gate.py` consent commands | every consent state, scopes, epochs | `mu-1`…`mu-3` | verification stub required | — |
 | FAM-I2 | `child_gate.py` lease commands | ledgers near the limit, overruns | `mu-1`…`mu-3` | midnight-spanning lesson | — |
 | FAM-I3 | `child_gate.py` guards | leases and blocks in every combination | `mu-1`…`mu-3` | concurrent starts | — |
 | FAM-P1 | `gate_service.py` tokens, all repositories | gate status, writers with tokens, open lessons | `mu-1`…`mu-3` | revocation races with three writers; purge completeness | SHOULD |
+| FAM-P2 | `GateToken.permits`, every outbound adapter, the registry | registries, disclosures, adapters with entries and tokens | `mu-1`…`mu-4` | registry entry change versus old disclosures; recording fake processor; import contract | — |
 
 ## Constitution check
 
-- [x] Consent before data, cut-off after revocation, minimization (I)
+- [x] Consent before data under the family's jurisdiction (PIPA for the pilot), cut-off after revocation, minimization, transfers only to disclosed processors (FAM-P2), the AI notice (I)
 - [x] Context created on the owner's request of 2026-11-27; the one transaction exception is a labelled decision (II)
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] No model in this context (IV)
 - [x] Leases make resume device-independent (V)
 - [x] Golden scenarios GS-CONSENT, GS-SAFE-01, GS-RES-07 (VI)
-- [x] No new modality (VII); guardian and child data out of telemetry (VIII); no new infrastructure (IX)
+- [x] No new modality (VII; the `vision` scope exists for the gate, unused in the pilot); guardian and child data out of telemetry (VIII); no new infrastructure (IX)
+- [x] Disclosures state what is actually done with the data; no payment data held (X)
 
 ## As built and measurements (newest first)
 

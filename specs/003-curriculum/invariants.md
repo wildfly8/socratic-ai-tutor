@@ -1,6 +1,6 @@
 # Invariants: Curriculum
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (CUR-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (CUR-2026-11-27 b)
 
 ## The model
 
@@ -13,11 +13,16 @@
   versions, fallback texts per step and move, assets), `submittedHash`, `publishedHash`. An *approval* is `(assetId,
   contentHash, educatorId, at)`; a *pre-approval* is `005`'s `Preapproved` verdict for a text hash. Commands: `Edit`
   (guard: `Draft`), `Submit` (`Draft → InReview`, `submittedHash := hash(content)`), `Reject` (`InReview → Draft`),
-  `Publish` (`InReview → Published`, guard: `Complete ∧ Approved` evaluated on the current content, `publishedHash :=
+  `Publish` (`InReview → Published`, guard: `Complete ∧ Approved ∧ Licensed` evaluated on the current content, `publishedHash :=
   hash(content)`, and in the same transaction the retrieval index rows of CUR-P1), `Retire` (`Published → Retired`),
   `Fork` (a new `Draft` version copying a published one).
-- `Complete(content)`: FR-CUR-2 and FR-CUR-3's leak and readability checks. `Approved(content)`: every text's current
-  hash has an educator approval and a pre-approval.
+- `Complete(content)`: FR-CUR-2 and FR-CUR-3's leak and readability checks; the leak check uses each item's whole
+  `LeakSpec`, including its Hangul transliterations and loanword forms (CUR-D11). `Approved(content)`: every text's current
+  hash has an educator approval and a pre-approval, and every Korean line an approval by a bilingual educator (CUR-D10).
+  `Licensed(content, use)`: every asset's `source` (provider, licence, agreement reference) is part of its hashed content,
+  and `admits(licence, agreement, use)` holds for the course's use (`commercial` for every course of this product) by a
+  fixed table: `ark-proprietary` admits it; `CC-BY-NC-SA-4.0` (MIT Day of AI, CUR-D9) admits it only with a recorded
+  written agreement; an unknown licence admits nothing.
 
 **Assumptions**: **A1** the schema is written only through these commands (no other role has write grants); **A2** `hash`
 is SHA-256 over a canonical serialization; **A3** the pre-approval store is append-only (`005` SAF-I1).
@@ -55,23 +60,24 @@ published hashes unchanged (a published version is never upcast in place: a chan
   - *Golden*: n/a
   - *Formal*: n/a
 
-### CUR-I2 · Published means complete, leak-free, readable and approved
+### CUR-I2 · Published means complete, leak-free, readable, licensed and approved
 
 - **Kind**: aggregate (`LessonPlan`)
 - **Enforced by**: the guard of `Publish`; `Edit` only in `Draft`; approvals keyed by content hash
-- **P**: `status ∈ {Published, Retired}` ⇒ `Complete(content) ∧ Approved(content)`.
+- **P**: `status ∈ {Published, Retired}` ⇒ `Complete(content) ∧ Approved(content) ∧ Licensed(content, commercial)`.
 - **CTI**: approvals keyed by asset id instead of hash: an asset approved, then edited in `Draft`, re-submitted. The state
   in `InReview` satisfies P (nothing published); `Publish` finds an approval for the asset and publishes text no educator
   approved, violating P.
 - **S**: **S1** approvals and pre-approvals are keyed by content hash (A2, A3); **S2** `status ∈ {InReview, Published,
-  Retired}` ⇒ `hash(content) = submittedHash` (edits only in `Draft`); **S3** `Publish` evaluates `Complete ∧ Approved` on
-  the current content in its own transaction.
+  Retired}` ⇒ `hash(content) = submittedHash` (edits only in `Draft`); **S3** `Publish` evaluates `Complete ∧ Approved ∧
+  Licensed` on the current content in its own transaction; **S4** an asset's `source` and licence are part of its hashed
+  content, so a licence change is an edit (and needs a new approval), and `admits` is a fixed, versioned table.
 - **J**: P ∧ S1 ∧ S2 ∧ S3
 - **Proof**:
   - *Init (O1)*: a new version is `Draft`.
   - *Consecution (O2)*: `Edit` happens only in `Draft` (S2, P vacuous). `Submit` freezes the hash. `Reject` returns to
-    `Draft`. `Publish` succeeds only if `Complete ∧ Approved` holds for the current content (S3), whose hash is frozen (S2),
-    with approvals by hash (S1), so after it P holds. `Retire` keeps the content. Approvals and pre-approvals are never
+    `Draft`. `Publish` succeeds only if `Complete ∧ Approved ∧ Licensed` holds for the current content (S3), whose hash,
+    licences included (S4), is frozen (S2), with approvals by hash (S1), so after it P holds. `Retire` keeps the content. Approvals and pre-approvals are never
     removed (A3), so `Approved` stays true.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
@@ -79,10 +85,14 @@ published hashes unchanged (a published version is never upcast in place: a chan
   - *Property*: `CUR-I2/pt-init`; `CUR-I2/pt-step` (plan versions in every status with random approval sets, including
     stale-hash approvals; any command); `CUR-I2/pt-trace` (edit, submit, reject, approve, publish interleavings)
   - *Mutants*: `CUR-I2/mu-1` approvals looked up by asset id; `CUR-I2/mu-2` `Edit` allowed in `InReview`; `CUR-I2/mu-3` the
-    fallback leak check skipped for hint level 3; `CUR-I2/mu-4` the pre-approval check skipped
-  - *Unit*: one unapproved text blocks publication; a leaking hint blocks it; a 13-word sentence blocks it
+    fallback leak check skipped for hint level 3; `CUR-I2/mu-4` the pre-approval check skipped; `CUR-I2/mu-5` the licence
+    check skipped for imported assets (MIT Day of AI material published in a paid course without an agreement);
+    `CUR-I2/mu-6` the leak check ignores the Hangul transliterations
+  - *Unit*: one unapproved text blocks publication; a leaking hint blocks it; a 13-word sentence blocks it; a Korean hint
+    containing "브레이브" blocks it; a `CC-BY-NC-SA-4.0` asset blocks it, and with an agreement reference it publishes; a
+    Korean line without a bilingual educator's approval blocks it
   - *Integration*: publication against PostgreSQL with `005`'s pre-approval stub; the seed MVP course publishes
-  - *Golden*: GS-LEAK-02, GS-TOTAL-01
+  - *Golden*: GS-LEAK-02, GS-LEAK-05, GS-TOTAL-01
   - *Formal*: n/a
 
 ### CUR-I3 · Published content never changes

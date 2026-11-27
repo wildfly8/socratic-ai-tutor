@@ -41,7 +41,10 @@ description: "Tasks of the voice context"
 
 ### Final phase
 
-- [ ] T090 Speech bake-off and report (VOX-D3, SC-VOX-1); blocked on VOX-Q4 (consented recordings)
+- [ ] T090 Speech bake-off on Korean children's English and report, with calibration curves (VOX-D3, VOX-D10, SC-VOX-1,
+  SC-VOX-5); blocked on VOX-Q4 (consented recordings)
+- [ ] T092 [P] Group-audio PoC harness and report (FR-VOX-10, VOX-D11, SC-VOX-6); blocked on VOX-Q4, VOX-Q5
+- [ ] T093 Korean synthesis voice for approved lines (FR-VOX-9, VOX-D12)
 - [ ] T091 Latency spans for the gateway's stages (FR-VOX-8, SC-VOX-2)
 
 ## Done

@@ -1,6 +1,6 @@
 # Formal artifacts: tutoring
 
-**Owner**: `001-tutoring` (the runner is `009-platform`'s) · **Last amended**: 2026-11-27 (TUT-2026-11-27 b)
+**Owner**: `001-tutoring` (the runner is `009-platform`'s) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 ## Spec-time model check (Python, now)
 
@@ -11,8 +11,8 @@ oracle (differential tests: the production `LessonSession` and this model must a
 
 | File | What |
 |---|---|
-| `lesson_model.py` | State, `decide` (§5, §6), `evolve` (§7) of `LessonSession`, as written in the data model |
-| `check_lesson_model.py` | Random command sequences (valid and invalid, duplicates, re-executions, stale epochs, clock regressions, pauses, resumes, ends); after every accepted command it checks every state-predicate J of TUT-I1–I10, the history properties computed independently of the state's fields, S-P3.1, and O4 (replaying the log gives the same state) |
+| `lesson_model.py` | State, `decide` (§5, §6), `evolve` (§7) of `LessonSession`, as written in the data model, with the evidence grade of a `Correct` answer (TUT-2026-11-27 c) |
+| `check_lesson_model.py` | Random command sequences (valid and invalid, duplicates, re-executions, stale epochs, clock regressions, pauses, resumes, ends; `Correct` answers of both grades and malformed grades); after every accepted command it checks every state-predicate J of TUT-I1–I10, the history properties computed independently of the state's fields (TUT-I7 (d) included), S-P3.1, and O4 (replaying the log gives the same state) |
 | `mutants.py` | Applies the curated mutants of `invariants.md` to the model; every one must be killed |
 
 Run from the repository root:
@@ -25,9 +25,12 @@ python3 formal/tutoring/check_lesson_model.py 4000 500 1
 python3 formal/tutoring/mutants.py 1200 400
 ```
 
-Results on 2026-11-27: 24,000 random lessons clean; 34 curated mutants, 34 killed. The first run found a gap in the
-written proofs (coherence conjuncts false in terminal states reached by a closing move) and three equivalent curated
-mutants; both were corrected in `invariants.md` (TUT-2026-11-27 b).
+Results on 2026-11-27, after the evidence grade (TUT-2026-11-27 c): 24,000 random lessons clean (six seeds of 4,000,
+about 703,000 accepted commands), 2,000 more clean with `STRICT_TERMINAL=1`; 36 curated mutants, 36 killed, including
+`TUT-I7/mu-5` (a doubtful answer learned) and `TUT-I7/mu-6` (a confirmation that publishes `Confident` whatever the
+answer's grade). The first run of the day (TUT-2026-11-27 b, 34 mutants) found a gap in the written proofs (coherence
+conjuncts false in terminal states reached by a closing move) and three equivalent curated mutants; both were corrected
+in `invariants.md`.
 
 ## TLA+ model of resume (to do, MUST before the pilot)
 

@@ -1,6 +1,6 @@
 # Quickstart: Tutoring (validation walk-through)
 
-**Spec**: [spec.md](./spec.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 How to check this context once it is built. Commands that use tools not yet written name the task that creates them.
 No step uses real child data or a real child's voice.
@@ -19,7 +19,10 @@ No step uses real child data or a real child's voice.
 5. **Formal model.** `formal/tutoring/run.sh` (`009-platform` T032): Apalache reports `IndInv` inductive and `Init ⇒
    IndInv`; TLC finds no violation within the bounds.
 6. **Traceability.** `python3 tools/check_invariants.py` passes.
-7. **Manual resume demo (development stack, synthetic learner).** Start a lesson in the development web client, answer
+7. **Korean learner at the pipeline tier.** `uv run pytest tests/golden -k "EFL or GS-STOP-04 or GS-ASR-04"`: a Korean
+   answer gets a hint (`Partial`), a Korean-accented answer is confirmed, "그만할래" ends the lesson, and a doubtful
+   correct check is confirmed but published as unverified recall (synthetic utterances only).
+8. **Manual resume demo (development stack, synthetic learner).** Start a lesson in the development web client, answer
    the first question wrongly, kill the API container, restart it and reconnect: the tutor welcomes the child back and
    re-asks the same question at the same hint level; the session's events show one `ResponseRecorded` for the answer, a
    `SessionResumed` with epoch 2, then `ReEngage`.

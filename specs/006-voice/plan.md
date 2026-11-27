@@ -1,10 +1,10 @@
 # Plan: Voice
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (VOX-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (VOX-2026-11-27 b)
 
 ## Decisions in force
 
-Domain decisions VOX-D1 to VOX-D7 are in [spec.md](./spec.md).
+Domain decisions VOX-D1 to VOX-D7 and VOX-D10 to VOX-D12 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -18,15 +18,24 @@ src/arkacademy/voice/
 ├── domain/connection.py     # VoiceConnection (the model of invariants.md)
 ├── application/pipeline.py  # Pipecat: transport → VAD → ASR (keyterms) → redaction (005 rules) → turn delivery; speak → TTS → transport
 ├── application/channel.py   # internal channel to 001 (voice-protocol.md)
-├── adapters/asr_*.py, tts_*.py   # vendor anti-corruption layers (two each until the bake-off, VOX-Q1)
+├── adapters/asr_*.py, tts_*.py   # vendor anti-corruption layers (two each until the bake-off, VOX-Q1), each with its processor entry (FAM-P2)
+├── adapters/group_audio_kr.py    # the Korean research partner's group-audio service (PoC harness only, VOX-D11)
 └── adapters/audio_store.py  # AudioStore with GateToken (VOX-I3)
 web/                         # the talk screen (character states, tap-to-talk, picture card)
 ```
 
-**Speech bake-off** (before the release gate): 200 consented utterances from four-to-six-year-olds (VOX-Q4) and a licensed
-children's corpus; metrics: target-word accuracy with and without keyterm biasing, word error rate, final-transcript
-latency p50/p95, synthesis first-audio latency, naturalness rated by two educators, zero-retention and DPA terms, cost per
-lesson minute. Report in this plan's "As built and measurements".
+**Speech bake-off** (before the release gate): 300 consented utterances of Korean four-to-six-year-olds speaking English,
+including Korean-transfer pronunciations and code-switched answers (VOX-Q4), and a licensed children's corpus; metrics:
+target-word accuracy with and without keyterm biasing, word error rate, confidence calibration (reliability curve and the
+`Confident`/`Doubtful` trade-off of SC-VOX-5), final-transcript latency p50/p95, synthesis first-audio latency, naturalness
+of both voices rated by two educators (one bilingual), processing region, zero-retention and DPA terms, cost per lesson
+minute. Each candidate's result is a capability benchmark of `007-evaluation` (EVL-I6). Report in this plan's "As built
+and measurements".
+
+**Group-audio PoC** (technical track, December–January): consented classroom recordings at Ark Academy (VOX-Q4) through
+the Korean partner's service (VOX-Q5); metrics: diarization error rate, speaker-attributed word error rate on children,
+overlap handling, attribution confidence calibration, latency; result: capability benchmarks and a go or no-go note for a
+classroom roadmap (SC-VOX-6).
 
 ## Technical context
 
@@ -51,7 +60,8 @@ of FR-VOX-8; no audio or transcript in telemetry
 - [x] No model decides here; recognition and synthesis are behind ports with timeouts (IV)
 - [x] Stable utterance ids and fencing make resume exact (V)
 - [x] Golden T3 voice tier (VI)
-- [x] Voice only (VII); no audio or text in telemetry (VIII); WebSocket before WebRTC (IX)
+- [x] Voice only (VII; group audio stays a PoC); no audio or text in telemetry (VIII); WebSocket before WebRTC (IX)
+- [x] Confidences are calibrated and carried to `001`, so a doubtful transcript is never recorded as a confident answer; partner capabilities are claimed only from benchmarks (X)
 
 ## As built and measurements (newest first)
 

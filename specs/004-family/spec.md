@@ -1,17 +1,20 @@
 # Context: Family and consent
 
-**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (FAM-2026-11-27: context created for the January 2027 MVP proposal)
+**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (FAM-2026-11-27 b: the owner's strategy analysis: Korea first, processors disclosed, AI notice)
 
 ## 1. Boundary
 
-- **Purpose**: The family's account and the child's protections: guardians, child profiles, verifiable parental consent
-  and its scopes, daily limits, the **child gate** that every lesson and every child-data write passes (consent, safety
+- **Purpose**: The family's account and the child's protections: guardians, child profiles, verified guardian consent
+  under the law of the family's jurisdiction (Korea's Personal Information Protection Act for the pilot, COPPA in the US)
+  and its scopes, the disclosure of every processor and country the child's data goes to, the notice that the tutor is an
+  AI, daily limits, the **child gate** that every lesson and every child-data write passes (consent, safety
   block, one active lesson, daily minutes), the guardian's acknowledgement of safety incidents, and deletion. Users:
   guardians (the parent portal); `001-tutoring` (start, commit, close); `002`, `006`, `008` (consent scopes);
   `005-safety` (safety blocks and acknowledgements).
-- **In scope**: the `Household` aggregate (guardians, child profiles, limit settings, consent evidence) and the `ChildGate`
-  aggregate (consent status, scopes and epoch, safety blocks, the lease, the daily ledger); the verifiable parental consent
-  flow through a vendor adapter; the gate co-transactions (FAM-D3); deletion and its purge across contexts; the parent
+- **In scope**: the `Household` aggregate (guardians, child profiles, limit settings, consent evidence, entitlement) and
+  the `ChildGate` aggregate (consent status, scopes, disclosure and epoch, safety blocks, the lease, the daily ledger); the
+  consent flow with guardian verification through an adapter (FAM-D5), in Korean for the pilot; the semantics of the
+  processor registry (FAM-D11); the gate co-transactions (FAM-D3); deletion and its purge across contexts; the parent
   portal's account, consent, child profile, limits, lesson start and stop, safety acknowledgement and deletion screens.
 - **Out of scope**: lessons → `001-tutoring`; incident review and guardian safety emails → `005-safety`; the progress
   view → `002-learner-progress`; pilot enrollment → `008-outcomes` (it requires this context's research scope).
@@ -24,8 +27,11 @@
 |---|---|
 | Guardian | A parent or legal guardian with an account; the only person who consents, configures and acknowledges |
 | Child | A pseudonymous profile: `ChildId`, nickname, age band (4, 5, 6), optional interests from a fixed list. `001` and `002` call the child *learner* |
-| Verifiable parental consent (VPC) | Consent obtained by a method the COPPA Rule accepts (method and vendor: FAM-Q1), recorded with its evidence reference |
-| Scope | What the consent covers: `core` (lessons; required), `audio` (keeping raw audio for quality review; optional, off by default), `research` (pilot participation, with the child's assent) |
+| Verified guardian consent | Consent of the child's legal guardian, verified by a method the jurisdiction accepts: in Korea, the legal representative's consent for a child under 14 confirmed under PIPA Article 22-2 (for example mobile-phone or card verification); in the US, verifiable parental consent under the COPPA Rule (FAM-D5, FAM-Q1). Recorded with its evidence reference (`vpcRef`) |
+| Scope | What the consent covers: `core` (lessons; required), `audio` (keeping raw audio for quality review; optional, off by default), `research` (pilot participation, with the child's assent), `vision` (camera processing, only where `010-vision`'s gate is open; off by default, never in the pilot build) |
+| Disclosure | The processors, countries, purposes and data categories the guardian was shown and accepted (registry entry hashes); a change needs re-consent (FAM-D11, FAM-P2) |
+| AI notice | The statement, before the first lesson and in the portal, that the tutor is an AI system, what it does and what it does not do (FAM-D12) |
+| Entitlement | A household's access to lessons for a child: `pilot` (enrolled in the pilot) or `paid`; billing is Ark Academy's, not this product's (FAM-D13) |
 | Consent epoch | A counter raised on every consent change; a lesson started under one epoch cannot write under another |
 | Child gate | The per-child row every lesson start, every lesson commit and every child-data write locks: consent, scopes, epoch, safety blocks, lease, daily ledger |
 | Lease | The one active (or paused) lesson of a child |
@@ -40,9 +46,10 @@
 | `002-learner-progress` | Supplier of the child gate (share lock on evidence writes) and of the deletion event | `family.contracts.ChildGate`, `family.deletion` |
 | `005-safety` | Partnership on safety: `005` asks for a block through `001`'s co-transaction and notifies guardians with the contact this context supplies; this context records guardians' acknowledgements and tells `005` | `family.contracts.GuardianContact`, `family.safety_ack` |
 | `006-voice` | Supplier of the `audio` scope check for audio writes | `family.contracts.ChildGate` |
-| `008-outcomes` | Supplier of the `research` scope and the deletion event | `family.contracts.ChildGate`, `family.deletion` |
-| `009-platform` | Customer of the database, email delivery runtime, secrets and deploy | `platform.db` |
-| VPC vendor (outside) | Anti-corruption layer: the vendor's verification result is translated into a `vpcRef` | `family.adapters.vpc` (pending FAM-Q1) |
+| `008-outcomes` | Supplier of the `research` scope, the deletion event and the entitlement state (pilot or paid) | `family.contracts.ChildGate`, `family.deletion`, `family.contracts.Entitlement` |
+| `009-platform` | Customer of the database, notification delivery runtime, secrets and deploy; owner of the semantics of the processor registry that `009` builds and its adapters check (FAM-P2) | `platform.db`, `platform.processors` |
+| `010-vision` | Supplier of the `vision` scope check for every camera frame (VIS-P1) | `family.contracts.ChildGate` |
+| Guardian verification (outside) | Anti-corruption layer: a Korean identity-verification provider (mobile or card), offered through Ark Academy's enrolment relationship, or a US VPC vendor; the result is translated into a `vpcRef` | `family.adapters.verification` (pending FAM-Q1) |
 
 ## 3. Current model (as of 2026-11-27)
 
@@ -63,12 +70,19 @@ Proposed; nothing is built.
    and acknowledged it in the portal. `FAM-I3`; GS-SAFE-01.
 6. **Deletion (P2).** A guardian deletes the child: the gate is closed at once, and every context purges the child's data
    within 7 days. `FAM-P1`.
+7. **A Korean guardian consents (P1).** An Ark Academy parent opens the invitation, reads in plain Korean what the tutor
+   is (an AI), which processors handle the child's voice and words, in which countries and for what, verifies their
+   identity, and grants `core` (and `research` for the pilot); a plain-language notice is shown to the child too. `FAM-I1`.
+8. **An undisclosed processor gets nothing (P1).** A speech vendor moves processing to another country (a new registry
+   entry): until the guardian re-consents, the adapter configured for the new entry refuses to send the child's audio, and
+   the lesson uses the disclosed fallback vendor or pauses with a message to the guardian. `FAM-P2`; GS-CONSENT-04.
 
 ### Requirements
 
 - **FR-FAM-1**: a child profile holds only a nickname, an age band and optional interests from a fixed list (FAM-D1).
-- **FR-FAM-2**: consent is granted only with a verified VPC result and the `core` scope; `audio` and `research` are
-  separate, optional, and revocable on their own (FAM-D2).
+- **FR-FAM-2**: consent is granted only with a verified guardian-consent result, the `core` scope and the disclosure of
+  the processors `core` needs; `audio`, `research` and `vision` are separate, optional, and revocable on their own
+  (FAM-D2).
 - **FR-FAM-3**: every child-data write in every context takes the child gate's share lock in its own transaction and
   checks consent, scope and epoch (FAM-P1).
 - **FR-FAM-4**: lesson start, an unsafe response and lesson close run the co-transactions of FAM-D3.
@@ -78,6 +92,14 @@ Proposed; nothing is built.
   recorded with the guardian's id and sent to `005` (FAM-D7).
 - **FR-FAM-7**: deletion closes the gate at once (`Deleted`, absorbing) and purges the child's data in every schema within
   7 days, per the retention schedule of FAM-D8.
+- **FR-FAM-8**: the consent screen lists every processor entry the scopes need (processor, country, purpose, data
+  categories, retention), in Korean for Korean families; adding or changing an entry asks every affected guardian to
+  re-consent, and until then the new entry receives nothing (FAM-D11, FAM-P2).
+- **FR-FAM-9**: the AI notice is shown before the first lesson and kept in the portal: the tutor is an AI system, its
+  moves follow fixed teaching rules, its words are written by a language model and checked before the child hears them,
+  and it does not grade the child for any school or official purpose (FAM-D12).
+- **FR-FAM-10**: entitlement per child (`pilot` or `paid`) is recorded from `008-outcomes` (enrolment) and from Ark
+  Academy's billing (a paid continuation); the product holds no card or bank data (FAM-D13).
 
 ### Aggregates and invariants
 
@@ -87,6 +109,7 @@ Proposed; nothing is built.
 | `ChildGate` | FAM-I2 | Minutes used plus reserved on a day never exceed that day's limit |
 | `ChildGate` | FAM-I3 | One lease at most, granted only with consent, no safety block and minutes left; a block clears only by a guardian's acknowledgement |
 | Gate and every child-data writer | FAM-P1 | Nothing about a child is written after the revocation or deletion commits, except the closing of open lessons |
+| Gate, processor registry, outbound adapters | FAM-P2 | A child's data reaches only the processors, countries and purposes the guardian was shown and accepted |
 
 Proofs and evidence: [invariants.md](./invariants.md).
 
@@ -95,13 +118,16 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | Label | Decision | Why (and the alternatives rejected) |
 |---|---|---|
 | FAM-D1 | Pseudonymous child profile: nickname, age band, optional interests from a fixed list; no birth date, surname, photo, school or location | Data minimization (constitution I) |
-| FAM-D2 | Scopes `core` (required), `audio` (off by default), `research` (pilot only, with the child's assent) | Each use of data is consented separately and can be withdrawn separately |
+| FAM-D2 | Scopes `core` (required), `audio` (off by default), `research` (pilot only, with the child's assent), `vision` (off by default; only where `010-vision`'s gate is open, never in the pilot build) | Each use of data is consented separately and can be withdrawn separately |
 | FAM-D3 | **The one exception to one aggregate per transaction**: the child gate is written in the same transaction as (i) `SessionStarted` (lease, reservation), (ii) `ResponseRecorded(Unsafe)` (safety block), (iii) `SessionClosed` (release, ledger); every other child-data write takes the gate's share lock only | Consent, safety blocks and one-lesson-at-a-time need linearizable checks; eventual consistency leaves a window in which a revoked or blocked child gets a lesson (FAM-P1's and SAF-P1's CTIs). The rows are per child, so contention is nil |
 | FAM-D4 | Deletion sets the gate to `Deleted` at once; a purge job removes the child's rows from every schema within 7 days; a deleted `ChildId` is never reused | Immediate cut-off; a bounded purge; redeliveries cannot resurrect data (LRN-P1) |
-| FAM-D5 | Verifiable parental consent through a vendor behind an anti-corruption layer (method and vendor: FAM-Q1) | The method must satisfy the COPPA Rule; the domain keeps only a `vpcRef` |
+| FAM-D5 | Guardian verification through an adapter behind an anti-corruption layer, by jurisdiction: in Korea, the legal representative's consent confirmed under PIPA Article 22-2 by a method of its Enforcement Decree (mobile-phone or card verification), offered through Ark Academy's enrolment relationship; in the US, a COPPA verifiable-parental-consent vendor (amended FAM-2026-11-27 b; method and provider FAM-Q1) | The pilot is in Korea (`008` OUT-D3); the domain keeps only a `vpcRef` whatever the method |
 | FAM-D6 | Daily limit default 20 minutes (10–60), changes apply from the next local day; minimum 3 minutes to start | A captured daily limit keeps the ledger's invariant simple; short lessons for five-year-olds |
 | FAM-D7 | A safety block is cleared only by a guardian's acknowledgement in the portal | A guardian must know before the child talks to the tutor again |
-| FAM-D8 | Retention (proposed, pending legal review FAM-Q3): redacted transcripts 90 days after the lesson (longer only under the research scope, per the pilot protocol); raw audio only with the `audio` scope, 30 days; safety incident records per legal advice | Minimization with enough history for quality review and the pilot |
+| FAM-D8 | Retention (proposed, pending legal review under Korean law, FAM-Q3): redacted transcripts 90 days after the lesson (longer only under the research scope, per the pilot protocol); raw audio only with the `audio` scope, 30 days; safety incident records per legal advice; camera frames never (VIS-I2) | Minimization with enough history for quality review and the pilot |
+| FAM-D11 | The processor registry: immutable, content-addressed entries (processor, legal entity, country or region, endpoint, purpose, data categories); the consent records the accepted entry hashes; a new or changed entry needs re-consent; every outbound adapter checks `GateToken.permits` (FAM-P2) | PIPA requires prior notice of transfers abroad (Article 28-8) and the strategy relies on several partners (speech, group audio, vision, models): each is a processor, and none may receive a child's data the guardian did not accept |
+| FAM-D12 | The AI notice (FR-FAM-9) in the consent flow and the portal, in Korean for Korean families | Korea's AI Basic Act (in force since 2026-01-22) requires telling users in advance that a service uses generative AI; it is also simply honest (`001` FR-TUT-18) |
+| FAM-D13 | No payment processing in the product: paid continuation is billed by Ark Academy's existing billing; the product records only the entitlement | No card data, no payment provider to integrate for a pilot; the willingness-to-pay test of `008` uses Ark Academy's real offer (OUT-D12) |
 
 Technical decisions FAM-D9 to FAM-D10 are in [plan.md](./plan.md).
 
@@ -114,12 +140,25 @@ Technical decisions FAM-D9 to FAM-D10 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
-- **FAM-Q1**: the verifiable parental consent method and vendor · owner with legal advice · blocks the pilot gate.
-- **FAM-Q2**: jurisdictions for the pilot (US only is assumed) · owner · blocks recruitment (`008`).
-- **FAM-Q3**: legal review: the COPPA Rule as amended in 2025, state privacy laws, retention schedule (FAM-D8), data
-  processing agreements with partners · owner · blocks the pilot gate.
+- **FAM-Q1**: the guardian-verification method and provider for Korea (and whether Ark Academy's enrolment records can
+  serve), and the US vendor if US families join later · owner with legal advice · blocks the pilot gate.
+- **FAM-Q2**: jurisdictions for the pilot · answered by the owner's strategy (2026-11-27): Korea first, families of Ark
+  Academy; the US is not in the MVP · owner to confirm with the pilot protocol's lock (`008`).
+- **FAM-Q3**: legal review under Korean law: PIPA (including the 2026 amendments) for a child under 14 (Article 22-2),
+  transfers abroad (Article 28-8) to the processors of FAM-D11, retention (FAM-D8), data processing agreements with every
+  partner (models, speech, the Korean research partner, Nuance Lab); the AI Basic Act's notice duty and whether a tutor's
+  learning checks fall under its high-impact category for "evaluation of students" (the statutory text names schools
+  under the Framework Act on Education); COPPA only if US families join · owner · blocks the pilot gate.
+- **FAM-Q4**: where the child's data is stored and processed: storage in Korea, and model and speech inference abroad
+  (disclosed) or in-region (`009-platform` PLT-Q1, PLT-Q4) · owner with legal advice · blocks the disclosure text.
 
 ## 5. History (newest first)
 
+- **2026-11-27** · FAM-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
+  artifacts and analysis accordingly", with "GTM Strategy (Korea)" and the analysis' "children's voices, videos and
+  behavioral data require particularly careful safeguards" and "partner dependency" · the pilot's jurisdiction is Korea
+  (FAM-D5 amended, FAM-Q1 to FAM-Q4); the `vision` scope (FAM-D2); the processor registry and disclosure with new FAM-P2
+  and its proof and evidence (FAM-D11); the AI notice (FAM-D12); entitlement without payment processing (FAM-D13);
+  FR-FAM-8 to FR-FAM-10; relation to `010-vision` · proposed (no code)
 - **2026-11-27** · FAM-2026-11-27 context created · owner request (2026-11-27), as for `001-tutoring` · boundary, model,
   invariants FAM-I1 to FAM-I3 and FAM-P1 with their proofs and evidence, decisions FAM-D1 to FAM-D10 · proposed (no code)

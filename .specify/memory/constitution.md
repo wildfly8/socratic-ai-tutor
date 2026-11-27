@@ -1,5 +1,28 @@
 <!--
-Sync Impact Report
+Sync Impact Report (1.1.0, 2026-11-27)
+- Version change: 1.0.0 → 1.1.0 (MINOR: a principle added, four materially expanded, one context added)
+- Owner request (2026-11-27): "Based on below ChatGPT analysis as reference, improve ALL your SpecKit artifacts and
+  analysis accordingly" (the strategy: Korea first through Ark Academy; a voice partner and a vision partner; Ark
+  Academy's curriculum and a potential Day of AI partnership; the PoC and the MVP as parallel tracks; behavioural rules)
+- Principle added: X Evidence Before Authority (NON-NEGOTIABLE)
+- Principles expanded: I (the family's jurisdiction, PIPA for the pilot; disclosed processors and transfers abroad;
+  learner isolation; camera frames never stored; the AI notice), IV (partners are replaceable infrastructure), VI (three
+  levels of evidence: capability, reliability, value; willingness to pay and unit economics in layer 3), VII (the
+  educational problem sets the scope; modalities and deployment modes need a capability benchmark and a value experiment)
+- Sections changed: Identity; Bounded Contexts and Code Boundaries (010-vision added; 003–009 rows); Testing
+  Requirements (partner adapters); Quality Gates (release and pilot gates); Technology Constraints (languages, models'
+  inference geography, Korean region); Dependency Rules (partner clients, processor entries); Governance (owner-only
+  actions added)
+- Templates: plan-template.md ✅ constitution check gains (X); spec, tasks, invariant and checklist templates ✅ unchanged
+  (no structural change needed)
+- Contexts amended in the same change: every context's History (TUT-2026-11-27 c; LRN, CUR, FAM, SAF, VOX, EVL, OUT,
+  PLT -2026-11-27 b); VIS-2026-11-27 (010-vision created)
+- Deferred: TODO(RATIFICATION_DATE) the owner's approval; TODO(HOSTING) a provider with a Korean region (009 PLT-Q1);
+  TODO(INFERENCE_GEO) US-pinned or in-region inference (009 PLT-Q4); TODO(CONSENT_METHOD) the Korean guardian-verification
+  method (004 FAM-Q1); the legal review under Korean law (004 FAM-Q3, 005 SAF-Q1); "proposed" thresholds of 008 ratified at
+  the protocol lock (OUT-I1)
+
+Sync Impact Report (1.0.0, 2026-11-27)
 - Version change: template → 1.0.0 (first constitution of the repository)
 - Principles defined: I Child Safety and Privacy First; II Spec-First, One Spec per Bounded Context; III Invariant
   Evidence Standard; IV Symbolic Core, Neural Periphery; V Resumable by Design; VI Three-Layer Evaluation; VII Voice
@@ -16,9 +39,12 @@ Sync Impact Report
 # ArkAcademy AI Tutor Constitution
 
 **Project**: `arkacademy-ai-tutor`, a voice-first AI tutor for young children.
-**Identity**: The January 2027 MVP teaches a five-year-old basic English vocabulary through short, scaffolded Socratic
+**Identity**: The January 2027 MVP teaches five-year-olds basic English vocabulary through short, scaffolded Socratic
 voice conversations, resumes an interrupted lesson exactly where it stopped, and shows with the evidence this
-constitution demands that it behaves, teaches, and helps children learn.
+constitution demands that it behaves, teaches, helps children learn, and is worth paying for. The launch market is Korea:
+the pilot's children are Korean learners of English from Ark Academy's families, and the curriculum is Ark Academy's.
+A technical PoC track runs in parallel and measures the partners' capabilities (speech, group audio, vision) before any of
+them reaches a child.
 **Primary language**: Python 3.12 (domain, orchestration, evaluation); TypeScript for the tablet web client and the
 parent portal.
 **Architecture**: one repository; a modular monolith with one package per bounded context
@@ -28,20 +54,27 @@ orchestrates a lesson's turns; no domain package imports LangGraph.
 ## Core Principles
 
 ### I. Child Safety and Privacy First (NON-NEGOTIABLE)
-- No child data is collected, processed or stored before verifiable parental consent under the COPPA Rule (as amended in
-  2025; legal review before the pilot), and none after the consent is revoked (`004-family` FAM-I1, FAM-P1). Consent
-  scopes are separate: core service, audio retention, research participation.
+- No child data is collected, processed or stored before verified guardian consent under the law of the family's
+  jurisdiction (Korea's Personal Information Protection Act for the pilot: a legal representative's consent for a child
+  under 14; the COPPA Rule for US families; legal review before the pilot), and none after the consent is revoked
+  (`004-family` FAM-I1, FAM-P1). Consent scopes are separate: core service, audio retention, research participation,
+  camera (off by default, gated).
+- A child's data reaches only the processors, countries and purposes the guardian was shown and accepted, transfers
+  abroad included (FAM-P2); one child's data never reaches another child or another family, siblings included
+  (`009-platform` PLT-P2). Guardians are told before the first lesson that the tutor is an AI system (FAM-D12).
 - Data minimization: pseudonymous learner ids; a nickname and an age band, no surname, birth date, address or photo; raw
-  audio is not stored unless the audio-retention scope is granted (`006-voice` VOX-I3); personal information is redacted
-  from transcripts before they are stored.
+  audio is not stored unless the audio-retention scope is granted (`006-voice` VOX-I3); camera frames are never stored
+  (`010-vision` VIS-I2); personal information (Korean patterns included) is redacted from transcripts before they are
+  stored.
 - Every utterance the child hears passed the output guard or was pre-approved (`001-tutoring` TUT-P1). Output guards
   fail closed (`005-safety` SAF-I2). A disclosure of harm or distress triggers the safe-response protocol, ends the lesson
   and notifies a guardian (SAF-P1, TUT-I10).
 - The tutor never claims to be a person, never asks for personal information, never links out, sells or advertises, and
   never asks a child to keep a secret from a grown-up. It never pressures a child to continue: a child's request to stop
   is honoured (TUT-I9). No streaks, no rewards for screen time, no notifications to the child.
-- Partner processors (models, speech) run under zero-data-retention or equivalent terms, in the US, under a data
-  processing agreement. A partner or an API feature without such terms is not used on a route that carries child data.
+- Partner processors (models, speech, vision, notifications) run under zero-data-retention or equivalent terms, under a
+  data processing agreement, in the region the processor registry discloses. A partner or an API feature without such
+  terms is not used on a route that carries child data.
 - A critical safety failure in the field stops the pilot until the owner decides.
 
 ### II. Spec-First, One Spec per Bounded Context
@@ -82,8 +115,10 @@ Process invariants that involve crashes or concurrent writers SHOULD also have a
 checked with Apalache (`--init=J --inv=J --length=1`) and whose reachable states are explored with TLC; TUT-P2
 (crash-consistent resume) MUST have one before the pilot. Changing an invariant changes its proof and its evidence in the
 same commit; weakening one is an owner-approved dated amendment. An invariant is stated relative to its inputs: when an
-input comes from a model (for example, the child's answer classified "Correct"), the invariant holds for the recorded
-input, and the input's accuracy is an evaluation metric (`007-evaluation`), never silently part of the invariant.
+input comes from a model (for example, the transcript and its confidence from speech recognition, or a classifier's
+label), the invariant holds for the recorded input, and the input's accuracy is an evaluation metric (`007-evaluation`),
+never silently part of the invariant; where a recorded input becomes a fact (a learned word), the record keeps the
+input's evidence grade and only sufficient evidence counts (principle X).
 
 ### IV. Symbolic Core, Neural Periphery: the model proposes, the domain disposes
 Pedagogical moves and every hard behavioural invariant are decided by deterministic domain code: the lesson aggregate
@@ -92,6 +127,13 @@ Language models realize the words of a move, classify the child's response and j
 whether a hint or the answer is due, never write to an aggregate directly, and their output is untrusted input to
 `decide`. Every model or partner call sits behind a port, has a timeout, and has a pre-approved fallback, so the tutor
 never goes silent (TUT-P3). Domain packages import no framework, network client, model SDK or LangGraph.
+
+Partners are replaceable infrastructure; the educational domain stays ours. Every partner capability (speech
+recognition and synthesis, the Korean research partner's group audio, the vision partner, the model provider, curriculum
+sources, notification providers) sits behind an anti-corruption layer with contract tests, a typed failure, a fallback or
+a disclosed alternative, and a configuration hash reported on every call; no partner schema crosses into a domain; a
+partner capability is used on a child's path only after its capability benchmark (`007-evaluation` EVL-I6). The
+orchestration, the student state, the curriculum integration and the evaluation framework are the product's own assets.
 
 ### V. Resumable by Design
 The event store is the source of truth of a lesson; the LangGraph checkpoint is an execution cursor and a cache. Command
@@ -111,16 +153,25 @@ point of the turn graph.
   engagement, correctness and safety) scored by educators and by LLM judges. A judge's score gates a release only after it
   is calibrated against educators for that exact judge configuration (EVL-I4).
 - **Layer 3, real-world outcomes**: learning gains against held-out words, retention, return, independent use, parent
-  satisfaction and cost, defined and locked before the pilot starts (OUT-I1).
+  satisfaction, willingness to pay and cost per learner-month, defined and locked before the pilot starts (OUT-I1).
 
 Golden scenarios measure whether the agent behaves as expected under controlled conditions; rubrics measure how good the
 behaviour is; outcomes measure whether it produces the results we want. A release or acceptance decision cites all three.
 
-### VII. Voice First; Modalities Earn Their Place
-The MVP is a voice conversation. The screen shows the tutor's state (listening, thinking, speaking) and at most the
-curated picture of the current word. A new input modality, starting with the camera (vision), enters the product only
-after a pre-registered experiment shows incremental learning or engagement value with no privacy, safety or latency
-regression (`008-outcomes`, vision gate).
+Three levels of evidence, none substituting for another (EVL-D11): *capability* (can a partner or a model do this?
+capability benchmarks of exact configurations, the technical PoC track, EVL-I6), *reliability* (do critical behaviours
+stay within bounds under realistic and adverse conditions? the invariants and layer 1), *value* (is the teaching good, do
+children learn and return, will families pay? layers 2 and 3, with willingness to pay measured by a real offer and unit
+economics per active learner-month, `008-outcomes` OUT-D12, OUT-D13). A demo is evidence of capability only.
+
+### VII. Voice First; Modalities and Deployment Modes Earn Their Place
+The educational problem sets the product's scope, not the technology. The MVP is one child at home in a voice
+conversation. The screen shows the tutor's state (listening, thinking, speaking) and at most the curated picture of the
+current word. A new input modality (the camera) or deployment mode (a classroom with group audio) enters the product only
+after (1) a capability benchmark of the partner's exact configuration passes (EVL-I6) and (2) a pre-registered experiment
+shows incremental learning or engagement value with no privacy, safety or latency regression (`008-outcomes` OUT-D6).
+Until then it lives in the technical PoC track, on consented recordings, outside the pilot build (`006-voice` VOX-D11,
+`010-vision` VIS-D1).
 
 ### VIII. Observability Without Exposure
 Every turn is traced end to end with OpenTelemetry; every move is explainable from the event log (envelope, policy reason,
@@ -133,19 +184,37 @@ Prefer the smallest design that meets the spec: one service, one database, one v
 before learned ones. A new framework, database, broker, cloud service or partner needs an approved spec amendment.
 Complexity is justified in the plan's Complexity tracking table or removed.
 
+### X. Evidence Before Authority (NON-NEGOTIABLE)
+A claim needs evidence good enough for it, and an uncertain observation is never recorded as a fact.
+- Observations (a transcript, a classifier's label, a camera cue) carry their confidence and provenance. They may trigger
+  an action whose error is cheap or protective (confirming a probable answer, a hint, a check-in question, an escalation
+  to a person); they become a record of fact only with sufficient evidence: only a confidently heard, independent recall
+  is learned (`001-tutoring` TUT-I7) or counts toward mastery (`002-learner-progress` LRN-I2); a visual observation is an
+  observable behaviour, never an interpretation of the child's mind (`010-vision` VIS-I1); a safety flag is reviewed by a
+  person before anything is concluded (`005-safety` SAF-I3).
+- Never fabricate progress: what guardians are told is computed from the evidence, and only that, with no model-written
+  claim (LRN-I4).
+- Never present unsupported content as authoritative: teaching content comes from educator-approved assets, questions
+  outside the lesson go to a grown-up, and the output guard blocks unsupported claims (SAF-I2, TUT-D21).
+- Capabilities of partners and models are claimed from capability benchmarks of the exact configuration (EVL-I6), not
+  from demos or vendor statements.
+- Commercial claims separate the AI product's own evidence (learning, use, willingness to pay) from the existing
+  business's revenue (OUT-D12).
+
 ## Bounded Contexts and Code Boundaries
 
 | Context | Code (`src/arkacademy/…` unless stated) | Data (PostgreSQL schema) | Owns |
 |---|---|---|---|
 | `001-tutoring` (TUT, core) | `tutoring/` | `tutoring` (session events, outbox), `tutoring_cp` (LangGraph checkpoints) | Lesson sessions, the move envelope and policy, lesson assembly, the turn graph, checkpoint and resume |
 | `002-learner-progress` (LRN) | `progress/` | `progress` | Learning evidence, mastery, the review schedule, due-review queries |
-| `003-curriculum` (CUR) | `curriculum/` | `curriculum` (items, plans, courses, retrieval index) | Words, lesson plans, teaching assets, fallback scripts, leak specs, the partner-curriculum anti-corruption layer, retrieval |
-| `004-family` (FAM) | `family/`; parent-portal account, consent, limits and safety-acknowledgement screens in `web/` | `family` (households, child gates) | Guardians, child profiles, verifiable parental consent, limits, the child gate (consent status, safety block, lease, daily ledger), deletion |
-| `005-safety` (SAF) | `safety/` | `safety` | Guard policies, input and output guards, verdicts, incidents, guardian safety notifications |
-| `006-voice` (VOX) | `voice/` (gateway process); the child talk screen in `web/` | none (audio store only with the audio-retention scope) | Transport, VAD, speech recognition and synthesis adapters, turn-taking, barge-in |
-| `007-evaluation` (EVL) | `evaluation/`, `tests/golden/` | `evaluation` | Scenario suites, the child simulator, the rubric, judges, educator review, evaluation runs, release verdicts |
-| `008-outcomes` (OUT) | `outcomes/`; assessment and survey screens in `web/` | `outcomes` | Pilot protocol, enrollment, assessments, outcome metrics, the acceptance decision, the vision-gate experiment |
-| `009-platform` (PLT) | `platform/`, `shared/`, `infra/`, `.github/`, `tools/`, `formal/` tooling, the `web/` build | `public` (migration history) | Build, CI gates, deploy, the model gateway, telemetry and redaction, configuration, secrets, migrations, the shared kernel |
+| `003-curriculum` (CUR) | `curriculum/` | `curriculum` (items, plans, courses, retrieval index) | Words, lesson plans, teaching assets, Korean first-language lines, fallback scripts, leak specs, sources and licences, the anti-corruption layers to Ark Academy's curriculum (and later Day of AI), retrieval |
+| `004-family` (FAM) | `family/`; parent-portal account, consent, limits and safety-acknowledgement screens in `web/` | `family` (households, child gates) | Guardians, child profiles, verified guardian consent, the processor disclosure and the AI notice, limits, the child gate (consent status, safety block, lease, daily ledger), entitlement, deletion |
+| `005-safety` (SAF) | `safety/` | `safety` | Guard policies, input and output guards (English and Korean, grounding), verdicts, incidents, guardian safety notifications |
+| `006-voice` (VOX) | `voice/` (gateway process); the child talk screen in `web/` | none (audio store only with the audio-retention scope) | Transport, VAD, speech recognition and synthesis adapters, turn-taking, barge-in, the group-audio PoC harness |
+| `007-evaluation` (EVL) | `evaluation/`, `tests/golden/` | `evaluation` | Capability benchmarks, scenario suites, the child simulator, the rubric, judges, educator review, evaluation runs, release verdicts |
+| `008-outcomes` (OUT) | `outcomes/`; assessment and survey screens in `web/` | `outcomes` | Pilot protocol, enrollment, assessments, outcome metrics, willingness to pay and unit economics, the acceptance decision, the evidence package, the vision-gate experiment |
+| `009-platform` (PLT) | `platform/`, `shared/`, `infra/`, `.github/`, `tools/`, `formal/` tooling, the `web/` build | `public` (migration history) | Build, CI gates, deploy, the model gateway and its inference geography, telemetry and redaction, learner isolation, the processor registry, configuration, secrets, migrations, the shared kernel |
+| `010-vision` (VIS, gated) | `vision/` (the PoC harness; a route of the voice gateway only after the gate opens) | none (frames never stored) | The vision partner's anti-corruption layer, the observation language, ephemeral frames, the camera's gate |
 
 A change inside a row is an amendment of the context named in its first column (`specs/README.md`).
 
@@ -167,7 +236,7 @@ A change inside a row is an amendment of the context named in its first column (
 |---|---|
 | Domain code (`*/domain`) | Unit and property tests (`pt-init`, `pt-step`, `pt-trace`) for every invariant; mutmut kill score ≥ 90 %; curated mutants killed |
 | Application and process code | Integration tests with PostgreSQL 16 (testcontainers) and the LangGraph PostgreSQL checkpointer; the turn graph's crash-point matrix; process property tests with crashes and redeliveries; mutmut kill score ≥ 80 % |
-| Partner adapters | Contract tests against recorded fixtures; one live smoke test per partner (nightly or manual), never with child data |
+| Partner adapters | Contract tests against recorded fixtures; one live smoke test per partner (nightly or manual), never with child data; a capability benchmark of the exact configuration before any child-path use (EVL-I6) |
 | Architecture | import-linter contracts: a domain package imports only the standard library and `arkacademy.shared`; contexts reach each other only through `contracts` modules; the speech-synthesis port accepts only `SpeakableUtterance` |
 | Golden scenarios (`007-evaluation`) | T0 (domain) and T1 (pipeline, stubbed models) on every change; T2 (live models, simulated child, ≥ 20 runs per scenario) and T3 (synthetic child voice through speech recognition) before every release |
 | Formal models | TLA+ for TUT-P2 (MUST) and other crash or concurrency process invariants (SHOULD); Apalache inductiveness check and a bounded TLC run in CI when a model changes |
@@ -178,9 +247,10 @@ A change inside a row is an amendment of the context named in its first column (
   domain modules.
 - **Nightly**: full mutation run; property tests with the deep profile; golden T2 and T3 subsets.
 - **Release gate** (anything children use): a Pass verdict of a full evaluation run pinned to the build digest (EVL-P1),
-  with every hard assertion passed, the rubric floors met, and the safety review signed.
-- **Pilot gate**: the protocol is locked (OUT-I1), consent flows are verified end to end, the legal review is done, and the
-  owner says go.
+  with every hard assertion passed, the rubric floors met, the safety review signed, and a current capability validation
+  of every child-path partner configuration (EVL-I3).
+- **Pilot gate**: the protocol is locked (OUT-I1), consent flows are verified end to end in Korean with the final
+  processor disclosure, the legal review under Korean law is done, and the owner says go.
 
 ## Technology Constraints
 
@@ -189,18 +259,21 @@ A change inside a row is an amendment of the context named in its first column (
 | Language and tooling | Python 3.12 with uv; TypeScript (React) for `web/` |
 | Orchestration | LangGraph with the PostgreSQL checkpointer (`langgraph-checkpoint-postgres`), durability `sync`, one thread per lesson session |
 | Storage | PostgreSQL 16 with pgvector: event stores, outboxes, checkpoints, read models; one schema per context |
-| Voice | Pipecat pipeline in the voice gateway; WebSocket audio for the MVP; Silero VAD; speech recognition and synthesis behind ports, two vendors evaluated for each |
-| Models | Anthropic Claude through the platform model gateway: `claude-opus-5-5` by default, `claude-haiku-5-5` for the latency-critical classifiers; structured outputs; zero data retention; US inference |
+| Voice | Pipecat pipeline in the voice gateway; WebSocket audio for the MVP; Silero VAD; speech recognition and synthesis behind ports, two vendors evaluated for each on Korean children's English |
+| Languages | English for the tutor's own words; approved Korean lines for the child; Korean for guardians' screens, notices and reports; English, Korean and mixed input understood |
+| Models | Anthropic Claude through the platform model gateway: `claude-opus-5-5` by default, `claude-haiku-5-5` for the latency-critical classifiers; structured outputs; zero data retention; inference geography TODO(INFERENCE_GEO): US-pinned on the Claude API and disclosed, or a cloud platform's Korean region (`009-platform` PLT-D11) |
 | Property and mutation testing | Hypothesis; mutmut |
 | Telemetry | OpenTelemetry SDK and Collector to one backend (`009-platform`) |
-| Deploy | Containers in one US region; provider TODO(HOSTING) (`009-platform` PLT-Q1) |
+| Deploy | Containers and the database in one region in Korea; provider TODO(HOSTING) (`009-platform` PLT-Q1) |
 
 ## Dependency Rules
 1. Domain depends on nothing but the standard library and `arkacademy.shared`. Application depends on its own domain and
    on other contexts' `contracts`. Adapters depend on their own application and domain and on `arkacademy.platform`.
 2. No context imports another context's domain, application or adapters.
-3. Model SDKs only in `platform/model_gateway`; speech SDKs only in `voice/adapters`; the partner-curriculum client only
-   in `curriculum/adapters`; the consent-verification client only in `family/adapters`.
+3. Model SDKs only in `platform/model_gateway`; speech SDKs and the group-audio partner's client only in `voice/adapters`;
+   the vision partner's client only in `vision/adapters`; curriculum-source clients only in `curriculum/adapters`; the
+   guardian-verification client only in `family/adapters`; notification clients only in `safety/adapters`. Every adapter
+   that sends a child's data out of the service takes a `GateToken` and declares its processor-registry entry (FAM-P2).
 4. Shipped dependencies have permissive licences (MIT, Apache-2.0, BSD, ISC, PSF, MPL-2.0); no GPL or AGPL in shipped
    code.
 
@@ -211,9 +284,14 @@ A change inside a row is an amendment of the context named in its first column (
 - A new context, a boundary change, or a weakened invariant is an amendment and needs the owner's approval.
 - `specs/README.md` holds the context map, the invariant registry and the amendment procedure; `AGENTS.md` holds the
   owner's approval rules for commits, pushes and anything that reaches children.
+- Besides AGENTS.md's list, these also run only on the owner's word: sharing any recording or child data with a partner
+  (PoC recordings included); opening the vision gate for any deployment; any paid offer or price communication to
+  families; changing the processor disclosure shown to guardians.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): on the owner's approval | **Last Amended**: 2026-11-27
+**Version**: 1.1.0 | **Ratified**: TODO(RATIFICATION_DATE): on the owner's approval | **Last Amended**: 2026-11-27
 **Created**: 2026-11-27, proposed for the January 2027 MVP. Owner request (2026-11-27): "setup SpecKit artifacts and
 constitution, make sure following DDD, each aggregate invariant and process invariant has inductive strengthened proof or
 property and mutation test suite as empirical evidence in addition to unit/integration tests." This constitution requires
-the proof and the property tests and the mutation suite for every invariant, not one or the other.
+the proof and the property tests and the mutation suite for every invariant, not one or the other. Amended to 1.1.0 on
+the owner's request (2026-11-27): "Based on below ChatGPT analysis as reference, improve ALL your SpecKit artifacts and
+analysis accordingly".

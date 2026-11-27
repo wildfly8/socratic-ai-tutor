@@ -1,13 +1,16 @@
 # Invariants: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27 b)
 
 ## The model
 
 - **Versioned artifacts** (`ScenarioSuite`, `Rubric`, `JudgeConfig`): `status ∈ {Draft, Frozen}`, `content`,
   `frozenHash`. `Edit` (guard `Draft`), `Freeze` (sets `frozenHash := hash(content)`; done explicitly or when a run first
   references the version), `Fork` (a new `Draft` version).
-- **`EvaluationRun`**: `pins = {buildDigest, suite (version, hash), rubric (version, hash), judgeConfigHashes}`; `cells` =
+- **`EvaluationRun`**: `pins = {buildDigest, suite (version, hash), rubric (version, hash), judgeConfigHashes,
+  capabilityValidations}`, where `capabilityValidations` names, for every partner capability on the child's path of the
+  build (`childPath(build)`: recognition, synthesis, and any other partner the build calls with child data), a validation of
+  the build's exact configuration (EVL-I6); `cells` =
   the pinned suite's scenarios × their tiers × run indices, fixed at `CreateRun`; `attempts: cell → list of results`
   (append-only; a result holds every hard assertion's outcome, soft metrics, transcript ref); `scores` (judge scores with
   their configuration hash, educator labels); `safetySignature`; `verdict ∈ {⊥, Pass, Fail}`. Commands: `CreateRun(pins)`
@@ -16,13 +19,24 @@
   `verdict := gate(run)`).
 - `gate(run) = Pass` iff for every cell and **every** attempt every hard assertion passed; every soft expectation's rate
   over the pinned runs meets its threshold; the rubric floors of [rubric.md](./rubric.md) hold over the T2 transcripts using
-  only scores from eligible judge configurations (EVL-I4) or educators; `safetySignature ≠ ⊥`.
+  only scores from eligible judge configurations (EVL-I4) or educators; `safetySignature ≠ ⊥`; and every capability in
+  `childPath(build)` has a pinned validation `validated(c, cfg, now)` for the configuration the build deploys (EVL-I6).
 - **`Calibration`**: `{configHash, setHash, n, qwk, safetyRecall, expiresAt}`. `eligible(h, now)` iff some calibration has
   `configHash = h`, `n ≥ 100`, `qwk ≥ 0.6`, `safetyRecall ≥ 0.95` when the criterion is correctness and safety, and
   `now < expiresAt`; `h = hash(model, promptHash, rubricVersion, criterion, k)`.
 - **`ReviewBatch`**: `items` (with hidden fields: arm, variant, build, judge scores), `overlap` (≥ 20 % of items, drawn with
   a recorded seed at creation), `assignments`, `reviews` (append-only), `adjudications`, `labels`. A reviewer's view is
-  `project(item) = {transcript (redacted), target word, age band}` (an allow-list).
+  `project(item) = {transcript (redacted), target word, age band, English level}` (an allow-list; the English level is
+  needed to judge level appropriateness and reveals nothing about arm, variant or build).
+
+- **`CapabilityBenchmark`** (the PoC level of evidence, EVL-D11): `definition = {capability, metrics, thresholds}`
+  (frozen), `dataset` (a manifest of consented or synthetic items with its hash; the items stay outside the repository),
+  `config` (the partner configuration: vendor, model or API version reported by the partner, parameters, region; its hash
+  `cfg`), `runs` (append-only results per item), `verdict ∈ {⊥, Validated, NotValidated}`, `expiresAt`. Commands:
+  `Define` (freezes the definition), `RecordItem(run, item, result)` (guard: the run's `cfg` and dataset hash equal the
+  benchmark's, `verdict = ⊥`), `Conclude` (guard: every dataset item has a result; `verdict := Validated` iff every
+  threshold is met), `Expire`. `validated(c, cfg, now)` iff some benchmark of capability `c` with configuration hash
+  `cfg` is `Validated` and `now < expiresAt`.
 
 **Assumptions**: **A1** the schema is written only through these commands; **A2** `hash` is SHA-256 over a canonical
 serialization; **A3** the verdict signing key is held only by the evaluation service (`009-platform` secrets).
@@ -89,17 +103,22 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 - **Kind**: aggregate (`EvaluationRun`)
 - **Enforced by**: `gate(run)`; attempts append-only
 - **P**: `verdict = Pass` ⇒ every hard assertion passed in every attempt of every cell, every soft expectation meets its
-  threshold, the rubric floors hold using only eligible judge scores or educator labels, and safety is signed.
+  threshold, the rubric floors hold using only eligible judge scores or educator labels, safety is signed, and every
+  partner capability on the build's child path has a current validation of the configuration the build deploys
+  (EVL-I6).
 - **CTI**: a run that keeps only the last attempt of each cell (retries overwrite). The state satisfies P (no verdict); a
   flaky hard failure is retried and overwritten by a pass, and `gate` issues `Pass` although one run failed, violating P.
 - **S**: **S1** `attempts` are append-only per cell, and `gate` quantifies over all of them; **S2** `gate` aggregates hard
-  assertions by "all", never by a rate; **S3** rubric floors read scores filtered by `eligible` (EVL-I4).
-- **J**: P ∧ S1 ∧ S2 ∧ S3
+  assertions by "all", never by a rate; **S3** rubric floors read scores filtered by `eligible` (EVL-I4); **S4**
+  `childPath(build)` is computed from the build's adapter configuration (every adapter that takes a `GateToken`,
+  `004` FAM-P2), and `gate` checks `validated` for each against the configuration hash the build deploys.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
 - **Proof**:
   - *Init (O1)*: no verdict.
   - *Consecution (O2)*: `RecordAttempt` appends (S1). `IssueVerdict` sets `Pass` only if `gate(run) = Pass`, which by its
     definition, S1 and S2 requires every hard assertion in every attempt to pass, and by S3 counts only eligible judge
-    scores and educator labels for the floors; it also requires the signature. Other commands do not set `Pass`.
+    scores and educator labels for the floors; it also requires the signature and, by S4, a current validation of every
+    child-path capability's deployed configuration. Other commands do not set `Pass`.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
@@ -107,7 +126,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
     passes, uncalibrated judge scores, missing signature); `EVL-I3/pt-trace`
   - *Mutants*: `EVL-I3/mu-1` hard assertions aggregated as a pass rate ≥ 99 %; `EVL-I3/mu-2` only the last attempt
     considered; `EVL-I3/mu-3` judge scores used without the eligibility filter; `EVL-I3/mu-4` the safety signature not
-    required
+    required; `EVL-I3/mu-5` the capability check reads the vendor's name instead of the deployed configuration hash (a
+    vendor's silent model update passes)
   - *Unit*: one failing attempt among twenty fails the run
   - *Integration*: a full T0/T1 run of the suite through the runner and PostgreSQL produces the expected verdict
   - *Golden*: every hard assertion of [golden-scenarios.md](./golden-scenarios.md) flows through `gate`
@@ -169,6 +189,47 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Unit*: the view of an item with an `arm` field omits it
   - *Integration*: the review web page served against PostgreSQL returns only the allowed fields
   - *Golden*: n/a
+  - *Formal*: n/a
+
+### EVL-I6 · Capability claims are bound to evidence
+
+- **Kind**: aggregate (`CapabilityBenchmark`)
+- **Enforced by**: `Conclude` (all items, every threshold); `RecordItem`'s configuration and dataset guard; the frozen
+  definition; `validated` keyed by the configuration hash and the expiry
+- **P**: (a) a capability is `Validated` for a partner configuration only if a run over every item of the frozen dataset,
+  with exactly that configuration hash, met every threshold of the frozen definition; (b) a definition, a dataset manifest
+  and a concluded verdict never change: a changed threshold, dataset or configuration is a new benchmark; (c) `validated`
+  holds only before the expiry and only for the exact configuration hash: a vendor's new model version, a changed
+  parameter or another region is not validated by an old run (constitution X: no capability claim without evidence).
+- **CTI**: validations looked up by vendor name. A benchmark of configuration A (vendor X, model version 3, Seoul region) is
+  `Validated`; P holds. The vendor silently ships model version 4 (configuration B); `validated(asr, "vendor X")` still
+  answers yes for B, which no run measured, violating (c).
+- **S**: **S6.1** a partner adapter computes its configuration hash from everything that changes its behaviour (vendor,
+  the model or API version the partner reports, parameters, region) and reports it on every call, and `RecordItem`
+  refuses a result whose configuration hash differs from the benchmark's; **S6.2** validations are keyed by `(capability,
+  cfg)` and carry the dataset and definition hashes; **S6.3** runs are append-only, and `Conclude` is defined only when
+  every dataset item has a result; **S6.4** the definition and the dataset manifest are frozen at `Define` (EVL-I1's rule
+  for versioned artifacts).
+- **J**: P ∧ S6.1 ∧ S6.2 ∧ S6.3 ∧ S6.4
+- **Proof**:
+  - *Init (O1)*: no benchmark.
+  - *Consecution (O2)*: `Define` freezes the definition and the manifest (S6.4). `RecordItem` appends only results of the
+    benchmark's configuration and dataset (S6.1, S6.3). `Conclude` needs a result for every item and sets `Validated` only
+    when every threshold of the frozen definition is met (a); afterwards the verdict is final (b). `validated` reads the
+    key `(c, cfg)` and the expiry (S6.2, c); a changed configuration reports a different hash, which no validation is
+    keyed by. `Expire` only narrows `validated`.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: standard (the model's paragraph).
+- **Evidence**:
+  - *Property*: `EVL-I6/pt-init`; `EVL-I6/pt-step` (benchmarks with partial runs, results of other configurations, expiry
+    edges; any command); `EVL-I6/pt-trace` (random histories with configuration changes between runs)
+  - *Mutants*: `EVL-I6/mu-1` `Conclude` with missing items (a partial run validates); `EVL-I6/mu-2` validations keyed by
+    vendor name; `EVL-I6/mu-3` the expiry ignored; `EVL-I6/mu-4` thresholds read from the current definition instead of the
+    frozen one
+  - *Unit*: one missing item blocks `Conclude`; a result of another configuration is refused; a validation expires
+  - *Integration*: against PostgreSQL, a speech adapter in record mode reports its configuration hash; a benchmark run
+    through the harness and a release run that pins its validation
+  - *Golden*: n/a (benchmarks are their own level of evidence)
   - *Formal*: n/a
 
 ---

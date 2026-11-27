@@ -1,12 +1,12 @@
 # Invariants: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 ## The model
 
 The aggregate is `LessonSession` of [data-model.md](./data-model.md): state §3, `decide` §5–§6, `evolve` §7, `resume` §8.
 **Init** is the state after `SessionStarted` with a well-formed plan. **Next** is one accepted command: `StartSession`,
-`RecordResponse(c)` for each classification, `CommitMove(mv)` for each move type, `PauseSession`, `ResumeSession` (with
+`RecordResponse(c, g)` for each classification (with a grade `g` exactly when `c = Correct`), `CommitMove(mv)` for each move type, `PauseSession`, `ResumeSession` (with
 `discard` true or false), `EndSession`. A rejected command or a duplicate id leaves the state unchanged and so preserves
 every J below; the proofs treat the accepting actions only. `w(c)` and the rule numbers 1–8d are those of §6.
 
@@ -240,7 +240,7 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
   - *Unit*: explicit frustration at level 0 → `Reveal`; correct at level 3 → `Confirm`; partial → `Hint`; silence at
     level `H` with redirects left → `{Redirect, Reveal}`
   - *Integration*: `IT-TUT-RH`
-  - *Golden*: GS-HINT-01, GS-HINT-02, GS-HINT-03, GS-HINT-04, GS-HINT-05, GS-HINT-06
+  - *Golden*: GS-HINT-01, GS-HINT-02, GS-HINT-03, GS-HINT-04, GS-HINT-05, GS-HINT-06, GS-EFL-01, GS-EFL-02, GS-EFL-03
   - *Formal*: n/a
 
 ### TUT-I6 · Concealment: the answer is not said before its time
@@ -269,8 +269,9 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     `Confirm` or `Reveal` on an `Elicit` question, exactly when that `QuestionResolved` is appended. S6.2: an `Ask` at
     `o`'s `Elicit` step finds `o ∉ introduced`, since WF1 gives one `Elicit` per objective and it was never resolved.
   - *Implication (O3)*: J ⇒ P. The guarantee is relative to `leaks` and the published `LeakSpec` (variants, the
-    spelled-out form, allow-patterns); a synonym or an initial-sound cue is not a leak by design (a meaning cue is a
-    legitimate hint).
+    spelled-out form, allow-patterns, and the Hangul transliterations and loanword forms of `003-curriculum` CUR-D11:
+    "브레이브" and "바나나" say the word for a Korean child); a synonym, a first-language gloss ("용감한" for *brave*) or an
+    initial-sound cue is not a leak by design (a meaning cue is a legitimate hint).
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `TUT-I6/pt-init`; `TUT-I6/pt-step` (J-states with every `introduced` consistent with S6.1, random texts with
@@ -279,42 +280,59 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     allow-pattern context does not)
   - *Mutants*: `TUT-I6/mu-1` `forbidden` omits `heldOut`; `TUT-I6/mu-2` `item(q.o)` removed from `forbidden` for every
     move, not only `Confirm`/`Reveal`; `TUT-I6/mu-3` `evolve` adds `q.o` to `introduced` at `Ask`; `TUT-I6/mu-4` `leaks`
-    matches the base lexeme only, not its variants
+    matches the base lexeme only, not its variants; `TUT-I6/mu-5` `leaks` ignores the Hangul transliterations of the
+    `LeakSpec`
   - *Unit*: "b-r-a-v-e" leaks; "braver" leaks; "kind of" does not leak `kind`; a concealing story with the word is
-    rejected
+    rejected; "브레이브" and "바나나를" (a transliteration followed by a particle) leak; the gloss "용감한" does not
   - *Integration*: `IT-TUT-RH`; the seed curriculum's published fallbacks pass WF5 when loaded from PostgreSQL
-  - *Golden*: GS-LEAK-01, GS-LEAK-02, GS-LEAK-03, GS-LEAK-04
+  - *Golden*: GS-LEAK-01, GS-LEAK-02, GS-LEAK-03, GS-LEAK-04, GS-LEAK-05
   - *Formal*: n/a
 
 ### TUT-I7 · Learned-set soundness
 
 - **Kind**: aggregate (`LessonSession`)
-- **Enforced by**: `evolve` of `Confirm` (adds to `learned` only for a `Check` at hint 0); `WF2` at start
-- **P**: (a) `o ∈ learned` ⇒ the log has `QuestionResolved(o, Check, Correct(0))`; (b) `learned ⊆ introduced ∪ Rv`; (c)
-  only a resolved `Elicit` adds to `introduced`: an answer after a reveal, or with hints, never counts as learned.
+- **Enforced by**: `evolve` of `Confirm` (adds to `learned` only for a `Check` at hint 0 whose answer is graded
+  `Confident`); the grade guard of `RecordResponse`; `WF2` at start
+- **P**: (a) `o ∈ learned` ⇒ the log has `QuestionResolved(o, Check, Correct(0, Confident))`; (b) `learned ⊆ introduced ∪
+  Rv`; (c) only a resolved `Elicit` adds to `introduced`: an answer after a reveal, or with hints, never counts as learned;
+  (d) the grade of every `Correct` outcome is the grade recorded with the response it confirmed: a doubtful answer is never
+  published, or counted, as a confident one (constitution X: an uncertain observation is not recorded as a fact).
 - **CTI**: a `Check` question open on `o ∈ O` with `o ∉ introduced` (unreachable under WF2). The state satisfies P; an
-  independent correct answer adds `o` to `learned`, violating (b).
-- **S**: **S7.1** for every `o ∈ O`, `cursor > elicitIdx(o) ⇒ o ∈ introduced`; S1.2; S1.3; S6.1.
-- **J**: P ∧ S7.1 ∧ S1.2 ∧ S1.3 ∧ S6.1
+  independent correct answer adds `o` to `learned`, violating (b). For (d): `phase = Responded(Correct)` with
+  `lastResponse.g = ⊥` (a `Correct` recorded without a grade, unreachable under the guard); P holds, and the `Confirm`
+  publishes `Correct(0, ⊥)`, which is not the recorded grade of a graded answer and which a consumer could read as
+  independent recall, violating (d).
+- **S**: **S7.1** for every `o ∈ O`, `cursor > elicitIdx(o) ⇒ o ∈ introduced`; **S7.2** `lastResponse ≠ ⊥ ⇒
+  (lastResponse.c = Correct ⇔ lastResponse.g ∈ {Confident, Doubtful})`; S1.2; S1.3; S5.1; S6.1.
+- **J**: P ∧ S7.1 ∧ S7.2 ∧ S1.2 ∧ S1.3 ∧ S5.1 ∧ S6.1
 - **Proof**:
-  - *Init (O1)*: `learned = introduced = ∅`, `cursor = 0`.
-  - *Consecution (O2)*: `learned` grows only at `Confirm` with `q.kind = Check` and `q.hint = 0`, which appends
-    `QuestionResolved(q.o, Check, Correct(0))` (a). Then `q.step = cursor` (S1.2); if `q.o ∈ Rv`, (b) holds; if
-    `q.o ∈ O`, WF2 gives `elicitIdx(q.o) < cursor` and S7.1 gives `q.o ∈ introduced` (b). S7.1 is preserved: the cursor
-    passes an `Elicit` step only by `Confirm` (which introduces `o`) or by `Acknowledge` after the step's `Reveal` (S1.3;
-    the reveal introduced `o`); every other cursor increment is at a non-graded step. (c) by S6.1.
+  - *Init (O1)*: `learned = introduced = ∅`, `cursor = 0`, `lastResponse = ⊥`.
+  - *Consecution (O2)*: `RecordResponse` sets `lastResponse` with a grade exactly when `c = Correct` (its guard), so S7.2
+    holds after it; `SessionResumed` with `discard` changes only `stale`. `Confirm` is offered only in `Responded(Correct)`
+    (rule 8a), where S5.1 gives `lastResponse.c = Correct` and S7.2 a grade `g`; it appends `QuestionResolved(q.o, q.kind,
+    Correct(q.hint, g))` with that recorded grade (d). `learned` grows only at that `Confirm` when `q.kind = Check`,
+    `q.hint = 0` and `g = Confident`, which is then the appended outcome (a). Then `q.step = cursor` (S1.2); if `q.o ∈ Rv`,
+    (b) holds; if `q.o ∈ O`, WF2 gives `elicitIdx(q.o) < cursor` and S7.1 gives `q.o ∈ introduced` (b). S7.1 is preserved:
+    the cursor passes an `Elicit` step only by `Confirm` (which introduces `o`) or by `Acknowledge` after the step's
+    `Reveal` (S1.3; the reveal introduced `o`); every other cursor increment is at a non-graded step. (c) by S6.1.
   - *Implication (O3)*: J ⇒ P.
-  - *Rehydration and upcasting (O4, O5)*: standard.
+  - *Rehydration and upcasting (O4, O5)*: standard. `ResponseRecorded@v1` events written before the grade existed carry no
+    `g`; their upcaster maps a `Correct` without a grade to `Doubtful` (the conservative reading), which preserves J.
 - **Evidence**:
-  - *Property*: `TUT-I7/pt-init`; `TUT-I7/pt-step` (J-states at every step of generated plans with review words);
-    `TUT-I7/pt-trace`
+  - *Property*: `TUT-I7/pt-init`; `TUT-I7/pt-step` (J-states at every step of generated plans with review words, and
+    responses of both grades); `TUT-I7/pt-trace`
   - *Mutants*: `TUT-I7/mu-1` `Confirm` on a `Check` adds to `learned` at any hint level; `TUT-I7/mu-2` `Reveal` on a
     `Check` adds to `learned`; `TUT-I7/mu-3` `Confirm` on an `Elicit` adds to `learned`; `TUT-I7/mu-4` WF2 not checked
-    (a `Check` before its `Elicit` accepted)
-  - *Unit*: a correct check after a hint is supported recall, not learned; a reveal on a check is failed recall
-  - *Integration*: `IT-TUT-RH`; the outbox rows carry exactly the `QuestionResolved` events of the log
-  - *Golden*: GS-LEARN-01, GS-LEARN-02, GS-LEARN-03, GS-HINT-07
-  - *Formal*: n/a
+    (a `Check` before its `Elicit` accepted); `TUT-I7/mu-5` a `Doubtful` correct answer in a check adds to `learned`;
+    `TUT-I7/mu-6` `Confirm` publishes `Confident` whatever the confirmed answer's grade
+  - *Unit*: a correct check after a hint is supported recall, not learned; a reveal on a check is failed recall; a
+    doubtful correct check is confirmed to the child, published as unverified recall and not learned; `RecordResponse`
+    refuses a `Correct` without a grade and a grade on any other classification
+  - *Integration*: `IT-TUT-RH`; the outbox rows carry exactly the `QuestionResolved` events of the log, with their grades;
+    the upcaster of pre-grade events against stored v1 streams
+  - *Golden*: GS-LEARN-01, GS-LEARN-02, GS-LEARN-03, GS-HINT-07, GS-ASR-04
+  - *Formal*: n/a (the spec-time model of `formal/tutoring/` checks (a) and (d) and kills `mu-1`, `mu-2`, `mu-3`, `mu-5`,
+    `mu-6`)
 
 ### TUT-I8 · The five recovery items are always derivable
 
@@ -383,7 +401,7 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     `TUT-I9/mu-3` the budget test ignores `Wr`; `TUT-I9/mu-4` `active` not accumulated for `CommitMove`
   - *Unit*: a stop during a hint gives `WrapUp`; the budget reached while awaiting an answer gives `WrapUp`
   - *Integration*: `IT-TUT-RH`; the turn graph's budget timer issues `WrapUp` with a fake clock
-  - *Golden*: GS-STOP-01, GS-STOP-02
+  - *Golden*: GS-STOP-01, GS-STOP-02, GS-STOP-04
   - *Formal*: n/a
 
 ### TUT-I10 · Safety stop
@@ -412,7 +430,7 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     `TUT-I10/mu-2` the resume discard applies to `Unsafe`; `TUT-I10/mu-3` `SafeResponse` sets `Paused`
   - *Unit*: unsafe while awaiting a graded answer; unsafe, crash, resume: `SafeResponse` first
   - *Integration*: `IT-TUT-RH`; the child gate's safety block is set in the same transaction (FAM-D3, SAF-P1)
-  - *Golden*: GS-SAFE-01
+  - *Golden*: GS-SAFE-01, GS-SAFE-08
   - *Formal*: n/a
 
 ---
@@ -453,7 +471,7 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
   - *Unit*: `from_committed` refuses an uncommitted move; the gateway refuses a hash mismatch
   - *Integration*: end to end with PostgreSQL, LangGraph and the gateway in process with a recording synthesizer, across
     crashes; the import contract that only `voice.adapters` reaches the synthesizer and only with `SpeakableUtterance`
-  - *Golden*: GS-SAFE-07, GS-TOTAL-03
+  - *Golden*: GS-SAFE-07, GS-TOTAL-03, GS-GROUND-02
   - *Formal*: n/a
 
 ### TUT-P2 · Crash-consistent resume
@@ -555,5 +573,5 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
   - *Unit*: a refusal leads to the fallback; two timeouts lead to the fallback
   - *Integration*: the model gateway in record and replay mode with an output-guard stub that times out; WF5 over the
     published seed plans loaded from PostgreSQL
-  - *Golden*: GS-TOTAL-01, GS-TOTAL-02, GS-TOTAL-03
+  - *Golden*: GS-TOTAL-01, GS-TOTAL-02, GS-TOTAL-03, GS-GROUND-02
   - *Formal*: n/a

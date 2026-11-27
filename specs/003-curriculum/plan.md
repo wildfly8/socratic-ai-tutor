@@ -1,10 +1,10 @@
 # Plan: Curriculum
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (CUR-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (CUR-2026-11-27 b)
 
 ## Decisions in force
 
-Domain decisions CUR-D1 to CUR-D6 are in [spec.md](./spec.md).
+Domain decisions CUR-D1 to CUR-D6 and CUR-D9 to CUR-D11 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -17,7 +17,7 @@ Domain decisions CUR-D1 to CUR-D6 are in [spec.md](./spec.md).
 src/arkacademy/curriculum/
 ├── domain/        # item.py, plan.py (status, Complete, Approved), course.py (prerequisites)
 ├── application/   # importer.py, review_packet.py, publish.py (checks, pre-approval via 005, index rows), retrieval.py
-├── adapters/      # pg_curriculum.py, partner.py (ACL, pending CUR-Q1)
+├── adapters/      # pg_curriculum.py, ark_import.py (ACL to Ark Academy's materials, CUR-Q1), day_of_ai.py (later, CUR-Q5)
 └── contracts/     # the published language of contracts/curriculum-api.md
 src/arkacademy/shared/lexicon.py   # LeakSpec, leaks (semantics owned here)
 content/curriculum/                # YAML sources of the MVP course (CUR-D1)
@@ -34,7 +34,7 @@ on `curriculum/domain` and `shared/lexicon.py`) · **Constraints**: content file
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | CUR-I1 | `course.py` guards | random DAGs with a consistent order | `mu-1`…`mu-3` | YAML import refuses cycles | — |
-| CUR-I2 | `plan.py` `Publish` guard | versions in every status with stale and fresh approvals | `mu-1`…`mu-4` | seed course publishes; pre-approval stub | — |
+| CUR-I2 | `plan.py` `Publish` guard; `lexicon.py` | versions in every status with stale and fresh approvals, licences and Korean lines | `mu-1`…`mu-6` | seed course publishes; pre-approval stub | — |
 | CUR-I3 | `plan.py`, database trigger | published and retired versions | `mu-1`…`mu-2` | trigger refuses updates | — |
 | CUR-P1 | `publish.py`, `retrieval.py` | catalogs with drafts and assessment assets | `mu-1`…`mu-3` | crash mid-publish; retrieval after fork | — |
 

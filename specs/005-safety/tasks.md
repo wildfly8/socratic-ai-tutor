@@ -25,7 +25,8 @@ description: "Tasks of the safety context"
 
 - [ ] T020 [P] SAF-I1 evidence: property suite, mutants `mu-1`…`mu-3`, grants integration test in
   `tests/property/safety/test_verdicts.py`
-- [ ] T021 [P] SAF-I2 evidence: property suite, parser fuzzing, mutants `mu-1`…`mu-3`, fault-injection integration test in
+- [ ] T021 [P] SAF-I2 evidence: property suite with both classifiers, parser fuzzing, mutants `mu-1`…`mu-4`,
+  fault-injection integration test in
   `tests/property/safety/test_fail_closed.py`
 - [ ] T022 [P] SAF-I3 evidence: property suite, mutants `mu-1`…`mu-3` in `tests/property/safety/test_incident.py`
 - [ ] T023 [P] SAF-P1 evidence: protocol property suite, mutants `mu-1`…`mu-3`, race and flaky-email integration tests in
@@ -39,6 +40,11 @@ description: "Tasks of the safety context"
 - [ ] T032 Pre-approval service for `003` and scripts (FR-SAF-5)
 - [ ] T033 [US1] Incident consumer, notifier with retries and dead-letter, reviewer queue (FR-SAF-6, FR-SAF-7, SAF-D10)
 - [ ] T034 Rule sets and safe-response scripts in `content/safety/`, reviewed (SAF-D9); blocked on SAF-Q3 for thresholds
+- [ ] T035 [US7] [US8] Korean lexicons and redaction patterns in the floor, Korean safe-response scripts (SAF-D12,
+  FR-SAF-8)
+- [ ] T036 [US9] Grounding classifier and its calibration set (SAF-D11; SAF-Q5)
+- [ ] T037 Korean notification adapter (business messaging or SMS) behind the anti-corruption layer (SAF-D7, SAF-D10;
+  SAF-Q4)
 
 ### Final phase
 

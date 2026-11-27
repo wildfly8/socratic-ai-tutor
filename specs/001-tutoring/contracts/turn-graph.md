@@ -1,6 +1,6 @@
 # Contract: the turn graph
 
-**Owner**: `001-tutoring` · **Users**: `006-voice` (input and speech), `007-evaluation` (test ports) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Owner**: `001-tutoring` · **Users**: `006-voice` (input and speech), `007-evaluation` (test ports) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 The LangGraph graph that runs a lesson's turns (TUT-D12). It is the subject of TUT-P1, TUT-P2 and TUT-P3.
 
@@ -14,8 +14,8 @@ The LangGraph graph that runs a lesson's turns (TUT-D12). It is the subject of T
 | Field | Meaning |
 |---|---|
 | `session_id`, `epoch`, `connection_id` | The writer's identity (epoch fencing) |
-| `pending_input` | `{utterance_id, text (redacted), asr_confidence, at}` or none |
-| `input_verdict`, `classification` | Results of `guard_in` and `understand` |
+| `pending_input` | `{utterance_id, text (redacted), hypotheses with confidences, at}` or none |
+| `input_verdict`, `classification`, `grade` | Results of `guard_in` and `understand` (the grade exactly for `Correct`) |
 | `cause_cmd_id`, `move_ordinal` | The command that caused the next move and the move's ordinal (TUT-D3) |
 | `allowed`, `chosen_move`, `intent` | Envelope, policy choice, realization intent |
 | `draft`, `attempts`, `output_verdict` | Realization in progress; `attempts` is checkpointed (S-P3.3) |
@@ -26,7 +26,7 @@ The LangGraph graph that runs a lesson's turns (TUT-D12). It is the subject of T
 | Node | Does | Durable effect |
 |---|---|---|
 | `ingest` | `interrupt()` until `006` resumes the thread with a final transcript | checkpoint |
-| `guard_in` ∥ `understand` | input guard; matcher then classifier | checkpoint |
+| `guard_in` ∥ `understand` | input guard; stop floor, then matcher (with the evidence grade), then classifier (never `Correct`) | checkpoint |
 | `commit_response` | `RecordResponse`, id `H(session, "resp", utterance_id)` | store commit, then checkpoint |
 | `decide_move` | rehydrate, `allowed`, policy; id `H(session, "move", cause_cmd_id, ordinal)` | checkpoint |
 | `realize` | the realizer, attempt `attempts + 1` | checkpoint |

@@ -1,14 +1,18 @@
 # ArkAcademy AI Tutor
 
-A voice-first AI tutor for young children. The January 2027 MVP teaches a five-year-old basic English vocabulary through
-short, scaffolded Socratic voice conversations, resumes an interrupted lesson exactly where it stopped, and proves its hard
-behavioural rules with inductive invariants, property-based tests and mutation tests.
+A voice-first AI tutor for young children. The January 2027 MVP teaches Korean five-year-olds basic English vocabulary
+through short, scaffolded Socratic voice conversations, resumes an interrupted lesson exactly where it stopped, and proves
+its hard behavioural rules with inductive invariants, property-based tests and mutation tests. It launches in Korea with
+Ark Academy's families and curriculum; a technical PoC track measures the partners' capabilities (speech, group audio,
+vision) in parallel, outside the pilot build.
 
-**Status (2026-11-27)**: specification only, proposed for the owner's approval. No product code yet.
+**Status (2026-11-27)**: specification only, proposed for the owner's approval (constitution 1.1.0, revised after the
+owner's strategy analysis). Ten bounded contexts, 53 invariants with proofs and evidence plans, 60 golden scenarios. No
+product code yet.
 
 | Where | What |
 |---|---|
-| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The MVP proposal: scope, architecture, AI evaluation framework, acceptance criteria, timeline |
+| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The MVP proposal: strategy and market, the two tracks, scope, architecture, AI evaluation framework, acceptance criteria, timeline, owner decisions |
 | [.specify/memory/constitution.md](.specify/memory/constitution.md) | The constitution: principles, the Invariant Evidence Standard, gates |
 | [specs/README.md](specs/README.md) | The context map (one spec per bounded context) and the invariant registry |
 | `specs/NNN-<context>/` | `spec.md`, `plan.md`, `tasks.md`, `invariants.md` (proofs and evidence), and the context's contracts and data model |

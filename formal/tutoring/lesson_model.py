@@ -1,5 +1,7 @@
 """Executable transcription of specs/001-tutoring/data-model.md (§2-§8) for randomized checking of TUT-I1..I10 and
-S-P3.1. Scratch only: not product code. Texts are sets of tokens; leaks(text, lexeme) = lexeme in text."""
+S-P3.1. Scratch only: not product code. Texts are sets of tokens; leaks(text, lexeme) = lexeme in text.
+TUT-2026-11-27 c: a `Correct` response carries an evidence grade (Confident or Doubtful); only a confident,
+unassisted recall in a `Check` is learned."""
 import copy, random
 
 TEACH = {"Narrate", "AskOpen", "Acknowledge", "Ask", "Hint", "Redirect", "Confirm", "Reveal", "Recap", "ReEngage"}
@@ -8,6 +10,7 @@ MOVES = sorted(TEACH | CLOSE)
 CLASSES = ["Correct", "Partial", "Incorrect", "DontKnow", "Silence", "OffTopic", "Frustrated", "StopRequest", "Unsafe"]
 W = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
 PROMPTS = {"Ask", "Hint", "Redirect", "AskOpen", "Reveal"}
+GRADES = ("Confident", "Doubtful")
 
 def make_plan(rng):
     k, r = rng.randint(1, 3), rng.randint(0, 2)
@@ -100,7 +103,9 @@ def decide(s, cmd):
     if t == "Record":
         if not (s.status == "Active" and s.phase[0] in ("AwaitOpen", "AwaitGraded") and s.lastPrompt
                 and cmd["pid"] == s.lastPrompt["pid"] and not s.reengage): return None
-        ev.append(dict(e="ResponseRecorded", pid=cmd["pid"], qid=s.lastPrompt.get("qid"), c=cmd["c"]))
+        g = cmd.get("grade")
+        if (cmd["c"] == "Correct") != (g in GRADES): return None   # a grade exactly for Correct (§4)
+        ev.append(dict(e="ResponseRecorded", pid=cmd["pid"], qid=s.lastPrompt.get("qid"), c=cmd["c"], grade=g))
     elif t == "Move":
         mv, text = cmd["mv"], cmd["text"]
         if s.status != "Active" or mv not in allowed(s) or not cmd["verdict_ok"]: return None
@@ -110,7 +115,7 @@ def decide(s, cmd):
         if mv == "Hint": e.update(hintAfter=s.q["hint"] + 1, frusAfter=s.q["frus"] + W.get(c, 0))
         if mv == "Redirect": e.update(redirectsAfter=s.q["redirects"] + 1, frusAfter=s.q["frus"] + W.get(c, 0))
         ev.append(e)
-        if mv == "Confirm": ev.append(dict(e="QuestionResolved", qid=s.q["qid"], o=s.q["o"], kind=s.q["kind"], step=s.q["step"], outcome=("Correct", s.q["hint"]), hint=s.q["hint"], frus=s.q["frus"] + W.get(c, 0)))
+        if mv == "Confirm": ev.append(dict(e="QuestionResolved", qid=s.q["qid"], o=s.q["o"], kind=s.q["kind"], step=s.q["step"], outcome=("Correct", s.q["hint"]), grade=s.lastResponse["grade"], hint=s.q["hint"], frus=s.q["frus"] + W.get(c, 0)))
         if mv == "Reveal": ev.append(dict(e="QuestionResolved", qid=s.q["qid"], o=s.q["o"], kind=s.q["kind"], step=s.q["step"], outcome=("Revealed",), hint=s.q["hint"], frus=s.q["frus"] + W.get(c, 0)))
         if mv in CLOSE:
             if s.q is not None: ev.append(dict(e="QuestionResolved", qid=s.q["qid"], o=s.q["o"], kind=s.q["kind"], step=s.q["step"], outcome=("Unfinished",), hint=s.q["hint"], frus=s.q["frus"]))
@@ -142,7 +147,7 @@ def evolve(s, ev):
     for e in ev:
         s.log.append(e); k = e["e"]
         if k == "ResponseRecorded":
-            s.phase = ("Responded", e["c"]); s.lastResponse = dict(pid=e["pid"], qid=e["qid"], c=e["c"], stale=False)
+            s.phase = ("Responded", e["c"]); s.lastResponse = dict(pid=e["pid"], qid=e["qid"], c=e["c"], grade=e.get("grade"), stale=False)
             if e["c"] == "Unsafe": s.safetyHold = True
             if e["c"] == "StopRequest": s.stopRequested = True
         elif k == "MoveCommitted":
@@ -169,7 +174,7 @@ def evolve(s, ev):
             out = e["outcome"][0]
             if out == "Correct":
                 if e["kind"] == "Elicit": s.introduced.add(e["o"])
-                if e["kind"] == "Check" and e["hint"] == 0: s.learned.add(e["o"])
+                if e["kind"] == "Check" and e["hint"] == 0 and e.get("grade") == "Confident": s.learned.add(e["o"])
                 s.q = None; s.cursor += 1; s.phase = ("Ready",)
             elif out == "Revealed":
                 if e["kind"] == "Elicit": s.introduced.add(e["o"])

@@ -10,17 +10,25 @@ context it changes, cross-linked. A new spec is created only for a **new bounded
 | Spec | Code | Kind | Owns |
 |---|---|---|---|
 | [001-tutoring](001-tutoring/spec.md) | TUT | core | The lesson: the `LessonSession` aggregate (envelope, policy, hint ladder, concealment, stop, budget, safety stop, resume context), lesson assembly, understanding, realization, the LangGraph turn graph, checkpointing and resume |
-| [002-learner-progress](002-learner-progress/spec.md) | LRN | supporting | Student state over time: evidence, mastery, the review schedule, due reviews, the guardian's progress view |
-| [003-curriculum](003-curriculum/spec.md) | CUR | supporting | Words, lesson plans, courses, teaching assets, fallbacks, leak specs, educator review and publication, retrieval, the partner-curriculum anti-corruption layer |
-| [004-family](004-family/spec.md) | FAM | supporting | Guardians, child profiles, verifiable parental consent and scopes, the child gate (consent, safety block, lease, daily ledger), deletion, the parent portal |
-| [005-safety](005-safety/spec.md) | SAF | supporting | Input and output guards, verdicts, pre-approval, incidents, guardian safety notices |
-| [006-voice](006-voice/spec.md) | VOX | generic | The voice gateway (Pipecat: VAD, speech recognition, synthesis, barge-in), the talk screen, speech-vendor adapters, audio retention |
-| [007-evaluation](007-evaluation/spec.md) | EVL | supporting | Layers 1 and 2: golden scenarios at tiers T0–T3, the child simulator, the rubric, calibrated LLM judges, educator review, the release verdict |
-| [008-outcomes](008-outcomes/spec.md) | OUT | supporting | Layer 3 and the MVP acceptance: the pilot protocol, enrollment, assessments, outcome metrics, the acceptance decision, the vision gate |
-| [009-platform](009-platform/spec.md) | PLT | generic | Build, CI and evidence gates, deploy, the model gateway, telemetry with redaction, the outbox relay, migrations, the shared kernel |
+| [002-learner-progress](002-learner-progress/spec.md) | LRN | supporting | Student state over time: evidence, mastery from confident recall only, the review schedule, due reviews, the guardian's progress view and weekly report |
+| [003-curriculum](003-curriculum/spec.md) | CUR | supporting | Words, lesson plans, courses, teaching assets, fallbacks, leak specs (Hangul transliterations included), Korean first-language lines, sources and licences, educator review and publication, retrieval, the anti-corruption layers to Ark Academy's curriculum (and later MIT's Day of AI) |
+| [004-family](004-family/spec.md) | FAM | supporting | Guardians, child profiles, verified guardian consent under the family's law (PIPA for the pilot) and its scopes, the disclosure of processors, the AI notice, the child gate (consent, safety block, lease, daily ledger), entitlement, deletion, the parent portal |
+| [005-safety](005-safety/spec.md) | SAF | supporting | Input and output guards in English and Korean, the grounding check, verdicts, pre-approval, incidents, guardian safety notices |
+| [006-voice](006-voice/spec.md) | VOX | generic | The voice gateway (Pipecat: VAD, speech recognition of Korean children's English, synthesis, barge-in), the talk screen, speech-vendor adapters, the Korean partner's group-audio PoC, audio retention |
+| [007-evaluation](007-evaluation/spec.md) | EVL | supporting | Capability benchmarks of partner configurations (the PoC level), layers 1 and 2: golden scenarios at tiers T0–T3, the child simulator (Korean learners included), the rubric, calibrated LLM judges, educator review, the release verdict |
+| [008-outcomes](008-outcomes/spec.md) | OUT | supporting | Layer 3 and the MVP acceptance: the Korean pilot with Ark Academy families, enrollment, assessments, outcome metrics, willingness to pay and unit economics, the acceptance decision, the evidence package, the vision gate |
+| [009-platform](009-platform/spec.md) | PLT | generic | Build, CI and evidence gates, deploy, the model gateway and its inference geography, telemetry with redaction, learner isolation, the processor registry, the outbox relay, migrations, the shared kernel |
+| [010-vision](010-vision/spec.md) | VIS | generic, gated | The camera as a source of observations, never conclusions: the vision partner's anti-corruption layer (Nuance Lab), the observation language, ephemeral frames, the gate; only the technical PoC until `008`'s experiment admits it |
 
-The executive summary of the January 2027 MVP proposal (scope, architecture, evaluation framework, acceptance criteria)
-is [docs/mvp-proposal.md](../docs/mvp-proposal.md).
+The executive summary of the January 2027 MVP proposal (strategy and market, scope, architecture, evaluation framework,
+acceptance criteria, the two tracks) is [docs/mvp-proposal.md](../docs/mvp-proposal.md).
+
+**Two tracks** (owner's strategy analysis, 2026-11-27). The *product MVP* is one complete workflow: a Korean five-year-old
+learning English vocabulary by voice at home, piloted with Ark Academy's families (contexts 001–009). The *technical PoC*
+runs in parallel and measures the partners' capabilities (recognition of Korean children's English, the Korean research
+partner's group audio, Nuance Lab's vision) as capability benchmarks (`007` EVL-I6), offline and outside the pilot build
+(`006` VOX-D11, `010-vision`). The educational problem sets the product's scope; a capability enters the product only
+after its benchmark and a value experiment.
 
 ## Context map
 
@@ -42,7 +50,14 @@ flowchart LR
   EVL["007 Evaluation"] -- "drives (test ports), reads events" --> TUT
   EVL -- "verdicts, rubric scores, reviews" --> OUT
   EVL -- "signed release verdict" --> PLT["009 Platform"]
-  PLT -. "model gateway, telemetry, outbox, db, deploy" .-> TUT
+  PLT -. "model gateway, telemetry, outbox, db, deploy, scopes, processor registry" .-> TUT
+  VIS["010 Vision (gated)"] -. "cues, after the gate only" .-> TUT
+  VIS -- "PoC runs" --> EVL
+  OUT -- "vision-gate decision" --> VIS
+  FAM -- "vision scope, disclosure" --> VIS
+  ARK[["Ark Academy curriculum (outside)"]] -- "drafts via ACL" --> CUR
+  KRP[["Korean research partner (outside)"]] -. "group audio, PoC only" .-> VOX
+  NUA[["Nuance Lab (outside)"]] -. "observations via ACL, PoC only" .-> VIS
 ```
 
 ## Invariant registry
@@ -59,7 +74,7 @@ Every aggregate and process invariant, with its proof and evidence in the owning
 | TUT-I4 | 001-tutoring | aggregate | `LessonSession` | Hint ladder: levels in order, bounded, every question ends |
 | TUT-I5 | 001-tutoring | aggregate | `LessonSession` | Hint versus answer: reveal only after the ladder or on frustration, never withheld after that |
 | TUT-I6 | 001-tutoring | aggregate | `LessonSession` | Concealment: no word said before its question is resolved; held-out words never |
-| TUT-I7 | 001-tutoring | aggregate | `LessonSession` | Learned only by independent recall |
+| TUT-I7 | 001-tutoring | aggregate | `LessonSession` | Learned only by a confidently heard, independent recall; the evidence grade is the answer's own |
 | TUT-I8 | 001-tutoring | aggregate | `LessonSession` | The five recovery items are always derivable from the event store |
 | TUT-I9 | 001-tutoring | aggregate | `LessonSession` | Stop and time budget honoured |
 | TUT-I10 | 001-tutoring | aggregate | `LessonSession` | After an unsafe input, only the safe response, then the end |
@@ -67,19 +82,21 @@ Every aggregate and process invariant, with its proof and evidence in the owning
 | TUT-P2 | 001-tutoring | process | turn graph, checkpointer, event store, connections | Crash-consistent resume |
 | TUT-P3 | 001-tutoring | process | turn graph, models, guard, curriculum | Turn totality: the tutor never goes silent |
 | LRN-I1 | 002-learner-progress | aggregate | `LearnerProgress` | State is the fold of the evidence set (idempotent, order independent) |
-| LRN-I2 | 002-learner-progress | aggregate | `LearnerProgress` | Mastery needs independent recall in two sessions on two days |
+| LRN-I2 | 002-learner-progress | aggregate | `LearnerProgress` | Mastery needs independent, confidently heard recall in two sessions on two days |
 | LRN-I3 | 002-learner-progress | aggregate | `LearnerProgress` | Boxes 1–5, schedule consistent |
+| LRN-I4 | 002-learner-progress | aggregate | `LearnerProgress` | Guardian reports state only what the evidence shows: no unverified recall as learned, no feelings, attention, comparisons or model text |
 | LRN-P1 | 002-learner-progress | process | outbox, relay, consumer, child gate | Evidence takes effect exactly once, never after revocation |
 | CUR-I1 | 003-curriculum | aggregate | `Course` | Prerequisites acyclic and respected by the course order |
-| CUR-I2 | 003-curriculum | aggregate | `LessonPlan` | Published means complete, leak-free, readable, approved |
+| CUR-I2 | 003-curriculum | aggregate | `LessonPlan` | Published means complete, leak-free (Hangul transliterations included), readable, licensed for commercial use, approved |
 | CUR-I3 | 003-curriculum | aggregate | `LessonPlan` | Published content never changes |
 | CUR-P1 | 003-curriculum | process | publication, index, retrieval | Retrieval confined to approved teaching assets of the pinned version |
 | FAM-I1 | 004-family | aggregate | `ChildGate` | Consent lifecycle and epoch |
 | FAM-I2 | 004-family | aggregate | `ChildGate` | Daily minutes ledger within the day's limit |
 | FAM-I3 | 004-family | aggregate | `ChildGate` | Start gate, one lease, safety blocks cleared only by a guardian |
 | FAM-P1 | 004-family | process | child gate, every child-data writer | Nothing written after revocation or deletion |
+| FAM-P2 | 004-family | process | child gate, processor registry, outbound adapters | A child's data reaches only the processors, countries and purposes the guardian accepted |
 | SAF-I1 | 005-safety | aggregate | verdict store | Verdicts immutable, bound to their text; pre-approval needs a person |
-| SAF-I2 | 005-safety | aggregate | verdict store | Output verdicts fail closed |
+| SAF-I2 | 005-safety | aggregate | verdict store | Output verdicts fail closed, grounding included: no unsupported claim is allowed |
 | SAF-I3 | 005-safety | aggregate | `SafetyIncident` | Incidents close only after notification and review |
 | SAF-P1 | 005-safety | process | session, gate, incident, notifier | Escalation blocks new lessons atomically and notifies a guardian |
 | VOX-I1 | 006-voice | aggregate | `VoiceConnection` | One speaker at a time |
@@ -87,9 +104,10 @@ Every aggregate and process invariant, with its proof and evidence in the owning
 | VOX-I3 | 006-voice | aggregate | `VoiceConnection` | Audio retention follows the current scope |
 | EVL-I1 | 007-evaluation | aggregate | `ScenarioSuite`, `Rubric`, `JudgeConfig` | A referenced version never changes |
 | EVL-I2 | 007-evaluation | aggregate | `EvaluationRun` | Run completeness and verdict finality |
-| EVL-I3 | 007-evaluation | aggregate | `EvaluationRun` | Hard-gate soundness |
+| EVL-I3 | 007-evaluation | aggregate | `EvaluationRun` | Hard-gate soundness, child-path capability validations included |
 | EVL-I4 | 007-evaluation | aggregate | `JudgeConfig`, `Calibration` | Judge eligibility tied to the exact configuration |
 | EVL-I5 | 007-evaluation | aggregate | `ReviewBatch` | Blinded, overlapping educator review |
+| EVL-I6 | 007-evaluation | aggregate | `CapabilityBenchmark` | A partner capability is validated only by a complete run on a frozen dataset with that exact configuration, until it expires |
 | EVL-P1 | 007-evaluation | process | evaluation, deploy | Release gate |
 | EVL-P2 | 007-evaluation | process | scenario runner | Replay determinism of T0 and T1 |
 | OUT-I1 | 008-outcomes | aggregate | `PilotProtocol` | Protocol lock |
@@ -99,6 +117,10 @@ Every aggregate and process invariant, with its proof and evidence in the owning
 | OUT-I5 | 008-outcomes | aggregate | `AcceptanceDecision` | Reproducible, final acceptance decision |
 | OUT-P1 | 008-outcomes | process | enrollment, assembler, concealment | Held-out confinement |
 | PLT-P1 | 009-platform | process | telemetry pipeline | Telemetry carries no child's words or personal data |
+| PLT-P2 | 009-platform | process | repositories, row-level security, prompt assembly, reports, caches | One learner's data never reaches another learner or another family |
+| VIS-I1 | 010-vision | aggregate | `VisionSession` | Observations are observable behaviours with confidence, never interpretations of the child's mind |
+| VIS-I2 | 010-vision | aggregate | `VisionSession` | Frames are ephemeral: at most 2 seconds, never written anywhere |
+| VIS-P1 | 010-vision | process | client camera, vision route, child gate, configuration | Camera only with the gate open, the vision scope and a current connection |
 
 ## Shared kernel
 
@@ -108,8 +130,9 @@ amendment of that context (and of each context that uses it).
 | Module | Semantics owned by | Used by |
 |---|---|---|
 | `shared.ids`, `shared.clock`, `shared.events` (envelope), `shared.result` | `009-platform` | all |
-| `shared.lexicon` (`LeakSpec`, `leaks`) | `003-curriculum` | `001`, `003`, `008` |
-| `shared.childdata` (`Transcript`, `RedactedText`, `Nickname`, `Interests`, `GuardianContact`) | `009-platform` (PLT-P1) with `004-family` (what is personal data) | all |
+| `shared.lexicon` (`LeakSpec`, `leaks`, Hangul transliterations) | `003-curriculum` | `001`, `003`, `008` |
+| `shared.scope` (`LearnerScope`, `GuardianScope`) | `009-platform` (PLT-P2) with `004-family` (guardianship) | every context with child data |
+| `shared.childdata` (`Transcript`, `RedactedText`, `Nickname`, `Interests`, `GuardianContact`, `Frame`, `Observation`) | `009-platform` (PLT-P1) with `004-family` (what is personal data) and `010-vision` (frames, observations) | all |
 
 ## How to change a context
 

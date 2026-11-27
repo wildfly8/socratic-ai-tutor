@@ -1,6 +1,6 @@
 # Contract: ports of the tutoring context
 
-**Owner**: `001-tutoring` · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Owner**: `001-tutoring` · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 Ports the application layer depends on. Signatures are Python `Protocol`s; the implementations live in `adapters/` or in
 the named context's `contracts` module. Every call that leaves the process has a timeout and a typed failure, never an
@@ -10,9 +10,17 @@ exception that escapes the turn (TUT-P3).
 class Realizer(Protocol):                      # adapters/realizer_claude.py over platform.model_gateway
     def realize(self, intent: MoveIntent, ctx: RealizationContext, *, timeout_s: float) -> Draft | RealizationFailure: ...
 
-class Classifier(Protocol):                    # adapters/classifier_claude.py
+class Matcher(Protocol):                       # application/understanding.py, deterministic (TUT-D18)
+    def match(self, hypotheses: Sequence[AsrHypothesis], item: PublishedItem) -> MatchResult: ...
+        # Correct(grade: Confident | Doubtful, band) | NoMatch(low_confidence: bool); the only source of Correct
+
+class StopFloor(Protocol):                     # application/stop_floor.py, deterministic (TUT-D20)
+    def is_stop(self, transcript: RedactedText) -> bool: ...                     # English and Korean phrase lists
+
+class Classifier(Protocol):                    # adapters/classifier_claude.py; reads English and Korean
     def classify(self, transcript: RedactedText, question: QuestionView | None,
                  *, timeout_s: float) -> ClassifierLabel | ClassificationFailure: ...
+        # ClassifierLabel excludes Correct by type: Partial | Incorrect | DontKnow | OffTopic | Frustrated | StopRequest
 
 class Guard(Protocol):                         # safety.contracts (005)
     def check_input(self, transcript: Transcript, ctx: GuardContext) -> InputVerdict: ...
@@ -49,6 +57,8 @@ class Clock(Protocol):
     def now(self) -> datetime: ...
 ```
 
-`SpeakableUtterance` has no public constructor; `SpeakableUtterance.from_committed(event: MoveCommitted)` is the only
+`RealizationContext` is built only by `LearnerContext.from_scope(scope)` from reads made under the session's
+`LearnerScope` (`009-platform` PLT-P2); every model call names its processor for the consent check of `004-family`
+FAM-P2. `SpeakableUtterance` has no public constructor; `SpeakableUtterance.from_committed(event: MoveCommitted)` is the only
 way to make one, and the import contract `tutoring-speech` of `009-platform` keeps the speech adapters reachable only
 through `SpeechOut`.

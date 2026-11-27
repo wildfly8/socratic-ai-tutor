@@ -1,6 +1,6 @@
 # Data model: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
 
 This is the formal model the proofs in [invariants.md](./invariants.md) are about. The code in
 `src/arkacademy/tutoring/domain/` implements it one to one: `decide` is §5 + §6, `evolve` is §7, `resume` is §8. Names in
@@ -15,10 +15,11 @@ This is the formal model the proofs in [invariants.md](./invariants.md) are abou
 | `PromptId` | The `CmdId` of the move that asked it |
 | `ObjectiveId` | A curriculum item at a version, `itemId@v` (`003-curriculum`) |
 | `LeakSpec` | `003-curriculum`'s published lexeme spec: variants (word forms), the spelled-out form, allow-patterns (homograph exceptions). `leaks(text, ℓ)` (shared kernel `arkacademy.shared.lexicon`) is pure and deterministic |
-| `Classification` | `Correct · Partial · Incorrect · DontKnow · Silence · OffTopic · Frustrated · StopRequest · Unsafe` |
+| `Classification` | `Correct · Partial · Incorrect · DontKnow · Silence · OffTopic · Frustrated · StopRequest · Unsafe`. `Correct` comes only from the deterministic matcher, never from a model (TUT-D18); an answer in the child's first language that shows the meaning is `Partial` (TUT-D19) |
+| `Grade` | The evidence grade of a `Correct` response (TUT-D7, TUT-D18): `Confident` when the matcher matched a variant or an accepted pronunciation within the item's tolerance on a recognition hypothesis at or above the confidence threshold; `Doubtful` when it matched only within the wider benefit-of-the-doubt tolerance or on a low-confidence hypothesis. The child gets the benefit of the doubt in the conversation (both grades are confirmed); the record does not (only `Confident` counts as learned) |
 | `MoveType` | Teaching moves `Narrate · AskOpen · Acknowledge · Ask · Hint · Redirect · Confirm · Reveal · Recap · ReEngage`; closing moves `WrapUp · SafeResponse` |
 | `VerdictRef` | `005-safety`'s verdict: id, `textHash`, policy version, kind `Allow` or `Preapproved` |
-| `Outcome` | `Correct(h)` (h = hint level at the answer) · `Revealed` · `Unfinished` |
+| `Outcome` | `Correct(h, g)` (h = hint level at the answer, g = the answer's grade) · `Revealed` · `Unfinished` |
 
 ## 2. The frozen session plan
 
@@ -34,6 +35,8 @@ hash it came from are recorded with it).
   weights `w(Frustrated) = 3`, `w(DontKnow) = w(Silence) = 1`, otherwise 0; active budget `B ≤ 720 s` (capped by the
   child's remaining daily minutes, `004-family`); wrap-up reserve `Wr = 60 s`; discard gap `G = 30 s`.
 - Fallback texts (`003-curriculum`): for every step and every move type the step can produce, a pre-approved text.
+- Realization parameters, frozen with the plan but never read by `decide`: `l1Support ∈ {none, hints}` and the step's
+  approved first-language (Korean) lines (TUT-D19, `003-curriculum` CUR-D10).
 
 **Well-formedness `WF(plan)`**, checked by `decide(StartSession)`:
 - **WF1** every `o ∈ O` has exactly one `Elicit` step;
@@ -61,7 +64,7 @@ hash it came from are recorded with it).
 | `introduced` | ⊆ `O` | Objectives whose `Elicit` question was resolved (answered or revealed) |
 | `learned` | ⊆ `O ∪ Rv` | Objectives the child recalled independently in a `Check` |
 | `lastPrompt` | ⊥ or `{pid, move, text, qid?}` | The last question-like utterance (Ask, Hint, Redirect, AskOpen, Reveal's echo invitation, ReEngage's re-ask) |
-| `lastResponse` | ⊥ or `{pid, text, c, stale}` | The child's last response (redacted text), `stale` once discarded on resume |
+| `lastResponse` | ⊥ or `{pid, text, c, g, stale}` | The child's last response (redacted text), its grade `g` (⊥ unless `c = Correct`), `stale` once discarded on resume |
 | `stopRequested`, `safetyHold`, `reengage` | bool | Child asked to stop; an unsafe input is pending; a resume awaits its re-engagement move |
 | `log` | sequence of events | History variable: the session's event stream in the event store |
 
@@ -72,8 +75,8 @@ Every command carries `cmdId`, `epoch`, `now`. Events carry every value the inva
 | Command | Guard (besides §5) | Events |
 |---|---|---|
 | `StartSession(sessionId, learnerId, plan, now)` | the session does not exist; `WF(plan)`; `epoch = 1` | `SessionStarted{plan, planRef, epoch: 1, at}` |
-| `RecordResponse(pid, text, c)` | `status = Active`; `phase ∈ {AwaitOpen, AwaitGraded}`; `pid = lastPrompt.pid`; `¬reengage` | `ResponseRecorded{pid, qid?, text, c, at}` |
-| `CommitMove(mv, text, verdict)` | `status = Active`; `mv ∈ allowed(s)`; `valid(verdict, text)` (exists, `textHash = sha256(text)`, kind `Allow` or `Preapproved`, policy not revoked); `∀ ℓ ∈ forbidden(s, mv): ¬leaks(text, ℓ)` | `MoveCommitted{mv, text, verdict, pid?, qid?, hintAfter?, redirectsAfter?, frusAfter?, envelope, policyReason}`; for `Confirm`, `Reveal`, and `WrapUp`/`SafeResponse` with an open question: `QuestionResolved{qid, o, kind, step, outcome, hint, frus}`; for `WrapUp`, `SafeResponse`: `SessionClosed{status, reason}` |
+| `RecordResponse(pid, text, c, g)` | `status = Active`; `phase ∈ {AwaitOpen, AwaitGraded}`; `pid = lastPrompt.pid`; `¬reengage`; `g ∈ {Confident, Doubtful}` exactly when `c = Correct` | `ResponseRecorded{pid, qid?, text, c, g?, at}` |
+| `CommitMove(mv, text, verdict)` | `status = Active`; `mv ∈ allowed(s)`; `valid(verdict, text)` (exists, `textHash = sha256(text)`, kind `Allow` or `Preapproved`, policy not revoked); `∀ ℓ ∈ forbidden(s, mv): ¬leaks(text, ℓ)` | `MoveCommitted{mv, text, verdict, pid?, qid?, hintAfter?, redirectsAfter?, frusAfter?, envelope, policyReason}`; for `Confirm`, `Reveal`, and `WrapUp`/`SafeResponse` with an open question: `QuestionResolved{qid, o, kind, step, outcome, hint, frus}` (a `Confirm`'s outcome is `Correct(q.hint, lastResponse.g)`); for `WrapUp`, `SafeResponse`: `SessionClosed{status, reason}` |
 | `PauseSession(reason)` | `status = Active` | `SessionPaused{reason, at}` |
 | `ResumeSession(gap, connectionId)` | `status ∈ {Active, Paused}`; `cmd.epoch = epoch + 1` | `SessionResumed{epoch: epoch + 1, gap, discard, at}` with `discard = (phase = Responded(c) ∧ c ∉ {Unsafe, StopRequest} ∧ gap > G)` |
 | `EndSession(reason)` | `status ∈ {Active, Paused}`; `reason ∈ {GuardianStopped, ConsentRevoked, Abandoned, ProtocolWindow}` | `SessionClosed{Ended, reason}` |
@@ -118,14 +121,14 @@ question is resolved, except by the move that resolves it; a held-out word is ne
 | Event | Effect |
 |---|---|
 | `SessionStarted` | `status := Active`, `epoch := 1`, `cursor := 0`, `phase := Ready`, `q := ⊥`, sets empty, flags false, `active := 0`, `lastNow := at` |
-| `ResponseRecorded{pid, text, c}` | `phase := Responded(c)`; `lastResponse := {pid, text, c, stale: false}`; `c = Unsafe ⇒ safetyHold := true`; `c = StopRequest ⇒ stopRequested := true` |
+| `ResponseRecorded{pid, text, c, g}` | `phase := Responded(c)`; `lastResponse := {pid, text, c, g, stale: false}`; `c = Unsafe ⇒ safetyHold := true`; `c = StopRequest ⇒ stopRequested := true` |
 | `MoveCommitted{Narrate}`, `{Recap}` | `cursor := cursor + 1` |
 | `MoveCommitted{AskOpen}` | `phase := AwaitOpen`; `lastPrompt := {pid, AskOpen, text}` |
 | `MoveCommitted{Acknowledge}` | `phase := Ready`; `cursor := cursor + 1` |
 | `MoveCommitted{Ask}` | `q := {qid: pid, step: cursor, o: steps[cursor].o, kind: steps[cursor].kind, hint: 0, redirects: 0, frus: 0}`; `phase := AwaitGraded`; `lastPrompt := {pid, Ask, text, qid}` |
 | `MoveCommitted{Hint}` | `q.hint := hintAfter` (= `q.hint + 1`); `q.frus := frusAfter` (= `q.frus + w(c)`); `phase := AwaitGraded`; `lastPrompt := {pid, Hint, text, q.qid}` |
 | `MoveCommitted{Redirect}` | `q.redirects := redirectsAfter` (= `q.redirects + 1`); `q.frus := frusAfter`; `phase := AwaitGraded`; `lastPrompt := {pid, Redirect, text, q.qid}` |
-| `MoveCommitted{Confirm}` + `QuestionResolved{Correct(h)}` | `q.kind = Elicit ⇒ introduced := introduced ∪ {q.o}`; `q.kind = Check ∧ h = 0 ⇒ learned := learned ∪ {q.o}`; `q := ⊥`; `cursor := cursor + 1`; `phase := Ready` |
+| `MoveCommitted{Confirm}` + `QuestionResolved{Correct(h, g)}` | `q.kind = Elicit ⇒ introduced := introduced ∪ {q.o}`; `q.kind = Check ∧ h = 0 ∧ g = Confident ⇒ learned := learned ∪ {q.o}`; `q := ⊥`; `cursor := cursor + 1`; `phase := Ready` |
 | `MoveCommitted{Reveal}` + `QuestionResolved{Revealed}` | `q.kind = Elicit ⇒ introduced := introduced ∪ {q.o}`; `q := ⊥`; `phase := AwaitOpen` (the echo invitation, ungraded); `lastPrompt := {pid, Reveal, text}` |
 | `MoveCommitted{ReEngage}` | `reengage := false`; if `phase ∈ {AwaitOpen, AwaitGraded}`: `lastPrompt := {pid, ReEngage, text, lastPrompt.qid}` (re-ask) |
 | `MoveCommitted{WrapUp}` + `SessionClosed` | `status := Completed` if `cursor = m`, else `Ended(ChildStopped)` if `stopRequested`, else `Ended(TimeBudget)`; `q := ⊥` (with `QuestionResolved{Unfinished}` when it was open) |
@@ -142,8 +145,8 @@ question is resolved, except by the move that resolves it; a held-out word is ne
    else ⊥ (only objective-free steps remain).
 2. **Last question asked**: `lastPrompt`.
 3. **The child's last response**: `lastResponse` (with `stale` when it was discarded on resume).
-4. **What has been learned**: `introduced` (words met and resolved this session), `learned` (independently recalled), and
-   the outcomes in `QuestionResolved` events.
+4. **What has been learned**: `introduced` (words met and resolved this session), `learned` (recalled independently and
+   confidently), and the outcomes (with their grades) in `QuestionResolved` events.
 5. **Next planned teaching step**, `next(s)`: `SafeResponse` if `safetyHold`; `WrapUp` if `stopRequested` or the budget is
    spent; *re-ask `lastPrompt`* if `phase ∈ {AwaitOpen, AwaitGraded}`; *react with* the element of `allowed(s)` (with
    `reengage` taken as false) the policy picks if `phase = Responded(c)`; `WrapUp` if `cursor = m`; else *present*
@@ -156,8 +159,10 @@ first (rules 1, 2). `ReEngage` welcomes the child back, recaps `introduced` when
 ## 9. Published evidence (to `002-learner-progress`)
 
 `QuestionResolved{qid, o, kind, step, outcome, hint, frus}` is the published language: an `Elicit` resolution is
-*introduction* evidence; a `Check` resolution is *recall* evidence: `Correct(0)` independent, `Correct(h > 0)` supported,
-`Revealed` failed; `Unfinished` is no evidence. It leaves through the transactional outbox in the transaction that
+*introduction* evidence; a `Check` resolution is *recall* evidence: `Correct(0, Confident)` independent,
+`Correct(0, Doubtful)` unverified (the child was confirmed but the evidence is not good enough to count),
+`Correct(h > 0, ·)` supported, `Revealed` failed; `Unfinished` is no evidence. `frus` is published for audit only:
+`002-learner-progress` never folds it into the learner's state or a report (LRN-I4). It leaves through the transactional outbox in the transaction that
 commits it ([contracts/session-events.md](./contracts/session-events.md)).
 
 ## 10. Persistence

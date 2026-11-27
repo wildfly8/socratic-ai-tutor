@@ -119,8 +119,15 @@ def check(s, before, cmd, ev, hist):
     need(s.introduced == hist["resolved_elicit"], "S6.1", "introduced != resolved elicits")
     if s.q is not None and s.q["kind"] == "Elicit": need(s.q["o"] not in s.introduced, "S6.2", "elicit q on introduced word")
     # ---------- TUT-I7
-    indep = {e["o"] for e in log if e["e"] == "QuestionResolved" and e["kind"] == "Check" and e["outcome"] == ("Correct", 0)}
-    need(s.learned <= indep, "TUT-I7(a)", "learned without independent recall")
+    indep = {e["o"] for e in log if e["e"] == "QuestionResolved" and e["kind"] == "Check" and e["outcome"] == ("Correct", 0)
+             and e.get("grade") == "Confident"}
+    need(s.learned <= indep, "TUT-I7(a)", "learned without a confident independent recall")
+    for e in ev:   # TUT-I7 (d): the evidence grade is the grade of the response the confirmation reacted to
+        if e["e"] == "QuestionResolved" and e["outcome"][0] == "Correct":
+            rr = [x for x in log[:log.index(e)] if x["e"] == "ResponseRecorded"]
+            need(rr and rr[-1]["c"] == "Correct" and rr[-1]["grade"] == e.get("grade"), "TUT-I7(d)", "evidence grade differs from the response's")
+    if s.lastResponse is not None:   # S7.2: a grade exactly on a Correct response
+        need((s.lastResponse["c"] == "Correct") == (s.lastResponse.get("grade") in GRADES), "S7.2", "grade on a non-Correct response or missing")
     need(s.learned <= s.introduced | p["Rv"], "TUT-I7(b)", "learned not introduced")
     for o in p["O"]:
         ei = next(j for j, st in enumerate(p["steps"]) if st[0] == "Elicit" and st[1] == o)
@@ -198,6 +205,9 @@ def random_cmd(s, rng, n, history_cmds):
     elif t == "Record":
         cmd["pid"] = s.lastPrompt["pid"] if s.lastPrompt and rng.random() < .92 else f"c{rng.randint(0, n)}"
         cmd["c"] = rng.choices(CLASSES, [18, 10, 18, 10, 10, 8, 5, 3, 1.5])[0]
+        r2 = rng.random()   # grade: Confident or Doubtful for Correct; malformed commands now and then (must be rejected)
+        if cmd["c"] == "Correct": cmd["grade"] = None if r2 < .02 else ("Doubtful" if r2 < .30 else "Confident")
+        else: cmd["grade"] = rng.choice(GRADES) if r2 < .02 else None
     elif t == "Resume":
         cmd["gap"] = rng.choice([5, 20, 31, 100, 90000])
     elif t == "End":

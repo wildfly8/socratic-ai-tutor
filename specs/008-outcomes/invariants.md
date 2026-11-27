@@ -1,6 +1,6 @@
 # Invariants: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (OUT-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (OUT-2026-11-27 b)
 
 ## The model
 
@@ -196,7 +196,8 @@ commands, giving a J-state by O1 and O2.
     lesson carries a `T` word into the window, and lessons started in the window read `T` as held out (S1). *Delayed test
     completes*: the set shrinks only afterwards. *Resume*: a resumed lesson keeps its frozen `heldOut`; a lesson that would
     carry `T` into the window was ended (S3).
-  - *Implication (O3)*: J ⇒ P.
+  - *Implication (O3)*: J ⇒ P. Exposure outside the product (an Ark Academy class teaching an assessed word) is outside
+    this invariant; the protocol excludes it by the choice of word sets and measures it in the survey (OUT-D11).
   - *Rehydration and upcasting (O4, O5)*: covered by `001`'s session rehydration.
 - **Evidence**:
   - *Property*: `OUT-P1/pt-init`; `OUT-P1/pt-step` (learners with schedules, open and paused lessons, window transitions);
