@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+dist/
+build/
+*.egg-info/
+# mutmut's working copy at the root only; curated mutant patches live in tests/mutants/ and are tracked
+/mutants/
+/.mutmut-cache
+
+# Node (web client)
+node_modules/
+web/dist/
+
+# Formal models (TLC / Apalache output)
+formal/**/states/
+formal/**/_apalache-out/
+formal/**/*.out
+
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+infra/secrets/
+.claude/settings.local.json
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/

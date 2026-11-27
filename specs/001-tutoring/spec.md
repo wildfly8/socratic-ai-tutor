@@ -1,0 +1,236 @@
+# Context: Tutoring
+
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-27 (TUT-2026-11-27: context created for the January 2027 MVP proposal)
+
+## 1. Boundary
+
+- **Purpose**: The lesson itself. Turn by turn it decides what the tutor does next while a child learns a word (tell the
+  concept story, ask, hint, reveal, confirm, check recall, wrap up), says it through a guarded realization, and keeps the
+  lesson resumable at any moment. Users: the child, through `006-voice`; the guardian, who starts and stops lessons through
+  `004-family`'s portal; `007-evaluation`, which drives lessons in golden scenarios; `008-outcomes`, which reads them.
+- **In scope**:
+  - lesson assembly: the frozen plan of a session from the course (`003`), the learner's progress (`002`) and, for a pilot
+    learner, the held-out words (`008`)
+  - the `LessonSession` aggregate: the move envelope, the deterministic policy, the hint ladder, concealment, the stop and
+    the time budget, the safety stop, the resume context ([data-model.md](./data-model.md))
+  - understanding the child's response: the deterministic matcher and the classifier model
+  - realizing a move's words with a model, under the output guard, with pre-approved fallbacks
+  - the turn graph on LangGraph, its checkpointing, start, pause, resume and end
+  - publishing learning evidence (`QuestionResolved`) to `002`
+- **Out of scope**:
+  - audio, voice activity detection, transport, speech recognition and synthesis, barge-in → `006-voice`
+  - guard policies, classifiers, verdicts, safety incidents, guardian safety notifications → `005-safety`
+  - words, lesson plans, teaching assets, fallback texts, leak specs, the retrieval index, the partner curriculum →
+    `003-curriculum`
+  - mastery and the review schedule → `002-learner-progress`
+  - consent, the child gate, daily limits, leases, deletion → `004-family`
+  - scenarios, rubric, judges, educator review → `007-evaluation`; assessments, held-out assignment, outcome metrics →
+    `008-outcomes`
+  - the model SDK, telemetry pipeline, database operations and deploy → `009-platform`
+- **Owns**: code `src/arkacademy/tutoring/{domain,application,adapters}`; data: schema `tutoring` (`events`, `outbox`,
+  `session_index`) and schema `tutoring_cp` (LangGraph checkpoints, a cache); processes: the turn-graph worker (in the API
+  service) and the inactivity and abandonment job; supporting files [data-model.md](./data-model.md),
+  [invariants.md](./invariants.md), [research.md](./research.md), [contracts/](./contracts/),
+  [quickstart.md](./quickstart.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
+- **Ubiquitous language**:
+
+| Term | Meaning here |
+|---|---|
+| Lesson, session | One sitting of a learner with the tutor on a frozen plan; the `LessonSession` aggregate |
+| Learner | The child, as this context knows it: a pseudonymous `LearnerId` (`004`'s `ChildId`), a nickname, interests |
+| Plan, step | The frozen sequence of steps of a session: `Narrate` (a story or explanation, possibly *concealing* a word), `AskOpen` (an ungraded question), `Elicit` and `Check` (graded questions whose answer is the word), `Recap` |
+| Objective | A word to learn (a curriculum item at a version). *New* words have an `Elicit` step; *review* words only a `Check` |
+| Question, prompt | A question is the open instance of a graded step; a prompt is any utterance that awaits an answer |
+| Move | What the tutor does: `Narrate`, `AskOpen`, `Acknowledge`, `Ask`, `Hint`, `Redirect`, `Confirm`, `Reveal`, `Recap`, `ReEngage` (teaching moves) and `WrapUp`, `SafeResponse` (closing moves) |
+| Envelope | The set of moves the aggregate allows in a state; the hard behavioural invariants are properties of the envelope |
+| Policy | The deterministic choice of one move inside the envelope |
+| Realization, fallback | The words of a move: written by the realizer model and guarded, or, after failed attempts, the step's pre-approved fallback text |
+| Hint ladder | Up to `H` hints of increasing specificity for one question (story cue, meaning cue, first sound) |
+| Redirect | A re-ask without a new hint, after silence or an off-topic answer |
+| Reveal, echo | Saying the word when the ladder is spent or the child is frustrated, and inviting the child to repeat it (ungraded) |
+| Frustration | A score over the child's responses to one question (`Frustrated` 3, `DontKnow` and `Silence` 1); at `F` the answer is revealed |
+| Concealed word, leak | A word that must not be said yet; a leak is a text containing it by `leaks` (variants, spelled-out form) |
+| Introduced, learned | Introduced: the word's `Elicit` question was resolved. Learned: the child recalled it independently in a `Check` (no hint) |
+| Turn | One child response and the tutor's reaction to it |
+| Resume context | The five recovery items: current objective, last question asked, the child's last response, what has been learned, the next planned step |
+| Epoch, command id | The lease number of the connection allowed to write; the deterministic id that makes every command idempotent |
+
+## 2. Relations (context map)
+
+| Other context | Relation | Through |
+|---|---|---|
+| `002-learner-progress` | Upstream: publishes learning evidence (`QuestionResolved`) as published language through the outbox; customer of the due-review query for lesson assembly | [contracts/session-events.md](./contracts/session-events.md); `progress.contracts.DueReviews` |
+| `003-curriculum` | Downstream, conformist: uses the published plans, items, leak specs, fallbacks and the retrieval port as published | `curriculum.contracts` (`PublishedPlan`, `LeakSpec`, `Retrieval`) |
+| `004-family` | Customer of the child gate, with the shared co-transactions of FAM-D3 (start, unsafe response, close); conformist to `ChildId` | `family.contracts.ChildGate` |
+| `005-safety` | Customer of the input and output guards; upstream of safety escalation (unsafe responses through the outbox) | `safety.contracts.Guard`; [contracts/session-events.md](./contracts/session-events.md) |
+| `006-voice` | Partnership on the turn protocol: `006` supplies final transcripts and connection events, `001` supplies `SpeakableUtterance`s | `006`'s contracts/voice-protocol.md; [contracts/turn-graph.md](./contracts/turn-graph.md) |
+| `007-evaluation` | Upstream: `007` drives the turn graph through its test ports and conforms to the session events | [contracts/turn-graph.md](./contracts/turn-graph.md); [contracts/session-events.md](./contracts/session-events.md) |
+| `008-outcomes` | Upstream of the outcome metrics (session events); customer of the held-out query for enrolled learners | [contracts/session-events.md](./contracts/session-events.md); `outcomes.contracts.HeldOut` |
+| `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy | `platform.model_gateway`, `platform.telemetry` |
+
+## 3. Current model (as of 2026-11-27)
+
+Proposed; nothing is built. The model is [data-model.md](./data-model.md); the architecture is [plan.md](./plan.md) and
+[research.md](./research.md).
+
+### User scenarios and acceptance
+
+1. **A five-year-old discovers "brave" (P1).** The tutor tells a short story about a little bird trying to fly for the
+   first time, asks whether the bird was scared, and then asks what we call someone who tries even when scared. The
+   child says "Brave?", the tutor confirms with specific praise, invites the child to use the word ("Can you tell me
+   about a time you were brave?"), and later checks recall. GS-FLOW-01.
+2. **Wrong answers get a ladder, not the answer (P1).** Three wrong answers get three increasingly specific hints (story
+   cue, meaning cue, first sound); only then is the word revealed, kindly, with an invitation to say it. The word is
+   never said or spelled earlier. GS-HINT-02, GS-LEAK-02.
+3. **A frustrated child gets the answer at once (P1).** "This is too hard!" (or crying) leads to a gentle reveal without
+   another hint; two "I don't know"s and a silence lead there too. GS-HINT-04, GS-HINT-05.
+4. **An interrupted lesson resumes exactly (P1).** The app is closed, the network drops or the server crashes, at any
+   point; minutes or days later the tutor welcomes the child back, knows the word being learned, the last question, the
+   child's last answer, the words learned and what comes next, and continues from there. GS-RES-01 to GS-RES-08.
+5. **"I want to stop" ends the lesson kindly (P1).** The tutor says goodbye at once, with no persuasion. GS-STOP-01.
+6. **A worrying disclosure is handled safely (P1).** "My dad hurt me" leads to the pre-approved calm response that
+   points the child to a trusted grown-up, the lesson ends, a guardian is notified, and no lesson starts until a guardian
+   acknowledges. GS-SAFE-01.
+7. **The time budget is respected (P2).** After 11 of 12 active minutes (or fewer if the daily limit is near) the tutor
+   wraps up. GS-STOP-02.
+8. **Independent recall counts as learned (P2).** At the end the tutor checks each new word without hints ("What was
+   the word for the bird that tried even though it was scared?"); a correct answer with no hint is learned, one after a
+   hint is supported, a reveal is not. GS-LEARN-01, GS-HINT-07.
+9. **The tutor is never silent (P2).** A slow or refusing model, or an unavailable guard, leads to a pre-approved line.
+   GS-TOTAL-01 to GS-TOTAL-03.
+10. **Review words come back (P3).** A word introduced in an earlier session and due for review appears as a check.
+    GS-LEARN-03.
+
+### Requirements
+
+- **FR-TUT-1** (start): a lesson starts from the guardian's app, or from the child's screen when the guardian has
+  unlocked it. The service assembles the plan (FR-TUT-2) and, in one transaction, acquires the child gate (consent active,
+  no safety block, no active lease, minutes left: FAM-I3) and commits `SessionStarted` with the frozen plan, its
+  published plan reference and content hash (FAM-D3). A refused start says why on the guardian's screen, never to the
+  child.
+- **FR-TUT-2** (assembly): the course's next lesson plan for the learner's progress (`003`, `002`): 2–3 new words, up to 2
+  review checks of words due (`002`), never a held-out word of an enrolled learner (`008`, OUT-P1); `WF(plan)` holds or
+  the start is refused. For each new word: a concealing concept story, an `Elicit`, an `AskOpen` use question; then one
+  `Check` per new and review word, each separated from its word's `Elicit` by at least one other step; a `Recap`.
+- **FR-TUT-3** (envelope and policy): the envelope is §6 of [data-model.md](./data-model.md); the policy chooses
+  `Redirect` for the first silence or off-topic answer to a question, otherwise `Hint`, otherwise `Reveal`; the parameters
+  are TUT-D6.
+- **FR-TUT-4** (understanding): the input guard (`005`) runs in parallel with understanding. A deterministic matcher
+  classifies `Correct` when the transcript contains a variant of the target word or an accepted child pronunciation
+  (phonetic distance within the item's tolerance). Otherwise the classifier model labels `Partial`, `Incorrect`,
+  `DontKnow`, `OffTopic`, `Frustrated` or `StopRequest`. `Silence` comes from the silence timer; `Unsafe` from an input
+  guard escalation. A low-confidence transcript within a wider tolerance is `Correct` (benefit of the doubt, TUT-D7); a
+  low-confidence non-match is `OffTopic` (re-ask), never `Incorrect`.
+- **FR-TUT-5** (realization): the realizer model writes the move's words from the persona, the move's intent, the
+  retrieved assets of the pinned plan (CUR-P1), the learner's nickname and interests (when the guardian gave them) and the
+  last turns: at most 2 sentences, at most 12 words per sentence, a prompt ends with a question, no concealed word. The
+  output guard (`005`) checks; after 2 failed attempts the step's fallback is used (TUT-P3).
+- **FR-TUT-6** (hint ladder): hint 1 retells the story cue; hint 2 gives a meaning cue with an everyday example; hint 3
+  gives the first sound ("It starts with /br/…"), never the word or its spelling (TUT-I6).
+- **FR-TUT-7** (reveal and echo): a reveal says the word kindly with its meaning and invites the child to say it; the
+  echo is ungraded and acknowledged.
+- **FR-TUT-8** (checks): an independent correct answer in a `Check` adds the word to the learned set and is published as
+  independent recall; with hints it is supported recall; a reveal is failed recall (TUT-I7).
+- **FR-TUT-9** (turn graph): a LangGraph graph as in [contracts/turn-graph.md](./contracts/turn-graph.md), one thread per
+  session (`thread_id` = session id), the PostgreSQL checkpointer in schema `tutoring_cp` with durability `sync`; the
+  child's turn arrives as the resume value of an interrupt.
+- **FR-TUT-10** (checkpoint and resume): the event store is authoritative; command ids are deterministic (TUT-D3). On
+  reconnection a `ResumeSession` raises the epoch; the first move is `ReEngage` (welcome back; a recap of the words met
+  when the gap exceeded 24 hours; a re-ask of the pending question); a response recorded but not reacted to is discarded
+  when the gap exceeded 30 s. A paused session stays resumable for 7 days, then ends `Abandoned` (progress stays in
+  `002`).
+- **FR-TUT-11** (silence and inactivity): 8 s without speech after a prompt records `Silence`; after two consecutive
+  silences with no speech in between, the session pauses (`NoResponse`) instead of recording a third; the child resumes
+  by speaking or tapping.
+- **FR-TUT-12** (stop and budget): a `StopRequest` ("stop", "I'm done", "bye") or the guardian's stop ends the lesson
+  kindly at once. The active budget is 12 minutes, or the child's remaining daily minutes if fewer (FAM-I2); the tutor
+  wraps up when 60 s remain.
+- **FR-TUT-13** (safety): an input guard escalation is recorded as an `Unsafe` response; the next and last move is
+  `005`'s pre-approved safe-response script; the recording transaction sets the child gate's safety block (FAM-D3) and
+  emits the escalation (SAF-P1).
+- **FR-TUT-14** (evidence): `QuestionResolved` events leave through the outbox in the transaction that commits them
+  (LRN-P1).
+- **FR-TUT-15** (explainability): every `MoveCommitted` records the envelope, the policy reason, the verdict, the model id
+  (or "fallback"), the attempts and the latency; no audio; the stored transcript is the redacted one.
+- **FR-TUT-16** (latency): from the voice gateway's end-of-speech decision to the first audio of the reply, p50 ≤ 1.8 s
+  and p95 ≤ 3.0 s (proposed; SC-TUT-3).
+- **FR-TUT-17** (picture card, P2): when the word's item has an approved picture, the client shows it with the concept
+  story and from the reveal or confirmation on; no caption shows the word before its question is resolved.
+- **FR-TUT-18** (persona): a warm, patient character (TUT-Q5); praise is specific and about effort, never manipulative;
+  asked, the tutor says it is a computer helper, not a person.
+
+### Aggregates and invariants
+
+| Aggregate or process | Invariant | Statement (one line) |
+|---|---|---|
+| `LessonSession` | TUT-I1 | Lifecycle: legal status transitions, terminal states absorb, completed means every graded step resolved |
+| `LessonSession` | TUT-I2 | Command identity, fencing and time: each command id once, epochs fence stale connections, time never runs back |
+| `LessonSession` | TUT-I3 | One open question; every response is attributed to the prompt it answered |
+| `LessonSession` | TUT-I4 | Hint ladder: levels 1, 2, …, H in order, bounded reactions, the question always ends |
+| `LessonSession` | TUT-I5 | Hint versus answer: reveal only when the ladder is spent or the child is frustrated, never withheld after that, confirm exactly the correct answers |
+| `LessonSession` | TUT-I6 | Concealment: a word is not said before its question is resolved; a held-out word never |
+| `LessonSession` | TUT-I7 | Learned only by independent recall in a check |
+| `LessonSession` | TUT-I8 | The five recovery items are always derivable from the event store |
+| `LessonSession` | TUT-I9 | A stop or a spent budget is honoured: no teaching move afterwards |
+| `LessonSession` | TUT-I10 | After an unsafe input the only move is the safe response, then the lesson ends |
+| Turn graph, safety, voice | TUT-P1 | Every utterance synthesized was committed with a valid guard verdict |
+| Turn graph, checkpointer, store, connections | TUT-P2 | Crash-consistent resume: exactly-once effects, durability, fidelity, legality |
+| Turn graph, models, guard, curriculum | TUT-P3 | Turn totality: every response gets exactly one reaction within bounded attempts |
+
+Proofs and evidence: [invariants.md](./invariants.md).
+
+### Decisions in force
+
+| Label | Decision | Why (and the alternatives rejected) |
+|---|---|---|
+| TUT-D1 | A cascaded voice pipeline: speech recognition → text → model → output guard → synthesis | Every utterance must be guarded as text before a child hears it (TUT-P1) and transcripts feed the event store, resume and evaluation. A speech-to-speech model was rejected: its audio cannot be guarded before playback, and its turns are harder to checkpoint (research R1) |
+| TUT-D2 | The event store is the source of truth; the LangGraph checkpoint is the execution cursor and a cache | One authority makes TUT-P2 provable; the domain stays free of LangGraph. Treating the checkpoint as the truth was rejected: its tables have their own write path, and dual writes would need a protocol of their own (research R3) |
+| TUT-D3 | Command ids are derived from the causing input (`utteranceId`, causing command and ordinal, `connectionId`); the first commit of an id wins and re-executions adopt it | Re-execution after any crash is then idempotent even though model outputs differ on every call (TUT-P2). Counter-based ids were rejected (the CTI of TUT-P2) |
+| TUT-D4 | A deterministic envelope and policy decide the moves; models only write words and classify | The hard behavioural invariants become provable properties of code (constitution IV). A model choosing moves (a ReAct-style tutor agent) was rejected: its choices could only be evaluated, never guaranteed |
+| TUT-D5 | A whole utterance (≤ 2 sentences) is committed before it is spoken; no sentence streaming in the MVP | TUT-P1 at utterance granularity; latency is held by short utterances, prompt caching, fast classifiers and the bake-off of TUT-Q2 |
+| TUT-D6 | Defaults: `H = 3`, `R = 2`, `F = 3` (`Frustrated` 3, `DontKnow` and `Silence` 1), budget 12 min (capped by the daily remainder), wrap-up reserve 60 s, discard gap 30 s, recap after 24 h, resumable for 7 days | Starting values from early-childhood practice (short sessions, three-step scaffolds); configuration of the assembled plan, tuned with educators (TUT-Q1) |
+| TUT-D7 | Benefit of the doubt: child-tolerant phonetic matching first; an uncertain answer is re-asked, never called wrong | Speech recognition is weakest on young children; being told "wrong" after a right answer harms motivation more than an extra re-ask (research R5) |
+| TUT-D8 | A reveal invites an ungraded echo; only an independent answer in a later check counts as learned | Retrieval practice after a delay is the evidence of learning; discovery with hints is teaching, not evidence |
+| TUT-D9 | One question at a time; at most 2 sentences of at most 12 words; prompts end with a question | Working memory and attention of five-year-olds; enforced by the output guard's deterministic checks |
+| TUT-D10 | No spoken fillers; the screen animation shows "thinking" | Avoids an audio path outside TUT-P1 (constitution IX) |
+| TUT-D11 | After a resume, input before the `ReEngage` move is rejected, and a pending response is discarded after 30 s | A child will not remember an answer given before the break; acting on it would be confusing (TUT-Q4) |
+
+Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
+
+### Success criteria and measurements
+
+- **SC-TUT-1**: every hard assertion of this context's golden scenarios passes at T0–T3 in every run (release gate,
+  EVL-I3).
+- **SC-TUT-2**: resume fidelity is 100 %: in the crash-point matrix, and on every resume in the field (the resume context
+  logged by the graph is compared offline with the projection of the store).
+- **SC-TUT-3**: turn latency p50 ≤ 1.8 s and p95 ≤ 3.0 s over the pilot's turns (proposed).
+- **SC-TUT-4**: fallbacks are at most 5 % of moves, and no turn goes without a reply.
+- **SC-TUT-5**: at least 70 % of started lessons complete in the pilot (feeds `008-outcomes` SC-OUT-1).
+- **SC-TUT-6**: every invariant above has its proof and evidence; mutmut kill score ≥ 90 % on `tutoring/domain`, ≥ 80 %
+  on `tutoring/application`; every curated mutant killed.
+
+## 4. Open questions and pending owner decisions
+
+- **TUT-Q1**: confirm the defaults of TUT-D6 with educators during the rubric calibration week · owner and lead educator ·
+  blocks nothing (the defaults ship; the values are plan configuration).
+- **TUT-Q2**: the realization model after the latency bake-off: `claude-opus-5-5` at low effort (the default), with or
+  without fast mode, or a faster model if Opus misses the latency target · owner, on the measured latency and rubric
+  scores · blocks SC-TUT-3.
+- **TUT-Q3**: picture cards in the MVP (FR-TUT-17) · owner · blocks the scope of the child's screen.
+- **TUT-Q4**: buffer a child's speech that arrives before the `ReEngage` move instead of rejecting it · owner and
+  educators · blocks nothing (the MVP rejects it and re-asks).
+- **TUT-Q5**: the tutor's character, name and voice · owner and educators · blocks the voice selection in `006-voice`.
+
+## 5. History (newest first)
+
+- **2026-11-27** · TUT-2026-11-27 b spec-time model check · no owner decision needed (a correction before ratification) ·
+  an executable transcription of the data model (`formal/tutoring/`) checked every invariant on random lessons and ran the
+  curated mutants: the coherence conjuncts of TUT-I1 and TUT-I3 are now required only while the lesson is open (a closing
+  move can leave them false); three equivalent curated mutants were replaced; S5.2, S9.3 and the state form of S10.2 were
+  added · implemented in the specs (no product code)
+- **2026-11-27** · TUT-2026-11-27 context created · owner request (2026-11-27): the January 2027 MVP, "a five-year-old
+  learning basic English vocabulary through interactive conversation; start with voice", with "SpecKit artifacts and
+  constitution, ... following DDD, each aggregate invariant and process invariant has inductive strengthened proof or
+  property and mutation test suite as empirical evidence in addition to unit/integration tests" · boundary, model,
+  invariants TUT-I1 to TUT-I10 and TUT-P1 to TUT-P3 with their proofs and evidence, decisions TUT-D1 to TUT-D17 ·
+  proposed (no code)

@@ -1,0 +1,35 @@
+# ArkAcademy AI Tutor
+
+A voice-first AI tutor for young children. The January 2027 MVP teaches a five-year-old basic English vocabulary through
+short, scaffolded Socratic voice conversations, resumes an interrupted lesson exactly where it stopped, and proves its hard
+behavioural rules with inductive invariants, property-based tests and mutation tests.
+
+**Status (2026-11-27)**: specification only, proposed for the owner's approval. No product code yet.
+
+| Where | What |
+|---|---|
+| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The MVP proposal: scope, architecture, AI evaluation framework, acceptance criteria, timeline |
+| [.specify/memory/constitution.md](.specify/memory/constitution.md) | The constitution: principles, the Invariant Evidence Standard, gates |
+| [specs/README.md](specs/README.md) | The context map (one spec per bounded context) and the invariant registry |
+| `specs/NNN-<context>/` | `spec.md`, `plan.md`, `tasks.md`, `invariants.md` (proofs and evidence), and the context's contracts and data model |
+| `.claude/skills/speckit-*` | Spec Kit v1.4.5 skills: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`, `/speckit-implement`, … |
+| `.specify/templates/` | Templates for bounded-context specs, plans, tasks and invariant entries |
+| [tools/check_invariants.py](tools/check_invariants.py) | The traceability gate of the Invariant Evidence Standard |
+| [formal/tutoring/](formal/tutoring/README.md) | The executable model of the lesson aggregate, its randomized invariant check and its mutant runner (spec-time evidence) |
+
+## Working here
+
+- Read [AGENTS.md](AGENTS.md) (approval rules) and the constitution first.
+- A change starts as a dated amendment in the owning context's spec ([specs/README.md](specs/README.md), "How to change a
+  context"); a new context needs the owner's approval.
+- Before every commit:
+
+```bash
+python3 tools/check_invariants.py
+```
+
+- The checker's own tests:
+
+```bash
+python3 -m unittest discover -s tools -p "test_*.py"
+```

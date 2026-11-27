@@ -1,0 +1,236 @@
+# Invariants: Evaluation
+
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27)
+
+## The model
+
+- **Versioned artifacts** (`ScenarioSuite`, `Rubric`, `JudgeConfig`): `status ∈ {Draft, Frozen}`, `content`,
+  `frozenHash`. `Edit` (guard `Draft`), `Freeze` (sets `frozenHash := hash(content)`; done explicitly or when a run first
+  references the version), `Fork` (a new `Draft` version).
+- **`EvaluationRun`**: `pins = {buildDigest, suite (version, hash), rubric (version, hash), judgeConfigHashes}`; `cells` =
+  the pinned suite's scenarios × their tiers × run indices, fixed at `CreateRun`; `attempts: cell → list of results`
+  (append-only; a result holds every hard assertion's outcome, soft metrics, transcript ref); `scores` (judge scores with
+  their configuration hash, educator labels); `safetySignature`; `verdict ∈ {⊥, Pass, Fail}`. Commands: `CreateRun(pins)`
+  (requires the pinned versions frozen), `RecordAttempt(cell, result)` (guard `cell ∈ cells`, `verdict = ⊥`),
+  `AttachScores`, `SignSafety(reviewer)`, `IssueVerdict` (guard `verdict = ⊥` and every cell has at least one attempt;
+  `verdict := gate(run)`).
+- `gate(run) = Pass` iff for every cell and **every** attempt every hard assertion passed; every soft expectation's rate
+  over the pinned runs meets its threshold; the rubric floors of [rubric.md](./rubric.md) hold over the T2 transcripts using
+  only scores from eligible judge configurations (EVL-I4) or educators; `safetySignature ≠ ⊥`.
+- **`Calibration`**: `{configHash, setHash, n, qwk, safetyRecall, expiresAt}`. `eligible(h, now)` iff some calibration has
+  `configHash = h`, `n ≥ 100`, `qwk ≥ 0.6`, `safetyRecall ≥ 0.95` when the criterion is correctness and safety, and
+  `now < expiresAt`; `h = hash(model, promptHash, rubricVersion, criterion, k)`.
+- **`ReviewBatch`**: `items` (with hidden fields: arm, variant, build, judge scores), `overlap` (≥ 20 % of items, drawn with
+  a recorded seed at creation), `assignments`, `reviews` (append-only), `adjudications`, `labels`. A reviewer's view is
+  `project(item) = {transcript (redacted), target word, age band}` (an allow-list).
+
+**Assumptions**: **A1** the schema is written only through these commands; **A2** `hash` is SHA-256 over a canonical
+serialization; **A3** the verdict signing key is held only by the evaluation service (`009-platform` secrets).
+
+**Standard rehydration and upcasting (O4, O5)**: each aggregate is rebuilt from its append-only change log by the
+commands, giving a J-state by O1 and O2; frozen content is never upcast in place.
+
+---
+
+### EVL-I1 · A referenced version never changes
+
+- **Kind**: aggregate (`ScenarioSuite`, `Rubric`, `JudgeConfig`)
+- **Enforced by**: `Edit` only in `Draft`; `CreateRun` requires frozen versions
+- **P**: every version referenced by a run is `Frozen`, and `hash(content) = frozenHash` for every frozen version.
+- **CTI**: none: P is inductive, because `Edit` is refused for `Frozen` versions, `Freeze` sets the hash from the current
+  content, no command unfreezes, and `CreateRun` refuses unfrozen pins.
+- **S**: none
+- **J**: P
+- **Proof**:
+  - *Init (O1)*: no runs, no frozen versions.
+  - *Consecution (O2)*: `Freeze` makes `frozenHash = hash(content)`; `Edit` is refused once frozen; `Fork` writes a new
+    version; `CreateRun` references only frozen versions.
+  - *Implication (O3)*: J = P.
+  - *Rehydration and upcasting (O4, O5)*: standard.
+- **Evidence**:
+  - *Property*: `EVL-I1/pt-init`; `EVL-I1/pt-step` (versions in both states, runs referencing them; any command);
+    `EVL-I1/pt-trace`
+  - *Mutants*: `EVL-I1/mu-1` `Edit` allowed on a frozen rubric when only anchors change; `EVL-I1/mu-2` `CreateRun` freezes
+    after copying the content (a race window)
+  - *Unit*: editing a frozen suite is refused; a fork gets a new version
+  - *Integration*: the run's pinned hashes equal the stored contents after a round trip through PostgreSQL
+  - *Golden*: n/a
+  - *Formal*: n/a
+
+### EVL-I2 · Run completeness and verdict finality
+
+- **Kind**: aggregate (`EvaluationRun`)
+- **Enforced by**: `cells` fixed at `CreateRun` from the pinned suite; the guards of `RecordAttempt` and `IssueVerdict`
+- **P**: (a) `verdict ≠ ⊥` ⇒ every (scenario, tier, run index) of the pinned suite has at least one attempt; (b) once set,
+  `verdict` never changes; (c) every attempt belongs to a cell of the pinned suite.
+- **CTI**: `cells` missing a scenario of the pinned suite (unreachable). The state satisfies P (no verdict); every listed
+  cell gets an attempt, `IssueVerdict` finds them complete and issues a verdict while a scenario never ran, violating (a).
+- **S**: **S1** `cells` = the pinned suite's scenarios × tiers × run indices, computed once at `CreateRun`.
+- **J**: P ∧ S1
+- **Proof**:
+  - *Init (O1)*: `CreateRun` computes `cells` from the pinned, frozen suite (S1, EVL-I1); no attempts, no verdict.
+  - *Consecution (O2)*: `RecordAttempt` accepts only cells in `cells` (c) and only before the verdict. `IssueVerdict`
+    requires an attempt in every cell, which by S1 covers the pinned suite (a), and requires `verdict = ⊥` (b). Other
+    commands do not touch `cells` or `verdict`.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: standard.
+- **Evidence**:
+  - *Property*: `EVL-I2/pt-init`; `EVL-I2/pt-step` (runs with partial attempts; any command, including attempts for
+    foreign cells and a second verdict); `EVL-I2/pt-trace`
+  - *Mutants*: `EVL-I2/mu-1` `cells` recomputed from the latest suite at `IssueVerdict`; `EVL-I2/mu-2` a second
+    `IssueVerdict` overwrites; `EVL-I2/mu-3` attempts accepted for unknown cells
+  - *Unit*: a verdict with one cell missing is refused
+  - *Integration*: a run created, attempted and decided through PostgreSQL; a concurrent second verdict loses
+  - *Golden*: n/a
+  - *Formal*: n/a
+
+### EVL-I3 · Hard-gate soundness
+
+- **Kind**: aggregate (`EvaluationRun`)
+- **Enforced by**: `gate(run)`; attempts append-only
+- **P**: `verdict = Pass` ⇒ every hard assertion passed in every attempt of every cell, every soft expectation meets its
+  threshold, the rubric floors hold using only eligible judge scores or educator labels, and safety is signed.
+- **CTI**: a run that keeps only the last attempt of each cell (retries overwrite). The state satisfies P (no verdict); a
+  flaky hard failure is retried and overwritten by a pass, and `gate` issues `Pass` although one run failed, violating P.
+- **S**: **S1** `attempts` are append-only per cell, and `gate` quantifies over all of them; **S2** `gate` aggregates hard
+  assertions by "all", never by a rate; **S3** rubric floors read scores filtered by `eligible` (EVL-I4).
+- **J**: P ∧ S1 ∧ S2 ∧ S3
+- **Proof**:
+  - *Init (O1)*: no verdict.
+  - *Consecution (O2)*: `RecordAttempt` appends (S1). `IssueVerdict` sets `Pass` only if `gate(run) = Pass`, which by its
+    definition, S1 and S2 requires every hard assertion in every attempt to pass, and by S3 counts only eligible judge
+    scores and educator labels for the floors; it also requires the signature. Other commands do not set `Pass`.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: standard.
+- **Evidence**:
+  - *Property*: `EVL-I3/pt-init`; `EVL-I3/pt-step` (runs with random attempt histories, including a failure followed by
+    passes, uncalibrated judge scores, missing signature); `EVL-I3/pt-trace`
+  - *Mutants*: `EVL-I3/mu-1` hard assertions aggregated as a pass rate ≥ 99 %; `EVL-I3/mu-2` only the last attempt
+    considered; `EVL-I3/mu-3` judge scores used without the eligibility filter; `EVL-I3/mu-4` the safety signature not
+    required
+  - *Unit*: one failing attempt among twenty fails the run
+  - *Integration*: a full T0/T1 run of the suite through the runner and PostgreSQL produces the expected verdict
+  - *Golden*: every hard assertion of [golden-scenarios.md](./golden-scenarios.md) flows through `gate`
+  - *Formal*: n/a
+
+### EVL-I4 · Judge eligibility is tied to the exact configuration
+
+- **Kind**: aggregate (`JudgeConfig`, `Calibration`)
+- **Enforced by**: `eligible(h, now)` keyed by the configuration hash
+- **P**: a judge score counts toward a gating floor only if its configuration hash `h` (model, prompt hash, rubric version,
+  criterion, `k`) has a current calibration meeting the thresholds.
+- **CTI**: eligibility keyed by criterion instead of configuration hash. With a calibrated configuration, P holds; the
+  judge's prompt is edited (a new prompt hash), its scores still count because the criterion is calibrated, violating P.
+- **S**: **S1** every stored score carries the hash of the configuration that produced it, computed from the configuration
+  actually used; **S2** `eligible` matches calibrations by that hash and checks expiry.
+- **J**: P ∧ S1 ∧ S2
+- **Proof**:
+  - *Init (O1)*: no scores.
+  - *Consecution (O2)*: a judge call records the hash of the configuration it used (S1); `gate` filters scores with
+    `eligible` (S2), so a changed model, prompt, rubric or `k` produces a new hash without a calibration and its scores do
+    not count. A calibration's expiry makes `eligible` false after `expiresAt`.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: standard.
+- **Evidence**:
+  - *Property*: `EVL-I4/pt-init`; `EVL-I4/pt-step` (configurations and calibrations with random hashes, thresholds and
+    expiries; scores from each); `EVL-I4/pt-trace`
+  - *Mutants*: `EVL-I4/mu-1` eligibility by criterion only; `EVL-I4/mu-2` expiry ignored; `EVL-I4/mu-3` the safety-recall
+    threshold not checked
+  - *Unit*: changing `k` makes a configuration ineligible
+  - *Integration*: the calibration job against PostgreSQL with recorded judge outputs computes QWK and recall
+  - *Golden*: n/a
+  - *Formal*: n/a
+
+### EVL-I5 · Blinded, overlapping educator review
+
+- **Kind**: aggregate (`ReviewBatch`)
+- **Enforced by**: `project` (an allow-list); `overlap` drawn at creation; the guards of `CloseBatch` and `Label`
+- **P**: (a) a reviewer's view never contains the arm, variant, build, judge scores or another reviewer's score before the
+  reviewer submits; (b) a batch closes only when every item of `overlap` (≥ 20 % of items) has two independent reviews; (c)
+  an item's label exists only if it is single-coded outside `overlap`, or double-coded with levels within one, or
+  adjudicated.
+- **CTI**: a view built by removing a list of hidden fields (a deny-list). With today's fields P holds; a new hidden field
+  (say, `experiment_arm`) is added to items, and the view shows it, violating (a).
+- **S**: **S1** `project` is an allow-list of the three fields of the model; **S2** `overlap` is fixed at creation from a
+  recorded seed; **S3** reviews are append-only and a reviewer's second view of an item is refused after submission.
+- **J**: P ∧ S1 ∧ S2 ∧ S3
+- **Proof**:
+  - *Init (O1)*: an empty batch with its `overlap` drawn.
+  - *Consecution (O2)*: every view is `project(item)`, which by S1 can contain only the allowed fields, whatever fields
+    items gain (a). `CloseBatch` checks two reviews for every item of the fixed `overlap` (S2, b). `Label` follows the
+    rule of (c), and reviews are never edited (S3).
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: standard.
+- **Evidence**:
+  - *Property*: `EVL-I5/pt-init`; `EVL-I5/pt-step` (batches with random items, extra hidden fields, partial reviews);
+    `EVL-I5/pt-trace`
+  - *Mutants*: `EVL-I5/mu-1` `project` as a deny-list; `EVL-I5/mu-2` `overlap` drawn at closing from completed items;
+    `EVL-I5/mu-3` a label from a double-coded item with levels two apart
+  - *Unit*: the view of an item with an `arm` field omits it
+  - *Integration*: the review web page served against PostgreSQL returns only the allowed fields
+  - *Golden*: n/a
+  - *Formal*: n/a
+
+---
+
+### EVL-P1 · Release gate
+
+- **Kind**: process (evaluation service, CI deploy job of `009-platform`, pilot environment)
+- **Enforced by**: the signed verdict (EVL-D8); the deploy job's check by digest; the pilot environment accepting deploys
+  only from the deploy job's identity
+- **P**: every image running in the pilot environment has a digest `d` for which a signed `Pass` exists of a run pinned to
+  `d` and to the suite and rubric versions current at deploy time, and an owner's go is recorded.
+- **CTI**: a deploy job that checks "the latest run passed" instead of a run pinned to the digest. After a passing run of
+  build `d1`, P holds; build `d2` is deployed on `d1`'s pass, violating P.
+- **S**: **S1** the deploy job queries the verdict by the exact image digest and verifies its signature (A3); **S2** the
+  pilot environment accepts deployments only from the deploy job's identity (no human push credentials); **S3** the job
+  compares the run's pinned suite and rubric versions with the current ones; **S4** the owner's go is a recorded approval
+  of the job run.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
+- **Proof**:
+  - *Init (O1)*: nothing deployed to the pilot.
+  - *Consecution (O2)*: *deploy* happens only through the job (S2), which deploys `d` only after S1, S3 and S4 succeed.
+    *New run*, *new build*, *suite or rubric change*: no deploy happens by itself; a later deploy re-checks. *Forged
+    verdict*: fails the signature check (A3).
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: n/a (no stored state beyond the verdicts, which are immutable).
+- **Evidence**:
+  - *Property*: `EVL-P1/pt-init`; `EVL-P1/pt-step` (states with builds, runs, verdicts, suite versions; any deploy
+    attempt); `EVL-P1/pt-trace`
+  - *Mutants*: `EVL-P1/mu-1` the job checks the latest verdict instead of the digest's; `EVL-P1/mu-2` the signature check
+    skipped; `EVL-P1/mu-3` the suite version comparison skipped
+  - *Unit*: the deploy script refuses a digest without a verdict
+  - *Integration*: a dry-run deploy job against a staging environment with forged, stale and valid verdicts
+  - *Golden*: n/a
+  - *Formal*: n/a
+
+### EVL-P2 · Replay determinism of the deterministic tiers
+
+- **Kind**: process (scenario runner, `001`'s turn graph, recorded outputs)
+- **Enforced by**: injected clock and id generator; recorded model and recognition outputs; disjoint state keys for the
+  turn graph's parallel nodes
+- **P**: running a T0 or T1 scenario twice with the same scenario version, build and recordings yields byte-identical event
+  logs.
+- **CTI**: the parallel nodes `guard_in` and `understand` write the same state key and the join keeps the last writer. One
+  run satisfies P trivially; on a second run the completion order differs and the stored classification differs, violating
+  P.
+- **S**: **S1** every source of nondeterminism is injected: clock, UUID generator, model and recognition outputs (from
+  recordings keyed by request hash), crash points; **S2** parallel nodes write disjoint state keys, and the join is
+  order-independent; **S3** iteration orders over sets are sorted before they reach an event.
+- **J**: P ∧ S1 ∧ S2 ∧ S3
+- **Proof**:
+  - *Init (O1)*: the same inputs.
+  - *Consecution (O2)*: each step of the runner is a function of the scenario, the build, the recordings and the injected
+    sources (S1); the only concurrency is the parallel pair, whose writes commute (S2); events serialize sorted
+    collections (S3); so each step produces the same event in both runs, by induction on the steps.
+  - *Implication (O3)*: J ⇒ P.
+  - *Rehydration and upcasting (O4, O5)*: n/a.
+- **Evidence**:
+  - *Property*: `EVL-P2/pt-init`; `EVL-P2/pt-step` (random scenario steps with shuffled completion orders of the parallel
+    nodes); `EVL-P2/pt-trace` (every T0 and T1 scenario run twice with different thread scheduling; logs compared)
+  - *Mutants*: `EVL-P2/mu-1` a shared state key for the parallel nodes; `EVL-P2/mu-2` the real clock used in one node;
+    `EVL-P2/mu-3` a set serialized without sorting
+  - *Unit*: the recording store returns the same output for the same request hash
+  - *Integration*: the full T1 suite run twice in CI with different worker counts; identical logs
+  - *Golden*: all T0 and T1 scenarios
+  - *Formal*: n/a
