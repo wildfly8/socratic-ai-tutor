@@ -137,7 +137,7 @@ flowchart LR
     Prog["Progress and reports (002)"]
   end
   subgraph Partners["Partners, behind anti-corruption layers"]
-    Speech[["Speech vendors"]]
+    Speech[["Speech vendors: Azure AI Speech first (VOX-D13)"]]
     Models[["Model gateway (009) to Claude"]]
     Notify[["Notification provider"]]
     KRP[["Korean research partner: group audio (PoC only)"]]
@@ -357,7 +357,8 @@ children (VOX-Q4); the safety reviewers and the guardian notification channel (S
 set (SAF-Q5); first-language support and the evidence-grade thresholds (TUT-Q6, TUT-Q7); the classes invited (OUT-Q1);
 threshold ratification (OUT-Q3); the offer's wording and price in won (OUT-Q7).
 
-**Track B**: the Korean research partner (VOX-Q5), Nuance Lab (VIS-Q1), consented recordings for the vision PoC (VIS-Q2),
+**Track B**: the Korean research partner (VOX-Q5; AudAi, named on 2026-11-28, publishes no audio API:
+[research report](research/audai-audio-api-review.md)), Nuance Lab (VIS-Q1), consented recordings for the vision PoC (VIS-Q2),
 benchmark thresholds (EVL-Q5).
 
 **Not blocking but needed**: the realization model after the bake-off (TUT-Q2), the tutor's character and voices (TUT-Q5,

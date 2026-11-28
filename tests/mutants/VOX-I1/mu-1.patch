@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/connection.py
++++ b/src/arkacademy/voice/domain/connection.py
+@@ -205,7 +205,7 @@
+             speech = VerifiedSpeech.verify(message)
+         except UnverifiedSpeech as refusal:
+             return self, (Refused("speak", str(refusal)),)
+-        if self.tts is None:
++        if self.mode is not Mode.SPEAKING:
+             started = replace(self, mode=Mode.SPEAKING, tts=speech, forwarding=False)
+             return started, (StartSynthesis(speech), SendState("speaking"))
+         return replace(self, speech_queue=self.speech_queue + (speech,)), ()

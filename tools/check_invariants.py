@@ -16,7 +16,8 @@ Artifact mode (the default) checks the specs:
 
 Code mode (``--code``) also checks the tests: every invariant has tests marked
 ``@pytest.mark.invariant("<ID>", "<kind>")`` for the kinds pt-init, pt-step, pt-trace, unit and integration, and a patch
-``tests/mutants/<ID>/mu-<n>.patch`` for every curated mutant its entry lists.
+``tests/mutants/<ID>/mu-<n>.patch`` for every curated mutant its entry lists. ``--only VOX,TUT`` restricts that check to
+the listed contexts' invariants, because code is built one context at a time.
 
 Standard library only. Exit status 0 when everything holds, 1 otherwise.
 """
@@ -341,7 +342,7 @@ def check_relations(ctx_map: dict[str, tuple[str, Path]], report: Report) -> Non
                 report.error(ctx_map[other][1], f"lacks the mirror row of {context}'s relation to {other}")
 
 
-def check_code(root: Path, invariants: list[Invariant], report: Report) -> None:
+def check_code(root: Path, invariants: list[Invariant], report: Report, only: frozenset[str] | None = None) -> None:
     tests = root / "tests"
     if not tests.is_dir():
         report.error(tests, "code mode needs the tests directory")
@@ -351,6 +352,8 @@ def check_code(root: Path, invariants: list[Invariant], report: Report) -> None:
         for match in MARKER.finditer(path.read_text(encoding="utf-8")):
             marked.setdefault(match["id"], set()).add(match["kind"])
     for inv in invariants:
+        if only is not None and inv.id[:3] not in only:
+            continue
         kinds = marked.get(inv.id, set())
         for kind in CODE_KINDS:
             if kind not in kinds:
@@ -361,7 +364,8 @@ def check_code(root: Path, invariants: list[Invariant], report: Report) -> None:
                 report.error(inv.id, f"curated mutant patch missing: {patch.relative_to(root)}")
 
 
-def run(root: Path, code_mode: bool = False) -> tuple[Report, list[Invariant], dict[str, tuple[str, Path]]]:
+def run(root: Path, code_mode: bool = False, only: frozenset[str] | None = None
+        ) -> tuple[Report, list[Invariant], dict[str, tuple[str, Path]]]:
     report = Report()
     ctx_map = contexts(root)
     if not ctx_map:
@@ -388,7 +392,7 @@ def run(root: Path, code_mode: bool = False) -> tuple[Report, list[Invariant], d
     check_references(root, codes, inv_ids, golden, report)
     check_relations(ctx_map, report)
     if code_mode:
-        check_code(root, invariants, report)
+        check_code(root, invariants, report, only)
     return report, invariants, ctx_map
 
 
@@ -398,8 +402,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="repository root (default: the parent of tools/)")
     parser.add_argument("--code", action="store_true", help="also check test markers and curated-mutant patches")
     parser.add_argument("--list", action="store_true", help="list the invariants found")
+    parser.add_argument("--only", default="", metavar="CODES",
+                        help="with --code: check only these contexts' invariants, e.g. VOX or VOX,TUT")
     args = parser.parse_args(argv)
-    report, invariants, ctx_map = run(args.root, args.code)
+    only = frozenset(code.strip() for code in args.only.split(",") if code.strip()) or None
+    if only is not None and not args.code:
+        parser.error("--only needs --code")
+    report, invariants, ctx_map = run(args.root, args.code, only)
     if args.list:
         for inv in invariants:
             print(f"{inv.id:8} {inv.context:22} {inv.title}  (mutants: {len(inv.mutants())})")

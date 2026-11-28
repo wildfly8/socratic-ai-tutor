@@ -1,0 +1,26 @@
+# Architecture contracts of the constitution (Testing Requirements, Architecture; Dependency Rules).
+# Checked by `lint-imports` and by tests/architecture/test_import_contracts.py.
+[importlinter]
+root_package = arkacademy
+include_external_packages = True
+
+[importlinter:contract:voice-layers]
+name = voice: adapters use the application, the application uses the domain, never the reverse
+type = layers
+layers =
+    arkacademy.voice.adapters
+    arkacademy.voice.application
+    arkacademy.voice.domain
+
+[importlinter:contract:voice-http-only-in-adapters]
+name = voice: vendor protocols and clients (HTTP) appear only in the adapters
+type = forbidden
+source_modules =
+    arkacademy.voice.domain
+    arkacademy.voice.application
+forbidden_modules =
+    httpx
+    httpcore
+    requests
+    aiohttp
+    websockets

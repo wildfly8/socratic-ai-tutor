@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/adapters/audio_store.py
++++ b/src/arkacademy/voice/adapters/audio_store.py
+@@ -32,4 +32,7 @@
+ 
+ 
+ def audio_store_for(gate: AudioGate, objects: ObjectStore, *, granted_at_connect: bool) -> AudioSink:
+-    return AudioStore(gate, objects) if granted_at_connect else NullAudioStore()
++    return AudioStore(gate, objects) if granted_at_connect or _DEBUG else NullAudioStore()
++
++
++_DEBUG = True

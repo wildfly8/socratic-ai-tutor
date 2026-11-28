@@ -1,0 +1,16 @@
+--- a/src/arkacademy/voice/adapters/audio_store.py
++++ b/src/arkacademy/voice/adapters/audio_store.py
+@@ -15,9 +15,12 @@
+     def __init__(self, gate: AudioGate, objects: ObjectStore) -> None:
+         self._gate = gate
+         self._objects = objects
++        with gate.transaction() as token:
++            self._at_connect = token
+ 
+     def write(self, segment: AudioSegment) -> None:
+-        with self._gate.transaction() as token:
++        with self._gate.transaction():
++            token = self._at_connect
+             if not (token.consent_granted and AUDIO_SCOPE in token.scopes):
+                 raise AudioNotPermitted("the audio scope is not granted")
+             key = f"audio/{segment.session_id}/{segment.connection_id}/{segment.index}"

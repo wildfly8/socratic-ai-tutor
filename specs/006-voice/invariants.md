@@ -1,6 +1,6 @@
 # Invariants: Voice
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (VOX-2026-11-27)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (VOX-2026-11-28)
 
 ## The model
 
@@ -18,6 +18,17 @@ else append to `speechQueue`); `TtsDone` (`tts := ⊥`; next queued message or `
 `BargeIn` (`VadStart` while `Speaking`: stop the stream, `tts := ⊥`, clear `speechQueue`, `mode := Listening`, then
 `forwarding := true`); `Fence` (`fenced := true`, `mode := Closed`); `Disconnect` (`mode := Closed`); `WriteAudio(segment)`
 (VOX-I3).
+
+**As built (VOX-2026-11-28), refinements that leave every P and J unchanged**: the aggregate is a pure state machine in
+`voice/domain/connection.py` that returns each input's effects (`StartSynthesis`, `StopSynthesis`, `SendTranscript`,
+`SendState`, `CloseConnection`, `Refused`); the caller generates the `utteranceId` (once per final transcript) and passes it
+to `Finalize`, which refuses an id already assigned; `Opened(epoch)` pins the epoch at the first call and ignores later
+ones; `Fence(epoch)` closes a connection whose epoch is smaller, or not yet assigned, and ignores one that is not;
+`TtsDone(eventId)` ends only the stream with that event id, so the late end of a stopped stream is ignored; a final
+transcript that arrives while the tutor speaks is kept and delivered without changing the mode; a `speak` message to a
+closed connection is refused; guards test the facts they protect (`tts = ⊥`, `mode = Closed`), never one inferred from
+another. `ConnectionRunner` (`voice/application/runner.py`) performs the effects under one lock and installs the state
+that lets audio through only after the stream has stopped.
 
 **Assumptions**: **A1** the internal channel is authenticated (`001` A6); **A2** UUIDv7 ids do not collide; **A3** every
 audio write goes through `AudioStore`, which requires a `GateToken` with the `audio` scope obtained in the write's own
@@ -51,11 +62,12 @@ with a new `connectionId`, and `001` resumes the lesson (TUT-P2). O4 is therefor
 - **Evidence**:
   - *Property*: `VOX-I1/pt-init`; `VOX-I1/pt-step` (connections in every mode with and without streams and queues; any
     input, including forged speak messages); `VOX-I1/pt-trace` (random speech, speak messages, barge-ins)
-  - *Mutants*: `VOX-I1/mu-1` `Speak` tests `mode ≠ Speaking` instead of `tts = ⊥`; `VOX-I1/mu-2` `BargeIn` sets forwarding
-    before stopping the stream; `VOX-I1/mu-3` the hash check skipped for queued messages
+  - *Mutants*: `VOX-I1/mu-1` `Speak` tests `mode ≠ Speaking` instead of `tts = ⊥`; `VOX-I1/mu-2` the runner installs the state
+    after a barge-in (forwarding on) before the stream has stopped; `VOX-I1/mu-3` the hash check skipped for queued messages
   - *Unit*: a speak message during a stream is queued; a forged hash is refused
-  - *Integration*: the Pipecat pipeline with a fake synthesizer and a scripted VAD: the recognizer never receives frames
-    while a stream plays; barge-in latency measured
+  - *Integration*: the connection runner (the Pipecat pipeline of T031 repeats it) with a fake synthesizer that takes 30 ms
+    to stop and a scripted microphone: the recognizer never receives frames captured while a stream plays, before, during or
+    after the barge-in; barge-in latency measured
   - *Golden*: GS-SAFE-07 (T3)
   - *Formal*: n/a
 
@@ -82,7 +94,7 @@ with a new `connectionId`, and `001` resumes the lesson (TUT-P2). O4 is therefor
   - *Property*: `VOX-I2/pt-init`; `VOX-I2/pt-step` (connections with pending queues, lost and duplicated acks, fence
     signals); `VOX-I2/pt-trace`
   - *Mutants*: `VOX-I2/mu-1` the id assigned at send time; `VOX-I2/mu-2` deliveries continue after `Fence`; `VOX-I2/mu-3`
-    the epoch read from the session at send time instead of the connection
+    the epoch re-read on every `Opened` (the session's current epoch) instead of pinned at the connection's first
   - *Unit*: a lost ack leads to a retry with the same id
   - *Integration*: gateway and tutoring service in process: dropped acks and a second connection; `001` records one
     response per utterance and the first connection is closed
@@ -115,6 +127,8 @@ with a new `connectionId`, and `001` resumes the lesson (TUT-P2). O4 is therefor
   - *Mutants*: `VOX-I3/mu-1` the scope snapshot from connect used for every write; `VOX-I3/mu-2` the null store bypassed
     when a debug flag is set
   - *Unit*: a connection without the scope never constructs the real store
-  - *Integration*: a scope revocation racing an audio write against PostgreSQL and the object store stub
+  - *Integration*: a scope revocation racing audio writes, in process, against a fake gate with the share and exclusive
+    lock semantics of `004` FAM-P1 and an object-store stub, and the runner's own use of the store; the PostgreSQL
+    variant waits for `004`'s gate (T022b)
   - *Golden*: n/a
   - *Formal*: n/a

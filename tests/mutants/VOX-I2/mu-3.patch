@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/connection.py
++++ b/src/arkacademy/voice/domain/connection.py
+@@ -125,7 +125,7 @@
+     def opened(self, epoch: int) -> Step:
+         """`001` committed the resume and returned the epoch. It is pinned: a later `opened` never moves it."""
+         _require_epoch(epoch)
+-        if self.mode is Mode.CLOSED or self.epoch is not None:
++        if self.mode is Mode.CLOSED:
+             return self, ()
+         if self.mode is Mode.CONNECTING:
+             return replace(self, epoch=epoch, mode=Mode.LISTENING, forwarding=True), (SendState("listening"),)

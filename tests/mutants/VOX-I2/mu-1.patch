@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/connection.py
++++ b/src/arkacademy/voice/domain/connection.py
+@@ -189,7 +189,7 @@
+             return self, ()
+         head = self.pending[0]
+         sent = replace(self, delivered=self.delivered | {(head.utterance_id, self.epoch)})
+-        return sent, (SendTranscript(head.utterance_id, self.epoch, head.transcript),)
++        return sent, (SendTranscript(f"{head.utterance_id}#{len(self.delivered)}", self.epoch, head.transcript),)
+ 
+     def ack(self, utterance_id: str) -> Step:
+         _require_id(utterance_id)

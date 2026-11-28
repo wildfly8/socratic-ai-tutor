@@ -1,0 +1,13 @@
+--- a/src/arkacademy/voice/domain/connection.py
++++ b/src/arkacademy/voice/domain/connection.py
+@@ -201,6 +201,10 @@
+         """A committed utterance from `001`. Played only if its text matches its verdict hash, one stream at a time."""
+         if self.mode is Mode.CLOSED:
+             return self, (Refused("speak", "connection closed"),)
++        if self.tts is not None:  # a queued message is not checked again when its turn comes
++            waiting = object.__new__(VerifiedSpeech)
++            waiting._event_id, waiting._text, waiting._language = message.event_id, message.text, "en-US"
++            return replace(self, speech_queue=self.speech_queue + (waiting,)), ()
+         try:
+             speech = VerifiedSpeech.verify(message)
+         except UnverifiedSpeech as refusal:

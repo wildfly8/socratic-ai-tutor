@@ -1,6 +1,6 @@
 # Context: Voice
 
-**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (VOX-2026-11-27 c: the owner's decision: a vendor processing in Korea preferred at equal quality)
+**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (VOX-2026-11-28: Azure AI Speech wired first; AudAi publishes no audio API)
 
 ## 1. Boundary
 
@@ -46,12 +46,14 @@
 | `005-safety` | Customer of the deterministic redaction rules | `safety.contracts.Redaction` |
 | `007-evaluation` | Upstream: the voice tier T3 drives the gateway with synthetic child voices | [contracts/voice-protocol.md](./contracts/voice-protocol.md) |
 | `009-platform` | Customer of deploy, secrets (speech credentials live only here), telemetry | `platform.telemetry` |
-| Speech vendors (outside) | Anti-corruption layers for recognition and synthesis; each a processor of the registry (FAM-P2) | `voice.adapters.asr_*`, `voice.adapters.tts_*` |
-| Korean research partner (outside) | Anti-corruption layer for group-audio processing, used only by the PoC harness on consented recordings (VOX-D11); a candidate in the single-child recognition bake-off if it offers one | `voice.adapters.group_audio_kr` (PoC), `voice.adapters.asr_kr` (candidate) |
+| Speech vendors (outside) | Anti-corruption layers for recognition and synthesis; each a processor of the registry (FAM-P2); Azure AI Speech in Korea Central wired first (VOX-D13) | `voice.adapters.azure_speech`, `voice.adapters.asr_*`, `voice.adapters.tts_*` |
+| Korean research partner (outside) | Anti-corruption layer for group-audio processing, used only by the PoC harness on consented recordings (VOX-D11); a candidate in the single-child recognition bake-off if it offers one; no partner with a published API identified yet (VOX-Q5) | `voice.adapters.group_audio_kr` (PoC), `voice.adapters.asr_kr` (candidate) |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-28)
 
-Proposed; nothing is built.
+Proposed. Built (VOX-2026-11-28): the `VoiceConnection` aggregate with the evidence of VOX-I1 to VOX-I3, the connection
+runner that performs its effects, the audio store, and the Azure AI Speech adapters (VOX-D13). Not built: the Pipecat
+pipeline, the internal channel's transport and the talk screen.
 
 ### User scenarios and acceptance
 
@@ -125,6 +127,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | VOX-D10 | The recognition port returns n-best hypotheses with confidences calibrated on the bake-off's test set (reliability curve per vendor); `001`'s grade thresholds are set from that calibration (TUT-Q7) | The evidence grade (`001` TUT-D18) is only as honest as the confidence it reads |
 | VOX-D11 | Group audio (classrooms) is a capability of the Korean research partner evaluated in the technical PoC track, offline, on consented recordings; the product stays one child per connection (VOX-I1 unchanged). A classroom mode would need a new amendment with invariants of its own, starting with speaker attribution: a response is credited to a child only above a confidence threshold, otherwise it is unattributed, never credited to another child | "Do not let the multimodal technology determine the product scope" (owner's analysis, 2026-11-27); misattribution would be both a privacy leak and fabricated progress (constitution X, PLT-P2) |
 | VOX-D12 | Two synthesis voices (English tutor voice, Korean voice for approved lines); Korean is never synthesized from generated text | `001` TUT-D19 |
+| VOX-D13 | Azure AI Speech in Korea Central is the first recognition and synthesis vendor wired (owner's decision 2026-11-28), behind `voice.adapters.azure_speech`: recognition through the REST API for short audio with `format=detailed` (final results, at most 60 seconds, every alternative with the vendor's confidence; an alternative without a valid confidence is dropped and counted, never given a default); synthesis through the REST text-to-speech API with SSML, streamed as 16 kHz 16-bit PCM; the synthesizer accepts only `VerifiedSpeech`, the gateway-side form of `001`'s `SpeakableUtterance`, built only from a `speak` message whose text matches its verdict hash, with Korean only from pre-approved lines; every call checks the consent permit first (FAM-P2); the free F0 tier serves development and synthetic voices only; before any child's audio: a paid tier under Microsoft's data protection terms, the processor entry and its disclosure, and the owner's word (T037); keyterm biasing and streaming need another route, because the REST API for short audio has no phrase lists and the Python Speech SDK is proprietary (Microsoft Software License Terms, not on the constitution's permissive list), so the choice among the Fast transcription REST API, a WebSocket client and an SDK exception is the owner's (VOX-Q6, T036); until then recognition runs without biasing, which the bake-off measures as its own configuration (plan); Azure stays one candidate of the bake-off (VOX-D3) | AudAi, named first on 2026-11-28, publishes no audio API ([research report](../../docs/research/audai-audio-api-review.md)); Azure offers a permanent free tier in both directions, a Korea Central region with data processed in the resource's region, n-best confidences (VOX-D10), pronunciation assessment, and English and Korean voices; speech-to-speech services were rejected because their spoken words would bypass the output guard (`001` TUT-P1), and an archived (May 2024) version of the Gemini API's additional terms barred services directed at or likely to be accessed by people under 18 (the current text is to be checked) |
 
 Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
@@ -142,8 +145,15 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
+- **VOX-Q6**: the route to keyterm biasing and streaming recognition on Azure (T036), since the Python Speech SDK's
+  licence is proprietary and Dependency Rule 4 allows only permissive licences: (a) the Fast transcription REST API (plain
+  HTTPS, phrase lists; to verify in the bake-off: availability in Korea Central, whether it returns n-best hypotheses,
+  latency), recommended first; (b) a Python WebSocket client written against the MIT-licensed JavaScript SDK's source;
+  (c) a constitution amendment allowing the SDK (its terms add an arbitration clause and indemnification duties on
+  redistribution) · owner · blocks FR-VOX-3's biasing and FR-VOX-8 on Azure.
 - **VOX-Q1**: recognition and synthesis vendors, after the bake-off (a vendor processing in Korea preferred at equal
-  quality, VOX-D3) · owner · blocks SC-VOX-1, SC-TUT-3.
+  quality, VOX-D3); Azure AI Speech is the first candidate wired (VOX-D13), the second candidate of each direction is
+  open · owner · blocks SC-VOX-1, SC-TUT-3.
 - **VOX-Q2**: target tablets and browsers for the pilot (iPad Safari, Android Chrome) · owner · blocks client testing.
 - **VOX-Q3**: the tutor's voice (with `001` TUT-Q5) · owner and educators · blocks the synthesis configuration.
 - **VOX-Q4**: consented recordings of Korean children speaking English for the bake-off and T3, and of classroom sessions
@@ -151,10 +161,23 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
   Korea outside the repository) · owner with legal advice · blocks VOX-D3 and FR-VOX-10.
 - **VOX-Q5**: the Korean research partner: what it actually provides (diarization only, speaker identification,
   single-speaker recognition), its API, latency, processing region and data terms (a data processing agreement before any
-  recording is shared) · owner · blocks FR-VOX-10 and the partner's place in the bake-off.
+  recording is shared) · owner · blocks FR-VOX-10 and the partner's place in the bake-off. The owner named AudAi Inc.
+  (㈜오드아이, audai.co) on 2026-11-28: its public products are singing-voice synthesis and voice editing, with no
+  published audio API and no published recognition, diarization or classroom capability
+  ([research report](../../docs/research/audai-audio-api-review.md)); its fit stays unknown until it answers the report's
+  questions in writing.
 
 ## 5. History (newest first)
 
+- **2026-11-28** · VOX-2026-11-28 Azure AI Speech wired first · owner requests (2026-11-28): "Wire its audio API to this
+  MVP first" (AudAi), then, once the research found no AudAi API, "choose the best free-tier voice API similar to
+  ChatGPT's voice communication capability" and "wire Azure Speech" · VOX-D13 and VOX-Q6; the first product code: the package
+  skeleton and `pyproject.toml`, `voice.domain` (`Recognition`, `VerifiedSpeech`, `VoiceConnection`, `AudioSegment`),
+  `voice.application` (ports, `ConnectionRunner`), `voice.adapters` (`azure_speech`, `audio_store`) with unit, property,
+  integration and contract tests, the curated mutants of VOX-I1 to VOX-I3 (all killed) and a live smoke test on
+  synthetic speech; invariants.md records the refinements of the build and two clarified mutants (no invariant
+  weakened); relations, VOX-Q1 and VOX-Q5 amended; the AudAi research report in `docs/research/` · implemented (the
+  aggregate, runner, audio store and adapters; the pipeline, transport and talk screen are not)
 - **2026-11-27** · VOX-2026-11-27 c the owner's decision · owner's decision (2026-11-27): "accept your recommendations",
   for speech "prefer a vendor that processes in Korea; the bake-off decides" · VOX-D3 amended, FR-VOX-11, VOX-Q1 ·
   proposed (no code)

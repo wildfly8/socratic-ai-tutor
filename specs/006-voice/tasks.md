@@ -12,32 +12,33 @@ description: "Tasks of the voice context"
 
 ### Phase 1: Setup
 
-- [ ] T001 Package skeleton `src/arkacademy/voice/{domain,application,adapters}/__init__.py`; gateway entry point and
-  container (`009-platform`)
+- [ ] T001 Gateway entry point and container (`009-platform`); the package skeleton exists (T001a)
 
 ### Phase 2: Foundational
 
-- [ ] T010 `VoiceConnection` input generators in `tests/property/voice/strategies.py`
+None open (T010 is done).
 
 ### Phase 3: Invariant evidence (tests first)
 
-- [ ] T020 [P] VOX-I1 evidence: property suite, mutants `mu-1`…`mu-3`, pipeline integration test with a fake synthesizer in
-  `tests/property/voice/test_single_speaker.py`
-- [ ] T021 [P] VOX-I2 evidence: property suite, mutants `mu-1`…`mu-3`, in-process gateway-and-tutoring integration test in
-  `tests/integration/voice/test_transcript_identity.py`
-- [ ] T022 [P] VOX-I3 evidence: property suite, mutants `mu-1`…`mu-2`, revocation-race integration test in
-  `tests/integration/voice/test_audio_scope.py`
+- [ ] T022b VOX-I3 revocation race against PostgreSQL and the object store stub, with `004`'s real child gate (T022 ran it
+  against a fake gate with the same lock semantics); blocked on `004` T030
 
 ### Phase 4: Scenarios
 
-- [ ] T030 [US1] `VoiceConnection` in `src/arkacademy/voice/domain/connection.py`
 - [ ] T031 [US1] [US2] Pipecat pipeline with child-tuned endpointing and barge-in in
   `src/arkacademy/voice/application/pipeline.py` (FR-VOX-2, FR-VOX-5)
+- [ ] T031b The Pipecat pipeline repeats the integration tests of VOX-I1 (T020) with its own VAD and frame processors
 - [ ] T032 [US3] [US4] Internal channel with acks and fencing in `src/arkacademy/voice/application/channel.py` (FR-VOX-6)
-- [ ] T033 [P] [US1] Recognition and synthesis adapters for two vendors each in `src/arkacademy/voice/adapters/`
-  (FR-VOX-3, VOX-D3)
-- [ ] T034 [US5] `AudioStore` with gate tokens and 30-day expiry (FR-VOX-7)
+- [ ] T033 [P] [US1] Recognition and synthesis adapters for the second vendor of each direction in
+  `src/arkacademy/voice/adapters/` (FR-VOX-3, VOX-D3); the first is Azure AI Speech (T033a)
 - [ ] T035 [US1] [US6] Talk screen in `web/` (states, tap-to-talk, picture card)
+- [ ] T036 [US1] Keyterm biasing and low-latency recognition on Azure by the route the owner chooses (VOX-Q6; the Fast
+  transcription REST API first): phrase lists from the `keyterms` message, language identification or both locales for
+  Korean code-switching, the final transcript within 250 ms of the end of speech (FR-VOX-3, FR-VOX-8, VOX-D13); blocked
+  on VOX-Q6
+- [ ] T037 Before any child's audio reaches Azure: its processor entry in the registry (`009` T015) and the guardian
+  disclosure (`004` FAM-D11, on the owner's word), the gate token in place of `ProcessorPermit`, a paid tier under
+  Microsoft's data protection terms (VOX-D13)
 
 ### Final phase
 
@@ -49,7 +50,26 @@ description: "Tasks of the voice context"
 
 ## Done
 
-Nothing yet.
+- [x] T010 `VoiceConnection` input generators and oracles in `tests/property/voice/strategies.py` and `oracles.py`:
+  states satisfying J1 and J2 and nothing else (inductiveness, not replay), forged messages, stale stream ends (VOX-2026-11-28)
+- [x] T020 [P] VOX-I1 evidence: `pt-init`, `pt-step`, `pt-trace`, unit tests (`tests/property/voice/test_single_speaker.py`),
+  integration test of the connection runner with a fake synthesizer and a scripted microphone
+  (`tests/integration/voice/test_single_speaker_pipeline.py`); mutants `mu-1`…`mu-3` killed (`tools/run_mutants.py`)
+- [x] T021 [P] VOX-I2 evidence: the same kinds (`test_transcript_identity.py` under `property` and `integration`: dropped
+  acks, a second connection fencing the first); mutants `mu-1`…`mu-3` killed
+- [x] T022 [P] VOX-I3 evidence: the same kinds (`test_audio_scope.py` under `property` and `integration`: a revocation
+  racing writes in two threads); mutants `mu-1`…`mu-2` killed; the PostgreSQL variant is T022b
+- [x] T030 [US1] `VoiceConnection` in `src/arkacademy/voice/domain/connection.py` and `ConnectionRunner` in
+  `src/arkacademy/voice/application/runner.py`, which performs its effects (stops a stream before audio may flow again)
+- [x] T034 [US5] `AudioStore` with a fresh gate transaction per write, the null store and 30-day expiry in
+  `src/arkacademy/voice/adapters/audio_store.py` (FR-VOX-7); the gate is the `AudioGate` port until `004` exists
+- [x] T038 Mutation testing of `voice/domain` and `voice/application` with `mutmut` (`pyproject.toml`, `[tool.mutmut]`):
+  545 of 545 mutants killed; architecture tests and `.importlinter` contracts (VOX-2026-11-28)
+- [x] T001a Package skeleton `src/arkacademy/voice/{domain,application,adapters}` and `pyproject.toml` (VOX-2026-11-28)
+- [x] T033a [US1] Azure AI Speech adapters in `src/arkacademy/voice/adapters/azure_speech.py`: REST short-audio
+  recognition with the vendor's n-best confidences, REST synthesis of `VerifiedSpeech` only, typed failures, the consent
+  permit checked before any request, the configuration hash and the processor entry; tests in `tests/unit/voice/` and
+  `tests/contract/voice/` (VOX-D13)
 
 ## Verification before closing a change
 

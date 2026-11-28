@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/connection.py
++++ b/src/arkacademy/voice/domain/connection.py
+@@ -185,7 +185,7 @@
+ 
+     def deliver(self) -> Step:
+         """Send the oldest unacknowledged transcript with its own id and this connection's epoch; call again to retry."""
+-        if self.mode is Mode.CLOSED or self.fenced or self.epoch is None or not self.pending:
++        if self.epoch is None or not self.pending:
+             return self, ()
+         head = self.pending[0]
+         sent = replace(self, delivered=self.delivered | {(head.utterance_id, self.epoch)})

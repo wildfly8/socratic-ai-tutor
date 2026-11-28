@@ -242,6 +242,18 @@ class CheckInvariantsTest(unittest.TestCase):
         self.assertTrue(any("invariant('ALP-P1', 'pt-init')" in e for e in errors), errors)
         self.assertTrue(any("ALP-P1/mu-2.patch" in e for e in errors), errors)
 
+    def test_only_restricts_code_mode_to_the_listed_contexts(self) -> None:
+        self.write("tests/property/test_alpha.py", "# no markers yet\n")
+        errors = self.errors(code=True)
+        self.assertTrue(any("ALP-I1" in e for e in errors), errors)
+        report, _, _ = ci.run(self.root, True, frozenset({"BET"}))
+        self.assertEqual(report.errors, [])
+        report, _, _ = ci.run(self.root, True, frozenset({"ALP"}))
+        self.assertEqual(report.errors, errors)
+        with self.assertRaises(SystemExit):
+            ci.main(["--root", str(self.root), "--only", "ALP"])
+        self.assertEqual(ci.main(["--root", str(self.root), "--code", "--only", "BET"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

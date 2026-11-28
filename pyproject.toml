@@ -1,0 +1,39 @@
+[project]
+name = "arkacademy"
+version = "0.0.1"
+description = "ArkAcademy AI Tutor: a voice-first English vocabulary tutor for young children (January 2027 MVP)"
+requires-python = ">=3.12"
+dependencies = [
+  "httpx>=0.27",  # BSD-3-Clause: the voice adapters' HTTP client (006-voice VOX-D13)
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",          # MIT
+  "hypothesis>=6",      # MPL-2.0
+  "import-linter>=2",   # BSD-2-Clause: the architecture contracts of the constitution (.importlinter)
+  "mutmut>=3",          # BSD-3-Clause: mutation testing of the domain packages (constitution III)
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/arkacademy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "--strict-markers"
+markers = [
+  "live: calls a real partner endpoint with synthetic data only; skipped unless explicitly enabled",
+  "invariant(id, kind): evidence for an invariant (kind: pt-init, pt-step, pt-trace, unit, integration); `pytest --invariant VOX-I1` runs only that invariant's tests",
+]
+
+[tool.mutmut]
+# Mutation testing (constitution III): kill score >= 90 % on `*/domain`, >= 80 % on application code. Run:
+#   HYPOTHESIS_PROFILE=mutants mutmut run --max-children 4
+source_paths = ["src/"]
+only_mutate = ["src/arkacademy/voice/domain/*", "src/arkacademy/voice/application/*"]
+pytest_add_cli_args_test_selection = ["tests/unit", "tests/property", "tests/contract", "tests/integration"]
