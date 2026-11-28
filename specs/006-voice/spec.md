@@ -52,8 +52,10 @@
 ## 3. Current model (as of 2026-11-28)
 
 Proposed. Built (VOX-2026-11-28): the `VoiceConnection` aggregate with the evidence of VOX-I1 to VOX-I3, the connection
-runner that performs its effects, the audio store, and the Azure AI Speech adapters (VOX-D13). Not built: the Pipecat
-pipeline, the internal channel's transport and the talk screen.
+runner that performs its effects, the audio store, the Azure AI Speech adapters (VOX-D13), and the gateway core without a
+framework (VOX-D15): the endpointer (VOX-D14), the wire codecs, the hub that authenticates, opens, routes, retries and
+fences, a development detector, and the FastAPI WebSocket endpoint. Not built: the Pipecat and Silero adapters, the internal
+channel's real transport, and the talk screen.
 
 ### User scenarios and acceptance
 
@@ -127,6 +129,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | VOX-D10 | The recognition port returns n-best hypotheses with confidences calibrated on the bake-off's test set (reliability curve per vendor); `001`'s grade thresholds are set from that calibration (TUT-Q7) | The evidence grade (`001` TUT-D18) is only as honest as the confidence it reads |
 | VOX-D11 | Group audio (classrooms) is a capability of the Korean research partner evaluated in the technical PoC track, offline, on consented recordings; the product stays one child per connection (VOX-I1 unchanged). A classroom mode would need a new amendment with invariants of its own, starting with speaker attribution: a response is credited to a child only above a confidence threshold, otherwise it is unattributed, never credited to another child | "Do not let the multimodal technology determine the product scope" (owner's analysis, 2026-11-27); misattribution would be both a privacy leak and fabricated progress (constitution X, PLT-P2) |
 | VOX-D12 | Two synthesis voices (English tutor voice, Korean voice for approved lines); Korean is never synthesized from generated text | `001` TUT-D19 |
+| VOX-D14 | Endpointing is a pure state machine with provisional defaults for four-to-six-year-olds: speech starts after 120 ms of speech, or 300 ms while the tutor speaks (so that the tutor's own voice leaking through the microphone does not cut it off); an utterance ends after 1200 ms of silence (adult defaults are about 700 to 800 ms: children pause mid-sentence), or at once when the tap-to-talk button is released, and never later than 60 seconds; the button starts an utterance whatever the detector says. The values are measured in the bake-off and set by the owner with the educators (VOX-Q7); they are configuration, never code | Children pause mid-sentence and interrupt (VOX-D2, VOX-D5); a fixed, tested policy with measured numbers beats a detector's defaults |
 | VOX-D13 | Azure AI Speech in Korea Central is the first recognition and synthesis vendor wired (owner's decision 2026-11-28), behind `voice.adapters.azure_speech`: recognition through the REST API for short audio with `format=detailed` (final results, at most 60 seconds, every alternative with the vendor's confidence; an alternative without a valid confidence is dropped and counted, never given a default); synthesis through the REST text-to-speech API with SSML, streamed as 16 kHz 16-bit PCM; the synthesizer accepts only `VerifiedSpeech`, the gateway-side form of `001`'s `SpeakableUtterance`, built only from a `speak` message whose text matches its verdict hash, with Korean only from pre-approved lines; every call checks the consent permit first (FAM-P2); the free F0 tier serves development and synthetic voices only; before any child's audio: a paid tier under Microsoft's data protection terms, the processor entry and its disclosure, and the owner's word (T037); keyterm biasing and streaming need another route, because the REST API for short audio has no phrase lists and the Python Speech SDK is proprietary (Microsoft Software License Terms, not on the constitution's permissive list), so the choice among the Fast transcription REST API, a WebSocket client and an SDK exception is the owner's (VOX-Q6, T036); until then recognition runs without biasing, which the bake-off measures as its own configuration (plan); Azure stays one candidate of the bake-off (VOX-D3) | AudAi, named first on 2026-11-28, publishes no audio API ([research report](../../docs/research/audai-audio-api-review.md)); Azure offers a permanent free tier in both directions, a Korea Central region with data processed in the resource's region, n-best confidences (VOX-D10), pronunciation assessment, and English and Korean voices; speech-to-speech services were rejected because their spoken words would bypass the output guard (`001` TUT-P1), and an archived (May 2024) version of the Gemini API's additional terms barred services directed at or likely to be accessed by people under 18 (the current text is to be checked) |
 
 Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
@@ -145,6 +148,8 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
+- **VOX-Q7**: the endpointing numbers of VOX-D14 (start, barge-in start, end silence), set from the bake-off's recordings of
+  four-to-six-year-olds in noisy rooms, with the educators · owner · blocks SC-VOX-2's latency target only, not the build.
 - **VOX-Q6**: the route to keyterm biasing and streaming recognition on Azure (T036), since the Python Speech SDK's
   licence is proprietary and Dependency Rule 4 allows only permissive licences: (a) the Fast transcription REST API (plain
   HTTPS, phrase lists; to verify in the bake-off: availability in Korea Central, whether it returns n-best hypotheses,
@@ -169,6 +174,13 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 5. History (newest first)
 
+- **2026-11-28** · VOX-2026-11-28 b the gateway core without a framework · owner request (2026-11-28): "proceed as much
+  as possible autonomously without" the Azure key · VOX-D14 (endpointing defaults for four-to-six-year-olds, provisional,
+  VOX-Q7), VOX-D15 (framework-free core; Pipecat, FastAPI and Silero are adapters behind ports); the contract's encoding,
+  `opened` and `display` messages and routing rules; keyterms reach the recognizer and `Recognition.biased` says whether the
+  vendor applied them; the code: `Endpointer`, the codecs, `GatewayHub` and `TabletConnection`, `EnergyVad`, with an
+  end-to-end test on fake vendors, a fake tablet and a loopback tutoring service, and the FastAPI endpoint · implemented (the
+  logic and the endpoint; the Pipecat and Silero adapters and the real internal channel are not)
 - **2026-11-28** · VOX-2026-11-28 Azure AI Speech wired first · owner requests (2026-11-28): "Wire its audio API to this
   MVP first" (AudAi), then, once the research found no AudAi API, "choose the best free-tier voice API similar to
   ChatGPT's voice communication capability" and "wire Azure Speech" · VOX-D13 and VOX-Q6; the first product code: the package

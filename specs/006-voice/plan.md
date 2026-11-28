@@ -4,11 +4,12 @@
 
 ## Decisions in force
 
-Domain decisions VOX-D1 to VOX-D7 and VOX-D10 to VOX-D13 are in [spec.md](./spec.md).
+Domain decisions VOX-D1 to VOX-D7 and VOX-D10 to VOX-D14 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
 | VOX-D8 | The gateway is a separate process (Pipecat over a FastAPI WebSocket transport) with an authenticated internal WebSocket per session to the tutoring service | Real-time audio isolated from the API's request handling; speech credentials confined to one process (`001` A6) |
+| VOX-D15 | The gateway's logic is framework-free: the endpointer (`domain`), the wire codecs, the connection runner and the gateway hub (`application`) know nothing of Pipecat, FastAPI or Silero; those are adapters behind the ports `Vad`, `TabletTransport` and `TutoringLink` (a Pipecat frame processor, a FastAPI WebSocket endpoint and Silero's analyzer each call or implement one port), and a development detector (energy-based) serves the tests | The invariants are proved and tested on the logic; a framework's version change must not move them, and the whole gateway runs in a test with fake vendors and no sockets |
 | VOX-D9 | `VoiceConnection` is a pure state machine in `voice/domain`, driven by Pipecat frame processors in `voice/application` | The invariants are proved and tested on the state machine; Pipecat stays an adapter |
 
 ## How the code realises the spec
@@ -16,12 +17,17 @@ Domain decisions VOX-D1 to VOX-D7 and VOX-D10 to VOX-D13 are in [spec.md](./spec
 ```text
 src/arkacademy/voice/
 ├── domain/connection.py     # VoiceConnection (the model of invariants.md)
+├── domain/endpointer.py     # Endpointer: child-tuned end of speech, barge-in start, tap-to-talk (VOX-D14)
 ├── domain/recognition.py    # Recognition, Hypothesis: vendor-neutral results with the vendor's confidences (built)
 ├── domain/speech.py         # SpeakMessage, VerifiedSpeech: the only input a synthesizer accepts (built; TUT-P1)
-├── application/ports.py     # Recognizer, Synthesizer, ProcessorPermit, typed failures (built; PLT-D15)
+├── application/ports.py     # Recognizer, Synthesizer, ProcessorPermit, Vad, TabletTransport, TutoringLink, typed failures (built; PLT-D15)
+├── application/protocol.py  # total codecs of contracts/voice-protocol.md (tablet and tutoring messages)
+├── application/gateway.py   # GatewayHub and TabletConnection: hello, audio, endpointing, routing, retries (VOX-D15)
 ├── application/pipeline.py  # Pipecat: transport → VAD → ASR (keyterms) → redaction (005 rules) → turn delivery; speak → TTS → transport
 ├── application/channel.py   # internal channel to 001 (voice-protocol.md)
 ├── adapters/azure_speech.py # Azure AI Speech: REST short-audio recognition, REST synthesis (built; VOX-D13)
+├── adapters/energy_vad.py   # an energy-based detector for development and tests (Silero comes through Pipecat or its own package)
+├── adapters/fastapi_gateway.py  # create_app(hub): /voice for tablets, /healthz (built; VOX-D8, VOX-D15)
 ├── adapters/asr_*.py, tts_*.py   # vendor anti-corruption layers (two each until the bake-off, VOX-Q1), each with its processor entry (FAM-P2)
 ├── adapters/group_audio_kr.py    # the Korean research partner's group-audio service (PoC harness only, VOX-D11)
 └── adapters/audio_store.py  # AudioStore with GateToken (VOX-I3)
@@ -70,6 +76,25 @@ of FR-VOX-8; no audio or transcript in telemetry
 
 ## As built and measurements (newest first)
 
+- **2026-11-28 b** (VOX-2026-11-28 b), the gateway core: `voice/domain/endpointer.py`, `voice/application/protocol.py`,
+  `voice/application/gateway.py`, `voice/adapters/energy_vad.py`, keyterms through the runner and the recognizer port.
+  461 tests pass in about 6 s (1 skipped: the live Azure test). The gateway tests run a hub against a fake tablet socket,
+  fake vendors and a loopback tutoring service that speaks the JSON contract on its own, with synthetic tone-and-silence
+  audio: a whole lesson turn (hello, the wait for the epoch, a greeting, keyterms, the child's answer cut by 1.2 s of
+  silence with the pre-roll kept, delivery, acknowledgement, the tutor's reply), a barge-in that needs 300 ms of speech
+  while the tutor talks, tap-to-talk in a room the detector cannot hear, retries with one id until acknowledged, fencing
+  by a newer connection, a fence that arrives before the new connection's epoch, routing by epoch, protocol errors,
+  authentication failures, a silent tutoring service, a socket that has gone. `mutmut run` on `voice/domain` and
+  `voice/application`: 1496 of 1521 mutants killed and two timed out (domain 530 of 534, 99.3 %; application 966 of 987,
+  97.9 %; the survivors are equivalent mutants: defaults, unused values, a JSON option that changes nothing). Two defects
+  were found by the tests and fixed: a `display` message without its field cleared the picture, and a keyterm list was
+  kept in a dictionary used as a set. The FastAPI endpoint (`adapters/fastapi_gateway.py`: `/voice` and `/healthz`) is
+  tested through Starlette's test client with a real WebSocket protocol in front of the hub (a whole turn, a bad frame, a
+  fence, a tablet that never says hello). The hub asks for one tutoring link per session (VOX-D8). New dependencies, all
+  permissive and checked by the licence test: fastapi (MIT), uvicorn and websockets (BSD-3-Clause) and what they bring.
+  Not yet done: the Pipecat and Silero adapters (T031), the internal channel's real transport (T032), measuring the endpointing numbers on real children's speech (VOX-Q7), and the
+  recognition loop pausing the audio loop while a vendor answers (recognition runs inline for now; a worker per
+  connection is the next step if the bake-off shows it matters).
 - **2026-11-28** (VOX-2026-11-28), the aggregate and its evidence: `voice/domain/connection.py` (`VoiceConnection`, a pure
   state machine returning effects), `voice/domain/audio.py`, `voice/application/runner.py` (`ConnectionRunner`),
   `voice/adapters/audio_store.py`. 258 tests pass in about 6 s (1 skipped: the live Azure test): unit, Hypothesis

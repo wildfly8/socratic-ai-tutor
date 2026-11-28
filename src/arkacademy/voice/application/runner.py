@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from ..domain.audio import MAX_UTTERANCE_SECONDS, SAMPLE_RATE, AudioSegment
 from ..domain.connection import (
@@ -26,7 +26,7 @@ from ..domain.connection import (
     Transcript,
     VoiceConnection,
 )
-from ..domain.recognition import Recognition
+from ..domain.recognition import Recognition, keyterms_of
 from ..domain.speech import ENGLISH, SpeakMessage, VerifiedSpeech
 from .ports import (
     AudioNotPermitted,
@@ -64,6 +64,7 @@ class ConnectionRunner:
         self._audio: AudioSink | None = audio
         self._new_utterance_id, self._redact, self._clock = new_utterance_id, redact, clock
         self._language = language
+        self._keyterms: tuple[str, ...] = ()
         self._lock = asyncio.Lock()
         self._stream: asyncio.Task[None] | None = None
         self._pcm = bytearray()
@@ -95,6 +96,10 @@ class ConnectionRunner:
         if self._conn.forwarding and len(self._pcm) < _MAX_PCM_BYTES:
             self._pcm.extend(frame)
 
+    async def on_keyterms(self, terms: Sequence[str]) -> None:
+        """The open question's target, variants and distractors; they stay until the next list replaces them."""
+        self._keyterms = keyterms_of(terms)
+
     async def on_vad_start(self) -> None:
         async with self._lock:
             await self._step(self._conn.vad_start())
@@ -110,7 +115,7 @@ class ConnectionRunner:
         await self._keep_audio(index, pcm)
         try:
             recognition = await self._recognizer.recognize(
-                pcm, sample_rate=SAMPLE_RATE, language=self._language, permit=self._permit
+                pcm, sample_rate=SAMPLE_RATE, language=self._language, permit=self._permit, keyterms=self._keyterms
             )
         except SpeechError:
             self.recognition_failures += 1

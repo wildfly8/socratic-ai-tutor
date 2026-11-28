@@ -20,7 +20,7 @@ import math
 import os
 import re
 import wave
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
@@ -259,7 +259,13 @@ class AzureRecognizer:
         return f"AzureRecognizer(region={self._config.region!r})"
 
     async def recognize(
-        self, pcm16: bytes, *, sample_rate: int = SAMPLE_RATE, language: str = ENGLISH, permit: ProcessorPermit
+        self,
+        pcm16: bytes,
+        *,
+        sample_rate: int = SAMPLE_RATE,
+        language: str = ENGLISH,
+        permit: ProcessorPermit,
+        keyterms: Sequence[str] = (),  # the REST API for short audio has no phrase lists: never sent, `biased` stays False
     ) -> Recognition:
         if not _LANGUAGE.fullmatch(language):
             raise ValueError("malformed language tag")

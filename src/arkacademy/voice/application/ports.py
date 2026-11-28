@@ -7,7 +7,7 @@ service (004 FAM-P2); the gate token will satisfy `ProcessorPermit` as it is.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Protocol
@@ -65,8 +65,9 @@ class SpeechUnavailable(SpeechError):
 
 class Recognizer(Protocol):
     async def recognize(
-        self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit
-    ) -> Recognition: ...
+        self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit, keyterms: Sequence[str] = ()
+    ) -> Recognition:
+        """`keyterms` bias the vendor where it can; `Recognition.biased` says whether it did."""
 
 
 class Synthesizer(Protocol):
@@ -120,3 +121,35 @@ class AudioNotPermitted(Exception):
 
 class AudioSink(Protocol):
     def write(self, segment: AudioSegment) -> None: ...
+
+
+class AuthFailed(Exception):
+    """The tablet's session token is not valid (expired, forged or for another service)."""
+
+
+class SessionVerifier(Protocol):
+    def verify(self, token: str) -> str:
+        """The session id the API minted `token` for; raises `AuthFailed` otherwise."""
+
+
+class Vad(Protocol):
+    """A voice activity detector, one per connection (it may keep state between chunks)."""
+
+    def is_speech(self, pcm16: bytes) -> bool:
+        """Whether this chunk (a whole number of 10 ms of 16 kHz 16-bit mono audio) holds speech."""
+
+
+class TabletTransport(Protocol):
+    """The tablet's WebSocket as the gateway sees it."""
+
+    async def send_text(self, text: str) -> None: ...
+
+    async def send_bytes(self, data: bytes) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+class TutoringLink(Protocol):
+    """The authenticated internal channel to `001-tutoring`, one text frame at a time (voice-protocol.md)."""
+
+    async def send(self, text: str) -> None: ...

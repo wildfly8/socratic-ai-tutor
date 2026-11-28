@@ -79,6 +79,23 @@ def test_recognition_sends_the_documented_short_audio_request() -> None:
     assert result.best is not None and result.best.lexical == "brave"
 
 
+def test_keyterms_are_not_sent_and_the_result_says_it_was_not_biased() -> None:
+    """The REST API for short audio has no phrase lists (VOX-Q6): a vendor that did not apply a keyterm must say so."""
+    transport = ScriptedTransport(lambda request: fixture_response("short_audio_detailed_success.json"))
+
+    async def go():
+        async with transport.client() as client:
+            recognizer = AzureRecognizer(AzureSpeechConfig(), KEY, client=client)
+            return await recognizer.recognize(
+                ONE_SECOND, sample_rate=16_000, language="en-US", permit=SyntheticDataOnly(), keyterms=("brave", "brain")
+            )
+
+    result = run(go())
+    (request,) = transport.requests
+    assert dict(request.url.params) == {"language": "en-US", "format": "detailed", "profanity": "raw"}
+    assert b"brave" not in request.content and result.biased is False
+
+
 def test_recognition_of_silence_returns_no_hypotheses() -> None:
     transport = ScriptedTransport(lambda request: fixture_response("short_audio_no_match.json"))
     assert run(recognize_with(transport)).status is RecognitionStatus.NO_MATCH

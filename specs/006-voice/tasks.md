@@ -25,10 +25,11 @@ None open (T010 is done).
 
 ### Phase 4: Scenarios
 
-- [ ] T031 [US1] [US2] Pipecat pipeline with child-tuned endpointing and barge-in in
-  `src/arkacademy/voice/application/pipeline.py` (FR-VOX-2, FR-VOX-5)
+- [ ] T031 [US1] [US2] The Pipecat and Silero adapters behind the `Vad` port (FR-VOX-2, FR-VOX-5, VOX-D15); the logic they
+  drive and the FastAPI endpoint are built (T039)
 - [ ] T031b The Pipecat pipeline repeats the integration tests of VOX-I1 (T020) with its own VAD and frame processors
-- [ ] T032 [US3] [US4] Internal channel with acks and fencing in `src/arkacademy/voice/application/channel.py` (FR-VOX-6)
+- [ ] T032 [US3] [US4] The internal channel's real transport (an authenticated WebSocket client behind `TutoringLink`) against
+  the tutoring service (FR-VOX-6); the codecs, routing, retries and fencing are built (T039)
 - [ ] T033 [P] [US1] Recognition and synthesis adapters for the second vendor of each direction in
   `src/arkacademy/voice/adapters/` (FR-VOX-3, VOX-D3); the first is Azure AI Speech (T033a)
 - [ ] T035 [US1] [US6] Talk screen in `web/` (states, tap-to-talk, picture card)
@@ -65,6 +66,12 @@ None open (T010 is done).
   `src/arkacademy/voice/adapters/audio_store.py` (FR-VOX-7); the gate is the `AudioGate` port until `004` exists
 - [x] T038 Mutation testing of `voice/domain` and `voice/application` with `mutmut` (`pyproject.toml`, `[tool.mutmut]`):
   545 of 545 mutants killed; architecture tests and `.importlinter` contracts (VOX-2026-11-28)
+- [x] T039 [US1] [US2] [US3] [US4] The gateway core without a framework (VOX-D15): `Endpointer` (VOX-D14),
+  `application/protocol.py` (total codecs), `application/gateway.py` (hello and authentication, the wait for the epoch,
+  pre-roll, endpointing, barge-in, tap-to-talk, routing by epoch, retries every second, fencing), keyterms to the
+  recognizer (`Recognition.biased` says whether the vendor applied them), `adapters/energy_vad.py`; an end-to-end test
+  with fake vendors, a fake tablet and a loopback tutoring service; the FastAPI WebSocket endpoint
+  `adapters/fastapi_gateway.py` (`/voice`, `/healthz`); one tutoring link per session (VOX-2026-11-28 b)
 - [x] T001a Package skeleton `src/arkacademy/voice/{domain,application,adapters}` and `pyproject.toml` (VOX-2026-11-28)
 - [x] T033a [US1] Azure AI Speech adapters in `src/arkacademy/voice/adapters/azure_speech.py`: REST short-audio
   recognition with the vendor's n-best confidences, REST synthesis of `VerifiedSpeech` only, typed failures, the consent

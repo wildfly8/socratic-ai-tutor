@@ -7,7 +7,7 @@ import asyncio
 import struct
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -153,9 +153,10 @@ class FakeRecognizer:
         self.received: list[bytes] = []
         self.calls: list[dict] = []
 
-    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit) -> Recognition:
+    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit,
+                        keyterms: Sequence[str] = ()) -> Recognition:
         self.received.append(pcm16)
-        self.calls.append({"sample_rate": sample_rate, "language": language, "permit": permit})
+        self.calls.append({"sample_rate": sample_rate, "language": language, "permit": permit, "keyterms": tuple(keyterms)})
         if self.fail > 0:
             self.fail -= 1
             raise SpeechUnavailable("simulated vendor failure")
@@ -166,6 +167,7 @@ class FakeRecognizer:
             RecognitionStatus.RECOGNIZED,
             (Hypothesis(word, word.capitalize() + ".", 0.9), Hypothesis(word + "s", word.capitalize() + "s.", 0.4)),
             language,
+            biased=bool(keyterms),  # this fake vendor honours keyterms
         )
 
 

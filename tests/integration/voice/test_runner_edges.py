@@ -199,3 +199,20 @@ def test_a_speech_vendor_failure_keeps_its_message() -> None:
     assert SpeechUnavailable("x").retryable is True and SpeechUnavailable("x").retry_after_s is None
     error = SpeechUnavailable("x", retryable=False, retry_after_s=3)
     assert (error.retryable, error.retry_after_s) == (False, 3)
+
+
+def test_keyterms_reach_the_recognizer_until_a_new_list_replaces_them() -> None:
+    async def scenario() -> None:
+        rig = await make_rig(words=("a", "b", "c"))
+        await child_says(rig, 1)
+        await rig.runner.on_keyterms(["brave", " brain ", "brave"])
+        await child_says(rig, 2)
+        await child_says(rig, 3)
+        await rig.runner.on_keyterms([])
+        rig.recognizer.words.append("d")
+        await child_says(rig, 4)
+        assert [call["keyterms"] for call in rig.recognizer.calls] == [(), ("brave", "brain"), ("brave", "brain"), ()]
+        with pytest.raises(ValueError):
+            await rig.runner.on_keyterms("brave")  # type: ignore[arg-type]
+
+    run(scenario())

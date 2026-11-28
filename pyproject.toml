@@ -4,7 +4,10 @@ version = "0.0.1"
 description = "ArkAcademy AI Tutor: a voice-first English vocabulary tutor for young children (January 2027 MVP)"
 requires-python = ">=3.12"
 dependencies = [
-  "httpx>=0.27",  # BSD-3-Clause: the voice adapters' HTTP client (006-voice VOX-D13)
+  "httpx>=0.27",       # BSD-3-Clause: the voice adapters' HTTP client (006-voice VOX-D13)
+  "fastapi>=0.115",    # MIT: the voice gateway's WebSocket endpoint (006-voice VOX-D8, VOX-D15)
+  "uvicorn>=0.30",     # BSD-3-Clause: the ASGI server that runs it
+  "websockets>=13",    # BSD-3-Clause: uvicorn's WebSocket protocol
 ]
 
 [project.optional-dependencies]
@@ -26,6 +29,10 @@ packages = ["src/arkacademy"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "--strict-markers"
+filterwarnings = [
+  # Starlette 1.x says its test client should move from httpx to `httpx2`; the endpoint tests keep httpx (not evaluated)
+  "ignore:Using .httpx. with .starlette.testclient. is deprecated",
+]
 markers = [
   "live: calls a real partner endpoint with synthetic data only; skipped unless explicitly enabled",
   "invariant(id, kind): evidence for an invariant (kind: pt-init, pt-step, pt-trace, unit, integration); `pytest --invariant VOX-I1` runs only that invariant's tests",

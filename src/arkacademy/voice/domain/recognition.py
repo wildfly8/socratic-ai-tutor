@@ -7,8 +7,12 @@ exists in this model, so nothing downstream can mistake an unknown confidence fo
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import Enum
+
+MAX_KEYTERMS = 50
+MAX_KEYTERM_CHARS = 100
 
 
 class RecognitionStatus(Enum):
@@ -39,6 +43,7 @@ class Recognition:
     offset_ms: int | None = None
     duration_ms: int | None = None
     dropped: int = 0  # vendor alternatives dropped for lacking words or a valid confidence
+    biased: bool = False  # the vendor applied the keyterms it was given; a capability it did not use is never claimed
 
     def __post_init__(self) -> None:
         if (self.status is RecognitionStatus.RECOGNIZED) != bool(self.hypotheses):
@@ -54,3 +59,18 @@ class Recognition:
     @property
     def best(self) -> Hypothesis | None:
         return self.hypotheses[0] if self.hypotheses else None
+
+
+def keyterms_of(terms: Iterable[str]) -> tuple[str, ...]:
+    """The keyterms a vendor may be biased toward: trimmed, without repeats, in order, within the bounds of the protocol."""
+    if isinstance(terms, (str, bytes)):
+        raise ValueError("keyterms are a list of strings")
+    kept: list[str] = []
+    for term in terms:
+        if not isinstance(term, str) or not term.strip() or len(term.strip()) > MAX_KEYTERM_CHARS:
+            raise ValueError(f"a keyterm is a non-empty string of at most {MAX_KEYTERM_CHARS} characters")
+        if term.strip() not in kept:
+            kept.append(term.strip())
+        if len(kept) > MAX_KEYTERMS:
+            raise ValueError(f"at most {MAX_KEYTERMS} keyterms")
+    return tuple(kept)
