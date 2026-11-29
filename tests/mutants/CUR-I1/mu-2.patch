@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/course.py
++++ b/src/arkacademy/curriculum/domain/course.py
+@@ -183,8 +183,6 @@
+             return Rejection("bad_position", "the position is outside the course")
+         if command.index == current:
+             return ()
+-        if not _order_holds(_moved(course.plans, command.plan_id, command.index), course.prerequisites):
+-            return Rejection("order", "a prerequisite would come after the word it is for")
+         return (PlanMoved(command.plan_id, command.index),)
+     if isinstance(command, AddPrerequisite):
+         first_plan, then_plan = course.introducer(command.first), course.introducer(command.then)

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/judge.py
++++ b/src/arkacademy/evaluation/domain/judge.py
+@@ -107,7 +107,7 @@
+              policy: EligibilityPolicy = DEFAULT_POLICY) -> bool:
+     """EVL-I4: a score of this exact configuration counts at `now` only if a current calibration of its hash meets the policy."""
+     return any(
+-        c.config_hash == config.hash and not c.expired and now < c.expires_at and c.meets(policy) for c in calibrations
++        c.criterion == config.criterion and not c.expired and now < c.expires_at and c.meets(policy) for c in calibrations
+     )
+ 
+ 

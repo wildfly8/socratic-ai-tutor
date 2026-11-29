@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/application/preapproval.py
++++ b/src/arkacademy/safety/application/preapproval.py
+@@ -58,7 +58,7 @@
+     def preapprove(self, text: str, approval_ref: ApprovalRef, ctx: GuardContext | None = None) -> VerdictRef | PreapprovalRefused:
+         text_hash = sha256_hex(text)  # S2: from the text itself, never from the caller
+         for earlier in self._verdicts.find(Direction.OUTPUT, text_hash, self._policy.version):
+-            if earlier.kind is VerdictKind.PREAPPROVED:  # a person approved it and the guard allowed it, under this policy
++            if earlier.kind is not VerdictKind.BLOCK:  # MUTANT: a text seen before and allowed counts as approved
+                 return earlier.ref
+         records = self._approvals.find(text_hash)  # S1: the approval records of this very text
+         refused = check_approval(text_hash=text_hash, claim=approval_ref, records=records)

@@ -1,0 +1,12 @@
+--- a/src/arkacademy/evaluation/domain/review.py
++++ b/src/arkacademy/evaluation/domain/review.py
+@@ -209,7 +209,8 @@
+         if self.closed:
+             return Rejection("closed", "a closed batch takes no further assignment, review or closing")
+         if isinstance(command, Close):
+-            for item_id in sorted(self.overlap):
++            reviewed = sorted({r.item_id for r in self.reviews})
++            for item_id in draw_overlap(reviewed, self.seed):
+                 if len(self.reviewers_of(item_id)) < 2:
+                     return Rejection("overlap_incomplete", "every double-coded item needs two independent reviews before the batch closes")
+             return (Event("BatchClosed", {}),)

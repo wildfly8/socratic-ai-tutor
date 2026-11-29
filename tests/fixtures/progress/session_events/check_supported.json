@@ -1,0 +1,33 @@
+{
+  "description": "A Check answered after two hints: supported recall.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0006",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v1",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-6",
+      "objective": {
+        "item_id": "item-dog",
+        "version": 2
+      },
+      "kind": "Check",
+      "step": 9,
+      "outcome": "Correct",
+      "grade": "Confident",
+      "hint": 2,
+      "frus": 2
+    }
+  },
+  "expect": {
+    "evidence": {
+      "kind": "recall",
+      "outcome": "supported",
+      "item_id": "item-dog",
+      "item_version": 2,
+      "local_day": "2027-01-18"
+    }
+  }
+}

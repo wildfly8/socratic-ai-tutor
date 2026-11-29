@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/application/decision_service.py
++++ b/src/arkacademy/outcomes/application/decision_service.py
+@@ -72,7 +72,7 @@
+             protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
+             if protocol is None or protocol.locked_hash is None:
+                 return Rejection("protocol_not_locked", "a decision rests on the locked protocol")
+-            snapshot = await tx.snapshot(snapshot_hash)
++            snapshot = await self._exporter.export()
+             if snapshot is None:
+                 return Rejection("unknown_snapshot", "no snapshot has this name")
+             stream = decision_stream(protocol.locked_hash)

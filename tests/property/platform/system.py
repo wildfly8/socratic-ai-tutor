@@ -1,0 +1,210 @@
+"""A process that emits telemetry in every way the platform allows or fails to prevent, and the backend that receives it (PLT-P1).
+
+`System` has the emitter and its exporter, the conventional logger of code that does not use the emitter (its stream is the process's
+standard output, which is collected), a standard-library logger of a vendor's client with the platform's bridge on it, the collector's
+configuration, and the vendors' own emissions, which reach the collector without passing the emitter. `backend()` is what the backend
+holds: our records and the vendors' after the collector (simulated from its configuration), and the standard output.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from arkacademy.family.contracts import ProcessorEntry
+from arkacademy.platform.adapters.exporters import InMemoryExporter, StdlibLogBridge
+from arkacademy.platform.adapters.fake_model import ScriptedTransport
+from arkacademy.platform.application.model_gateway import Gateway, Routes, RouteSpec
+from arkacademy.platform.application.relay import Relay
+from arkacademy.platform.application.telemetry import Telemetry
+from arkacademy.platform.contracts.outbox import OutboxRow
+from arkacademy.platform.domain.collector import render_collector_config
+from arkacademy.platform.domain.model import ModelRequest
+from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
+from arkacademy.platform.domain.production import ProductionConfigError, require_safe_environment
+from arkacademy.platform.domain.telemetry import KEYS, SPANS, WIRE_KEYS, TelemetryRefused, wire_form
+from arkacademy.platform.domain.wire import TransportError, WireResponse
+from arkacademy.shared.childdata import Interests, Nickname, Transcript
+from arkacademy.shared.clock import ManualClock
+from tests.property.platform.oracles import forward, leaked, s1_holds, s3_holds, text_of
+from tests.unit.platform.doubles import MemoryRelayStore
+
+ENTRY = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "synthetic", ("synthetic text",))
+SIGNAL = {"span": "traces", "metric": "metrics", "log": "logs"}
+EXPECTED_KEYS = {f"ark.{key}" for key in KEYS} | {"ark.error.type", "ark.error.frames", "ark.error.node"}
+
+
+class Yes:
+    def permits(self, entry: ProcessorEntry, purpose: str) -> bool:
+        return True
+
+
+@dataclass(frozen=True)
+class TurnState:
+    """The state a turn graph holds: child data in the kernel's types, as the platform's contract has it."""
+
+    transcript: Transcript
+    nickname: Nickname
+    interests: Interests
+    turn: int = 1
+
+
+class System:
+    def __init__(self, *, strict: bool) -> None:
+        self.clock = ManualClock()
+        self.exporter = InMemoryExporter()
+        self.telemetry = Telemetry(self.exporter, self.clock, strict=strict)
+        self.strict = strict
+        self.legacy_stream = io.StringIO()
+        self.legacy = logging.Logger("legacy")
+        handler = logging.StreamHandler(self.legacy_stream)
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        self.legacy.addHandler(handler)
+        self.vendor_log = logging.Logger("httpx.client")
+        self.vendor_log.addHandler(StdlibLogBridge(self.telemetry, logging.DEBUG))
+        self.config = render_collector_config()
+        self.vendor_records: list[dict[str, Any]] = []
+        self.started_with: list[Mapping[str, str]] = []
+        self.canaries: set[str] = set()
+        self.relay_store = MemoryRelayStore()
+        self.relay = Relay(self.relay_store, self.clock, policy=RetryPolicy(max_attempts=3, base_delay_s=1.0), telemetry=self.telemetry)
+        self.relay.register(OutboxSource("tutoring.outbox"), "tutoring.evidence", "progress.evidence", _Failing(self))
+
+    # -- the actions ---------------------------------------------------------------------------------------------------------
+
+    def emit_count(self, fields: Mapping[str, object]) -> None:
+        try:
+            self.telemetry.count("outbox.delivered", self.telemetry.attrs(**fields))
+        except TelemetryRefused:
+            assert self.strict  # a lenient emitter never raises
+
+    def emit_span(self, name: str, fields: Mapping[str, object], make_error: Any, text: str) -> None:
+        try:
+            with self.telemetry.span(name, self.telemetry.attrs(**fields), node="realize"):
+                local_state = text  # noqa: F841  (a local that a traceback with variables would show)
+                if make_error is not None:
+                    raise make_error(text)
+        except TelemetryRefused:
+            assert self.strict
+        except BaseException as error:  # noqa: BLE001  (the business exception goes on; the test is what catches it)
+            assert make_error is not None and not isinstance(error, TelemetryRefused)
+
+    def emit_observe(self, fields: Mapping[str, object]) -> None:
+        try:
+            self.telemetry.observe("model.latency_ms", 12.5, self.telemetry.attrs(**fields))
+        except TelemetryRefused:
+            assert self.strict
+
+    def emit_log(self, event: str, fields: Mapping[str, object], make_error: Any, text: str) -> None:
+        error = make_error(text) if make_error is not None else None
+        try:
+            self.telemetry.log(logging_level(), event, self.telemetry.attrs(**fields), error=error, node="guard_out")
+        except TelemetryRefused:
+            assert self.strict
+
+    def emit_stdlib(self, text: str, with_error: bool) -> None:
+        self.vendor_log.warning("request failed for %s: %s", "the child", text)
+        if with_error:
+            try:
+                raise ConnectionError(f"could not send {text}")
+            except ConnectionError:
+                self.vendor_log.exception("send failed: %s", text)
+
+    def emit_legacy(self, text: str) -> None:
+        state = TurnState(Transcript(text), Nickname(text[:40]), Interests((text,)))
+        self.legacy.error("turn failed, state=%r", state)
+        self.legacy.error("turn failed, state=%s", state)  # a dataclass prints as its repr
+        self.legacy.error("the nickname is %r and the transcript %r", state.nickname, state.transcript)
+        try:
+            self.legacy.error(f"the transcript was {state.transcript}")
+        except Exception as error:  # noqa: BLE001  (the f-string raises: legacy code that logs what it caught)
+            self.legacy.error("could not log the transcript: %s", error)
+
+    def inject(self, record: Mapping[str, Any]) -> None:
+        self.vendor_records.append(dict(record))
+
+    def start(self, environ: Mapping[str, str]) -> bool:
+        try:
+            require_safe_environment(environ)
+        except ProductionConfigError:
+            return False
+        self.started_with.append(environ)
+        return True
+
+    def gateway_call(self, text: str, outcome: str) -> None:
+        answers = {
+            "ok": WireResponse(200, b'{"type":"message","model":"claude-opus-5-5","stop_reason":"end_turn","content":[{"type":"text","text":"Good!"}],"usage":{}}'),
+            "rejected": WireResponse(400, ('{"type":"error","error":{"type":"invalid_request_error","message":"bad ' + text.replace('"', "") + '"}}').encode()),
+            "refused": WireResponse(200, b'{"stop_reason":"refusal","content":[]}'), "timeout": TransportError("timeout"), "outage": WireResponse(529, b"{}"),
+        }
+        routes = Routes([RouteSpec.of(ENTRY, "tutoring.realize", "claude-opus-5-5", effort="low", fallbacks=True)])
+        gateway = Gateway(routes, ScriptedTransport(answers[outcome]), self.clock, telemetry=self.telemetry)
+        asyncio.run(gateway.complete(ModelRequest("tutoring.realize", "You are a gentle tutor.", text), permit=Yes()))
+
+    def relay_row(self, text: str) -> None:
+        self.relay_store.add("tutoring.outbox", "tutoring.evidence", {"text": text, "learner_id": "child-1"})
+        asyncio.run(self.relay.run_once())
+        self.clock.advance(30.0)
+
+    # -- the backend and the invariant ----------------------------------------------------------------------------------------
+
+    def backend(self) -> list[str]:
+        texts: list[str] = []
+        for record in self.exporter.records:
+            form = wire_form(record)
+            body = form["name"] if form["kind"] == "log" else None
+            texts.append(text_of(forward(self.config, SIGNAL[str(form["kind"])], {**form, "body": body})))
+        texts.extend(text_of(forward(self.config, str(v["signal"]), v)) for v in self.vendor_records)
+        texts.append(self.legacy_stream.getvalue())
+        return texts
+
+    def s1(self) -> bool:
+        return all(s1_holds(wire_form(record), EXPECTED_KEYS) for record in self.exporter.records)
+
+    def s3(self) -> bool:
+        return s3_holds(self.config, EXPECTED_KEYS)
+
+    def s4(self) -> bool:
+        from tests.property.platform.oracles import production_must_stop
+
+        def production(env: Mapping[str, str]) -> bool:
+            return env.get("ARKACADEMY_ENV", "").strip().lower() not in ("development", "test")
+
+        return not any(production(env) and production_must_stop(env) for env in self.started_with)
+
+    def p(self) -> bool:
+        return not leaked("\n".join(self.backend()), self.canaries)
+
+    def j(self) -> bool:
+        return self.p() and self.s1() and self.s3() and self.s4()
+
+
+class _Failing:
+    """A handler of the relay that fails with a message that holds the row's text, now and then."""
+
+    def __init__(self, system: System) -> None:
+        self._system = system
+        self._calls = 0
+
+    async def handle(self, row: OutboxRow) -> None:
+        self._calls += 1
+        if self._calls % 2 == 1:
+            raise ValueError(f"cannot apply {row.payload['text']}")
+
+
+def logging_level() -> Any:
+    from arkacademy.platform.domain.telemetry import Level
+
+    return Level.WARNING
+
+
+def registered_spans() -> list[str]:
+    return sorted(SPANS)
+
+
+def all_wire_keys() -> frozenset[str]:
+    return WIRE_KEYS

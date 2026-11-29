@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -298,7 +298,7 @@
+         return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text))
+     if move is MoveType.ASK:
+         step, pid = s.plan.steps[s.cursor], _need(e.pid, "prompt id")
+-        return replace(s, q=Question(pid, s.cursor, _need(step.o, "objective"), step.kind), phase=AWAIT_GRADED,
++        return replace(s, q=Question(pid, s.cursor, _need(step.o, "objective"), step.kind, s.resolutions[-1].hint if s.resolutions else 0), phase=AWAIT_GRADED,
+                        last_prompt=Prompt(pid, move, e.text, pid))
+     if move in (MoveType.HINT, MoveType.REDIRECT):
+         q, frus = _need(s.q, "open question"), _need(e.frus_after, "frustration")

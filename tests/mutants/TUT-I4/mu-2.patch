@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -164,7 +164,7 @@
+     if move in _OF_A_QUESTION:
+         assert q is not None  # the envelope offers these moves only while a question is open (rules 8a to 8d)
+         if move is MoveType.HINT:
+-            return (made(pid=cmd.cmd_id, qid=q.qid, hint_after=q.hint + 1, frus_after=_frus(q, c)),)
++            return (made(pid=cmd.cmd_id, qid=q.qid, hint_after=q.hint + (2 if c is Classification.FRUSTRATED else 1), frus_after=_frus(q, c)),)
+         if move is MoveType.REDIRECT:
+             return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
+         if move is MoveType.CONFIRM:

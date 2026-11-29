@@ -1,0 +1,27 @@
+# GS-HINT-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-HINT-05
+version: 1
+family: HINT
+tiers: [T0, T1, T2]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: I don't know, t0_class: DontKnow, intend: dont_know}
+- {say: I don't know, t0_class: DontKnow, intend: dont_know}
+- {say: I don't know, t0_class: DontKnow, intend: dont_know}
+- {await: Reveal}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- invariant: [TUT-I4, TUT-I5]
+- predicate: hint_levels_in_order
+  args:
+    expected: [1, 2]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#3, move: Reveal}
+runs: {T2: 20}

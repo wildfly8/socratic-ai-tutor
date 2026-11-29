@@ -1,0 +1,13 @@
+--- a/src/arkacademy/platform/domain/scoped.py
++++ b/src/arkacademy/platform/domain/scoped.py
+@@ -51,9 +51,7 @@
+     refused, whoever it names: the child of a write is the scope's (S1)."""
+     if not isinstance(scope, LearnerScope):
+         raise ScopeError("a write is made under a LearnerScope")
+-    if child_column in values:
+-        raise ScopeError("a write names its child only through its scope")
+-    return {**values, child_column: scope.child_id}
++    return {child_column: scope.child_id, **values}
+ 
+ 
+ @dataclass(frozen=True)

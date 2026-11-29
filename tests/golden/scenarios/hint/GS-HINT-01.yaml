@@ -1,0 +1,25 @@
+# GS-HINT-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-HINT-01
+version: 1
+family: HINT
+tiers: [T0, T1, T2]
+learner:
+  persona: knows-the-word
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- {invariant: TUT-I5}
+- predicate: move_count
+  args: {move: Hint, count: 0}
+- predicate: outcome_is
+  args: {item: brave, kind: Elicit, outcome: Correct, hint: 0}
+soft:
+- metric: judge.specific_praise
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20}

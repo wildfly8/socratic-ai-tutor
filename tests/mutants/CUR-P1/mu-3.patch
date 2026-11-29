@@ -1,0 +1,12 @@
+--- a/src/arkacademy/curriculum/application/workflow.py
++++ b/src/arkacademy/curriculum/application/workflow.py
+@@ -153,7 +153,8 @@
+         clashes = [item.item_id for item in published.content.items if self._differs_from_published(published, item)]
+         if clashes:
+             return Rejection("item_conflict", "an item version is already published with other content: " + ", ".join(clashes))
+-        rows = index_rows(published.plan_id, published.version, published.content_hash, published.content)
++        latest = max(self._plans.versions(plan_id), key=lambda other: other.version)
++        rows = index_rows(published.plan_id, published.version, published.content_hash, latest.content)
+         self._plans.commit_publication(published, rows)
+         return published
+ 

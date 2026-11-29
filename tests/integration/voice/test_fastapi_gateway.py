@@ -10,6 +10,7 @@ import json
 import time
 from functools import partial
 
+import anyio
 import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -20,7 +21,7 @@ from tests.integration.voice.gateway_rig import frames, make_rig, quiet, tone
 HELLO = json.dumps({"type": "hello", "session_token": "tok-1", "connection_id": "conn-1"})
 
 
-def wait_for(predicate, timeout_s: float = 2.0) -> None:
+def wait_for(predicate, timeout_s: float = 20.0) -> None:  # polls every 5 ms and returns when true; the limit only bounds a failure, so a loaded machine (parallel mutation runs) cannot fail it
     deadline = time.monotonic() + timeout_s
     while not predicate():
         assert time.monotonic() < deadline, "the condition did not become true in time"
@@ -88,3 +89,35 @@ def test_a_tablet_that_never_says_hello_gets_no_state_and_no_audio_is_recognized
                 tablet.send_bytes(chunk)
             tablet.send_text(json.dumps({"type": "talk_button", "state": "down"}))
     assert rig.recognizer.received == [] and rig.tutoring.sent == []
+
+
+def test_a_close_that_is_cancelled_midway_still_ends_the_connection_and_tells_the_tutoring_service() -> None:
+    """The handler is cancelled in the same breath as the tablet's disconnect arrives: Starlette's test client does exactly this
+    when its `with` block ends (about one run in eight lost the close, left a closed connection registered and never told the
+    tutoring service), and a server that is shutting down does it too. The cleanup of a connection runs to its end."""
+    rig = make_rig()
+    app = create_app(rig.hub)
+    sent: list[dict] = []
+    scope_dict = {"type": "websocket", "path": "/voice", "raw_path": b"/voice", "root_path": "", "scheme": "ws", "query_string": b"",
+                  "headers": [], "server": ("test", 80), "client": ("test", 1), "subprotocols": [], "asgi": {"version": "3.0"}}
+
+    async def run() -> None:
+        script: list[dict] = [{"type": "websocket.connect"}, {"type": "websocket.receive", "text": HELLO}]
+        with anyio.CancelScope() as handler:
+            async def receive() -> dict:
+                if script:
+                    return script.pop(0)
+                while not any(m.get("text") == json.dumps({"type": "state", "state": "listening"}, separators=(",", ":")) for m in sent):
+                    await anyio.sleep(0.001)
+                handler.cancel()  # cancelled while the disconnect is delivered
+                return {"type": "websocket.disconnect", "code": 1000}
+
+            async def send(message: dict) -> None:
+                await anyio.sleep(0)  # a real suspension point: where a cancellation is delivered
+                sent.append(message)
+
+            await app(scope_dict, receive, send)
+
+    anyio.run(run)
+    assert [m["reason"] for m in rig.tutoring.of_type("connection_closed")] == ["ended"]
+    assert rig.hub._connections == {}

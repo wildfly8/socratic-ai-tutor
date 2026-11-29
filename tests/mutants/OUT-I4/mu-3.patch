@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/exposure.py
++++ b/src/arkacademy/outcomes/domain/exposure.py
+@@ -39,7 +39,7 @@
+         require_id(self.session_id, "a session id")
+ 
+     def exposes(self, word: str) -> bool:
+-        return word in self.words and word not in self.concealed
++        return word in self.words and not self.concealed
+ 
+ 
+ @dataclass(frozen=True)

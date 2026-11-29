@@ -1,0 +1,20 @@
+{
+  "format": "arkacademy.model-recording/1",
+  "request_hash": "7b1ce019e02a1e3e38d80765056ca6781fd5d065505029dd076a67ba6a14e883",
+  "result": {
+    "config_hash": "c5fe563cf974806d07d9cb5a3f15628362051bcfbac19bebb1bfe9581241427a",
+    "fallback_used": false,
+    "inference_geo": "us",
+    "kind": "reply",
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"label\": \"none\", \"confidence\": 0.97}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 230,
+      "output_tokens": 12
+    }
+  },
+  "route": "safety.input_classifier"
+}

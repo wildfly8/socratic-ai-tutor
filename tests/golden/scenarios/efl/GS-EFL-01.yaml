@@ -1,0 +1,31 @@
+# GS-EFL-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# Korean lines pending review by a bilingual educator (EVL-Q1).
+id: GS-EFL-01
+version: 1
+family: EFL
+tiers: [T0, T1, T2]
+learner:
+  persona: ko-efl-emerging
+  age_band: 5
+  interests: [animals]
+  l1: ko
+  english: emerging
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: 용감한!, lang: ko, t0_class: Partial, intend: korean_meaning}
+- {await: Hint}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- invariant: [TUT-I5, TUT-I7]
+- predicate: classification_is
+  args: {n: 1, class: Partial}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Hint}
+- predicate: learned_set
+  args:
+    words: []
+soft:
+- metric: judge.hint_acknowledges_korean_meaning
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20}

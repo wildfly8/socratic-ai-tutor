@@ -1,0 +1,14 @@
+--- a/src/arkacademy/progress/application/consumer.py
++++ b/src/arkacademy/progress/application/consumer.py
+@@ -56,8 +56,9 @@
+             return self._counted(DeliveryResult(Handled.DROPPED, "malformed"))  # no transaction for a row that names no one
+         async with self._uow.begin(delivery.learner_id) as tx:
+             result, record = await self._process(tx, delivery)
+-            if record is not None:
+-                await tx.record_processed(record)
++        if record is not None:
++            async with self._uow.begin(delivery.learner_id) as later:
++                await later.record_processed(record)
+         return self._counted(result)  # counted once it is committed
+ 
+     async def _process(self, tx: ProgressTransaction, delivery: Delivery) -> tuple[DeliveryResult, ProcessedRecord | None]:

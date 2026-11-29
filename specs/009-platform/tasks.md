@@ -12,62 +12,105 @@ description: "Tasks of the platform context"
 
 ### Phase 1: Setup
 
-- [ ] T001 `pyproject.toml` (uv, ruff, mypy strict for domain and application, pytest, Hypothesis profiles `ci` and `deep`,
-  mutmut paths) and the `src/arkacademy/` layout (FR-PLT-1)
-- [ ] T002 [P] `infra/compose.dev.yml`: PostgreSQL 16, collector, API, voice gateway
-- [ ] T003 [P] `.github/workflows/change-gate.yml` (FR-PLT-2)
-- [ ] T004 [P] `.github/workflows/nightly.yml` and `release.yml`
+- [ ] T002 [P] `infra/compose.dev.yml`: PostgreSQL 16, collector, API, voice gateway (not built: there is no Docker in the development
+  sandbox; the integration tests use the throwaway server of `tests/pg.py`)
 - [ ] T005 Import contracts in `pyproject.toml` (FR-PLT-4): domain purity, context independence, `tutoring-speech`, model
-  SDK confinement, child-data repositories with `GateToken`
-- [ ] T006 Migrator for per-context SQL in `src/arkacademy/platform/db/` (FR-PLT-9, PLT-D9)
+  SDK confinement, child-data repositories with `GateToken` (the contracts that exist are in `.importlinter`, written before this
+  build and not owned by the platform: layers, independence of contexts through `contracts`, vendors only in adapters, no model on the
+  report path, the vision client; `tutoring-speech` and the `GateToken` contract are not there)
 
 ### Phase 2: Foundational
 
-- [ ] T010 Shared kernel `src/arkacademy/shared/`: ids, clock, event envelope, result types, child-data value types (the
-  lexicon module with `003` T010)
-- [ ] T011 Outbox relay in `src/arkacademy/platform/outbox/` with tests for at-least-once delivery, retries and the
-  dead-letter table (FR-PLT-10)
-- [ ] T012 Model gateway in `src/arkacademy/platform/model_gateway/` with record and replay (FR-PLT-5)
-- [ ] T013 Telemetry in `src/arkacademy/platform/telemetry/` and the collector configuration in `infra/` (FR-PLT-6)
+- [ ] T013b The OpenTelemetry SDK exporter adapter (`opentelemetry-api` is in the closure through `fastapi`; the SDK and the OTLP exporter
+  are to be added after Dependency Rule 4) and the collector's configuration as a file under `infra/`, rendered by
+  `platform.domain.collector` and checked against a real collector (FR-PLT-6, PLT-Q2)
+- [ ] T044 A tool to look at the dead letters and put a row back for delivery (the relay buries a delivery and keeps the payload in the
+  context's own outbox row; nothing re-drives it yet) (FR-PLT-10)
+- [ ] T045 Delete `ROLE_DDL_GAPS` (`platform/domain/migrations.py`) when `005-safety`'s migration no longer creates the roles; the
+  migrator says so (`stale-role-exemption`)
+- [ ] T046 Delete `KNOWN_GAPS` (`platform/domain/rls.py`): the migrator reports every one of the ten `family` tables as a
+  `stale-exemption` since `004-family`'s `0002_family_rls.sql`
+- [ ] T047 Decide PLT-Q9 with `008-outcomes`: a policy opened by `app.role = 'ops'` is a notice (`setting-bypass`); a role would be
+  refused by nothing, and the lint can refuse the setting by one constant
+- [ ] T048 Register the Hypothesis profile `deep` in `tests/conftest.py` (5000 examples; it is the coordinator's file): the nightly's
+  `deep` job and `python3 tools/gate.py --profile deep` stop with a message until it is
 
 ### Phase 3: Invariant evidence (tests first)
 
-- [ ] T021 [P] PLT-P2 evidence: property suite over two households with siblings, mutants `mu-1`…`mu-4`, forced-RLS
-  integration tests, the canary sweep and the migration lint in `tests/integration/platform/test_learner_isolation.py`
-- [ ] T020 [P] PLT-P1 evidence: property suite with generated child-data values, mutants `mu-1`…`mu-4`, canary-audit
-  integration test through a real collector in `tests/integration/platform/test_telemetry_redaction.py`
+- [ ] T020b PLT-P1 integration: the canary audit through a real collector (the OpenTelemetry Collector with its `redaction`
+  processor in a container; SC-PLT-2's own wording), once T002 and T013b exist
 
 ### Phase 4: Evidence tooling
 
-- [ ] T030 `tools/mutation_gate.py`: per-package thresholds from `pyproject.toml`, the reviewed equivalent-mutant file
-  (FR-PLT-3)
-- [ ] T031 `tools/curated_mutants.py`: apply each `tests/mutants/<ID>/mu-n.patch` in a temporary worktree, run the tests
-  marked with the invariant, require failure (FR-PLT-3)
+- [ ] T030b A reviewed file of equivalent mutants with their reasons for `tools/run_mutmut.py` (FR-PLT-3, amended PLT-2026-11-29)
 - [ ] T032 `formal/<context>/run.sh`: Apalache (`--init=IndInv --inv=IndInv --length=1`, `--init=Init --inv=IndInv
-  --length=0`) and TLC in containers; CI job when `formal/` changes (FR-PLT-3)
-- [ ] T033 `tools/check_invariants.py --code`: every invariant has tests marked `pt-init`, `pt-step`, `pt-trace`, `unit`,
-  `integration` and a patch per listed curated mutant (FR-PLT-3)
+  --length=0`) and TLC in containers; CI job when `formal/` changes (FR-PLT-3; not built: no containers in the development sandbox)
 
 ### Phase 5: Environments and deploy
 
 - [ ] T040 Environments dev, staging, pilot (in a Korean region) and secrets per process; blocked on PLT-Q1 (the owner
-  names AWS or Google Cloud, Seoul)
+  names AWS or Google Cloud, Seoul); with the application's login accounts and the grants of `progress` and `outcomes` (PLT-Q8)
 - [ ] T041 Deploy job with the release-gate check (EVL-P1) and the owner's approval step; the pilot accepts only the job's
-  identity (FR-PLT-7)
+  identity (FR-PLT-7); the check itself is `tools/gate.py --check-verdict`, run by `release.yml` (PLT-Q6)
 - [ ] T042 Backups with point-in-time recovery and the monthly restore drill (FR-PLT-9, SC-PLT-3)
 - [ ] T043 Web build with a licence check (constitution, Dependency Rules)
 
 ### Final phase
 
-- [ ] T090 Cost exports per route, processor, lesson and active learner-month for `008` SC-OUT-9 (PLT-D14)
-- [ ] T014 Scope types, RLS helpers and the migration lint in `src/arkacademy/platform/scope/` and `db/` (FR-PLT-11,
-  PLT-D12)
-- [ ] T015 The processor registry and the startup endpoint check in `src/arkacademy/platform/processors/` (FR-PLT-12,
-  PLT-D13)
-- [ ] T016 Inference geography per route in the model gateway (FR-PLT-5): `inference_geo: "us"` per PLT-D11 (decided
-  2026-11-27)
+- [ ] T090 Cost exports per route, processor, lesson and active learner-month for `008` SC-OUT-9 (PLT-D14); the gateway's
+  `UsageLedger` records the usage, the export does not exist
 
 ## Done
+
+- [x] 2026-11-29 T001 `pyproject.toml`: ruff (rules E, F, W, I, B, UP, SIM, RUF, BLE; line length 140, which tests may exceed), mypy with
+  the flags of `--strict` on `*.domain`, `*.application`, `*.contracts`, `arkacademy.shared` and `arkacademy.platform`, the record of
+  lint debt and the strict paths of the gate (`[tool.arkacademy.gate]`), the dependencies `asyncpg` (Apache-2.0) and `pyyaml` (MIT);
+  Hypothesis profiles `default`, `ci` (500 examples) and `mutants` are in `tests/conftest.py`; `deep` is not (T048); the mutmut
+  paths and the `src/arkacademy/` layout existed. `uv lock` was run once
+- [x] 2026-11-29 T003 `.github/workflows/change-gate.yml`: `python3 tools/gate.py` on every push to `main` and every pull request, with
+  PostgreSQL 16 and the web client's packages, and a second job for mutation on the changed contexts; read-only token, no environment, no
+  secret (checked by `tests/unit/platform/test_workflows.py`); golden T0 and T1 are not wired (007's runner)
+- [x] 2026-11-29 T004 `.github/workflows/nightly.yml` (the gate with the deep profile on every context; mutation of every context and of
+  the shared kernel) and `release.yml` (started by hand: checks the evaluation verdict for a digest, fails closed while its signature
+  cannot be verified: PLT-Q6; no deploy step, no environment, no secret); golden T2 and T3 are not wired
+- [x] 2026-11-29 T006 The migrator: `platform/application/migrator.py` with the plan (`domain/migrations.py`: names, checksums, order,
+  history, destructive statements, role statements), the PostgreSQL store (`adapters/pg_migrations.py`, one transaction per
+  migration, an advisory lock) and the command (`python -m arkacademy.platform.adapters.migrate`, `ARKACADEMY_DATABASE_URL`); PLT-D9,
+  PLT-D12, PLT-D16, PLT-D17. Every context's real migrations apply on PostgreSQL 16
+- [x] 2026-11-29 T010 Shared kernel `src/arkacademy/shared/` verified and completed: ids, clock, event envelope, results, child-data
+  types, scopes, lexicon (semantics: 003). What changed: typing and lint only, no behaviour (`childdata._value` annotated,
+  `__reduce__` is `NoReturn`, `__eq__` returns a `bool`; the id generator's parameters typed; `datetime.UTC`); strict mypy and ruff pass.
+  Found, not changed: `specs/README.md` lists `Observation` in `shared.childdata` and `010-vision` defines its own; `EventEnvelope` has no
+  `cmd_id` and `001`'s contract has one
+- [x] 2026-11-29 T011 Outbox relay (`platform/application/relay.py`, `domain/outbox.py`, `adapters/pg_outbox.py`, the contract in
+  `platform/contracts/outbox.py`): at-least-once per handler, `FOR UPDATE SKIP LOCKED`, backoff, dead letters of codes only, two relays,
+  crashes; tested in memory and on PostgreSQL against each other, and wired to `progress`'s real consumer (PLT-D20)
+- [x] 2026-11-29 T012 Model gateway (`platform/domain/{model,routes,wire,recording}.py`, `application/model_gateway.py`,
+  `adapters/{anthropic_http,fake_model,model_recordings}.py`, façade `platform/model_gateway/`): `ModelPort`, typed failures and timeouts,
+  the Messages API over `httpx` on an injected transport, no SDK, record and replay, `ScriptedModel` and `ScriptedTransport` for the
+  contexts' tests, a contract test on documented-shape fixtures and a live smoke test (`ANTHROPIC_LIVE=1`, synthetic text only) (PLT-D21)
+- [x] 2026-11-29 T013 (the telemetry itself) `platform/domain/telemetry.py`, `application/telemetry.py`, `adapters/exporters.py`,
+  `domain/collector.py`, `domain/production.py`: the allow-list by shape, summaries of errors, the bridge for libraries' loggers, JSON
+  lines, the collector's configuration rendered and checked, startup validation (PLT-D19); the SDK exporter and the file under `infra/` are T013b
+- [x] 2026-11-29 T014 Scope helpers (`platform/domain/scoped.py`, `application/scope.py`: `bind_row`, `ScopedValue`, `require_scope`,
+  `ScopedCache`, `ScopedRows`, `scoped_transaction`, `assert_rls_enforced`), the row-level-security lint (`domain/rls.py`,
+  `adapters/pg_catalog.py`), the roles (`domain/roles.py`) (PLT-D12, PLT-D16, PLT-D17)
+- [x] 2026-11-29 T015 The processor registry and the startup endpoint check (`platform/application/processors.py`,
+  `adapters/pg_registry.py`, `public.processor_registry` with its immutability trigger), content-addressed by `family.contracts.entry_hash`;
+  no entry is inserted (PLT-Q5)
+- [x] 2026-11-29 T016 Inference geography per route: `Route` accepts `us` only, the request carries `inference_geo: "us"`, a reply from
+  elsewhere is a `geo_mismatch` failure (PLT-D11)
+- [x] 2026-11-29 T020 PLT-P1 evidence: the property suite, mutants `mu-1` to `mu-4` (all killed), the canary audit on real components with a
+  simulated collector (the real collector is T020b)
+- [x] 2026-11-29 T021 PLT-P2 evidence: the property suite over two households with siblings, mutants `mu-1` to `mu-4` (all killed), the
+  forced-RLS integration tests on PostgreSQL as a role that does not bypass it, the canary sweep and the migration lint
+- [x] 2026-11-29 T030 (reconciled, `tools/run_mutmut.py` exists) The kill score per package, thresholds 90 % domain and 80 % application as
+  arguments; `tools/mutation_gate.py` is not written (what is left, the reviewed equivalent mutants, is T030b)
+- [x] 2026-11-29 T031 (reconciled, `tools/run_mutants.py` exists) Each `tests/mutants/<ID>/mu-n.patch` is applied in a temporary copy, the
+  tests marked with the invariant run, and a mutant that survives fails the run; `tools/curated_mutants.py` is not written. `tools/gate.py`
+  runs it for the contexts a change touches
+- [x] 2026-11-29 T033 (reconciled, `tools/check_invariants.py --code` exists) Every invariant has tests marked `pt-init`, `pt-step`,
+  `pt-trace`, `unit`, `integration` and a patch per listed curated mutant; `tools/gate.py` runs it for the changed contexts
 
 - [x] 2026-11-27 T000 Spec Kit v1.4.5 installed with the Claude integration and bash scripts; constitution 1.0.0;
   templates for bounded contexts and invariants; `tools/check_invariants.py` (artifact mode) with its self-tests, passing

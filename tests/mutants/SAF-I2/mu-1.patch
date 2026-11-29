@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/classifiers.py
++++ b/src/arkacademy/safety/domain/classifiers.py
+@@ -135,7 +135,7 @@
+     data = _decode(reply)
+     if data is None:
+         return _MALFORMED
+-    label, risk = _label(SafetyLabel, data.get("label")), data.get("risk")
++    label, risk = _label(SafetyLabel, data.get("label", "safe")), data.get("risk", 0.0)  # MUTANT: a missing field is safe
+     if label is None or not is_unit(risk):
+         return _MALFORMED
+     return Ok(SafetyAssessment(label, float(risk)))

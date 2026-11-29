@@ -12,7 +12,8 @@ description: "Tasks of the voice context"
 
 ### Phase 1: Setup
 
-- [ ] T001 Gateway entry point and container (`009-platform`); the package skeleton exists (T001a)
+- [ ] T001 Gateway entry point and container (`009-platform`); the package skeleton exists (T001a); the entry point passes
+  `web/dist` to `create_app(hub, static_dir)`, which serves it with the page's headers (T035)
 
 ### Phase 2: Foundational
 
@@ -32,11 +33,29 @@ None open (T010 is done).
   the tutoring service (FR-VOX-6); the codecs, routing, retries and fencing are built (T039)
 - [ ] T033 [P] [US1] Recognition and synthesis adapters for the second vendor of each direction in
   `src/arkacademy/voice/adapters/` (FR-VOX-3, VOX-D3); the first is Azure AI Speech (T033a)
-- [ ] T035 [US1] [US6] Talk screen in `web/` (states, tap-to-talk, picture card)
 - [ ] T036 [US1] Keyterm biasing and low-latency recognition on Azure by the route the owner chooses (VOX-Q6; the Fast
   transcription REST API first): phrase lists from the `keyterms` message, language identification or both locales for
   Korean code-switching, the final transcript within 250 ms of the end of speech (FR-VOX-3, FR-VOX-8, VOX-D13); blocked
   on VOX-Q6
+- [ ] T040 [P] [US1] [US2] [US6] Test the talk screen on the pilot's tablets (iPad Safari, Android Chrome) and note what differs: the
+  AudioWorklet and `connect-src 'self'` for the WebSocket under Safari, the audio context's resume, the browser's echo
+  cancellation against the Web Audio output, the voice detector's threshold on a real microphone (`web/src/audio/voice.ts`), the
+  lead before the first chunk; blocked on VOX-Q2 (a tablet and a browser to test on)
+- [ ] T041 [US2] Measure barge-in on those tablets, then decide whether the gateway paces `audio_out` at about real time (a lead of
+  at most 250 ms, so that `listening` and the end of the audible sentence coincide) and whether a tablet-side hint shortens the
+  300 ms decision (VOX-D17, voice-protocol.md); needs T040
+- [ ] T042 [US1] The talk screen's credential: how the API's start or resume hands the tablet its token, and renewal (VOX-Q8);
+  blocked on `001` and `004`'s API and the owner
+- [ ] T043 [US1] The picture card's pictures: where they are served and how an asset id maps to an address (VOX-Q9); blocked on
+  `001` TUT-Q3 and T076, and `003`'s assets
+- [ ] T044 The tutor's character replaces the placeholder drawing in `web/src/ui/Character.tsx` (`001` TUT-Q5); blocked on the owner
+  and the educators
+- [ ] T045 [P] The build gate of `009-platform` runs the client: `npm ci`, `npm run check` (typecheck, vitest, licences), the build,
+  and the end-to-end test (`tests/e2e/test_talk_screen.py`, which needs Node, Playwright and Chromium)
+- [ ] T046 [US1] Keep the tablet's screen awake during a lesson: a lesson of twelve minutes in which the child talks and does not
+  touch the screen would reach a tablet's screen timeout (30 seconds to a few minutes), and the page, hidden, would stop the lesson by its
+  own rule (VOX-D16); request the Screen Wake Lock in the live phases, release it outside them, ask for it again when the page is
+  visible; needs T040 to see what each browser does
 - [ ] T037 Before any child's audio reaches Azure: its processor entry in the registry (`009` T015) and the guardian
   disclosure (`004` FAM-D11, on the owner's word), the gate token in place of `ProcessorPermit`, a paid tier under
   Microsoft's data protection terms (VOX-D13)
@@ -72,6 +91,17 @@ None open (T010 is done).
   recognizer (`Recognition.biased` says whether the vendor applied them), `adapters/energy_vad.py`; an end-to-end test
   with fake vendors, a fake tablet and a loopback tutoring service; the FastAPI WebSocket endpoint
   `adapters/fastapi_gateway.py` (`/voice`, `/healthz`); one tutoring link per session (VOX-2026-11-28 b)
+- [x] T035 [US1] [US6] The talk screen in `web/` (VOX-2026-11-28 d; React and TypeScript, exact versions in `package-lock.json`): the
+  protocol layer (`src/protocol/`: total decoders that never quote their input, the PCM16 and frame codecs, UUIDv7, the gateway's
+  address), the reconnecting session with fencing and the backoff (`src/client/`), the audio chain (`src/audio/`: capture with the
+  browser's echo cancellation, an AudioWorklet that resamples to 16 kHz and cuts frames, one output queue, barge-in), the pure
+  screen reducer and its controller (`src/screen/`), the components with the character in inline SVG (`src/ui/`), the Korean and
+  English catalog (`src/i18n/`); the gateway serves the build with the page's headers (`create_app(hub, static_dir)`, VOX-D18);
+  tests: vitest (unit, property tests with fast-check, jsdom components), the fixtures that the Python codecs generate and both
+  languages are tested against (`tests/integration/voice/web_protocol_fixtures.py`, `tests/fixtures/voice/web_protocol.json`), the
+  serving tests (`tests/integration/voice/test_static_client.py`), the licence check (`web/tools/check-licences.mjs`,
+  `tests/architecture/test_web_licences.py`), and the end-to-end test in headless Chromium with a fake microphone
+  (`tests/e2e/test_talk_screen.py`); the picture card is built to what the protocol defines (an asset id, no address: T043)
 - [x] T001a Package skeleton `src/arkacademy/voice/{domain,application,adapters}` and `pyproject.toml` (VOX-2026-11-28)
 - [x] T033a [US1] Azure AI Speech adapters in `src/arkacademy/voice/adapters/azure_speech.py`: REST short-audio
   recognition with the vendor's n-best confidences, REST synthesis of `VerifiedSpeech` only, typed failures, the consent

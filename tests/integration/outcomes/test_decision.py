@@ -1,0 +1,164 @@
+"""OUT-I5 through the whole stack: a pilot run through the real services, frozen into a snapshot, analysed by the real pinned package `analysis/`
+and decided on the owner's word; the analysis run twice (and in two processes) gives the same numbers; the dashboard shows only what the
+pilot's weeks may show (specs/008-outcomes invariants.md, Integration; FR-OUT-7, FR-OUT-9)."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+import subprocess
+import sys
+from datetime import date
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from arkacademy.outcomes.adapters.pinned_analysis import PinnedAnalysis
+from arkacademy.outcomes.application.decision_service import pipeline
+from arkacademy.outcomes.application.ports import decision_stream
+from arkacademy.outcomes.domain import decision as D
+from arkacademy.outcomes.domain import metrics as M
+from arkacademy.outcomes.domain.canonical import to_jsonable
+from arkacademy.outcomes.domain.owner import OwnerAction
+from arkacademy.outcomes.domain.rows import CostRow, IncidentRow
+from arkacademy.outcomes.domain.snapshot import Snapshot
+from arkacademy.shared.result import Rejection
+from tests.integration.outcomes.fakes import lesson_row
+from tests.integration.outcomes.harness import World, child, run
+from tests.integration.outcomes.pilot import run_pilot
+from tests.property.outcomes.strategies import owner
+
+try:
+    import analysis as analysis_package
+except ImportError:  # the package lives outside `src`; a mutation run's copy carries `src` and `tests` only
+    analysis_package = None
+
+needs_analysis = pytest.mark.skipif(analysis_package is None, reason="the pinned analysis package is not on the path")
+WORD = owner(OwnerAction.ISSUE_DECISION, "owner-msg-9")
+
+
+@needs_analysis
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_a_pilot_runs_through_the_real_services_and_the_real_analysis_to_a_decision_that_recomputes() -> None:
+    async def scenario() -> None:
+        world = World(analysis=PinnedAnalysis())
+        await run_pilot(world)
+        snapshot = await world.decisions.freeze()
+        assert isinstance(snapshot, Snapshot) and snapshot.verify()
+        issued = await world.decisions.issue(snapshot.hash, WORD)
+        assert isinstance(issued, D.Decision), issued
+        numbers = dict(issued.numbers)
+        assert numbers["SC-OUT-4"] == D.Observation(Fraction(100), Fraction(100), Fraction(100))  # every child gained 100 points over the held-out words
+        assert numbers["SC-OUT-11"].value == Fraction(1, 2) and numbers["SC-OUT-11"].lower is not None  # value from the rows, interval from the analysis
+        assert numbers["SC-OUT-6a"].value == 5 and numbers["SC-OUT-8"].value == 1200 and numbers["SC-OUT-7"].value == 0
+        assert numbers["SC-OUT-1"].value == 1 and numbers["SC-OUT-5"].value == 1
+        assert issued.outcome == D.RuleOutcome(D.Result.GO, (), (), True)
+        assert issued.snapshot_hash == snapshot.hash and issued.analysis_digest and issued.owner_ref == "owner-msg-9"
+        assert await world.decisions.verify() is True
+        # a late survey response is later data: it changes no snapshot and no decision
+        world.facts.incident_rows[child(1)] = [IncidentRow(True)]
+        later = await world.decisions.freeze()
+        assert later.hash != snapshot.hash and (await world.decisions.verify()) is True
+        refusal = await world.decisions.issue(later.hash, WORD)
+        assert refusal == Rejection("decision_exists", "a decision is never changed")
+        assert await world.decisions.issue(snapshot.hash, WORD) == issued  # a repeat of the same issue returns the decision
+
+    run(scenario())
+
+
+@needs_analysis
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_the_analysis_run_twice_on_the_same_snapshot_gives_identical_outputs_in_and_out_of_process() -> None:
+    async def scenario() -> None:
+        world = World(analysis=PinnedAnalysis())
+        await run_pilot(world)
+        snapshot = await world.decisions.freeze()
+        protocol = await world.protocol.current()
+        request = D.AnalysisInput(snapshot, protocol.content, D.derive_seed(protocol.content, snapshot.hash))
+        analysis = PinnedAnalysis()
+        first, second = analysis.run(request), analysis.run(request)
+        assert first == second and analysis.report(request) == analysis.report(request)
+        assert pipeline(analysis)(request) == pipeline(analysis)(request)
+        # in two other processes with other hash seeds: the same JSON, byte for byte
+        root = Path(analysis_package.__file__).resolve().parent.parent
+        code = ("import json, sys; sys.path.insert(0, sys.argv[1]); import analysis; request = json.load(sys.stdin); "
+                "print(json.dumps(analysis.run(request['tables'], request['plan'], request['seed']), sort_keys=True))")
+        payload = json.dumps({"tables": to_jsonable(snapshot.tables), "seed": request.seed,
+                              "plan": {"estimator": protocol.content.analysis.estimator, "draws": protocol.content.analysis.draws,
+                                       "interval_percent": protocol.content.analysis.interval_percent}})
+        outputs = [subprocess.run([sys.executable, "-c", code, str(root)], input=payload, capture_output=True, text=True, check=True,
+                                  env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("1", "424242")]
+        assert outputs[0] == outputs[1] == json.dumps(analysis.report(request), sort_keys=True)
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_the_decision_rests_on_the_owners_word_the_snapshot_it_names_and_a_reproducible_analysis() -> None:
+    async def scenario() -> None:
+        world = World()
+        await run_pilot(world)
+        snapshot = await world.decisions.freeze()
+        assert await world.decisions.issue(snapshot.hash, None) == Rejection("owner_word_required", "an acceptance decision is the owner's")
+        assert await world.decisions.issue("no-such-snapshot", WORD) == Rejection("unknown_snapshot", "no snapshot has this name")
+        assert await world.decisions.verify() is None  # nothing decided yet
+        protocol = await world.protocol.current()
+        assert world.store.peek(decision_stream(protocol.locked_hash)) == []  # a refusal wrote nothing
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_the_snapshot_holds_participant_keys_and_scored_rows_and_never_a_child_or_a_word_a_child_said() -> None:
+    async def scenario() -> None:
+        world = World()
+        keys = await run_pilot(world)
+        snapshot = await world.decisions.freeze()
+        text = json.dumps(to_jsonable(snapshot.tables))
+        assert "child-synthetic" not in text and all(key in text for key in keys)  # pseudonymous rows only
+        assert "lexeme" not in text and "something else" not in text  # no transcript, no word a child said
+        t = snapshot.tables
+        assert len(t.enrollments) == 4 and len(t.assessments) == 4 * 2 * 18  # four children, two tests, eighteen items each
+        assert {r.test for r in t.assessments} == {"pre", "delayed"} and {r.condition for r in t.assessments} == {"taught", "held_out"}
+        assert len(t.surveys) == 4 and len(t.offers) == 4 and sum(o.accepted_within_window for o in t.offers) == 2
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_the_dashboard_shows_the_descriptive_metrics_and_cannot_show_learning_or_willingness_to_pay() -> None:
+    async def scenario() -> None:
+        world = World()
+        await world.lock()
+        await world.enroll_cohort(2)
+        for n in (1, 2):
+            world.facts.lesson_rows[child(n)] = [lesson_row("completed", day=date(2027, 1, 18 + d)) for d in range(3)] + [lesson_row("child_stopped")]
+            world.facts.latency_samples[child(n)] = [500, 2000]
+        world.costs.rows = [CostRow("lesson", "model-vendor", "model", 1_000_000, date(2027, 1, 20))]
+        view = await world.exporter.dashboard()
+        assert isinstance(view, M.Dashboard)
+        assert (view.lessons, view.completion, view.return_rate, view.latency_p95_ms, view.critical_failures) == (8, Fraction(3, 4), Fraction(1), 2000, 0)
+        assert view.cost_per_active_learner_month_micro_usd == Fraction(500_000) and view.cost_share_of_price == Fraction(1, 250)
+        assert {f.name for f in dataclasses.fields(M.Dashboard)} == {
+            "lessons", "completion", "resume_rate", "return_rate", "independent_use", "latency_p95_ms", "critical_failures",
+            "cost_per_active_learner_month_micro_usd", "cost_share_of_price"}  # no learning endpoint, no satisfaction, no willingness to pay (FR-OUT-9)
+        unlocked = World()
+        assert await unlocked.exporter.dashboard() == Rejection("protocol_not_locked", "a snapshot is taken under the locked protocol")
+        assert await unlocked.exporter.export() == Rejection("protocol_not_locked", "a snapshot is taken under the locked protocol")
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_nothing_is_decided_or_verified_before_the_protocol_is_locked() -> None:
+    async def scenario() -> None:
+        world = World()
+        assert await world.decisions.verify() is None
+        assert await world.decisions.issue("no-such-snapshot", WORD) == Rejection("protocol_not_locked", "a decision rests on the locked protocol")
+        await world.protocol.draft(world.content)  # drafted is not locked
+        assert await world.decisions.verify() is None
+        assert await world.decisions.issue("no-such-snapshot", WORD) == Rejection("protocol_not_locked", "a decision rests on the locked protocol")
+
+    run(scenario())

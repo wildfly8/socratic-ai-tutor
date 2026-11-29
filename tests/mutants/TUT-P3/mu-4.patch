@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -102,7 +102,7 @@
+ def _start(cmd: StartSession) -> tuple[Event, ...] | Rejection:
+     if cmd.epoch != 1:
+         return Rejection("stale_epoch", "a lesson starts at epoch 1")
+-    found = problems(cmd.plan)
++    found = [p for p in problems(cmd.plan) if p.wf != "WF5"]
+     if found:
+         shown = ", ".join(str(problem) for problem in found[:5])
+         return Rejection("ill_formed_plan", f"{len(found)} problem(s): {shown}")

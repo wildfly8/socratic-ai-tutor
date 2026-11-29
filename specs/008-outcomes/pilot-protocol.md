@@ -1,6 +1,6 @@
 # Pilot protocol (draft for pre-registration)
 
-**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-27 (OUT-2026-11-27 c)
+**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-29 (OUT-2026-11-29: the Analysis section says what the pinned analysis computes) · before it 2026-11-27 (OUT-2026-11-27 c)
 
 ## Aim and hypotheses
 
@@ -72,6 +72,14 @@ travel. No assessment is scheduled on those days.
   out), test (pre or delayed) and their interaction, and random intercepts for child and word; the estimand is the
   interaction expressed as a difference in percentage points (marginal effects), with a 95 % interval by parametric
   bootstrap (2000 draws, fixed seed).
+- **As built (OUT-2026-11-29, OUT-D15)**: the pinned analysis (`analysis/`, standard library only, exact arithmetic) computes the
+  same estimand, the difference in percentage points between each child's gain on taught words and gain on held-out words, as the
+  mean over the completers of that per-child difference, with a 95 % interval from a cluster bootstrap over children (2000 draws, a
+  seed derived from the protocol and the snapshot). The mixed-effects regression and the multiple-imputation analysis are not built:
+  they need a statistics library that the repository does not carry. The sensitivity analyses built are the paired t quantities, the
+  estimate without the children whose guardians report outside exposure, the estimate by stratum, and one that counts the
+  non-completers as no gain. Whether the pre-registration names the cluster bootstrap as primary or adds the mixed model before the
+  lock is the owner's and the lead educator's choice (OUT-Q9); the protocol's `analysis.estimator` says which one is locked.
 - **Sensitivity**: a paired t-test on the per-child gain difference; an analysis including non-completers with multiple
   imputation; an analysis excluding children whose guardians report exposure to assessed words outside the product; the
   speech-and-language-difference stratum reported separately.

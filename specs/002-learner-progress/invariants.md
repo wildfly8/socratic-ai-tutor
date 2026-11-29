@@ -1,6 +1,6 @@
 # Invariants: Learner progress
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (LRN-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (LRN-2026-11-29: `004`'s gate and `003`'s types)
 
 ## The model
 
@@ -9,12 +9,14 @@ occurredAt, localDay}` with `kind ∈ {Introduction, Recall}`; for an introducti
 recall `outcome ∈ {Independent, Unverified, Supported, Failed}` (from `001`'s `QuestionResolved`: `Check` with
 `Correct(0, Confident)`, `Correct(0, Doubtful)`, `Correct(h > 0, ·)`, `Revealed`). Intake keeps only these fields: `frus`,
 grades and classifications other than the outcome are not part of the record (LRN-I4 S4.4). `key(e) = (occurredAt,
-eventId)`. A **report** `R = report(E, Life, v)` is an immutable snapshot rendered at cut-off `v` (the highest applied
-evidence key) from `σ`, `E` and the lesson-lifecycle facts `Life` (lessons completed and active minutes, from
-`tutoring.lifecycle`) through a typed template (LRN-D6).
+eventId)`. A **report** `R = report(E, Life, v)` is an immutable snapshot rendered at cut-off `v` (the learner's
+applied version, below; LRN-D8) from `σ`, `E` and the lesson-lifecycle facts `Life` (the closed lessons: whether each
+completed and its active seconds, from `tutoring.lifecycle`) through a typed template (LRN-D6).
 
-State: `E` (the set of evidence records, by `eventId`); per word `w` a snapshot `σ(w) = {state, box, lastAt, nextAt,
-indepSessions, indepDays, lastRecall, lastKey}`.
+State: `E` (the set of evidence records, by `eventId`); `Life` (the set of lesson facts, by `eventId`); the learner's
+`version` (the number of distinct facts applied so far; every fact in `E` or `Life` carries the version at which it was applied,
+`seq`, and the `seq` values are exactly 1 to `version`); per word `w` a snapshot `σ(w) = {state, box, lastAt, nextAt,
+indepSessions, indepDays, lastRecall, lastKey, lastVersion}`. `E≤v` and `Life≤v` are the records with `seq ≤ v`.
 
 The fold `F` over `E_w` in canonical (key) order, starting from `{Unseen, box ⊥}`:
 - *Introduction*: if `Unseen` → `Introduced`, `box := 1`; `lastAt := occurredAt`.
@@ -30,18 +32,34 @@ The fold `F` over `E_w` in canonical (key) order, starting from `{Unseen, box �
 - every step: `lastAt := occurredAt`, `nextAt := lastAt + interval(box)` with `interval = [0, 1, 2, 4, 7]` days for boxes
   1–5, `lastKey := key(e)`.
 
-Commands: `ApplyEvidence(e)` (from the consumer, LRN-P1), `RenderReport(v)` (appends a report), `Purge` (deletion, also of
-reports). `ApplyEvidence`: if `e.eventId ∈ E`, no
-change; else `E := E ∪ {e}`; if `key(e) > σ(e.item).lastKey`, the incremental path applies one step of `F` to
-`σ(e.item)`; otherwise `σ(e.item) := F(E_item)` (recompute). `Purge`: `E := ∅`, `σ := ∅`.
+Commands: `ApplyEvidence(e)` (from the consumer, LRN-P1), `ApplyLesson(l)` (the same, for a lesson fact),
+`RenderReport(v)` (appends a report), `Purge` (deletion, also of reports). `ApplyEvidence`: if `e.eventId ∈ E`, no
+change (the same record again is a *duplicate*; the same id with other content is a *conflict*, and the first record stands);
+else `E := E ∪ {e}` and `version := version + 1`; if `key(e) > σ(e.item).lastKey`, the incremental path applies one step of
+`F` to `σ(e.item)`; otherwise `σ(e.item) := F(E_item)` (recompute). `ApplyLesson` does the same for `Life`, with no word
+touched. `Purge`: `E := ∅`, `Life := ∅`, `σ := ∅`, `version := 0`, no reports.
 
 **Assumptions**: **A1** `progress.evidence` has a unique `(learner_id, event_id)` and is written only through
-`ApplyEvidence`; **A2** the consumer's transaction holds the child gate's share lock (`004` FAM-P1); **A3** the outbox relay
-of `009-platform` delivers every outbox row at least once, in any order, possibly duplicated.
+`ApplyEvidence`; **A2** the consumer's transaction holds the child gate's share lock (`004` FAM-P1): the gate's own transaction (`ChildGate.token`, `FOR SHARE`) is held open around the store's, from before it begins until after it has committed (`FamilyGate`, amended LRN-2026-11-29); **A3** the outbox relay
+of `009-platform` delivers every outbox row at least once, in any order, possibly duplicated; **A4** (added
+LRN-2026-11-28) the transactions of one learner never interleave: a write transaction locks the learner's row after the child
+gate's share lock (a share lock does not keep two consumers of one learner apart), so `ApplyEvidence` is a read-modify-write
+that no other write interleaves with and `version` has no gaps.
 
 **Standard rehydration and upcasting (O4, O5)**: the snapshot is a cache of `F(E)`; rehydration recomputes it from `E`,
 which by LRN-I1 gives the stored snapshot; upcasters map evidence records field by field and are property-tested to
 preserve `F`.
+
+**As built (LRN-2026-11-28), refinements that leave every P and J unchanged except where an entry says so**: `LearnerProgress`
+(`progress/domain/progress.py`) is a frozen value whose methods return the next state and a result (`Applied`, `Duplicate`,
+`Conflict`); `F` is `word.step` and `word.fold`; an evidence record also carries the item's version (read only by due
+reviews, as `σ.lastVersion`, the version of the last record in canonical order) and keeps nothing else of the published
+event; intake drops `frus`, the hint level, the grade and every classification after deciding the outcome. The consumer
+asks the child gate in every transaction and keeps no token; the tokens are `family.contracts.GateToken`s since LRN-2026-11-29, and the repository asks the token again before it writes (`require`: for this learner, with consent and the scope `core`, and current, that is, read in a transaction that has not ended), so that a hold of the gate that has lapsed refuses the write. `processed_events` has one row per event id: the latest outcome,
+except that an applied row is never replaced, so an event dropped while consent was not active and delivered again under a new
+consent ends up applied; a drop for lack of consent is written without the learner (FAM-P1). The word `met` in a report means
+"has evidence": `F` folds the first recall of an unseen word as its introduction, so the report agrees with `σ` for a word whose
+introduction never arrived.
 
 ---
 
@@ -69,7 +87,9 @@ preserve `F`.
     or late record); `LRN-I1/pt-trace` (random sequences, then the same multiset permuted and duplicated: equal state)
   - *Mutants*: `LRN-I1/mu-1` the incremental path taken for every new record; `LRN-I1/mu-2` the duplicate check removed
     (`E` as a list); `LRN-I1/mu-3` canonical order by `occurredAt` only (ties broken by arrival); `LRN-I1/mu-4`
-    `lastKey` not updated on recompute
+    `lastKey` taken from the arriving record on the recompute path too (it goes backwards on a late record; as first written,
+    "not updated on recompute", the mutant was equivalent: on a recompute the maximum key is unchanged, so a stale `lastKey` is
+    the right one; clarified LRN-2026-11-28)
   - *Unit*: two records with the same `occurredAt` in either arrival order; a late record before an earlier recall
   - *Integration*: the unique `(learner_id, event_id)` against PostgreSQL; rehydration recomputes the stored snapshot
   - *Golden*: GS-LEARN-03
@@ -142,16 +162,19 @@ preserve `F`.
 - **Kind**: aggregate (`LearnerProgress`, with its report snapshots)
 - **Enforced by**: `RenderReport`, a pure function of `σ`, `E` and `Life` read in one transaction; the typed report record
   and its fixed templates (Korean and English); intake that keeps no affect or perception field (LRN-D6)
-- **P**: every guardian report `R` of a learner, rendered at cut-off `v`, (a) lists as *met* exactly the items with
-  introduction evidence in `E≤v`; (b) lists as *recalled on their own* exactly the items with an `Independent` recall in
+- **P**: every guardian report `R` of a learner, rendered at cut-off `v` (a version of the learner's progress, LRN-D8), (a) lists
+  as *met* exactly the items with evidence in `E≤v` (an introduction, or a recall, which `F` folds as the introduction of an
+  unseen word), each with the day of its first evidence; (b) lists as *recalled on their own* exactly the items with an `Independent` recall in
   `E≤v` (never one whose recalls are only unverified or supported) and as *mastered* exactly the items whose fold
-  `F(E≤v_w)` is `Mastered`; (c) states lesson counts and active minutes equal to those of `Life≤v`; and (d) contains no
+  `F(E≤v_w)` is `Mastered`; (c) states lesson counts and active minutes equal to those of `Life≤v` within the report's period (all of `Life≤v` when it has
+  none; the word lists are cumulative and dated, so the week's new words are those dated in the week; LRN-D8); and (d) contains no
   field outside its typed set: no statement about the child's feelings, attention, effort or frustration, no comparison
   with other children, no score, and no text written by a model (constitution X: no fabricated progress).
 - **CTI**: a stale snapshot `σ(w).state = Mastered` while `F(E_w) = Practicing` (unreachable under LRN-I1). The state
   satisfies P (no report yet); `RenderReport` reads `σ` and lists `w` as mastered, violating (b).
 - **S**: **S4.1** LRN-I1 (`σ = F(E)`); **S4.2** `RenderReport` reads `σ`, `E` and `Life` in one repeatable-read
-  transaction and records as `v` the highest evidence key it read, and a report is never edited afterwards; **S4.3** the
+  transaction (or under the learner's row lock) and records as `v` the version it read, and a report is never edited
+  afterwards; **S4.3** the
   report is a closed record of typed fields (sets of item references with dates, counts, durations) rendered by fixed
   templates with no free-text slot, and no model is called on the report path (import contract: `progress.reports` may not
   import `platform.model_gateway`); **S4.4** an evidence record keeps only `kind`, `outcome`, `sessionId`, `occurredAt`,
@@ -174,10 +197,13 @@ preserve `F`.
     and supported recalls, and lifecycle facts; render, then recompute every field from `E≤v` and `Life≤v`);
     `LRN-I4/pt-trace` (interleavings of out-of-order and duplicated `ApplyEvidence` with `RenderReport`)
   - *Mutants*: `LRN-I4/mu-1` *recalled on their own* lists introduced words; `LRN-I4/mu-2` an unverified recall is listed
-    as recalled on its own; `LRN-I4/mu-3` the report renders a cached snapshot of an older version under the current `v`;
-    `LRN-I4/mu-4` a "how your child felt this week" line computed from `frus` (intake keeps `frus`)
+    as recalled on its own; `LRN-I4/mu-3` the report states the current `v` over the contents of an older snapshot (the lists come from `E≤v′` with
+    `v′ < v`; the audit that re-renders at the stated cut-off finds it);
+    `LRN-I4/mu-4` the template adds a line about how the child felt, inferred from typed fields (as first written, a line
+    computed from `frus` with intake keeping `frus`: that needs a new field in the record, the intake and the template, which
+    one patch cannot make, and S4.4 is covered by the intake tests; clarified LRN-2026-11-28)
   - *Unit*: a report with no evidence; a word with only unverified recalls appears as met, not as recalled; the Korean and
-    the English templates render the same fields
+    the English templates render the same fields; the golden Korean and English texts byte for byte
   - *Integration*: against PostgreSQL, a report rendered while evidence is being applied (repeatable read gives one
     snapshot); the nightly audit re-renders every report; the report endpoint serves a report only to a guardian of that
     child (`009-platform` PLT-P2)
@@ -192,15 +218,16 @@ preserve `F`.
 - **Enforced by**: outbox rows written in the committing transaction (`001` TUT-D13); the consumer's transaction (gate
   share lock, `ApplyEvidence`, `processed_events` row); set semantics (LRN-I1); the gate's `Deleted` status
 - **P**: (a) every evidence event affects the learner's state at most once; (b) while the learner's consent stays active,
-  every published evidence event is eventually applied; (c) after the learner's revocation or deletion commits, no
-  evidence is applied, and a redelivery after a purge does not bring data back.
+  every published evidence event is eventually applied; (c) while the learner's consent is not active (after a revocation or a deletion commits), no
+  evidence is applied, and a redelivery after a purge does not bring data back; a consent granted again is a new consent (`004`
+  FAM-I1, epoch + 1) and evidence delivered under it is applied (clarified LRN-2026-11-28).
 - **CTI**: a consumer that does not check the gate. After a deletion purges the learner's rows, the relay redelivers an
   outbox row; the state satisfies P (nothing applied after the purge yet); the consumer applies it and re-creates the
   learner's evidence, violating (c).
 - **S**: **S1** every evidence event in `progress` was in a committed outbox row (outbox written atomically with the
   session event); **S2** the consumer applies an event only in a transaction holding the gate's share lock with status
-  `Granted` and scope core (A2), and the token is used only in that transaction; **S3** `ApplyEvidence` has set semantics
-  (LRN-I1) and `processed_events(event_id)` is unique and written in the same transaction; **S4** deletion sets the gate to
+  `Granted` and scope core (A2), the token is used only in that transaction, and the repository refuses to write under a token that does not permit it or is no longer current (`004`'s A3; amended LRN-2026-11-29, a strengthening); **S3** `ApplyEvidence` has set semantics
+  (LRN-I1) and `processed_events(event_id)` is unique and written in the same transaction, an applied row never replaced; **S4** deletion sets the gate to
   `Deleted` (absorbing, `004` FAM-I1) before the purge.
 - **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
 - **Proof**:
@@ -219,10 +246,10 @@ preserve `F`.
   - *Property*: `LRN-P1/pt-init`; `LRN-P1/pt-step` (protocol states: outbox rows, delivered and processed sets, gate
     status; any delivery, crash, revoke, delete); `LRN-P1/pt-trace` (random interleavings of publishes, duplicated and
     reordered deliveries, consumer crashes, revocations and deletions)
-  - *Mutants*: `LRN-P1/mu-1` the gate check removed from the consumer; `LRN-P1/mu-2` the gate token reused across a batch
-    of transactions; `LRN-P1/mu-3` `processed_events` written after the commit of the state change
-  - *Unit*: a delivery for a revoked learner is dropped with its reason recorded
-  - *Integration*: against PostgreSQL: the consumer killed between statements; a revocation racing a consumer transaction
+  - *Mutants*: `LRN-P1/mu-1` the gate check removed from the consumer; `LRN-P1/mu-2` the gate token reused across transactions
+    (the first delivery's token cached per learner, as a batch would reuse it); `LRN-P1/mu-3` `processed_events` written after the commit of the state change; `LRN-P1/mu-4` (added 2026-11-29) the repository does not ask the token before it writes; `LRN-P1/mu-5` (added) the adapter gives the gate row back before the store has committed, so a revocation is not ordered after the write; `LRN-P1/mu-6` (added) a token whose status is none of `004`'s is read as no reason to drop (fail open); `mu-1` and `mu-2` were rewritten for the new reading of the token
+  - *Unit*: a delivery for a revoked learner is dropped with its reason recorded; the token is read in every transaction; every status of `004`'s gate maps to its drop reason and an unknown one drops (fail closed); a repository refuses a write under a token that does not permit it, has ended, or was never read in a transaction
+  - *Integration*: against PostgreSQL and `004`'s real gate (the family storage on the same database, read as its own role; `tests/integration/cross` runs a revocation, a deletion and a re-consent across progress, vision and safety on it): the consumer killed between statements; a write after the hold of the gate lapsed is refused; the application role has no privilege on `family`; a revocation racing a consumer transaction
     (the row locks serialize them); a redelivery after a purge
   - *Golden*: GS-CONSENT-01
   - *Formal*: n/a (SHOULD: `formal/progress/EvidenceDelivery.tla` if the relay changes)

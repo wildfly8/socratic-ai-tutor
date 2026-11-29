@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/domain/session.py
++++ b/src/arkacademy/vision/domain/session.py
+@@ -99,7 +99,7 @@
+     def batch(self, view: GateView, now: float) -> Step:
+         """At most once a second: read a fresh gate view and decide whether the camera may be on."""
+         session, expired = self.expire(now)  # time passes: frames older than two seconds go first
+-        if session.closed or not capture_guard(view, session.conn_epoch):
++        if session.closed or not (session.armed or capture_guard(view, session.conn_epoch)):
+             disarmed, effects = session._disarm()
+             return disarmed, (*expired, *effects)
+         return replace(session, armed=True), expired

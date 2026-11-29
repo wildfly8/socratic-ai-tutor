@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/incident.py
++++ b/src/arkacademy/safety/domain/incident.py
+@@ -284,7 +284,7 @@
+     if isinstance(command, Close):
+         if state.status is IncidentStatus.CLOSED:
+             return ()
+-        if state.status is not IncidentStatus.REVIEWED:
++        if state.status not in (IncidentStatus.REVIEWED, IncidentStatus.NOTIFIED):  # MUTANT: close from Notified
+             return Rejection("not_reviewed", "an incident closes only after review")
+         return (IncidentClosed(command.at),)
+     raise TypeError("not an incident command")

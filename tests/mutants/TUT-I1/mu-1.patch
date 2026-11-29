@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -197,7 +197,7 @@
+     q = s.q
+     if cmd.move is MoveType.SAFE_RESPONSE:
+         status, why = Status.ENDED, EndReason.SAFETY
+-    elif s.cursor == s.m:
++    elif not s.stop_requested:
+         status, why = Status.COMPLETED, None
+     else:
+         status, why = Status.ENDED, EndReason.CHILD_STOPPED if s.stop_requested else EndReason.TIME_BUDGET

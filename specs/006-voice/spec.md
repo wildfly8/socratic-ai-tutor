@@ -1,6 +1,6 @@
 # Context: Voice
 
-**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (VOX-2026-11-28: Azure AI Speech wired first; AudAi publishes no audio API)
+**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-28 (VOX-2026-11-28 d: the talk screen; c: a close that can be cancelled; b: the gateway core; Azure AI Speech wired first)
 
 ## 1. Boundary
 
@@ -54,8 +54,31 @@
 Proposed. Built (VOX-2026-11-28): the `VoiceConnection` aggregate with the evidence of VOX-I1 to VOX-I3, the connection
 runner that performs its effects, the audio store, the Azure AI Speech adapters (VOX-D13), and the gateway core without a
 framework (VOX-D15): the endpointer (VOX-D14), the wire codecs, the hub that authenticates, opens, routes, retries and
-fences, a development detector, and the FastAPI WebSocket endpoint. Not built: the Pipecat and Silero adapters, the internal
-channel's real transport, and the talk screen.
+fences, a development detector, and the FastAPI WebSocket endpoint. Built (VOX-2026-11-28 d): the talk screen in `web/`
+(states, the microphone and its indicator, tap-to-talk, barge-in, the picture card, reconnection, fencing, Korean and English)
+and the gateway's serving of its build with the page's policy; tested in headless Chromium with a fake microphone, not yet
+on a tablet. Not built: the Pipecat and Silero adapters, the internal channel's real transport, the talk screen's credential
+and picture sources (VOX-Q8, VOX-Q9), and its test on real tablets (VOX-Q2).
+
+### The talk screen (VOX-2026-11-28 d)
+
+What the child's tablet shows and does, as built in `web/` (a React and TypeScript client; vitest and Chromium tests):
+
+| Phase | When | Microphone | The screen |
+|---|---|---|---|
+| `idle` | before the child's tap, and after the page was in the background | closed | the character asleep, one big start button |
+| `connecting` | after the tap, until the gateway's first `state` | closed | awake, looking about |
+| `listening`, `thinking`, `speaking` | the gateway's `state`, with the exceptions of VOX-D17 | open | the character's pose; the tap-to-talk button; the picture card when `display` names one |
+| `offline` | the connection was lost; the tablet retries by itself, or has given up | closed | grey, a grown-up's notice, a retry button only after it has given up |
+| `blocked` | the microphone was refused or went away | closed | a grown-up's notice and a retry button |
+| `fenced` | the gateway closed the connection with reason `fenced` | closed | "this lesson is continuing on another tablet", final |
+| `ended` | the gateway closed it with reason `ended` | closed | "the lesson is over", final |
+
+The microphone indicator is lit exactly while the microphone is open and shows its level; the child's buttons carry no text (a
+start button, a hold-to-talk button, a retry button), their targets are at least 96 px, and no string is written in a component:
+every word is in the Korean and English catalog, and the words are for a grown-up. The screen makes no request but to its own
+gateway and keeps nothing (VOX-D18). The reducer behind it (`web/src/screen/state.ts`) is pure; its guarantees are listed at its head
+and checked for every sequence of events by a model of its effects (plan, "As built and measurements").
 
 ### User scenarios and acceptance
 
@@ -131,8 +154,10 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | VOX-D12 | Two synthesis voices (English tutor voice, Korean voice for approved lines); Korean is never synthesized from generated text | `001` TUT-D19 |
 | VOX-D14 | Endpointing is a pure state machine with provisional defaults for four-to-six-year-olds: speech starts after 120 ms of speech, or 300 ms while the tutor speaks (so that the tutor's own voice leaking through the microphone does not cut it off); an utterance ends after 1200 ms of silence (adult defaults are about 700 to 800 ms: children pause mid-sentence), or at once when the tap-to-talk button is released, and never later than 60 seconds; the button starts an utterance whatever the detector says. The values are measured in the bake-off and set by the owner with the educators (VOX-Q7); they are configuration, never code | Children pause mid-sentence and interrupt (VOX-D2, VOX-D5); a fixed, tested policy with measured numbers beats a detector's defaults |
 | VOX-D13 | Azure AI Speech in Korea Central is the first recognition and synthesis vendor wired (owner's decision 2026-11-28), behind `voice.adapters.azure_speech`: recognition through the REST API for short audio with `format=detailed` (final results, at most 60 seconds, every alternative with the vendor's confidence; an alternative without a valid confidence is dropped and counted, never given a default); synthesis through the REST text-to-speech API with SSML, streamed as 16 kHz 16-bit PCM; the synthesizer accepts only `VerifiedSpeech`, the gateway-side form of `001`'s `SpeakableUtterance`, built only from a `speak` message whose text matches its verdict hash, with Korean only from pre-approved lines; every call checks the consent permit first (FAM-P2); the free F0 tier serves development and synthetic voices only; before any child's audio: a paid tier under Microsoft's data protection terms, the processor entry and its disclosure, and the owner's word (T037); keyterm biasing and streaming need another route, because the REST API for short audio has no phrase lists and the Python Speech SDK is proprietary (Microsoft Software License Terms, not on the constitution's permissive list), so the choice among the Fast transcription REST API, a WebSocket client and an SDK exception is the owner's (VOX-Q6, T036); until then recognition runs without biasing, which the bake-off measures as its own configuration (plan); Azure stays one candidate of the bake-off (VOX-D3) | AudAi, named first on 2026-11-28, publishes no audio API ([research report](../../docs/research/audai-audio-api-review.md)); Azure offers a permanent free tier in both directions, a Korea Central region with data processed in the resource's region, n-best confidences (VOX-D10), pronunciation assessment, and English and Korean voices; speech-to-speech services were rejected because their spoken words would bypass the output guard (`001` TUT-P1), and an archived (May 2024) version of the Gemini API's additional terms barred services directed at or likely to be accessed by people under 18 (the current text is to be checked) |
+| VOX-D16 | The talk screen has nine phases (idle, connecting, listening, thinking, speaking, offline, blocked, fenced, ended). The microphone is acquired only when the gateway has answered (its first `state`) and is open exactly in the three live phases: never before the child's tap and the gateway's answer, while offline, after a fence or the end, when the microphone is refused, or while the page is in the background (the lesson stops, and the child taps to come back). The indicator shows exactly this. Tap to talk is a hold-to-talk button: `talk_button` down on the press, up on the release, and up again if the pointer is cancelled or lost or the focus goes; it is there in the live phases. A fenced or ended screen is final | The microphone is the child's most sensitive input (constitution I): it opens when the lesson is live and for no longer, and what the screen says about it is what the browser does. The screen is reduced to states that a five-year-old and a grown-up can read from pictures. A fenced tablet that came back would fence the other in turn |
+| VOX-D17 | Turn-taking on the tablet. The gateway decides the turns (VOX-D14); the tablet decides what its speaker and microphone do. It streams the microphone continuously while live, so that the gateway can hear a barge-in. The gateway says `listening` both when it has stopped the tutor because the child spoke and when it has finished sending the sentence, and a streaming vendor sends faster than real time, so the tablet may still hold seconds of audio: it tells the two apart by hearing the child itself (loudness and a minimum stretch, `web/src/audio/voice.ts`) and by the button. `listening` or `thinking` with audio queued, and the child's voice heard since the sentence began and within a second of the gateway's word, or the button held, is a barge-in: the queue is stopped on the spot. Otherwise it is the natural end: the sentence is played out, the screen keeps speaking, and the microphone's frames are replaced by silence of the same length until the audio has played out, so that the tutor's own voice cannot reach recognition (VOX-I1 at the tablet's edge); a child who speaks over that tail stops it. The button is immediate and explicit: it stops the audio, tells the gateway, and drops the audio already on its way. The tablet never stops the tutor on its own detection alone while the gateway says the tutor is speaking | Flushing at every `listening` would cut every sentence that a fast vendor sends (Azure streams faster than real time); playing out always would leave the tutor talking after the child interrupts (scenario 2); stopping on the tablet's own detection would let a cough or an echo cut a sentence that the gateway believes is being heard, and the two would disagree; the one signal that is certain, a press, is used at once. The latency of a barge-in by voice is the gateway's (VOX-D14: 300 ms of speech); a faster stop needs a message that the contract does not have (T041) |
 
-Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
+Technical decisions VOX-D8, VOX-D9, VOX-D15, VOX-D18 and VOX-D19 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -148,6 +173,16 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 4. Open questions and pending owner decisions
 
+- **VOX-Q8**: how the talk screen gets its session credential and renews it: the API's start or resume (`001`, `004`) mints it,
+  and the tablet must be handed it without a request to another origin (its policy allows none) · owner, with `001` and `004` ·
+  blocks the launch of the screen, not its build. Safe default, a setting of the client: the credential arrives once in the
+  page's address fragment (`#token=…`, which the browser never sends to a server), is removed from the address at once and
+  lives in memory only; there is no renewal, and a tablet that cannot connect within its budget (10 attempts, about a minute)
+  asks a grown-up to start the lesson again (T042).
+- **VOX-Q9**: where the picture card's pictures are served from: the protocol's `display` names an asset id and no address, and
+  `001` TUT-Q3 (picture cards in the MVP) is open · owner, with `003` (teaching assets) · blocks the picture card in the pilot,
+  not the build. Safe default, a constant of the client: `/pictures/<asset id>` on the page's own origin (the only origin its
+  policy allows); a picture that cannot be loaded leaves an empty frame, and the card never shows a caption (FR-TUT-17) (T043).
 - **VOX-Q7**: the endpointing numbers of VOX-D14 (start, barge-in start, end silence), set from the bake-off's recordings of
   four-to-six-year-olds in noisy rooms, with the educators · owner · blocks SC-VOX-2's latency target only, not the build.
 - **VOX-Q6**: the route to keyterm biasing and streaming recognition on Azure (T036), since the Python Speech SDK's
@@ -159,7 +194,8 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 - **VOX-Q1**: recognition and synthesis vendors, after the bake-off (a vendor processing in Korea preferred at equal
   quality, VOX-D3); Azure AI Speech is the first candidate wired (VOX-D13), the second candidate of each direction is
   open · owner · blocks SC-VOX-1, SC-TUT-3.
-- **VOX-Q2**: target tablets and browsers for the pilot (iPad Safari, Android Chrome) · owner · blocks client testing.
+- **VOX-Q2**: target tablets and browsers for the pilot (iPad Safari, Android Chrome) · owner · blocks client testing: the talk
+  screen is tested in headless Chromium only (T040).
 - **VOX-Q3**: the tutor's voice (with `001` TUT-Q5) · owner and educators · blocks the synthesis configuration.
 - **VOX-Q4**: consented recordings of Korean children speaking English for the bake-off and T3, and of classroom sessions
   for the group-audio PoC, collected through Ark Academy with guardians' research consent (consent scope, storage in
@@ -174,6 +210,22 @@ Technical decisions VOX-D8 to VOX-D9 are in [plan.md](./plan.md).
 
 ## 5. History (newest first)
 
+- **2026-11-28** · VOX-2026-11-28 d the talk screen · owner's brief for T035 (the web client that a five-year-old uses on a
+  tablet browser, in TypeScript and React) · `web/`: the protocol layer (total decoders and the frame codec, tested against the
+  bytes that the Python codecs generate), the reconnecting session with fencing, the audio chain (capture with the browser's echo
+  cancellation, an AudioWorklet that resamples to 16 kHz and frames, one output queue), the pure screen reducer, the components
+  and the Korean and English catalog; the gateway serves the build with the page's Content-Security-Policy, Permissions-Policy
+  and cache headers (`create_app(hub, static_dir)`); an end-to-end test in headless Chromium with a fake microphone; VOX-D16 to
+  VOX-D19, VOX-Q8, VOX-Q9; the contract gains the tablet's rules, and the gaps that the build found are closed or listed there
+  (voice-protocol.md); the tablet's edge of VOX-I1 is recorded in invariants.md (no invariant changed); T035 done, T040 to T046
+  added · implemented (in headless Chromium; real tablets are VOX-Q2)
+- **2026-11-28** · VOX-2026-11-28 c a close that can be cancelled · found by a flaky endpoint test (about one run in eight hung
+  until its limit) and by the vision build's report · defect in the gateway's close, no invariant weakened: a handler cancelled
+  as the tablet goes (a server shutting down; Starlette's test client cancels the handler right after it queues the disconnect)
+  interrupted `TabletConnection._finish` after it had set `phase = CLOSED` and before it unregistered the connection and told
+  the tutoring service, leaving a closed connection registered and the service never told (it pauses a lesson on that notice, FR-TUT-11) · `_finish` unregisters in a `finally`; the endpoint runs `on_close` shielded from
+  cancellation and bounded by `cleanup_timeout_s` (5 s); a test cancels the handler in the same breath as the disconnect
+  (`tests/integration/voice/test_fastapi_gateway.py`, red before the fix, 0 failures in 30 separate runs after) · done
 - **2026-11-28** · VOX-2026-11-28 b the gateway core without a framework · owner request (2026-11-28): "proceed as much
   as possible autonomously without" the Azure key · VOX-D14 (endpointing defaults for four-to-six-year-olds, provisional,
   VOX-Q7), VOX-D15 (framework-free core; Pipecat, FastAPI and Silero are adapters behind ports); the contract's encoding,

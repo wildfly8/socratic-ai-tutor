@@ -1,0 +1,11 @@
+--- a/tests/golden/reference_tutor.py
++++ b/tests/golden/reference_tutor.py
+@@ -156,7 +156,7 @@
+ 
+     def _emit(self, type_: str, payload: dict[str, Any], same: SessionEvent | None = None) -> SessionEvent:
+         cmd = same.cmd_id if same is not None else self.spec.ids.new()
+-        event = SessionEvent(len(self.log) + 1, cmd, type_, self.spec.clock.now().isoformat(), payload, f"evt-{len(self.log) + 1}")
++        event = SessionEvent(len(self.log) + 1, cmd, type_, __import__("arkacademy.shared.clock", fromlist=["SystemClock"]).SystemClock().now().isoformat(), payload, f"evt-{len(self.log) + 1}")
+         self.log.append(event)
+         return event
+ 

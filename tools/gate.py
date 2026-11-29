@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""The change gate (constitution, Quality Gates; specs/009-platform T003, FR-PLT-2, PLT-D3): what every change passes before it is pushed,
+in the order CI runs it, from one command.
+
+    python3 tools/gate.py                          # every step, for the contexts changed since the upstream branch
+    python3 tools/gate.py --base origin/main       # changed since the merge base with this commit
+    python3 tools/gate.py --only ruff,mypy         # some steps (--list shows them)
+    python3 tools/gate.py --all-contexts           # the curated mutants of every context
+    python3 tools/gate.py --mutation               # also mutmut on the changed contexts (slow; the nightly runs it on all of them)
+    python3 tools/gate.py --print-baseline         # the lint debt as it stands now, as the TOML for pyproject.toml
+    python3 tools/gate.py --check-verdict FILE --digest sha256:...    # the release gate's check (fails closed; see check_verdict)
+
+The steps, in order: `ruff`; `mypy` (strict on the domain, application and contracts packages, the shared kernel and the platform:
+pyproject.toml); `imports` (import-linter: `.importlinter`); `invariants` (`tools/check_invariants.py`, artifact and code modes);
+`tools` (the tools' own tests); `tests` (pytest, Hypothesis CI profile, integration tests against a real PostgreSQL: a run that skipped
+them for want of PostgreSQL fails, `--allow-skips` lets a local run go on); `mutants` (`tools/run_mutants.py` on the invariants of the
+changed contexts: every curated mutant must be killed); `mutation` (`tools/run_mutmut.py` on the changed contexts, with --mutation).
+
+Lint debt. Ruff and mypy were not run on the contexts written before the gate existed, so their findings are recorded per directory in
+`[tool.arkacademy.gate]` of pyproject.toml: the `strict` paths may have none, any other directory may not have more than it has recorded,
+and a directory that has fewer is reported so the record can come down. A new directory has a record of zero.
+
+A change to the shared kernel, the tools, the test support, the import contracts or pyproject.toml touches every context: the curated
+mutants of all of them run. When git cannot say what changed (no repository, no upstream), every context counts as changed: never less.
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# package under src/arkacademy -> (the code that prefixes the context's invariants, the context's spec directory)
+CONTEXTS: Mapping[str, tuple[str, str]] = {
+    "tutoring": ("TUT", "001-tutoring"),
+    "progress": ("LRN", "002-learner-progress"),
+    "curriculum": ("CUR", "003-curriculum"),
+    "family": ("FAM", "004-family"),
+    "safety": ("SAF", "005-safety"),
+    "voice": ("VOX", "006-voice"),
+    "evaluation": ("EVL", "007-evaluation"),
+    "outcomes": ("OUT", "008-outcomes"),
+    "platform": ("PLT", "009-platform"),
+    "vision": ("VIS", "010-vision"),
+}
+# what, when it changes, touches every context
+EVERYTHING = (
+    "src/arkacademy/shared/", "pyproject.toml", "uv.lock", ".importlinter", "tests/conftest.py", "tests/pg.py", "tests/support.py",
+    "tests/architecture/", "tools/",
+)
+STEPS = ("ruff", "mypy", "imports", "invariants", "tools", "tests", "mutants", "mutation")
+DEFAULT_STEPS = STEPS[:-1]  # `mutation` only when asked for
+POSTGRES_SKIP = re.compile(r"SKIPPED \[(\d+)\][^\n]*(?:PostgreSQL 16 is not installed|asyncpg is not installed)")
+MYPY_DONE = re.compile(r"^(?:Success: no issues found|Found \d+ errors? in)", re.MULTILINE)
+MYPY_ERROR = re.compile(r"^(?P<file>[^:\n]+\.pyi?):\d+(?::\d+)?: error: ", re.MULTILINE)
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+VERDICT_FORMAT = "arkacademy.release-verdict/1"
+VERDICT_FLAGS = ("hard_assertions_passed", "rubric_floors_met", "safety_review_signed", "capability_validation_current")
+
+
+# --- what changed ------------------------------------------------------------------------------------------------------------------
+
+
+def changed_contexts(files: Iterable[str]) -> set[str] | None:
+    """The contexts a change touches (package names), or None when it touches all of them."""
+    by_spec = {spec: name for name, (_code, spec) in CONTEXTS.items()}
+    by_code = {code: name for name, (code, _spec) in CONTEXTS.items()}
+    found: set[str] = set()
+    for file in files:
+        if file.startswith(EVERYTHING):
+            return None
+        parts = Path(file).parts
+        if file.startswith("src/arkacademy/") and len(parts) > 2 and parts[2] in CONTEXTS:
+            found.add(parts[2])
+        elif parts[0] == "tests" and len(parts) > 2 and parts[1] == "mutants":
+            code = parts[2].split("-")[0]
+            if code in by_code:
+                found.add(by_code[code])
+        elif parts[0] == "tests" and len(parts) > 2 and parts[2] in CONTEXTS:  # tests/<kind>/<context>/ and tests/fixtures/<context>/
+            found.add(parts[2])
+        elif parts[0] == "specs" and len(parts) > 1 and parts[1] in by_spec:
+            found.add(by_spec[parts[1]])
+    return found
+
+
+def invariants_of(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
+    """The invariant ids that have curated mutants (`tests/mutants/<ID>/`) in these contexts."""
+    codes = {CONTEXTS[name][0] for name in contexts}
+    base = root / "tests" / "mutants"
+    return sorted(d.name for d in base.iterdir() if d.is_dir() and d.name.split("-")[0] in codes) if base.is_dir() else []
+
+
+def built(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Of these contexts, the ones that have a domain package (mutation is measured on those)."""
+    return sorted(name for name in contexts if (root / "src" / "arkacademy" / name / "domain").is_dir())
+
+
+def profile_registered(name: str, conftest: Path = ROOT / "tests" / "conftest.py") -> bool:
+    """Whether `tests/conftest.py` registers the Hypothesis profile `name` (an unregistered one makes pytest stop at start-up)."""
+    text = conftest.read_text(encoding="utf-8") if conftest.exists() else ""
+    return re.search(r"register_profile\(\s*[\"']" + re.escape(name) + r"[\"']", text) is not None
+
+
+def git(args: Sequence[str], root: Path = ROOT) -> str | None:
+    try:
+        done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def changed_files(base: str | None, root: Path = ROOT) -> list[str] | None:
+    """The files that differ from the merge base with `base` (default: the upstream branch, else origin/main), in the working tree, and the
+    untracked ones. None when git cannot say."""
+    candidates = [base] if base else ["@{upstream}", "origin/main"]
+    for candidate in candidates:
+        point = git(["merge-base", candidate, "HEAD"], root)
+        if point is None:
+            continue
+        diff = git(["diff", "--name-only", point.strip()], root)
+        untracked = git(["ls-files", "--others", "--exclude-standard"], root)
+        if diff is not None and untracked is not None:
+            return sorted({*diff.split("\n"), *untracked.split("\n")} - {""})
+    return None
+
+
+# --- lint, with debt recorded ------------------------------------------------------------------------------------------------------
+
+
+def group_of(file: str) -> str:
+    """The directory a finding is counted under: the first three components of its folder (`src/arkacademy/family`, `tests/unit/family`)."""
+    return "/".join(Path(file).parent.parts[:3]) or "."
+
+
+def ruff_counts(output: str, root: Path = ROOT) -> Counter[str]:
+    """Findings per file from `ruff check --output-format json`."""
+    counts: Counter[str] = Counter()
+    for finding in json.loads(output or "[]"):
+        counts[os.path.relpath(finding["filename"], root)] += 1
+    return counts
+
+
+def mypy_counts(output: str) -> Counter[str]:
+    return Counter(match["file"] for match in MYPY_ERROR.finditer(output))
+
+
+def ratchet(found: Mapping[str, int], strict: Sequence[str], baseline: Mapping[str, int]) -> tuple[list[str], list[str]]:
+    """(failures, notes) for findings per file: any in a strict path fails; elsewhere a directory fails when it has more than its
+    record, and a note says when it has fewer."""
+    failures: list[str] = []
+    notes: list[str] = []
+    grouped: Counter[str] = Counter()
+    for file, count in sorted(found.items()):
+        if any(file == prefix or file.startswith(prefix.rstrip("/") + "/") for prefix in strict):
+            failures.append(f"{file}: {count} finding(s) in a strict path")
+        else:
+            grouped[group_of(file)] += count
+    for group in sorted(set(grouped) | set(baseline)):
+        have, allowed = grouped.get(group, 0), baseline.get(group, 0)
+        if have > allowed:
+            failures.append(f"{group}: {have} finding(s), the record allows {allowed}")
+        elif have < allowed:
+            notes.append(f"{group}: {have} finding(s), the record says {allowed}; lower it in pyproject.toml")
+    return failures, notes
+
+
+def gate_config(pyproject: Path = ROOT / "pyproject.toml") -> dict[str, object]:
+    return tomllib.loads(pyproject.read_text(encoding="utf-8")).get("tool", {}).get("arkacademy", {}).get("gate", {})
+
+
+def baseline_toml(ruff: Mapping[str, int], mypy: Mapping[str, int], strict: Sequence[str]) -> str:
+    """The `[tool.arkacademy.gate]` tables for the lint debt that is not in a strict path."""
+
+    def table(name: str, found: Mapping[str, int]) -> str:
+        grouped: Counter[str] = Counter()
+        for file, count in found.items():
+            if not any(file == p or file.startswith(p.rstrip("/") + "/") for p in strict):
+                grouped[group_of(file)] += count
+        rows = "".join(f'"{group}" = {count}\n' for group, count in sorted(grouped.items()))
+        return f"[tool.arkacademy.gate.{name}]\n{rows}"
+
+    return table("ruff", ruff) + "\n" + table("mypy", mypy)
+
+
+# --- the release gate's check ------------------------------------------------------------------------------------------------------
+
+
+def check_verdict(text: str, digest: str, *, accept_unsigned: bool = False) -> list[str]:
+    """What is wrong with a release verdict for the build `digest` (EVL-P1, constitution Quality Gates: release gate); empty when it
+    passes. The format is provisional (PLT-Q6: 007-evaluation owns it): a JSON object with `format`, `digest`, `outcome` ("Pass"), the four
+    flags of `VERDICT_FLAGS` and a `signature`. The signature scheme is not defined yet, so a signed verdict cannot be verified here: the
+    check fails closed unless the owner says `accept_unsigned` (an owner-only decision)."""
+    if not DIGEST.fullmatch(digest):
+        return ["the digest is not sha256:<64 hex digits>"]
+    try:
+        verdict = json.loads(text)
+    except ValueError:
+        return ["the verdict is not JSON"]
+    if not isinstance(verdict, dict):
+        return ["the verdict is not a JSON object"]
+    problems: list[str] = []
+    if verdict.get("format") != VERDICT_FORMAT:
+        problems.append(f"the verdict's format is not {VERDICT_FORMAT}")
+    if verdict.get("digest") != digest:
+        problems.append("the verdict is for another build")
+    if verdict.get("outcome") != "Pass":
+        problems.append("the outcome is not Pass")
+    problems.extend(f"{flag} is not true" for flag in VERDICT_FLAGS if verdict.get(flag) is not True)
+    if not accept_unsigned:
+        problems.append("the signature cannot be verified: its scheme is not defined (PLT-Q6); the owner may accept an unsigned verdict")
+    return problems
+
+
+# --- the steps ----------------------------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Outcome:
+    step: str
+    ok: bool
+    detail: str
+    seconds: float = 0.0
+    log: str = ""
+
+
+Runner = Callable[[Sequence[str], Mapping[str, str]], "subprocess.CompletedProcess[str]"]
+
+
+def run_command(command: Sequence[str], env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(list(command), cwd=ROOT, capture_output=True, text=True, env={**os.environ, **env}, check=False)
+
+
+def tool_of(python: str, name: str) -> str:
+    """A console script installed beside the interpreter (a virtual environment's `bin`), else on the path."""
+    beside = Path(python).parent / name
+    return str(beside) if beside.exists() else (shutil.which(name) or name)
+
+
+@dataclass
+class Gate:
+    python: str
+    runner: Runner = run_command
+    contexts: set[str] | None = None  # None: every context
+    allow_skips: bool = False
+    profile: str = "ci"
+    config: Mapping[str, object] | None = None
+    conftest: Path = ROOT / "tests" / "conftest.py"
+
+    def _config(self) -> Mapping[str, object]:
+        return self.config if self.config is not None else gate_config()
+
+    def _lint(self, step: str, command: Sequence[str], count: Callable[[str], Counter[str]]) -> Outcome:
+        done = self.runner(command, {})
+        out = done.stdout + done.stderr
+        # ruff runs with --exit-zero, so a non-zero exit means it did not run; mypy ends with a verdict line when it ran
+        ran = done.returncode == 0 if step == "ruff" else bool(MYPY_DONE.search(out))
+        if not ran:
+            return Outcome(step, False, f"{step} did not run (exit {done.returncode})", log=out[-2000:])
+        config = self._config()
+        strict = [str(p) for p in config.get("strict", [])]  # type: ignore[attr-defined]
+        record = {str(k): int(v) for k, v in dict(config.get(step, {})).items()}  # type: ignore[call-overload]
+        found = count(done.stdout if step == "ruff" else out)
+        failures, notes = ratchet(found, strict, record)
+        total = sum(found.values())
+        if failures:
+            return Outcome(step, False, f"{total} finding(s); {len(failures)} over the record", log="\n".join(failures + notes))
+        return Outcome(step, True, f"{total} finding(s), all within the record" if total else "clean", log="\n".join(notes))
+
+    def ruff(self) -> Outcome:
+        return self._lint("ruff", [self.python, "-m", "ruff", "check", ".", "--output-format", "json", "--exit-zero"], ruff_counts)
+
+    def mypy(self) -> Outcome:
+        return self._lint("mypy", [self.python, "-m", "mypy"], mypy_counts)
+
+    def _plain(self, step: str, command: Sequence[str], ok_text: str, env: Mapping[str, str] | None = None) -> Outcome:
+        done = self.runner(command, env or {})
+        text = (done.stdout + done.stderr).strip()
+        return Outcome(step, done.returncode == 0, ok_text if done.returncode == 0 else f"exit {done.returncode}", log=text[-3000:])
+
+    def imports(self) -> Outcome:
+        return self._plain("imports", [tool_of(self.python, "lint-imports")], "every contract kept")
+
+    def invariants(self) -> Outcome:
+        artifact = self._plain("invariants", [self.python, "tools/check_invariants.py"], "artifacts consistent")
+        if self.contexts is not None and not self.contexts:
+            return artifact  # nothing of the code changed
+        every = self.contexts is None or set(self.contexts) == set(CONTEXTS)
+        only = [] if every else ["--only", ",".join(sorted(CONTEXTS[c][0] for c in self.contexts or ()))]
+        code = self._plain("invariants", [self.python, "tools/check_invariants.py", "--code", *only], "markers and patches present")
+        detail = f"artifacts: {artifact.detail}; code: {code.detail}"
+        return Outcome("invariants", artifact.ok and code.ok, detail, log=(artifact.log + "\n" + code.log).strip())
+
+    def tools(self) -> Outcome:
+        command = [self.python, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"]
+        return self._plain("tools", command, "the tools' own tests pass")
+
+    def tests(self) -> Outcome:
+        if not profile_registered(self.profile, self.conftest):
+            detail = f"the Hypothesis profile {self.profile} is not registered in tests/conftest.py (009-platform T001)"
+            return Outcome("tests", False, detail)
+        command = [self.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m", "not live", "-rs", "--no-header"]
+        done = self.runner(command, {"HYPOTHESIS_PROFILE": self.profile})
+        text = (done.stdout + done.stderr).strip()
+        skipped = sum(int(n) for n in POSTGRES_SKIP.findall(text))
+        last = text.splitlines()[-1] if text else ""
+        if done.returncode != 0:
+            return Outcome("tests", False, last or f"exit {done.returncode}", log=text[-3000:])
+        if skipped and not self.allow_skips:
+            detail = f"{skipped} integration test(s) skipped for want of PostgreSQL 16: install it, or --allow-skips"
+            return Outcome("tests", False, detail, log=last)
+        return Outcome("tests", True, last)
+
+    def mutants(self) -> Outcome:
+        if self.contexts is not None and not self.contexts:
+            return Outcome("mutants", True, "no context changed")
+        only = invariants_of(self.contexts or CONTEXTS)
+        if not only:
+            return Outcome("mutants", True, "the changed contexts have no curated mutants")
+        arguments = [argument for id_ in only for argument in ("--only", id_)]
+        done = self.runner([self.python, "tools/run_mutants.py", "--python", self.python, *arguments], {})
+        text = (done.stdout + done.stderr).strip()
+        return Outcome("mutants", done.returncode == 0, text.splitlines()[-1] if text else f"exit {done.returncode}", log=text[-3000:])
+
+    def mutation(self) -> Outcome:
+        names = built(self.contexts or CONTEXTS)
+        if not names:
+            return Outcome("mutation", True, "no built context changed")
+        done = self.runner([self.python, "tools/run_mutmut.py", *names, "--python", self.python, "--max-children", "2"], {})
+        text = (done.stdout + done.stderr).strip()
+        return Outcome("mutation", done.returncode == 0, f"{' '.join(names)}: " + (text.splitlines()[-1] if text else ""), log=text[-3000:])
+
+    def run(self, steps: Sequence[str]) -> list[Outcome]:
+        outcomes = []
+        for step in steps:
+            started = time.monotonic()
+            result = getattr(self, step)()
+            outcomes.append(Outcome(result.step, result.ok, result.detail, time.monotonic() - started, result.log))
+        return outcomes
+
+
+def report(outcomes: Sequence[Outcome], verbose: bool = False) -> str:
+    lines = []
+    for outcome in outcomes:
+        lines.append(f"{'PASS' if outcome.ok else 'FAIL'}  {outcome.step:11} {outcome.seconds:7.1f}s  {outcome.detail}")
+        if outcome.log and (verbose or not outcome.ok):
+            lines.extend("      " + line for line in outcome.log.splitlines()[-40:])
+    failed = [o.step for o in outcomes if not o.ok]
+    lines.append("\nthe gate passes" if not failed else f"\nthe gate fails: {', '.join(failed)}")
+    return "\n".join(lines)
+
+
+def main(argv: Sequence[str] | None = None, runner: Runner = run_command) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--only", help="comma-separated steps to run (default: every step but mutation)")
+    parser.add_argument("--skip", default="", help="comma-separated steps not to run")
+    parser.add_argument("--list", action="store_true", help="print the steps and exit")
+    parser.add_argument("--base", help="the commit the change is measured from (default: the upstream branch, else origin/main)")
+    parser.add_argument("--all-contexts", action="store_true", help="act as if every context changed")
+    parser.add_argument("--mutation", action="store_true", help="also run mutmut on the changed contexts")
+    parser.add_argument("--allow-skips", action="store_true", help="do not fail when integration tests were skipped for want of PostgreSQL")
+    parser.add_argument("--profile", default="ci", help="the Hypothesis profile of the tests step (ci, deep, default)")
+    parser.add_argument("--python", default=sys.executable, help="interpreter with the project's dev dependencies")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--print-baseline", action="store_true")
+    parser.add_argument("--check-verdict", metavar="FILE", help="check a release verdict instead of running the gate")
+    parser.add_argument("--digest", help="the build digest the verdict must be pinned to (sha256:...)")
+    parser.add_argument("--accept-unsigned", action="store_true", help="the owner accepts a verdict whose signature cannot be verified")
+    args = parser.parse_args(argv)
+    python = os.path.abspath(args.python)  # not resolved: a virtual environment's interpreter is a link
+
+    if args.list:
+        print("\n".join(STEPS))
+        return 0
+    if args.check_verdict:
+        text = Path(args.check_verdict).read_text(encoding="utf-8")
+        problems = check_verdict(text, args.digest or "", accept_unsigned=args.accept_unsigned)
+        print("the release verdict holds" if not problems else "the release gate refuses:\n" + "\n".join(f"  {p}" for p in problems))
+        return 0 if not problems else 1
+    if args.print_baseline:
+        strict = [str(p) for p in gate_config().get("strict", [])]  # type: ignore[attr-defined]
+        ruff = runner([python, "-m", "ruff", "check", ".", "--output-format", "json", "--exit-zero"], {})
+        mypy = runner([python, "-m", "mypy"], {})
+        print(baseline_toml(ruff_counts(ruff.stdout), mypy_counts(mypy.stdout + mypy.stderr), strict))
+        return 0
+
+    steps = [s for s in (args.only.split(",") if args.only else list(DEFAULT_STEPS)) if s and s not in args.skip.split(",")]
+    if args.mutation and "mutation" not in steps and not args.only:
+        steps.append("mutation")
+    unknown = [s for s in steps if s not in STEPS]
+    if unknown:
+        print(f"unknown step(s): {', '.join(unknown)}; the steps are {', '.join(STEPS)}")
+        return 2
+    contexts: set[str] | None = None  # every context, unless git says which changed
+    if not args.all_contexts:
+        files = changed_files(args.base)
+        contexts = None if files is None else changed_contexts(files)
+    outcomes = Gate(python, runner, contexts, args.allow_skips, args.profile).run(steps)
+    print(report(outcomes, args.verbose))
+    return 0 if all(o.ok for o in outcomes) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

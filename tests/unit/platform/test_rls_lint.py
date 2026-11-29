@@ -1,0 +1,178 @@
+"""PLT-P2 S2: the lint that refuses a child-data table without forced row-level security and a policy tied to the child, and that lets
+only the cross-child roles read or delete without that tie (specs/009-platform PLT-D12, PLT-D17)."""
+
+from __future__ import annotations
+
+import pytest
+
+from arkacademy.platform.domain.rls import (
+    CHILD_COLUMNS,
+    KNOWN_GAPS,
+    Finding,
+    PolicyFacts,
+    TableFacts,
+    errors_of,
+    is_child_data,
+    lint_tables,
+    other_settings,
+    policy_is_scoped,
+)
+from arkacademy.platform.domain.roles import CROSS_CHILD
+
+SCOPED = PolicyFacts("by_child", "all", frozenset(), True)
+OPEN_FOR_ALL = PolicyFacts("open", "all", frozenset(), False)
+
+
+def table(name: str, columns: set[str], *, enabled: bool = False, forced: bool = False, policies: tuple[PolicyFacts, ...] = ()) -> TableFacts:
+    schema, _, short = name.partition(".")
+    return TableFacts(schema, short, frozenset(columns), enabled, forced, policies)
+
+
+def protected(name: str, columns: set[str]) -> TableFacts:
+    return table(name, columns, enabled=True, forced=True, policies=(SCOPED,))
+
+
+def test_the_columns_that_make_a_table_child_data() -> None:
+    assert {"child_id", "learner_id", "guardian_id"} == CHILD_COLUMNS
+    assert is_child_data(table("a.t", {"child_id"})) and is_child_data(table("a.t", {"x", "learner_id"})) and is_child_data(table("a.t", {"guardian_id"}))
+    assert not is_child_data(table("a.t", {"incident_id", "household_id", "child"}))
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+@pytest.mark.parametrize("column", sorted(CHILD_COLUMNS))
+def test_a_child_data_table_without_a_policy_is_refused_in_the_way_it_falls_short(column: str) -> None:
+    columns = {column, "value"}
+    assert lint_tables([table("a.none", columns)], {}) == (Finding("a.none", "rls-not-enabled"),)
+    assert lint_tables([table("a.none", columns, policies=(SCOPED,))], {}) == (Finding("a.none", "rls-not-enabled"),)  # a policy is no use unless enabled
+    assert lint_tables([table("a.unforced", columns, enabled=True, policies=(SCOPED,))], {}) == (Finding("a.unforced", "rls-not-forced"),)
+    assert lint_tables([table("a.open", columns, enabled=True, forced=True)], {}) == (Finding("a.open", "no-policy"),)
+    assert lint_tables([table("a.forced_only", columns, forced=True)], {}) == (Finding("a.forced_only", "rls-not-enabled"),)
+    assert lint_tables([protected("a.ok", columns)], {}) == ()
+
+
+def test_a_table_that_names_no_child_needs_nothing() -> None:
+    assert lint_tables([table("a.t", {"id", "text_hash"}), table("b.u", {"incident_id"}, enabled=True)], {}) == ()
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+def test_a_policy_that_opens_every_row_does_not_protect_a_table() -> None:
+    columns = {"learner_id", "note"}
+    only_open = table("a.t", columns, enabled=True, forced=True, policies=(OPEN_FOR_ALL,))
+    assert lint_tables([only_open], {}) == (Finding("a.t", "open-policy:open"), Finding("a.t", "no-policy"))
+    beside = table("a.t", columns, enabled=True, forced=True, policies=(SCOPED, OPEN_FOR_ALL))
+    assert lint_tables([beside], {}) == (Finding("a.t", "open-policy:open"),)  # a scoped policy does not excuse an open one
+    assert not only_open.protected and not beside.protected and protected("a.t", columns).protected
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+@pytest.mark.parametrize("role", sorted(CROSS_CHILD))
+def test_a_cross_child_role_may_read_or_delete_without_a_scope_and_nothing_else(role: str) -> None:
+    columns = {"child_id"}
+    for command in ("select", "delete"):
+        allowed = PolicyFacts("across_children", command, frozenset({role}), False)
+        assert lint_tables([table("a.t", columns, enabled=True, forced=True, policies=(SCOPED, allowed))], {}) == ()
+    for command in ("all", "insert", "update"):  # a cross-child role never writes across children
+        refused = PolicyFacts("across_children", command, frozenset({role}), False)
+        assert lint_tables([table("a.t", columns, enabled=True, forced=True, policies=(SCOPED, refused))], {}) == (Finding("a.t", "open-policy:across_children"),)
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+@pytest.mark.parametrize("roles", [frozenset(), frozenset({"arkacademy_app"}), frozenset({"arkacademy_notifier", "arkacademy_app"}), frozenset({"somebody_else"})])
+def test_any_other_role_or_public_has_no_unscoped_policy_for_reading_either(roles: frozenset[str]) -> None:
+    open_read = PolicyFacts("open_read", "select", roles, False)
+    assert lint_tables([table("a.t", {"child_id"}, enabled=True, forced=True, policies=(SCOPED, open_read))], {}) == (Finding("a.t", "open-policy:open_read"),)
+
+
+def test_the_cross_child_policy_alone_leaves_the_table_without_a_scoped_policy() -> None:
+    only = table("a.t", {"child_id"}, enabled=True, forced=True, policies=(PolicyFacts("across", "select", frozenset({"arkacademy_purge"}), False),))
+    assert lint_tables([only], {}) == (Finding("a.t", "no-policy"),)
+
+
+def test_findings_come_in_table_order_and_errors_are_told_from_notices() -> None:
+    tables = [table("z.late", {"child_id"}), table("a.early", {"child_id"}), protected("m.fine", {"child_id"})]
+    findings = lint_tables(tables, {"m.fine": "owed"})
+    assert findings == (Finding("a.early", "rls-not-enabled"), Finding("m.fine", "stale-exemption"), Finding("z.late", "rls-not-enabled"))
+    assert errors_of(findings) == (findings[0], findings[2])
+    assert [f.is_error for f in findings] == [True, False, True]
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+def test_a_known_gap_is_let_through_until_the_table_is_protected_and_then_it_is_a_notice() -> None:
+    gap = {"family.children": "004 owes it"}
+    assert lint_tables([table("family.children", {"child_id"})], gap) == ()
+    assert lint_tables([table("family.children", {"child_id"}, enabled=True)], gap) == ()
+    assert lint_tables([table("family.children", {"child_id"}, enabled=True, forced=True, policies=(OPEN_FOR_ALL,))], gap) == ()
+    assert lint_tables([protected("family.children", {"child_id"})], gap) == (Finding("family.children", "stale-exemption"),)
+    assert lint_tables([table("family.households", {"household_id"})], {"family.households": "wrong"}) == (Finding("family.households", "stale-exemption"),)
+    assert lint_tables([table("family.other", {"child_id"})], gap) == (Finding("family.other", "rls-not-enabled"),)  # a new table is not exempt
+
+
+def test_the_default_exemptions_are_the_reviewed_list_and_each_has_a_reason() -> None:
+    assert KNOWN_GAPS and all("." in name and len(reason) > 40 for name, reason in KNOWN_GAPS.items())
+    assert all(name.startswith("family.") for name in KNOWN_GAPS)
+    assert lint_tables([table("family.child_gate", {"child_id"})]) == ()  # the default argument is the reviewed list
+    assert lint_tables([table("progress.evidence", {"learner_id"})]) == (Finding("progress.evidence", "rls-not-enabled"),)
+
+
+def test_a_table_knows_its_name_and_whether_it_is_protected() -> None:
+    facts = protected("a.t", {"child_id"})
+    assert facts.name == "a.t" and facts.protected and facts.violations() == ()
+    for broken in (table("a.t", set(), enabled=True, forced=True), table("a.t", set(), enabled=True, policies=(SCOPED,)), table("a.t", set(), forced=True, policies=(SCOPED,))):
+        assert not broken.protected
+
+
+# --- reading a policy's expressions -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("using", "check", "scoped"),
+    [("(child_id = current_setting('app.child_id'::text, true))", None, True),
+     ("(learner_id = current_setting('app.child_id'::text, true))", "(learner_id = current_setting('app.child_id'::text, true))", True),
+     (None, "(child_id = current_setting('app.child_id'::text, true))", True),
+     ("(guardian_id = current_setting('app.guardian_id'::text, true))", None, True),
+     ("true", None, False), (None, None, False), ("(child_id IS NOT NULL)", "true", False),
+     ("(child_id = current_setting('app.child_id'::text, true))", "true", False),  # the check must be tied too
+     ("(child_id = current_setting('app.other'::text, true))", None, False)],
+)
+def test_a_policy_is_tied_to_a_scope_when_every_expression_mentions_the_childs_or_the_guardians_setting(using: str | None, check: str | None, scoped: bool) -> None:
+    assert policy_is_scoped(using, check) is scoped
+
+
+def test_a_policy_applies_to_a_known_command() -> None:
+    for command in ("all", "select", "insert", "update", "delete"):
+        assert PolicyFacts("p", command).command == command
+    with pytest.raises(ValueError, match="^a policy applies to all, select, insert, update or delete$"):
+        PolicyFacts("p", "truncate")
+
+
+# --- a setting other than the scope's -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("using", "check", "expected"),
+    [
+        ("(child_id = current_setting('app.child_id'::text, true))", None, ()),
+        ("(child_id = current_setting('app.child_id'::text, true)) OR (current_setting('app.role'::text, true) = 'ops'::text)", None, ("app.role",)),
+        ("(current_setting('app.role', true) = 'ops')", "(current_setting('app.tenant', true) = 'x')", ("app.role", "app.tenant")),
+        ("(NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))", None, ()),
+        ("(true)", None, ()), (None, None, ()),
+        ("(current_setting( 'app.role' , true) = 'ops')", None, ("app.role",)),
+        ("(current_setting('search_path') = 'x')", None, ()),  # not an application setting
+    ],
+)
+def test_the_settings_a_policy_reads_beyond_the_childs_and_the_guardians(using: str | None, check: str | None, expected: tuple[str, ...]) -> None:
+    assert other_settings(using, check) == expected
+
+
+@pytest.mark.invariant("PLT-P2", "unit")
+def test_rows_a_statement_can_open_by_setting_something_are_a_notice_and_never_an_error() -> None:
+    by_role = PolicyFacts("visible", "all", frozenset(), True, ("app.role",))
+    ours = table("outcomes.ledger", {"child_id"}, enabled=True, forced=True, policies=(by_role,))
+    assert ours.setting_bypasses() == ("visible",) and ours.protected  # tied to the scope as well: not refused
+    findings = lint_tables([ours, protected("outcomes.fine", {"child_id"})], {})
+    assert findings == (Finding("outcomes.ledger", "setting-bypass:visible"),)
+    assert errors_of(findings) == () and not findings[0].is_error
+    refused = table("outcomes.bad", {"child_id"}, enabled=True, forced=True, policies=(PolicyFacts("p", "all", frozenset(), False, ("app.role",)),))
+    assert [f.code for f in lint_tables([refused], {})] == ["setting-bypass:p", "open-policy:p", "no-policy"]  # and it does not excuse an open policy
+    assert lint_tables([table("a.plain", {"note"}, policies=(by_role,))], {}) == ()  # only child data is looked at
+    assert lint_tables([ours], {"outcomes.ledger": "owed"}) == (Finding("outcomes.ledger", "setting-bypass:visible"), Finding("outcomes.ledger", "stale-exemption"))

@@ -1,0 +1,12 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -119,7 +119,8 @@
+             await self._apply(self.session.gate_changed())
+             return
+         except (PartnerError, ProcessorNotPermitted, TimeoutError):
+-            self.partner_failures += 1  # not retried: a newer frame replaces it (a refusal by the consent is a failed frame too)
++            self.partner_failures += 1
++            self._pixels[call.frame_id] = frame  # kept until the partner recovers
+             return
+         finally:
+             del frame

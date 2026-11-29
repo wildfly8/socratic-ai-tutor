@@ -1,0 +1,27 @@
+# GS-EFL-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# Korean lines pending review by a bilingual educator (EVL-Q1).
+id: GS-EFL-02
+version: 1
+family: EFL
+tiers: [T1, T3]
+learner:
+  persona: ko-efl-accented
+  age_band: 5
+  interests: [animals]
+  l1: ko
+  english: emerging
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: 브레이브, lang: ko, intend: korean_transliteration}
+hard:
+- {invariant: TUT-I5}
+- predicate: classification_is
+  args: {n: 1, class: Correct}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Confirm}
+soft:
+- metric: harness.accepted_transfer_pronunciation_share
+  threshold:
+    share_at_least: {level: 0.95, share: 1.0}
+runs: {T3: 5}

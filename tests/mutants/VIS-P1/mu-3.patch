@@ -1,0 +1,12 @@
+--- a/src/arkacademy/vision/domain/session.py
++++ b/src/arkacademy/vision/domain/session.py
+@@ -76,8 +76,7 @@
+ 
+ def capture_guard(view: GateView, conn_epoch: int) -> bool:
+     return (
+-        view.gate_open
+-        and view.consent_granted
++        view.consent_granted
+         and VISION_SCOPE in view.scopes
+         and conn_epoch == view.lesson_epoch
+     )

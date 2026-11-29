@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/domain/session.py
++++ b/src/arkacademy/vision/domain/session.py
+@@ -158,7 +158,7 @@
+ 
+     def process(self, frame_id: str, at: float) -> Step:
+         """Send one buffered frame to the partner, once. The frame leaves the buffer whatever the answer will be."""
+-        session, expired = self.expire(at)
++        session, expired = self, ()
+         held = next((frame for frame in session.buffer if frame.frame_id == frame_id), None)
+         if held is None or not session.armed:
+             return session, (*expired, Refused("process", "the frame is not held"))

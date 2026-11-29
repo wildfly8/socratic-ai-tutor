@@ -1,0 +1,32 @@
+--- a/src/arkacademy/curriculum/domain/course.py
++++ b/src/arkacademy/curriculum/domain/course.py
+@@ -137,18 +137,25 @@
+ Event = PlanAdded | PlanMoved | PrerequisiteAdded | PrerequisiteRemoved
+ 
+ 
++_CLOSURE: dict[tuple[str, str], bool] = {}  # answers computed before the last edge was added
++
++
+ def _reaches(edges: frozenset[Edge], source: str, target: str) -> bool:
+     """Whether `target` can be reached from `source` along prerequisites; a word reaches itself."""
++    if (source, target) in _CLOSURE:
++        return _CLOSURE[(source, target)]
+     seen: set[str] = set()
+     stack = [source]
+-    while stack:
++    found = False
++    while stack and not found:
+         word = stack.pop()
+         if word == target:
+-            return True
+-        if word not in seen:
++            found = True
++        elif word not in seen:
+             seen.add(word)
+             stack.extend(then for first, then in edges if first == word)
+-    return False
++    _CLOSURE[(source, target)] = found
++    return found
+ 
+ 
+ def _order_holds(plans: tuple[CoursePlan, ...], edges: frozenset[Edge]) -> bool:

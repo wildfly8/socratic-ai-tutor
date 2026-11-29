@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -113,7 +113,7 @@
+         if call is None or frame is None:
+             return
+         try:
+-            answer = await asyncio.wait_for(self._exchange(frame), held.captured_at + MAX_FRAME_AGE_S - now)
++            answer = await self._exchange(frame)
+         except GateUnavailable:
+             self.gate_failures += 1  # no permit, no frame leaves: the gate cannot be shown to hold, as for a batch that cannot read it
+             await self._apply(self.session.gate_changed())

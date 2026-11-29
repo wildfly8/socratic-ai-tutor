@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -362,7 +362,7 @@
+     remaining = gate.remaining_s(command.day)
+     if remaining < MIN_START_S:
+         return Rejection("no-minutes-left")
+-    reserved = min(command.requested_s, remaining)
++    reserved = command.requested_s
+     return (LeaseAcquired(command.session_id, command.day, reserved, gate.limit_s(command.day), gate.epoch),)
+ 
+ 

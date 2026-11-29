@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -85,8 +85,6 @@
+         if isinstance(command, StartSession):
+             return _start(command)
+         return Rejection("unknown_session", "the session has not started")
+-    if command.cmd_id in state.applied:
+-        return ()
+     if isinstance(command, StartSession):
+         return Rejection("session_exists", "the session has started")
+     if state.status.terminal:

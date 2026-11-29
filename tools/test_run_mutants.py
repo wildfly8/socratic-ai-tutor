@@ -29,6 +29,35 @@ class DiscoverTest(unittest.TestCase):
                          ["KILLED", "SURVIVED", "BROKEN", "BROKEN", "BROKEN", "BROKEN"])
 
 
+class EvidenceFilesTest(unittest.TestCase):
+    """Only the test modules that carry an invariant's marker are collected for its mutants: a module that does not collect
+    in another context (a half-written build) must not stop every baseline."""
+
+    def write(self, root: Path, name: str, text: str) -> None:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_the_modules_that_mark_the_invariant_and_no_other(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "tests/unit/x/test_a.py", '@pytest.mark.invariant("ABC-I1", "unit")\ndef test_a(): ...\n')
+            self.write(root, "tests/property/x/test_b.py", "@pytest.mark.invariant( 'ABC-I1' , 'pt-step')\ndef test_b(): ...\n")
+            self.write(root, "tests/unit/y/test_c.py", '@pytest.mark.invariant("ABC-I10", "unit")\ndef test_c(): ...\n')  # a longer id
+            self.write(root, "tests/unit/y/test_d.py", "def broken(:\n")  # does not even parse, and is for no invariant of ours
+            self.write(root, "tests/unit/x/helper.py", 'invariant("ABC-I1"\n')  # not a test module
+            self.assertEqual(rm.evidence_files(root, "ABC-I1"), ["tests/property/x/test_b.py", "tests/unit/x/test_a.py"])
+            self.assertEqual(rm.evidence_files(root, "ABC-I10"), ["tests/unit/y/test_c.py"])
+            self.assertEqual(rm.evidence_files(root, "ZZZ-I9"), [])
+
+    def test_an_id_with_regex_characters_is_taken_literally(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write(root, "tests/unit/x/test_a.py", '@pytest.mark.invariant("AB.-I1", "unit")\n')
+            self.assertEqual(rm.evidence_files(root, "AB.-I1"), ["tests/unit/x/test_a.py"])
+            self.assertEqual(rm.evidence_files(root, "ABC-I1"), [])
+
+
 class EndToEndTest(unittest.TestCase):
     """A one-function project with one evidence test: a mutant that changes the answer is killed, one that does not survives."""
 
@@ -37,7 +66,9 @@ class EndToEndTest(unittest.TestCase):
         (root / "src" / "toy" / "__init__.py").write_text("")
         (root / "src" / "toy" / "core.py").write_text("def double(x):\n    return x * 2\n")
         (root / "tests").mkdir()
-        (root / "tests" / "conftest.py").write_text((rm.ROOT / "tests" / "conftest.py").read_text())
+        (root / "tests" / "__init__.py").write_text("")
+        for name in ("conftest.py", "pg.py"):  # the repository's own conftest loads `tests.pg` as a plugin
+            (root / "tests" / name).write_text((rm.ROOT / "tests" / name).read_text())
         (root / "tests" / "test_core.py").write_text(textwrap.dedent("""
             import pytest
             from toy.core import double

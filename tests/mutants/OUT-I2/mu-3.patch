@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/assessment.py
++++ b/src/arkacademy/outcomes/domain/assessment.py
+@@ -349,7 +349,7 @@
+     if isinstance(command, Repeat):
+         if state.phase is not Phase.AWAITING_RESPONSE or command.index != state.cursor:
+             return Rejection("nothing_to_repeat", "only the item being asked is repeated")
+-        if any(isinstance(move, Repeated) and move.index == command.index for move in state.moves):
++        if sum(1 for move in state.moves if isinstance(move, Repeated) and move.index == command.index) > 1:
+             return Rejection("repeat_used", "an item is repeated at most once")
+         return (Repeated(command.index, state.items[command.index].prompt, command.at),)
+     if isinstance(command, RecordResponse):

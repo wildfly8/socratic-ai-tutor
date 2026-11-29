@@ -1,0 +1,115 @@
+"""Child data that refuses to become text by accident (`009-platform` PLT-P1 S2, `004-family`: what is personal data).
+
+A transcript, a nickname, interests, a guardian's contact or a camera frame never reaches a log line, a span attribute
+or an exception message through `str()`, an f-string or a `%s`: those raise `ChildDataError`, `repr` shows only a size,
+and pickling is refused. Reading the value is one explicit call, `reveal()`, which a reviewer can grep for.
+"""
+
+from __future__ import annotations
+
+from typing import Any, NoReturn
+
+
+class ChildDataError(Exception):
+    """Child data was about to become text."""
+
+
+class ChildValue:
+    __slots__ = ("_value",)
+    _value: Any
+    _what = "child data"
+
+    def __init__(self, value: Any) -> None:
+        self._check(value)
+        object.__setattr__(self, "_value", value)
+
+    def _check(self, value: Any) -> None:  # overridden
+        raise NotImplementedError
+
+    def _size(self) -> str:
+        return f"size={len(self._value)}"
+
+    def reveal(self) -> Any:
+        return self._value
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("child data is immutable")
+
+    def __str__(self) -> str:
+        raise ChildDataError(f"{type(self).__name__} cannot be turned into text; reveal() it where it is needed")
+
+    def __format__(self, spec: str) -> str:
+        raise ChildDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} {self._size()}>"
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError(f"{type(self).__name__} is not serializable")
+
+    def __eq__(self, other: object) -> bool:
+        return type(other) is type(self) and bool(other._value == self._value)
+
+    def __hash__(self) -> int:
+        return hash((type(self).__name__, self._value))
+
+
+class _Text(ChildValue):
+    __slots__ = ()
+    _max = 2000
+
+    def _check(self, value: Any) -> None:
+        if not isinstance(value, str) or not value.strip() or len(value) > self._max:
+            raise ValueError(f"{self._what} is a non-empty text of at most {self._max} characters")
+
+
+class Transcript(_Text):
+    """What the child said, as recognized."""
+
+    __slots__ = ()
+    _what = "a transcript"
+
+
+class RedactedText(_Text):
+    """Text from which personal information has been removed; still the child's words."""
+
+    __slots__ = ()
+    _what = "redacted text"
+
+
+class Nickname(_Text):
+    __slots__ = ()
+    _what = "a nickname"
+    _max = 40
+
+
+class GuardianContact(_Text):
+    __slots__ = ()
+    _what = "a guardian's contact"
+    _max = 254
+
+
+class Interests(ChildValue):
+    __slots__ = ()
+    _what = "interests"
+
+    def _check(self, value: Any) -> None:
+        if not isinstance(value, tuple) or len(value) > 20 or not all(isinstance(i, str) and i.strip() for i in value):
+            raise ValueError("interests are at most twenty non-empty strings, in a tuple")
+
+    def _size(self) -> str:
+        return f"count={len(self._value)}"
+
+
+class Frame(ChildValue):
+    """One downscaled camera image (`010-vision` VIS-I2): never stored, never logged."""
+
+    __slots__ = ()
+    _what = "a frame"
+
+    def _check(self, value: Any) -> None:
+        if not isinstance(value, (bytes, bytearray)) or not value:
+            raise ValueError("a frame is non-empty bytes")
+
+    def _size(self) -> str:
+        return f"bytes={len(self._value)}"

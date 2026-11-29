@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/plan.py
++++ b/src/arkacademy/curriculum/domain/plan.py
+@@ -387,7 +387,7 @@
+     preapproved = {preapproval.text_hash for preapproval in preapprovals}
+     found: list[Problem] = []
+     for asset in content.assets:
+-        if asset.content_hash not in approved:
++        if asset.asset_id not in {approval.asset_id for approval in approvals}:
+             found.append(Problem("unapproved", asset.asset_id))
+         elif asset.language is Language.KO and asset.content_hash not in bilingual:
+             found.append(Problem("not_bilingual", asset.asset_id))

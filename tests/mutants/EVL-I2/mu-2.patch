@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/run.py
++++ b/src/arkacademy/evaluation/domain/run.py
+@@ -125,7 +125,7 @@
+     # --- commands ---------------------------------------------------------------------------------------------------
+ 
+     def decide(self, command: RecordAttempt | AttachScores | SignSafety | IssueVerdict) -> Decision:
+-        if self.verdict is not None:
++        if self.verdict is not None and not isinstance(command, IssueVerdict):
+             return Rejection("verdict_issued", "a verdict is final; nothing is recorded after it")
+         if isinstance(command, RecordAttempt):
+             if command.cell not in self.cells:

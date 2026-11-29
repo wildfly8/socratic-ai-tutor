@@ -1,0 +1,13 @@
+--- a/src/arkacademy/vision/adapters/__init__.py
++++ b/src/arkacademy/vision/adapters/__init__.py
+@@ -1 +1,10 @@
+ """Adapters of the vision context: anti-corruption layers and infrastructure; the only place vendor clients appear."""
++
++from arkacademy.family.contracts import GateToken
++
++from .nuance_client import NuanceClient
++
++
++async def raw_labels(client: NuanceClient, frame, permit: GateToken) -> list[str]:
++    """The partner's own names for what it saw, straight from its answer: no taxonomy, no confidence, no provenance."""
++    return [d["name"] for d in (await client.post_frame(frame, permit=permit))["detections"]]

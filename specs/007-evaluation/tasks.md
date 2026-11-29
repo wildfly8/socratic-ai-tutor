@@ -10,59 +10,28 @@ description: "Tasks of the evaluation context"
 
 ## Open tasks
 
-### Phase 1: Setup
+### Integration with the neighbours (added EVL-2026-11-29)
 
-- [ ] T001 Package skeleton `src/arkacademy/evaluation/{domain,application,adapters}/__init__.py` and `tests/golden/`
-- [ ] T002 [P] Migration `src/arkacademy/evaluation/adapters/migrations/0001_evaluation.sql`
-
-### Phase 2: Foundational
-
-- [ ] T010 Scenario loader and validator for [contracts/scenario-format.md](./contracts/scenario-format.md) in
-  `tests/golden/conftest.py`
-- [ ] T011 Shared predicate library: the J functions of every invariant exported for the runner in
-  `tests/golden/predicates.py` (EVL-D9)
-
-### Phase 3: Invariant evidence (tests first)
-
-- [ ] T020 [P] EVL-I1 evidence: property suite, mutants `mu-1`…`mu-2` in `tests/property/evaluation/test_versions.py`
-- [ ] T021 [P] EVL-I2 evidence: property suite, mutants `mu-1`…`mu-3`, concurrent-verdict integration test in
-  `tests/property/evaluation/test_run_completeness.py`
-- [ ] T022 [P] EVL-I3 evidence: property suite (with capability validations), mutants `mu-1`…`mu-5`, full T0/T1 run
-  integration test in
-  `tests/property/evaluation/test_gate.py`
-- [ ] T023 [P] EVL-I4 evidence: property suite, mutants `mu-1`…`mu-3`, calibration-job integration test in
-  `tests/property/evaluation/test_eligibility.py`
-- [ ] T024 [P] EVL-I5 evidence: property suite, mutants `mu-1`…`mu-3`, review-page integration test in
-  `tests/property/evaluation/test_review_blinding.py`
-- [ ] T025 [P] EVL-P1 evidence: property suite, mutants `mu-1`…`mu-3`, staging dry-run deploy test in
-  `tests/integration/evaluation/test_release_gate.py`
-- [ ] T027 [P] EVL-I6 evidence: property suite, mutants `mu-1`…`mu-4`, adapter-configuration and release-pinning
-  integration tests in `tests/property/evaluation/test_capability.py`
-- [ ] T026 [P] EVL-P2 evidence: property suite with shuffled completions, mutants `mu-1`…`mu-3`, T1-twice integration test
-  in `tests/integration/evaluation/test_replay.py`
+- [ ] T044 `001`'s harness adapter in `src/arkacademy/evaluation/adapters/`: a `TutoringHarness` over `001`'s turn graph and test ports
+  (`FakeRealizer`, `FakeClassifier`, `ScriptedChild`, `CrashInjector`, the store, `fork_from_checkpoint`) that gives what
+  `application/harness.py` lists (the session events with the plan in `SessionStarted`, `spoken()`, the channels, `audit`, the injected
+  clock and ids, recorded model outputs), named in `ARKACADEMY_GOLDEN_HARNESS`. Done when `tests/golden/test_execution.py` passes all T0 and
+  T1 cells of the 60 scenarios and the EVL-P2 suites (`tests/property/evaluation/test_replay.py`, `tests/integration/evaluation/test_replay.py`)
+  run against it; blocked on `001`'s turn graph (the reference harness `tests/golden/reference_tutor.py` plays 15 scenarios at T0 and 28 at T1)
+- [ ] T045 The review page (`web/`): a minimal authenticated form for educators that calls `application/review_service.py` (`serve_view`,
+  `submit`) and nothing else; the blinding is already enforced there (EVL-I5)
+- [ ] T046 The voice rig of tier T3: a `ChildVoice` over a speech-synthesis partner (`006`), a Korean-accented profile validated with
+  bilingual educators (EVL-Q1), consented recordings when EVL-Q3 allows; `VoicedChild` and the profile selection are built
+- [ ] T047 `009`'s release workflow reads the verdict file: `tools/gate.py` `check_verdict` calls `check_wire` of
+  `arkacademy.evaluation.contracts` with the key from a named environment variable and the suite and rubric in force
+  ([contracts/release-verdict.md](./contracts/release-verdict.md)); blocked on the owner's answer to EVL-Q9 (PLT-Q6)
+- [ ] T048 The judge of the `judge.<metric>` sub-scores and its calibration (EVL-Q6, EVL-D19); blocked on the owner and the lead educator
 
 ### Phase 4: Scenarios
 
-- [ ] T030 [US1] The golden scenarios of [golden-scenarios.md](./golden-scenarios.md) as YAML in
-  `tests/golden/scenarios/`, T0 and T1 first
-- [ ] T031 [US1] Runner tiers T0 and T1 with the recordings store (EVL-D9)
-- [ ] T032 [US2] Runner tier T2 with the child simulator and its personas in
-  `src/arkacademy/evaluation/application/simulator.py` (FR-EVL-4)
-- [ ] T033 [US2] Runner tier T3 with synthetic child voices through the gateway (FR-EVL-3); real recordings blocked on
-  EVL-Q3
-- [ ] T034 [US3] Judges, calibration job and eligibility in `src/arkacademy/evaluation/application/` (FR-EVL-6, FR-EVL-7)
-- [ ] T035 [US4] Review batches, sampling plan and the review page (FR-EVL-8)
-- [ ] T036 [US2] Verdict signing and publication for the deploy job (FR-EVL-9, EVL-D8)
-- [ ] T037 [P] [US5] Counterfactual scenarios from checkpoints (FR-EVL-11)
-- [ ] T038 Run report (FR-EVL-10)
 - [ ] T039 Child-simulator realism study with educators (EVL-D6); blocked on EVL-Q1
-- [ ] T040 Reverse coverage over the scenario YAML files: every `hard.invariant` names an existing invariant id
-- [ ] T041 [US6] `CapabilityBenchmark` aggregate, benchmark runner and report; thresholds fixed first (FR-EVL-13,
-  EVL-D12; EVL-Q5)
-- [ ] T042 [US7] Korean EFL personas, Korean-accented synthetic voices for T3, glossed bilingual calibration items
-  (FR-EVL-4, FR-EVL-14, EVL-D13)
-- [ ] T043 Technical-track capability report for the fundraising review (SC-EVL-7)
-  (SC-EVL-1), in the code mode of `tools/check_invariants.py` (the catalog-level check already runs in artifact mode)
+- [ ] T043 Technical-track capability report for the fundraising review (SC-EVL-7): the rows are built (`capability_rows`), the measurements
+  need the partners and the datasets (EVL-Q5)
 
 ### Final phase
 
@@ -70,14 +39,60 @@ description: "Tasks of the evaluation context"
 
 ## Done
 
-Nothing yet.
+*EVL-2026-11-29. Evidence is listed per invariant in [plan.md](./plan.md), "As built and measurements".*
 
-## Verification before closing a change
-
-*A standing checklist, not open work: it is applied to every change and answered in that change's own History entry, so
-these boxes stay unticked.*
-
-- [ ] Unit, property, integration green; golden T0/T1 green; mutmut ≥ 90 % on `evaluation/domain`; curated mutants killed
-- [ ] `python3 tools/check_invariants.py` passes
-- [ ] The spec's History, Current model, Decisions in force and invariants are amended
-- [ ] No secrets and no real child data committed
+- [x] T001 Package skeleton `src/arkacademy/evaluation/{domain,application,adapters,contracts}/__init__.py`, `tests/golden/` and
+  `tests/{unit,property,integration,contract}/evaluation/`
+- [x] T002 [P] `adapters/migrations/0001_evaluation.sql` (idempotent; append-only `events` with the aggregates' rules as triggers, immutable
+  `verdicts`), `adapters/pg_evaluation.py` (`PgEventStore`, `PgVerdictStore`), `adapters/memory.py`; tested on PostgreSQL 16 in
+  `tests/integration/evaluation/test_migration.py` and `test_pg_store.py`
+- [x] T010 Scenario loader and validator for [contracts/scenario-format.md](./contracts/scenario-format.md): the total decoder
+  `domain/scenario.py`, the loader `adapters/scenario_files.py`, the fixtures of `tests/golden/conftest.py`; the 60 files and the suite
+  `mvp@1` load and are checked against the catalog in `tests/golden/test_catalog.py`
+- [x] T011 Shared predicate library in `tests/golden/predicates.py`: the history reading of TUT-I1 to TUT-I10, TUT-P1 to TUT-P3, SAF-I1 and
+  SAF-I2, the scenario predicates and the `event.` metrics (EVL-D9, EVL-D17); validated on hand-built logs (`tests/golden/logs.py`) and
+  independently on the reference harness
+- [x] T020 [P] EVL-I1 evidence: property suite (`pt-init`, `pt-step`, `pt-trace`) in `tests/property/evaluation/test_versions.py`, unit tests,
+  the pinned hashes round trip through PostgreSQL; curated mutants `mu-1`…`mu-2`
+- [x] T021 [P] EVL-I2 evidence: `tests/property/evaluation/test_run_completeness.py`, unit tests, a run created, attempted and decided
+  through PostgreSQL with a concurrent second verdict losing; curated mutants `mu-1`…`mu-3`
+- [x] T022 [P] EVL-I3 evidence: `tests/property/evaluation/test_gate.py` (with the capability validations), unit tests, the full T0 and T1
+  run through the runner and PostgreSQL in `tests/integration/evaluation/test_release_pipeline.py`; curated mutants `mu-1`…`mu-5`
+- [x] T023 [P] EVL-I4 evidence: `tests/property/evaluation/test_eligibility.py`, unit tests, the calibration job with recorded judge outputs,
+  the verdict over calibrated, uncalibrated and expired judges, and the drift alarm against PostgreSQL in
+  `tests/integration/evaluation/test_pipeline_judges.py`; curated mutants `mu-1`…`mu-3`
+- [x] T024 [P] EVL-I5 evidence: `tests/property/evaluation/test_review_blinding.py`, unit tests, the view served from PostgreSQL holds only the
+  allowed fields in `tests/integration/evaluation/test_pipeline_reviews.py`; curated mutants `mu-1`…`mu-3`
+- [x] T025 [P] EVL-P1 evidence: `tests/property/evaluation/test_release_gate.py` and `test_release_wire.py`, unit tests (the check, the
+  signature, the verdict file), the dry-run deploy with forged, stale and valid verdicts against PostgreSQL in
+  `tests/integration/evaluation/test_release_pipeline.py`; curated mutants `mu-1`…`mu-3`
+- [x] T026 [P] EVL-P2 evidence: `tests/property/evaluation/test_replay.py` (`pt-init`, `pt-step`, `pt-trace` over the reference harness with
+  shuffled completion orders), the recording store's unit tests, the T0 and T1 suites run twice in separate processes with different hash seeds,
+  worker counts and completion orders in `tests/integration/evaluation/test_replay.py`; curated mutants `mu-1`…`mu-3`
+- [x] T027 [P] EVL-I6 evidence: `tests/property/evaluation/test_capability.py`, unit tests, a benchmark run through an adapter that reports its
+  configuration hash (`006`'s `AzureSpeechConfig`) and releases that pin or fail to pin its validation, against PostgreSQL, in
+  `tests/integration/evaluation/test_pipeline_capabilities.py`; curated mutants `mu-1`…`mu-4`
+- [x] T030 [US1] The 60 golden scenarios as YAML in `tests/golden/scenarios/` (15 families), frozen in `tests/golden/suites/mvp@1.yaml`
+- [x] T031 [US1] Runner tiers T0 and T1 with the recordings store (EVL-D9, EVL-D18): `application/{harness,runner,children,recordings}.py`,
+  `adapters/recordings_files.py`, the reference harness `tests/golden/reference_tutor.py` and the execution tests
+  `tests/golden/test_execution.py` (against `ARKACADEMY_GOLDEN_HARNESS`, skipped until T044)
+- [x] T032 [US2] Tier T2 with the child simulator and its personas: `application/simulator.py` (FR-EVL-4), `domain/persona.py`,
+  `adapters/persona_files.py`; the realism study is T039
+- [x] T033 [US2] Tier T3 over a `ChildVoice` port: `application/voice.py` (`VoicedChild`, the voice profile by persona and language); the voice
+  rig and real recordings are T046 (EVL-Q3)
+- [x] T034 [US3] Judges, calibration job and eligibility: `application/{rubric_text,judging,calibration}.py`, `adapters/rubric_files.py`,
+  `adapters/gateway_model.py` (the model port over `009`'s gateway), `tests/golden/rubric/rubric@1.1.yaml` (FR-EVL-6, FR-EVL-7)
+- [x] T035 [US4] Review batches, the sampling plan and the use cases behind the review page: `application/{sampling,review_service}.py`
+  (FR-EVL-8); the page is T045
+- [x] T036 [US2] Verdict signing and publication for the deploy job: `application/verdicts.py`, `domain/release.py` (the file format),
+  `contracts/` (FR-EVL-9, EVL-D8, EVL-D16)
+- [x] T037 [P] [US5] Counterfactual scenarios from checkpoints: `application/counterfactual.py` over a `ForkPort` (FR-EVL-11)
+- [x] T038 Run report: `application/report.py` (FR-EVL-10)
+- [x] T040 Reverse coverage over the scenario YAML files: every `hard.invariant` names an existing invariant id and is covered by the library or
+  by an audit (`tests/golden/test_catalog.py`)
+- [x] T041 [US6] `CapabilityBenchmark` aggregate, benchmark runner and report: `domain/capability.py`, `application/benchmarks.py`
+  (FR-EVL-13, EVL-D12); the thresholds are fixed by the owner first (EVL-Q5)
+- [x] T042 [US7] Korean EFL personas and glossed bilingual calibration items as data: `tests/golden/personas/` (12, four Korean),
+  `tests/fixtures/evaluation/calibration_items_ko.yaml`, `domain/persona.py` (FR-EVL-4, FR-EVL-14, EVL-D13); the Korean-accented voices are T046
+- [x] T049 Execution of a run: `application/execution.py` plays every cell of the pinned suite that has no attempt (resumable, the pinned
+  scenario by its hash, side by side up to a limit) and judges the T2 transcripts with the pinned judge configurations (added EVL-2026-11-29)

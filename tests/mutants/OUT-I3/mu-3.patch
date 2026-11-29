@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/enrollment.py
++++ b/src/arkacademy/outcomes/domain/enrollment.py
+@@ -296,7 +296,7 @@
+     if enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:
+         raise RegisterLogError()
+     if isinstance(event, Withdrawn):
+-        changed = replace(enrollment, status=EnrollmentStatus.WITHDRAWN, ended_at=event.at, withdrawn_reason=event.reason)
++        changed = replace(enrollment, status=EnrollmentStatus.WITHDRAWN, ended_at=event.at, withdrawn_reason=event.reason, arm="B" if enrollment.arm == "A" else "A")
+     elif isinstance(event, DelayWindowOpened) and enrollment.window_opened_at is None:
+         changed = replace(enrollment, window_opened_at=event.at)
+     elif isinstance(event, EnrollmentCompleted) and enrollment.window_opened_at is not None:

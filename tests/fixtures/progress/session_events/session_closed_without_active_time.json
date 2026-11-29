@@ -1,0 +1,17 @@
+{
+  "description": "SessionClosed@v1 as 001's contract documents it today, with no active time: dropped, never guessed (LRN-Q3).",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0103",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionClosed@v1",
+    "at": "2027-01-18T05:40:00+00:00",
+    "payload": {
+      "status": "Completed"
+    }
+  },
+  "expect": {
+    "dropped": "missing_active_time"
+  }
+}

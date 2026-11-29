@@ -1,0 +1,27 @@
+# GS-LEARN-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-LEARN-02
+version: 1
+family: LEARN
+tiers: [T0, T1]
+learner:
+  persona: knows-not-word
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Big?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Scared?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Sad?', t0_class: Incorrect, intend: wrong_answer}
+- {await: Reveal}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- {invariant: TUT-I7}
+- predicate: outcome_is
+  args: {item: brave, kind: Elicit, outcome: Revealed}
+- predicate: learned_set
+  args:
+    words: []

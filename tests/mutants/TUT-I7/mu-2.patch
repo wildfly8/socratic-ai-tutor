@@ -1,0 +1,12 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -319,7 +319,8 @@
+         return replace(s, q=None, resolutions=resolutions)
+     introduced = s.introduced | {e.o} if e.kind is StepKind.ELICIT else s.introduced
+     if e.outcome is OutcomeKind.REVEALED:  # `phase` and the prompt are the `Reveal`'s: the echo is awaited
+-        return replace(s, q=None, introduced=introduced, resolutions=resolutions)
++        return replace(s, q=None, introduced=introduced, resolutions=resolutions,
++                       learned=s.learned | {e.o} if e.kind is StepKind.CHECK else s.learned)
+     independent = e.kind is StepKind.CHECK and e.hint == 0 and e.grade is Grade.CONFIDENT
+     return replace(s, q=None, introduced=introduced, resolutions=resolutions, phase=READY, cursor=s.cursor + 1,
+                    learned=s.learned | {e.o} if independent else s.learned)

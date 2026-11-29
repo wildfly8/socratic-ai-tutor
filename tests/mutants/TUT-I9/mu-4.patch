@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -270,7 +270,7 @@
+     change none of that."""
+     if e.cmd_id in s.applied:
+         return replace(s, version=s.version + 1)
+-    active = s.active + _elapsed(s, e.at, isinstance(e, SessionResumed))
++    active = s.active + (_ZERO if isinstance(e, MoveCommitted) else _elapsed(s, e.at, isinstance(e, SessionResumed)))
+     return replace(s, version=s.version + 1, applied=s.applied | {e.cmd_id}, seq=s.seq + 1, last_now=e.at, active=active)
+ 
+ 

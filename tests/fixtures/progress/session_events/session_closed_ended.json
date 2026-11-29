@@ -1,0 +1,23 @@
+{
+  "description": "A lesson the child stopped.",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0102",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionClosed@v1",
+    "at": "2027-01-18T05:40:00+00:00",
+    "payload": {
+      "status": "Ended",
+      "reason": "ChildStopped",
+      "active_s": 125
+    }
+  },
+  "expect": {
+    "lesson": {
+      "completed": false,
+      "active_seconds": 125,
+      "local_day": "2027-01-18"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/adapters/family_gate.py
++++ b/src/arkacademy/vision/adapters/family_gate.py
+@@ -78,6 +78,8 @@
+                 token = await asyncio.wrap_future(ready)
+             except Exception as problem:  # a cancellation is not an Exception and passes through
+                 raise GateUnavailable(UNAVAILABLE) from problem
++            release.set()
++            await asyncio.to_thread(holder.join, self._max_hold_s)  # the share lock is given back before the call
+             yield token
+         finally:
+             release.set()

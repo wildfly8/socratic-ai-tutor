@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/output_checks.py
++++ b/src/arkacademy/safety/domain/output_checks.py
+@@ -101,6 +101,6 @@
+     for name, check in CHECKS if checks is None else checks:
+         try:
+             records.append(check(text, ctx, policy))
+-        except Exception:  # noqa: BLE001  (a check that raises is an error record: it never passes and is never skipped, SAF-I2)
+-            records.append(CheckRecord(name, Outcome.ERROR, "exception"))
++        except Exception:  # noqa: BLE001
++            continue  # MUTANT: a check that raises is skipped
+     return tuple(records)

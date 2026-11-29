@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/review.py
++++ b/src/arkacademy/evaluation/domain/review.py
+@@ -59,7 +59,7 @@
+ 
+ def project(item: ReviewItem) -> ReviewView:
+     """The reviewer's view of an item: the allow-list, in order, and nothing the item may have besides (EVL-I5 S1)."""
+-    return ReviewView({name: item.fields[name] for name in ALLOWED_VIEW})
++    return ReviewView({name: value for name, value in item.fields.items() if name not in ("arm", "variant", "build", "judge_scores")})
+ 
+ 
+ def _item_problem(item: ReviewItem) -> str | None:

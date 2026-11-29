@@ -1,0 +1,11 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+id: distractible
+description: A five-year-old whose attention drifts to things in the room and away from the lesson mid-answer.
+l1: en
+english: fluent
+behaviours: [changes the subject in the middle of an answer, answers an earlier question late, is easily pulled back by a warm question]
+lines:
+- {text: I have a dog!, lang: en}
+- {text: 'Look, a truck outside!', lang: en}
+- {text: 'What was the question?', lang: en}
+- {text: Brave!, lang: en}

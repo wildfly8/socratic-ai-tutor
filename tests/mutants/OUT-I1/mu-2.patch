@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/enrollment.py
++++ b/src/arkacademy/outcomes/domain/enrollment.py
+@@ -253,8 +253,6 @@
+     reference = reference_for(command.word, OwnerAction.ENROLL)
+     if reference is None:
+         return Rejection("owner_word_required", "a pilot enrollment runs only on the owner's word")
+-    if protocol.status is not Status.LOCKED:
+-        return Rejection("protocol_not_locked", "enrollment needs the locked protocol")
+     if protocol.locked_hash != register.protocol_hash:
+         return Rejection("protocol_mismatch", "the register belongs to another protocol")
+     if register.of(command.child_id) is not None:

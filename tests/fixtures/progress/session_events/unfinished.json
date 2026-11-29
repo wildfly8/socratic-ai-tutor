@@ -1,0 +1,26 @@
+{
+  "description": "A question that was open when the lesson ended: no evidence (it is not published, but must be safe if it arrives).",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0008",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v1",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-8",
+      "objective": {
+        "item_id": "item-brave",
+        "version": 3
+      },
+      "kind": "Check",
+      "step": 9,
+      "outcome": "Unfinished",
+      "hint": 1,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "dropped": "no_evidence"
+  }
+}

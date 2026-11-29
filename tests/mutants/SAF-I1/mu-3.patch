@@ -1,0 +1,13 @@
+--- a/src/arkacademy/safety/domain/verdict.py
++++ b/src/arkacademy/safety/domain/verdict.py
+@@ -257,7 +257,9 @@
+     def append(self, verdict: Verdict) -> VerdictStore | Rejection:
+         if any(known.id == verdict.id for known in self.verdicts):
+             return Rejection("duplicate_verdict_id", "a verdict with this id exists")
+-        return VerdictStore((*self.verdicts, verdict))
++        key = (verdict.direction, verdict.text_hash, verdict.policy_version)
++        kept = tuple(v for v in self.verdicts if (v.direction, v.text_hash, v.policy_version) != key)
++        return VerdictStore((*kept, verdict))  # MUTANT: a re-check replaces the earlier verdict in place
+ 
+     def get(self, verdict_id: str) -> Verdict | None:
+         return next((v for v in self.verdicts if v.id == verdict_id), None)

@@ -1,0 +1,12 @@
+--- a/src/arkacademy/safety/domain/incident.py
++++ b/src/arkacademy/safety/domain/incident.py
+@@ -264,8 +264,7 @@
+     if isinstance(command, RaiseSeverity):
+         if _settled(state):
+             return Rejection("already_reviewed", "the incident was reviewed")
+-        if command.severity < state.severity:
+-            return Rejection("severity_cannot_decrease", "severity only goes up")
++        # MUTANT: a smaller severity lowers the incident's
+         if command.severity == state.severity:
+             return ()
+         return (SeverityRaised(command.severity, command.at),)

@@ -1,0 +1,13 @@
+{
+  "ark_lesson_id": "ARK-DEMO-0007",
+  "level": "pilot-1",
+  "age": 5,
+  "word": "brave",
+  "definition": "Trying even when you feel scared.",
+  "sentences": ["The brave bird crossed the river.", "She was brave at the doctor."],
+  "story": "A little bird was scared. It tried anyway.",
+  "picture": "cards/brave.png",
+  "korean_gloss": "무서워도 해 보는 마음이에요.",
+  "terms": "Ark Academy proprietary (invented fixture)",
+  "teacher_notes": "internal note that must not cross into the published language"
+}

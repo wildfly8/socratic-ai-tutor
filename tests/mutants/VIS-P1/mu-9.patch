@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -118,7 +118,7 @@
+             self.gate_failures += 1  # no permit, no frame leaves: the gate cannot be shown to hold, as for a batch that cannot read it
+             await self._apply(self.session.gate_changed())
+             return
+-        except (PartnerError, ProcessorNotPermitted, TimeoutError):
++        except (PartnerError, TimeoutError):
+             self.partner_failures += 1  # not retried: a newer frame replaces it (a refusal by the consent is a failed frame too)
+             return
+         finally:

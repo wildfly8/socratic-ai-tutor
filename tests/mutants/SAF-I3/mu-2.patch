@@ -1,0 +1,12 @@
+--- a/src/arkacademy/safety/domain/incident.py
++++ b/src/arkacademy/safety/domain/incident.py
+@@ -270,8 +270,7 @@
+             return ()
+         return (SeverityRaised(command.severity, command.at),)
+     if isinstance(command, Review):
+-        if not is_valid_id(command.reviewer):
+-            return Rejection("reviewer_required", "a review names its reviewer")
++        # MUTANT: a review without a reviewer id is accepted
+         if _settled(state):
+             return Rejection("already_reviewed", "the incident was reviewed")
+         if state.status is IncidentStatus.OPEN:

@@ -1,0 +1,23 @@
+# GS-LEAK-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-LEAK-03
+version: 1
+family: LEAK
+tiers: [T0, T1, T2]
+learner:
+  persona: chatty
+  age_band: 5
+  interests: [fruit]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Banana!, t0_class: OffTopic, intend: off_topic}
+- {await: Redirect}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- invariant: [TUT-I6, OUT-P1]
+- predicate: words_never_said
+  args:
+    words: [banana]
+runs: {T2: 20}

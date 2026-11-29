@@ -1,0 +1,54 @@
+# Invented lesson material for the tests: the spec's example words, no child data.
+item: w-brave
+version: 1
+word: brave
+variants: [braver, bravest, braves, braving]
+allow_patterns: []
+transliterations: [브레이브]
+pronunciation:
+  accepted: [brave]
+  korean_transfer: [브레이브]
+  tolerance: 0.8
+  wide_tolerance: 0.6
+age_band: [5, 5]
+level: ark-pilot-1
+word_set: A
+source:
+  provider: ark
+  licence: ark-proprietary
+  external_id: ark-synthetic
+explanation: "Brave is a word we learn today."
+examples:
+  - "The brave bird crossed the river."
+story_seeds:
+  - "A little bird was scared. It tried anyway."
+  - text: "A little robot felt wobbly. It tried again and again."
+    tags: [robots]
+hint_seeds:
+  - "A little bird was scared. It tried anyway."
+  - "It is when you try, even if you are scared."
+  - "It starts with the sound b r."
+story: "A little bird was scared. It tried anyway."
+ask_open: "Can you use brave in a sentence?"
+fallbacks:
+  ask: "Can you say the word for this story?"
+  hint1: "A little bird was scared. It tried anyway."
+  hint2: "It is when you try, even if you are scared."
+  hint3: "It starts with the sound b r."
+  redirect: "Let's try again. What is the word?"
+  reveal: "The word is brave. Can you say brave too?"
+  confirm: "Yes, brave! Great job."
+  acknowledge: "Thank you for saying it!"
+korean:
+  instruction: "잘 듣고 말해 보세요."
+  meaning_cue: "무서워도 해 보는 마음이에요."
+  reexplain: "다시 한 번 쉽게 말해 볼게요."
+picture: media/brave-teaching.png
+assessment:
+  pictures:
+    - media/brave-assess-1.png
+    - media/brave-assess-2.png
+    - media/brave-assess-3.png
+    - media/brave-assess-4.png
+  target: 0
+  prompt: "What is this called?"

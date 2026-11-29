@@ -1,0 +1,33 @@
+{
+  "description": "A Check answered with no hint and a confident grade: independent recall.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0003",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v1",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-3",
+      "objective": {
+        "item_id": "item-brave",
+        "version": 3
+      },
+      "kind": "Check",
+      "step": 9,
+      "outcome": "Correct",
+      "grade": "Confident",
+      "hint": 0,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "evidence": {
+      "kind": "recall",
+      "outcome": "independent",
+      "item_id": "item-brave",
+      "item_version": 3,
+      "local_day": "2027-01-18"
+    }
+  }
+}

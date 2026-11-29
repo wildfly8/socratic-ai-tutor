@@ -1,0 +1,92 @@
+{
+  "about": "Synthetic partner response shapes in the neutral payload of arkacademy.vision.domain.observation. No image and no real child: invented numbers only. Nuance Lab's real response shape is unknown until VIS-Q1; when it is known, recorded responses (of adult actors' recordings, VIS-Q2) are added here beside these and the adapter maps them into this shape. Used by GS-VIS-01.",
+  "lesson_words": ["ball", "apple", "brave"],
+  "cases": [
+    {
+      "id": "gaze-and-confused",
+      "about": "the owner's example: a mental-state label is dropped, an observable behaviour is published",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 3.0,
+                  "detections": [{"name": "confused", "score": 0.81}, {"name": "gaze_off_screen", "score": 0.7}]},
+      "published": [["gaze_off_screen", 0.7, null]],
+      "dropped": 1
+    },
+    {
+      "id": "every-observable-behaviour",
+      "about": "all six behaviours of the taxonomy, an object with a word of the lesson",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 4.5,
+                  "detections": [{"name": "face", "score": 0.99}, {"name": "gaze_off_screen", "score": 0.4},
+                                 {"name": "hand_raised", "score": 0.6}, {"name": "pointing_at_screen", "score": 0.55},
+                                 {"name": "object", "score": 0.9, "object": "ball"}, {"name": "speaking", "score": 0.0}]},
+      "published": [["face_present", 0.99, null], ["gaze_off_screen", 0.4, null], ["hand_raised", 0.6, null],
+                    ["pointing_at_screen", 0.55, null], ["object_shown", 0.9, "ball"], ["speaking_visible", 0.0, null]],
+      "dropped": 0
+    },
+    {
+      "id": "only-minds",
+      "about": "affect, mental-state and trait labels only: nothing is published, everything is counted",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 5.0,
+                  "detections": [{"name": "bored", "score": 0.9}, {"name": "happy", "score": 0.8}, {"name": "attentive", "score": 0.7},
+                                 {"name": "frustrated", "score": 0.6}, {"name": "clever", "score": 0.5}]},
+      "published": [],
+      "dropped": 5
+    },
+    {
+      "id": "an-object-that-is-not-a-word-of-the-lesson",
+      "about": "an object label outside the lesson's word list never becomes an observation",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 6.0,
+                  "detections": [{"name": "object", "score": 0.95, "object": "cat"}, {"name": "object", "score": 0.95},
+                                 {"name": "object", "score": 0.8, "object": "apple"}]},
+      "published": [["object_shown", 0.8, "apple"]],
+      "dropped": 2
+    },
+    {
+      "id": "malformed-confidences",
+      "about": "a missing, textual, boolean, null or out-of-range score drops the detection; nothing is defaulted",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 7.0,
+                  "detections": [{"name": "face"}, {"name": "face", "score": "0.9"}, {"name": "face", "score": true},
+                                 {"name": "face", "score": null}, {"name": "face", "score": 1.3}, {"name": "face", "score": -0.2},
+                                 {"name": "face", "score": 0.5}]},
+      "published": [["face_present", 0.5, null]],
+      "dropped": 6
+    },
+    {
+      "id": "detections-that-are-not-detections",
+      "about": "items of the wrong type inside the list are dropped one by one",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 8.0,
+                  "detections": [5, "face", null, ["face", 0.9], {"name": ["face"], "score": 0.9}, {"name": "face", "score": 0.9}]},
+      "published": [["face_present", 0.9, null]],
+      "dropped": 5
+    },
+    {
+      "id": "extra-interpretive-fields-are-ignored",
+      "about": "an emotion beside the detections is not read at all",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 9.0, "emotion": "confused", "score": 0.81,
+                  "summary": "the child seems bored",
+                  "detections": [{"name": "face", "score": 0.9, "emotion": "sad"}]},
+      "published": [["face_present", 0.9, null]],
+      "dropped": 0
+    },
+    {
+      "id": "no-provenance",
+      "about": "without a partner, a model version or a frame time nothing can be published, whatever was seen",
+      "payload": {"partner": "", "model_version": "m-2027-01", "frame_time": 10.0,
+                  "detections": [{"name": "face", "score": 0.9}, {"name": "hand_raised", "score": 0.9}]},
+      "published": [],
+      "dropped": 2
+    },
+    {
+      "id": "nothing-seen",
+      "about": "an empty answer is a valid answer",
+      "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 11.0, "detections": []},
+      "published": [],
+      "dropped": 0
+    }
+  ],
+  "contract_violations": [
+    {"id": "emotion-without-detections", "about": "the CTI's payload: no detections list at all", "payload": {"emotion": "confused", "score": 0.81}},
+    {"id": "detections-not-a-list", "about": "a mapping where a list is expected", "payload": {"detections": {"face": 0.9}}},
+    {"id": "a-list-at-the-top", "about": "the answer itself is not a mapping", "payload": [{"name": "face", "score": 0.9}]},
+    {"id": "text", "about": "the answer is text", "payload": "confused"},
+    {"id": "null", "about": "the answer is null", "payload": null}
+  ]
+}

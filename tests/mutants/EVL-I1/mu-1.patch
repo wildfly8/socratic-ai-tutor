@@ -1,0 +1,15 @@
+--- a/src/arkacademy/evaluation/domain/artifacts.py
++++ b/src/arkacademy/evaluation/domain/artifacts.py
+@@ -101,7 +101,11 @@
+ 
+     def decide(self, command: Edit | Freeze) -> Decision:
+         if isinstance(command, Edit):
+-            if self.status is ArtifactStatus.FROZEN:
++            if self.status is ArtifactStatus.FROZEN and not (
++                self.ref.kind is ArtifactKind.RUBRIC and isinstance(command.content, dict)
++                and {k: v for k, v in self.value.items() if k != "anchors"}
++                == {k: v for k, v in command.content.items() if k != "anchors"}
++            ):
+                 return Rejection("frozen", "a frozen version is never edited; fork a new draft")
+             problem = _content_problem(command.content)
+             if problem is not None:

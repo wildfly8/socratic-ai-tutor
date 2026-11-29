@@ -1,6 +1,6 @@
 # Rubric v1.1 (layer 2), proposed for educator ratification
 
-**Owner**: `007-evaluation` · **Status**: proposed (EVL-Q2) · **Last amended**: 2026-11-27 (EVL-2026-11-27 b)
+**Owner**: `007-evaluation` · **Status**: proposed (EVL-Q2) · **Last amended**: 2026-11-29 (EVL-2026-11-29: the anchors as data, the as-built judge protocol)
 
 Five criteria, each scored 1–4 per transcript against behavioural anchors, plus one sub-item scored per graded question.
 The same rubric is used by educators and by LLM judges. Anchors are behaviours, not wordings: many different lessons can
@@ -96,3 +96,19 @@ Weekly in the pilot: all safety-flagged lessons, a 10 % random sample stratified
 ≤ 2 on any criterion. Reviewers (Ark Academy's teachers, at least one bilingual per batch) see a blinded view
 (transcript, target word, age band, English level); 20 % of items are double-coded;
 Krippendorff's α ≥ 0.67 per criterion before labels are used; differences of more than one level are adjudicated.
+
+## As built (EVL-2026-11-29)
+
+* The anchors above are the data file `tests/golden/rubric/rubric@1.1.yaml` (five criteria, four anchored levels each, optional exemplars):
+  the educators own those words (EVL-Q2). `application/rubric_text.py` builds each judge's system prompt from it (the role, one criterion with
+  its anchors and exemplars, the output contract); the SHA-256 of that text is the `prompt_hash` of the judge configuration, so a changed word is
+  a changed configuration that must be calibrated again (EVL-I4). No exemplar excerpts are shipped: the educators supply them (EVL-Q8), and
+  until then a prompt holds the anchors alone.
+* The judge's user turn (`application/judging.py`) is the redacted transcript with turn ids, speaker and move labels, the target word, the age
+  band and the learner's English level, Korean turns as written with their gloss; it has no field for the build, the variant or the arm.
+  A score is valid only with at least one evidence turn id that is a turn of this transcript (asked once more if not); `k` samples are
+  aggregated by the lower median and a range of two levels or more flags the item for an educator; pairwise comparisons are asked in both
+  orders and an order-dependent preference is a tie, flagged.
+* The calibration report (`application/calibration.py`) carries what the protocol asks to be reported at each calibration: kappa, the recall of
+  failures for criterion 5, the correlation of the judged score with the transcript's length, the judge-educator gap, and the share of
+  Korean EFL items (a warning below 30 %). The sub-scores `judge.<metric>` of the catalog have no judge yet (EVL-Q6, EVL-D19).

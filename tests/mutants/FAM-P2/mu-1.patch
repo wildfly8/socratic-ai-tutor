@@ -1,0 +1,19 @@
+--- a/src/arkacademy/family/contracts/processors.py
++++ b/src/arkacademy/family/contracts/processors.py
+@@ -58,15 +58,7 @@
+     """The entry's identity: a SHA-256 over its content (endpoints and categories as sets), so that a change of any field,
+     and only a change of content, makes a different entry. It reads the six fields and nothing else, so an object of another
+     class with the same fields (the stand-in that `006-voice` carries until it imports this one) has the same identity."""
+-    content = {
+-        "v": 1,
+-        "processor": entry.processor,
+-        "legal_entity": entry.legal_entity,
+-        "region": entry.region,
+-        "endpoints": sorted(set(entry.endpoints)),
+-        "purpose": entry.purpose,
+-        "data_categories": sorted(set(entry.data_categories)),
+-    }
++    content = {"v": 1, "processor": entry.processor}
+     encoded = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+     return hashlib.sha256(encoded).hexdigest()
+ 

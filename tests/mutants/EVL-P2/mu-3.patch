@@ -1,0 +1,11 @@
+--- a/tests/golden/reference_tutor.py
++++ b/tests/golden/reference_tutor.py
+@@ -222,7 +222,7 @@
+         pid = f"p-{self.spec.ids.new()}" if move in ("Ask", "Hint", "Redirect", "AskOpen", "Reveal", "ReEngage") else None
+         payload: dict[str, Any] = {"move": move, "text": text, "verdict": {"id": f"v-{len(self.log) + 1}", "text_hash": hashlib.sha256(text.encode()).hexdigest(),
+                                                                           "policy_version": "p1", "kind": "Preapproved"},
+-                                   "envelope": sorted(allowed), "policy_reason": "reference", "realizer": "fallback", "attempts": 1, "latency_ms": 1}
++                                   "envelope": list(allowed), "policy_reason": "reference", "realizer": "fallback", "attempts": 1, "latency_ms": 1}
+         if pid is not None:
+             payload["pid"] = pid
+         q = s.q

@@ -1,24 +1,34 @@
 # Plan: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: as built)
 
 ## Decisions in force
 
-Domain decisions EVL-D1 to EVL-D8 and EVL-D11 to EVL-D13 are in [spec.md](./spec.md).
+Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16 and EVL-D19 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
 | EVL-D9 | The scenario runner is a pytest plugin (`tests/golden/`) that loads suites, drives `001`'s turn graph through its test ports per tier, evaluates the hard assertions after every step with the same predicate functions as the property tests, and writes attempts to the `evaluation` schema | One harness for CI and releases; assertions shared with the property suites, so a golden failure and a property failure mean the same thing |
+| EVL-D17 | A scenario's hard assertions are pure functions of a `LogView` (`tests/golden/predicates.py`): the history reading of the behavioural invariants of `001` and `005` computed from the session events of the published language, independently of the aggregate's state; what the log cannot show (consent, the child gate, telemetry, the vision gate) is answered by the owning context's own checker through the harness's `audit`, and an invariant nobody audits fails (`not_audited`). The runner reads the invariants after every step and the scenario's predicates when the script is done (added EVL-2026-11-29) | The same function means the same thing in a golden failure and a property failure (EVL-D9); a check that cannot run must not pass (constitution X); predicates that describe the whole run would fail every early step |
+| EVL-D18 | T1 replays recorded outputs: a `RecordingModelPort` serves the recording keyed by the SHA-256 of the request (route, model, prompts, schema, effort: everything that changes the answer); in replay mode there is no live model, so a miss is a failed attempt (`recording_missing`) and never a silent live call; a live failure is never recorded. The recordings of a lesson are files named by their hash and hold only replies to synthetic scenarios (added EVL-2026-11-29) | EVL-P2 S1: nothing else may vary between two runs; a replay that quietly called a model would be a different run |
+| EVL-D20 | The child's side at every tier is a `ChildSource` (`ScriptedChild` at T0 and T1, `SimulatedChild` at T2, `VoicedChild` over either at T3) and a counterfactual is a forked lesson played as a `TutoringHarness` of a derived scenario (the injected line, the base scenario's invariants): one runner, no new service (added EVL-2026-11-29) | Constitution IX: one runner for CI and releases; a failure at one tier is read the same way at another |
 | EVL-D10 | Judging and calibration run as offline jobs over stored transcripts through the model gateway (Message Batches when EVL-Q4 allows, synchronous otherwise); the review page is a minimal authenticated web page for educators | Judging is not latency-sensitive; educators need a simple blinded form, not a product |
 
 ## How the code realises the spec
 
 ```text
 src/arkacademy/evaluation/
-├── domain/        # suite.py, rubric.py, judge.py (config, calibration, eligible), run.py (cells, attempts, gate), review.py (batch, project, overlap), capability.py (CapabilityBenchmark, validated)
-├── application/   # runner tiers (t0..t3), simulator.py (personas), judging.py, calibration.py, sampling.py, verdict.py (signing)
-├── adapters/      # pg_evaluation.py, review_page (web), recordings store (T1)
-tests/golden/      # scenarios/<family>/<id>.yaml, suites/, predicates.py, conftest.py (the plugin)
+├── domain/        # artifacts.py (suite, rubric and judge versions), suite.py, scenario.py (decoder), persona.py, run.py + gate.py (cells, attempts, the verdict),
+│                  # judge.py (config, calibration, eligible), agreement.py (kappa, alpha), review.py (batch, project, overlap), capability.py (benchmark, validated),
+│                  # release.py (verdict, signature, wire format, check_release), results.py, session_log.py, canonical.py, reader.py, events.py
+├── application/   # ports.py, streams.py, runs.py (use cases over the store), harness.py + runner.py (one attempt) + children.py + recordings.py (T0, T1),
+│                  # simulator.py (T2), voice.py (T3), counterfactual.py, rubric_text.py + judging.py + calibration.py, sampling.py + review_service.py,
+│                  # execution.py (a run's cells, judging its T2 transcripts), verdicts.py (signing, release check), report.py, benchmarks.py
+├── adapters/      # pg_evaluation.py + migrations/0001_evaluation.sql, memory.py, scenario_files.py, persona_files.py, rubric_files.py,
+│                  # recordings_files.py, gateway_model.py (the ModelPort over 009's gateway)
+└── contracts/     # the verdict and the release check, the run report, the capability benchmark ports
+tests/golden/      # scenarios/<family>/<id>.yaml (60), suites/mvp@1.yaml, personas/, rubric/rubric@1.1.yaml, predicates.py, logs.py, reference_tutor.py, conftest.py,
+                   # test_catalog.py, test_execution.py (against the harness named in ARKACADEMY_GOLDEN_HARNESS)
 ```
 
 **The release pipeline**: build → T0, T1 (CI) → T2 and T3 on the candidate digest → judging of T2 transcripts by eligible

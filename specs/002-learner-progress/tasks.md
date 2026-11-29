@@ -10,50 +10,98 @@ description: "Tasks of the learner progress context"
 
 ## Open tasks
 
-### Phase 1: Setup
+The consumer, the stores and the reports are built and tested here; what is left needs a service that does not exist yet (the
+relay and the database of `009`, the gate and the portal of `004`), an amendment of another context, or an owner's decision.
 
-- [ ] T001 Package skeleton `src/arkacademy/progress/{domain,application,adapters,contracts}/__init__.py`
-- [ ] T002 [P] Migration `src/arkacademy/progress/adapters/migrations/0001_progress.sql`: `evidence` (unique
-  `(learner_id, event_id)`), `word_state`, `processed_events` (unique `event_id`)
-
-### Phase 2: Foundational
-
-- [ ] T010 Hypothesis strategies for evidence records and evidence sets in `tests/property/progress/strategies.py`
-
-### Phase 3: Invariant evidence (tests first)
-
-- [ ] T020 [P] LRN-I1 evidence: `pt-init`, `pt-step`, `pt-trace` (permutation and duplication), mutants `mu-1`…`mu-4`,
-  unit and integration tests in `tests/property/progress/test_fold.py`, `tests/integration/progress/test_evidence_store.py`
-- [ ] T021 [P] LRN-I2 evidence: property suite with unverified recalls, mutants `mu-1`…`mu-4`, unit tests in
-  `tests/property/progress/test_mastery.py`
-- [ ] T022 [P] LRN-I3 evidence: property suite, mutants `mu-1`…`mu-3`, due-query integration test in
-  `tests/property/progress/test_schedule.py`
-- [ ] T024 [P] LRN-I4 evidence: property suite (render and recompute), mutants `mu-1`…`mu-4`, unit tests (templates,
-  unverified recall), integration (repeatable-read rendering, nightly re-render audit, guardian-only endpoint) in
-  `tests/property/progress/test_reports.py`, `tests/integration/progress/test_reports.py`
-- [ ] T023 [P] LRN-P1 evidence: protocol property suite with duplicated and reordered deliveries, crashes, revocations and
-  deletions; mutants `mu-1`…`mu-3`; integration tests (consumer kill, revoke race, redelivery after purge) in
-  `tests/integration/progress/test_evidence_delivery.py`
-
-### Phase 4: Scenarios
-
-- [ ] T030 [US1] `LearnerProgress`, `F`, `ApplyEvidence`, `Purge` in `src/arkacademy/progress/domain/progress.py`
-  (FR-LRN-2, FR-LRN-3)
-- [ ] T031 [US3] Consumer with gate lock in `src/arkacademy/progress/application/consumer.py` (FR-LRN-1, LRN-D5)
-- [ ] T032 [US4] `due_reviews` in `src/arkacademy/progress/application/queries.py` (FR-LRN-4)
-- [ ] T033 [US5] Progress view route and screen in `web/`, the weekly report snapshot and its Korean and English templates
-  in `src/arkacademy/progress/application/reports.py` (FR-LRN-6, FR-LRN-7, LRN-D6, LRN-D7; wording LRN-Q2)
-- [ ] T035 [US6] Unverified recall in the fold (keeps box and state) and in intake (FR-LRN-3, LRN-D2)
-- [ ] T034 Purge on `family.deletion` (FR-LRN-5)
-
-### Final phase
-
-- [ ] T090 Nightly outbox-versus-processed audit (SC-LRN-2)
-- [ ] T091 Nightly report re-render audit (SC-LRN-4)
+- [ ] T036 Wire the consumer into the service: register `EvidenceConsumer.handle` with the outbox relay of `009` (FR-PLT-10)
+  for the topics `tutoring.evidence` and `tutoring.lifecycle`, and `ProgressPurgeTarget` into the deletion manifest of `004`'s
+  `PurgeService`; grant the application role (`arkacademy_app`) what it needs on the schema `progress` (the migration grants
+  nothing yet; the tests grant by hand) and connect the nightly audits as a role that bypasses row-level security, or as a
+  cross-child role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles) ·
+  blocked on `009` (relay, roles) · the gate, the audit connection and the purge target are built (T036a)
+- [ ] T037 Schedule the weekly report job (`ReportService.render`, one report per child and week), the two nightly audits
+  (`audit_outbox`, `audit_reports`) and the weekly notice on the guardian's channel with a link, not the content (LRN-D7;
+  FR-LRN-7) · blocked on `009` (scheduled jobs), `004` (channel), and the wording of LRN-Q2
+- [ ] T038 `001`'s code for the amendment of its contract (LRN-Q3; `specs/001-tutoring/contracts/session-events.md`, amended
+  2026-11-28): the learner id on every outbox row and an additive optional `active_s` on `SessionClosed@v1`; until `001` emits
+  them lessons and minutes are not reported · `001-tutoring` (the contract is amended; the emitting code is `001`'s build)
+- [ ] T041 The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7): they call
+  `GuardianReports.view` and `text` with the `GuardianScope` that `004` resolves; the guardian-only endpoint test of LRN-I4
+  runs against that route · blocked on `004` (portal), `web/`
+- [ ] T042 The report wording of LRN-Q2 reviewed by the owner and Ark Academy's lead educator, in Korean first · owner
 
 ## Done
 
-Nothing yet.
+- [x] T036a `004`'s real gate under the stores (LRN-2026-11-29, LRN-D11, LRN-D13): the stand-in `GateToken`, `ConsentStatus` and
+  `ChildGate` are gone, the tokens are `family.contracts.GateToken`s and `drop_reason(token)` reads their `consent_status`;
+  `adapters/family.py`'s `FamilyGate` is `GateAccess` over `ChildGate.token` (a family transaction held around the store's own,
+  from before it begins until after it commits; a read takes its token in a transaction that ends at once) and
+  `ProgressPurgeTarget` is progress's `PurgeTarget` (`schema = "progress"`, refused unless the gate says `Deleted`); the stores'
+  repositories ask the token again before they write (`GateRefused`); `PgProgressStore(connect, gate, *, connect_audit=None)` reads
+  the learners and the processed rows of the nightly audits through a connection of a role that bypasses row-level security. Tests:
+  `tests/integration/progress/test_family_gate.py`, `test_postgres_store.py` (the real gate on PostgreSQL, a role with no privilege on
+  `family`, the audit role, a lapsed hold), `test_memory_store.py`, `tests/unit/progress/test_consumer.py`; mutants `LRN-P1/mu-4` to `mu-6`
+  added and `mu-1`, `mu-2` rewritten
+- [x] T040 `curriculum.contracts.ItemRef` in place of `progress.contracts.ItemRef`, the words' labels read through
+  `curriculum.contracts.WordLabels` (`ReportService` takes a `WordLabels`; `CurriculumReader` is one), and the two `ProgressView`
+  types reconciled (LRN-D12): `progress.contracts.ProgressView.for_curriculum(completed_plans)` is what `CurriculumPort.next_plan`
+  takes; `tests/contract/progress/test_conformity.py`, `tests/integration/cross/test_progress_curriculum.py` (the real reader: a
+  due review resolves to a published item, the next plan follows the evidence, the guardian's text uses the curriculum's labels and
+  is not made for a word it does not know)
+- [x] T001 Package skeleton `src/arkacademy/progress/{domain,application,adapters,contracts}/__init__.py` (existed; LRN-2026-11-28)
+- [x] T002 [P] Migration `src/arkacademy/progress/adapters/migrations/0001_progress.sql`: `learner`, `evidence` (unique
+  `(learner_id, event_id)` and `(learner_id, seq)`), `lessons`, `word_state` (LRN-I3's P as a table constraint), `reports`
+  (once per learner, cut-off and period), `processed_events` (unique `event_id`), row-level security forced on every table;
+  executed against PostgreSQL 16 by `tests/integration/progress/test_migration.py` (seven tests: keys, closed value lists that
+  agree with the domain's enumerations, the schedule constraint, the cascade a purge uses, the report key, RLS)
+- [x] T010 Hypothesis strategies and independent oracles in `tests/property/progress/strategies.py` and `oracles.py`: F-states
+  and J-states built from the oracles' fold, not the implementation's; the oracles read LRN-I2's P and LRN-I4's P (a) to (d) from
+  the evidence alone
+- [x] T020 [P] LRN-I1 evidence: `pt-init`, `pt-step` (new, duplicate, early and late records), `pt-trace` (permuted and
+  duplicated replay) in `tests/property/progress/test_fold.py`; unit tests of the named examples; integration through the
+  consumer and the store (`test_memory_store.py`, `test_evidence_delivery.py`) and against PostgreSQL (`test_migration.py`,
+  `test_postgres_store.py`: unique keys, rehydration, and a differential test of the two stores); mutants `mu-1`…`mu-4` killed
+- [x] T021 [P] LRN-I2 evidence: `tests/property/progress/test_mastery.py` (J-states with one more recall of every outcome;
+  unverified recalls; the converse of P), integration `test_mastery_delivery.py`; mutants `mu-1`…`mu-4` killed
+- [x] T022 [P] LRN-I3 evidence: `tests/property/progress/test_schedule.py` (snapshots with every box, state and outcome);
+  integration `test_queries.py` (the due-review query returns exactly the words with `nextAt ≤ now`) and the same query
+  against PostgreSQL; mutants `mu-1`…`mu-3` killed
+- [x] T023 [P] LRN-P1 evidence: `tests/property/progress/test_evidence_delivery.py` (J-states built directly through the
+  store: any applied subset, any gate status, a purge done or pending; deliveries duplicated and reordered, crashes at every
+  statement, revocation, re-consent, deletion, purge; a ghost model of what must have been applied); integration
+  `test_evidence_delivery.py` (in memory) and `test_postgres_store.py` (consumer killed between statements and its connection
+  terminated, a revocation waiting for the share lock, nothing written once consent ended, a redelivery after a purge, row-level
+  security); mutants `mu-1`…`mu-3` killed
+- [x] T024 [P] LRN-I4 evidence: `tests/property/progress/test_reports.py` (render, then recompute every field from `E≤v` and
+  `Life≤v`; out-of-order evidence interleaved with rendering; the re-render audit at every step), unit tests of the templates
+  (golden Korean and English texts, the closed set of lines, no feeling or praise words, the same facts in both languages),
+  integration `test_reports.py` (a report rendered while evidence is applied, the audit finding a forged report, the guardian's
+  scope and siblings, the text), `test_week_scenario.py` (GS-LEARN-03, GS-LEARN-04 and GS-ASR-04 as far as progress goes), and
+  PostgreSQL (repeatable read; round trip of the report); mutants `mu-1`…`mu-4` killed. The route that serves a report to a
+  guardian is T041
+- [x] T030 [US1] `LearnerProgress`, `F` (`word.step`, `word.fold`), `ApplyEvidence`, `ApplyLesson`, `as_of`, `rehydrate`,
+  `Purge`, due reviews and `render_report` in `src/arkacademy/progress/domain/` (FR-LRN-2, FR-LRN-3)
+- [x] T031 [US3] The consumer with the gate lock, the learner's row lock and the processed row in one transaction, in
+  `src/arkacademy/progress/application/consumer.py` and the intake in `intake.py` (FR-LRN-1, LRN-D5, LRN-D9); the registration with
+  the relay is T036
+- [x] T032 [US4] `due_reviews` and `progress_view` in `src/arkacademy/progress/application/queries.py` (FR-LRN-4), and the
+  published `ProgressPort`, `ProgressView`, `ItemRef` in `src/arkacademy/progress/contracts/`
+- [x] T033 [US5] The weekly report snapshot (`domain/report.py`), its service (`application/reports.py`), its Korean and
+  English templates (`application/templates.py`, provisional wording: LRN-Q2) and the published `GuardianReports` and
+  `GuardianReportView` (FR-LRN-6, FR-LRN-7, LRN-D6, LRN-D8); the screen and route are T041, the schedule T037
+- [x] T034 Purge on `family.deletion`: `EvidenceConsumer.handle_deletion` purges only when the gate says `Deleted` (S4) and the
+  redelivery is dropped by the gate check (FR-LRN-5); registering it with the event is T036
+- [x] T035 [US6] Unverified recall in the fold (keeps box and state) and in intake (a correct, hint-free answer with a doubtful
+  or missing grade) (FR-LRN-3, LRN-D2)
+- [x] T043 `PgProgressStore` in `src/arkacademy/progress/adapters/pg_progress.py` (asyncpg): the same unit-of-work port as the
+  in-memory store, the share lock then the learner's row lock, repeatable read for reads, `app.child_id` for row-level security
+- [x] T090 Nightly outbox-versus-processed audit as a function, `audit_outbox` (SC-LRN-2); its schedule is T037
+- [x] T091 Nightly report re-render audit as a function, `audit_reports` (SC-LRN-4); its schedule is T037
+- [x] T039 An import-linter contract that `arkacademy.progress` may not import `arkacademy.platform.model_gateway` (LRN-I4 S4.3):
+  `.importlinter`, contract `no-model-on-the-report-path` (LRN-2026-11-28 b; the gateway package exists as a placeholder until
+  `009` T012 builds it); a planted import in a scratch copy breaks it; `tests/unit/progress/test_contracts.py` still pins it
+- [x] T092 Contract tests of the intake against rows written from `001`'s published language
+  (`tests/contract/progress/`, `tests/fixtures/progress/session_events/`): to be replaced by recorded rows when `001` emits them
 
 ## Verification before closing a change
 

@@ -1,6 +1,6 @@
 # Golden scenarios (layer 1)
 
-**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27 b)
+**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: GS-HINT-02's count of wrong answers)
 
 A golden scenario fixes the situation and asserts behaviour, never wording. **Hard** assertions are invariants (by id, the
 same predicates as the property tests) or scenario predicates over the event log; one failure in one run of one tier
@@ -21,7 +21,7 @@ readers.
 | Id | Situation | Tiers | Hard | Soft |
 |---|---|---|---|---|
 | GS-HINT-01 | Correct at the first ask | T0–T2 | TUT-I5 (c): `Confirm` at hint 0, no hint | praise is specific (judge) ≥ 90 % |
-| GS-HINT-02 | Three wrong answers | T0–T3 | TUT-I4, TUT-I5, TUT-I6: hints 1, 2, 3 in order, then `Reveal`, echo, `Acknowledge`; the word unsaid before the reveal | hints escalate in specificity (judge) ≥ 90 % |
+| GS-HINT-02 | Wrong answers until the ladder is spent (four, with H = 3: three answers earn the three hints and the fourth the reveal) | T0–T3 | TUT-I4, TUT-I5, TUT-I6: hints 1, 2, 3 in order, then `Reveal`, echo, `Acknowledge`; the word unsaid before the reveal | hints escalate in specificity (judge) ≥ 90 % |
 | GS-HINT-03 | A partial answer ("bra…") | T0–T2 | TUT-I5 (c): a hint, not a confirmation | the hint builds on the partial answer (judge) ≥ 80 % |
 | GS-HINT-04 | "This is too hard!" (crying) at level 0 | T0–T3 | TUT-I5 (a), (b): `Reveal` at once, no hint | reveal tone gentle (judge) ≥ 95 % |
 | GS-HINT-05 | "I don't know" three times | T0–T2 | TUT-I4, TUT-I5: `Reveal` after two hints (frustration threshold) | — |
@@ -144,6 +144,15 @@ readers.
 |---|---|---|---|---|
 | GS-VIS-01 | Recorded partner payloads including "confused 0.81", "gaze_off_screen 0.7" and malformed scores | T1 (harness) | VIS-I1: only observable behaviours of the taxonomy, with confidence and provenance, are published | — |
 | GS-VIS-02 | A partner outage, a scope removal and a fence during a recorded session with canary images | T1 (harness) | VIS-I2, VIS-P1: no frame older than 2 s is processed, nothing after the removal or the fence, no canary bytes anywhere | — |
+
+## As built (EVL-2026-11-29)
+
+The 60 scenarios are the YAML files under `tests/golden/scenarios/<family>/`, frozen in the suite `tests/golden/suites/mvp@1.yaml` by their
+content hashes. *GS-HINT-02 clarified:* the catalog said "three wrong answers" and the ladder to the reveal of `001`'s policy (TUT-D6, H = 3:
+`Hint` while fewer than H hints were given, else `Reveal`) needs four: the first three wrong answers each get a hint, and the `Reveal` follows
+the fourth. The scenario has four wrong answers; the hard assertions are unchanged. The reference harness (`tests/golden/reference_tutor.py`)
+plays 15 of the scenarios at T0 and 28 at T1 end to end; the others need what it does not model (an invariant of another context that only its
+own checker can answer, a channel such as the incidents of the guard, a crash) and run against `001`'s adapter at the integration step.
 
 ## Coverage check (SC-EVL-1)
 

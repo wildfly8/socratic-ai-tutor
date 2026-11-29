@@ -1,0 +1,11 @@
+--- a/src/arkacademy/progress/domain/progress.py
++++ b/src/arkacademy/progress/domain/progress.py
+@@ -78,7 +78,7 @@
+         if known is not None:
+             return self, ApplyResult.DUPLICATE if known.evidence == e else ApplyResult.CONFLICT
+         word = self.word(e.item_id)
+-        if word.last_key is None or e.key > word.last_key:
++        if True:
+             snapshot = step(word, e)  # later than everything stored: one step of F (LRN-D1)
+         else:
+             snapshot = fold([a.evidence for a in self.evidence.values() if a.evidence.item_id == e.item_id] + [e])

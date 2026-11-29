@@ -1,0 +1,12 @@
+--- a/src/arkacademy/platform/domain/scoped.py
++++ b/src/arkacademy/platform/domain/scoped.py
+@@ -132,7 +132,8 @@
+ 
+     def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:
+         """What a guardian's report or portal view reads: one child of theirs, refused for any other (S5)."""
+-        return self.read(guardian.learner(child_id), kind)
++        guardian.learner(child_id)
++        return sorted((pair for child in sorted(guardian.child_ids) for pair in self.read(LearnerScope(child), kind)), key=lambda pair: pair[0])
+ 
+     def owners(self) -> set[str]:
+         """The children that have rows (a sweep of the table)."""

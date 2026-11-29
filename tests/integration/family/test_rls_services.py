@@ -1,0 +1,319 @@
+"""The family services and repositories under forced row-level security, on a real PostgreSQL 16 as a login that is no superuser
+(skipped where PostgreSQL is not installed; not run in mutation runs, which use the in-memory implementation).
+
+`test_postgres_rls.py` shows what the schema lets a scope do with plain SQL. These tests show it through the code that will run in
+production: the gate's co-transactions, the repositories and the household use cases, each in the scope its transaction was given.
+A sibling's scope reaches nothing of the other child (the token it reads says no gate, a lock it asks for is taken on no row), a
+household's guardians reach only their household even with a scope that claims another, a write naming another child is refused
+by the database whatever the code passed, a scope ends with its transaction, and a job that works across children has the role
+that reads and no other.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+
+import pytest
+from asyncpg import exceptions as pg
+
+from arkacademy.family.adapters.locks import LockTimeout
+from arkacademy.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest, UnknownChild
+from arkacademy.family.contracts import Entitlement, GateRefusal
+from arkacademy.family.domain.child_gate import ChildGate, Consent, RevokeConsent
+from arkacademy.family.domain.household import Guardian
+from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
+from arkacademy.shared.scope import GuardianScope, LearnerScope
+from tests.fixtures.family.pg import APP, pg_storage
+from tests.fixtures.family.world import World
+
+pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
+                                reason="mutation runs use the in-memory implementation")
+
+NOW = datetime(2027, 1, 18, 3, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture()
+def storage(pg_database):
+    pg_db = pg_storage(pg_database)
+    yield pg_db
+    pg_db.close()
+
+
+@pytest.fixture()
+def world(storage) -> World:
+    return World(storage=storage)
+
+
+def two_siblings(world: World):
+    scope, (a, b) = world.family(children=2)
+    for child in (a, b):
+        assert world.consent.grant(scope, child, world.request()).epoch == 1
+    return scope, a, b
+
+
+# --- siblings: a child's scope reaches its own gate and no other ---------------------------------------------------------------------
+
+
+@pytest.mark.invariant("FAM-P1", "integration")
+def test_a_childs_scope_gets_nothing_from_the_gate_of_its_sibling_through_any_of_the_co_transactions(world: World) -> None:
+    _, a, b = two_siblings(world)
+    with world.begin(child_id=a) as tx:  # a lesson of `a` asking the gate about `b`
+        token = world.gates.token(tx, b)
+        assert (token.consent_granted, token.scopes, token.consent_status) == (False, frozenset(), "none")
+        assert world.gates.check_for_commit(tx, b, "session-synthetic-1", 1) == GateRefusal("unknown-child")
+        assert world.gates.acquire_for_start(tx, b, "session-synthetic-1", 720) == GateRefusal("unknown-child")
+        assert world.gates.set_safety_block(tx, b, "event-synthetic-1") == GateRefusal("unknown-child")
+        assert world.gates.release(tx, b, "session-synthetic-1", 0) == GateRefusal("unknown-child")
+        with pytest.raises(UnknownChild):
+            world.gates.apply(tx, b, RevokeConsent())
+        assert world.gate_rows.read_shared(tx, b) is None and world.gate_rows.peek(tx, b) is None
+        assert world.gate_rows.child_ids(tx) == (a,)
+        with world.begin(0, child_id=b) as other:  # nothing is held on `b`'s row: a writer that will not wait is not refused
+            assert world.gate_rows.read_exclusive(other, b) is not None
+    assert world.gate(b).consent is Consent.GRANTED and world.gate(b).lease is None and world.gate(b).blocks == frozenset()
+
+
+def test_the_lock_a_child_takes_on_its_own_gate_is_real_under_its_scope(world: World) -> None:
+    _, a, b = two_siblings(world)
+    with world.begin(0, child_id=a) as reader:
+        assert world.gate_rows.read_shared(reader, a) is not None
+        with world.begin(0, child_id=a) as writer, pytest.raises(LockTimeout):
+            world.gate_rows.read_exclusive(writer, a)
+        with world.begin(0, child_id=b) as sibling:  # the sibling's row is another row
+            assert world.gate_rows.read_exclusive(sibling, b) is not None
+
+
+def test_a_scope_ends_with_its_transaction_even_on_a_connection_the_pool_hands_out_again(pg_database) -> None:
+    storage = pg_storage(pg_database, pool_size=1)  # one connection: every transaction is the next one on it
+    try:
+        world = World(storage=storage)
+        _, a, b = two_siblings(world)
+        with world.begin(child_id=a) as tx:
+            assert world.gate_rows.peek(tx, a) is not None
+        with world.db.begin() as tx:  # no scope: nothing, though the connection has just served `a`
+            assert world.gate_rows.peek(tx, a) is None and world.gate_rows.child_ids(tx) == ()
+        with world.begin(child_id=b) as tx:
+            assert world.gate_rows.peek(tx, a) is None and world.gate_rows.peek(tx, b) is not None
+    finally:
+        storage.close()
+
+
+def test_a_scope_is_local_to_its_transaction_and_is_gone_when_the_connection_goes_back_to_the_pool(world: World) -> None:
+    """The pool resets a connection when it takes it back, which would hide a scope set for the whole session: the probe looks at the
+    connection after the commit and before that reset."""
+    _, a, _ = two_siblings(world)
+    held: list[str] = []
+
+    class ProbingPool:
+        def __init__(self, pool) -> None:  # noqa: ANN001
+            self._pool = pool
+
+        def __getattr__(self, name: str):  # noqa: ANN204
+            return getattr(self._pool, name)
+
+        async def release(self, connection, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN201
+            held.append(await connection.fetchval("SELECT coalesce(current_setting('app.child_id', true), '') || "
+                                                  "coalesce(current_setting('app.guardian_id', true), '')"))
+            return await self._pool.release(connection, *args, **kwargs)
+
+    pool = world.db._pool
+    world.db._pool = ProbingPool(pool)
+    try:
+        with world.begin(child_id=a) as tx:
+            assert world.gate_rows.peek(tx, a) is not None
+        with world.db.begin(scope=GuardianScope("guardian-synthetic-1", frozenset())):
+            pass
+    finally:
+        world.db._pool = pool
+    assert held == ["", ""]  # neither the child's scope nor the guardian's outlived its transaction
+
+
+def test_a_transaction_with_no_scope_sees_no_childs_row_and_its_token_permits_nothing(world: World) -> None:
+    _, a, _ = two_siblings(world)
+    with world.db.begin() as tx:
+        assert world.gate_rows.peek(tx, a) is None and world.gate_rows.read_shared(tx, a) is None
+        token = world.gates.token(tx, a)
+        assert not token.consent_granted and token.consent_status == "none"
+        assert world.consents.of_child(tx, a) == () and world.entitlement_rows.get(tx, a) is None
+        assert world.purges.all(tx) == () and world.reconsent_rows.get(tx, a) is None
+        assert world.households.has_child(tx, a) is False
+
+
+# --- a write that names another child is refused by the database, whatever the code passed -----------------------------------------
+
+
+def test_a_write_naming_another_child_is_refused_by_the_database_in_every_repository(world: World) -> None:
+    _, a, b = two_siblings(world)
+    record = ConsentRecord(b, 9, "granted", "guardian-synthetic-1", NOW, frozenset({"core"}), frozenset(), "vpc-synthetic-1", None, False)
+    writes = [
+        lambda tx: world.gate_rows.create(tx, ChildGate("child-synthetic-9")),
+        lambda tx: world.consents.append(tx, record),
+        lambda tx: world.entitlement_rows.put(tx, Entitlement(b, "pilot", NOW)),
+        lambda tx: world.reconsent_rows.put(tx, ReconsentRequest(b, frozenset({"h"}), NOW)),
+        lambda tx: world.purges.put(tx, PurgeJob(b, NOW, NOW.replace(day=25))),
+    ]
+    for write in writes:
+        with pytest.raises(pg.InsufficientPrivilegeError):
+            with world.begin(child_id=a) as tx:
+                write(tx)
+    assert world.records(b) == world.records(b) and len(world.records(b)) == 1  # only the grant of `b`
+    assert world.entitlement(b) is None and world.reconsent_request(b) is None and world.purge_job(b) is None
+    assert world.gate(b).epoch == 1 and not world.gate_rows.__class__.__name__.startswith("Memory")
+
+
+def test_a_guardians_consent_decision_is_made_in_the_scope_of_one_child_and_leaves_the_other_untouched(world: World) -> None:
+    scope, a, b = two_siblings(world)
+    assert world.consent.revoke(scope, a).kind == "revoked"
+    assert world.gate(a).consent is Consent.REVOKED and world.gate(b).consent is Consent.GRANTED
+    assert [r.kind for r in world.records(a)] == ["granted", "revoked"] and [r.kind for r in world.records(b)] == ["granted"]
+    assert world.consent.delete(scope, b).kind == "deleted"
+    assert world.gate(a).consent is Consent.REVOKED and world.gate(b).consent is Consent.DELETED
+
+
+# --- households: a guardian reaches their own, and a scope that claims another reaches nothing of it --------------------------------
+
+
+def household_of(world: World, scope: GuardianScope):
+    with world.db.begin(scope=scope) as tx:
+        household = world.households.of_guardian(tx, scope.guardian_id)
+    assert household is not None
+    return household
+
+
+def test_a_guardian_sees_their_household_and_no_other_through_the_repository(world: World) -> None:
+    one, (a,) = world.family()
+    two, (c,) = world.family()
+    second = household_of(world, two)
+    with world.db.begin(scope=one) as tx:
+        assert [child.child_id for child in world.households.of_guardian(tx, one.guardian_id).children] == [a]
+        assert world.households.of_child(tx, a) is not None
+        assert world.households.of_child(tx, c) is None and world.households.of_guardian(tx, two.guardian_id) is None
+        assert world.households.get(tx, second.household_id) is None
+        assert world.households.has_child(tx, c) is False
+    with world.db.begin(scope=two) as tx:
+        assert world.households.of_child(tx, c) == second and world.households.of_child(tx, a) is None
+
+
+def test_a_guardian_cannot_change_another_household_even_by_putting_it_back_with_a_change(world: World) -> None:
+    one, _ = world.family()
+    two, (c,) = world.family()
+    second = household_of(world, two)
+    larger = second.add_guardian(Guardian("guardian-intruder", "sms", GuardianContact("intruder@synthetic.example")))
+    with pytest.raises(pg.InsufficientPrivilegeError):
+        with world.db.begin(scope=one) as tx:
+            world.households.put(tx, larger)
+    with pytest.raises(pg.InsufficientPrivilegeError):  # nor can a guardian bring a stranger's child into their own household
+        with world.db.begin(scope=one) as tx:
+            world.households.put(tx, household_of(world, one).add_child(second.children[0], frozenset({"animals"})))
+    assert household_of(world, two) == second and world.household.child(two, c) == second.children[0]
+
+
+def test_a_scope_that_claims_a_stranger_s_child_still_reaches_none_of_the_childs_profile(world: World) -> None:
+    one, _ = world.family()
+    two, (c,) = world.family()
+    profile = world.household.child(two, c)
+    forged = GuardianScope(one.guardian_id, frozenset({c}))  # a scope that says the child is theirs
+    assert world.household.child(forged, c).code == "unknown-child"  # the database shows the household no such child
+    renamed = type(profile)(c, Nickname("hijacked"), profile.age_band, profile.interests)
+    assert world.household.update_child(forged, renamed).code == "unknown-child"
+    assert world.household.add_guardian(GuardianScope("guardian-unknown", frozenset()), GuardianContact("x@synthetic.example"), "sms").code \
+        == "unknown-guardian"
+    assert world.household.child(two, c) == profile
+
+
+def test_a_guardian_adds_a_second_guardian_and_both_reach_the_household_and_a_stranger_does_not(world: World) -> None:
+    one, (a,) = world.family()
+    stranger, _ = world.family()
+    household = world.household.add_guardian(one, GuardianContact("dad@synthetic.example"), "email")
+    second = household.guardians[1]
+    second_scope = world.household.guardian_scope(second.guardian_id)
+    assert second_scope.child_ids == frozenset({a}) and household_of(world, second_scope) == household
+    added = world.household.add_child(second_scope, Nickname("newest"), 6, Interests(("music",)))
+    one = world.household.guardian_scope(one.guardian_id)  # a scope is issued for the household as it is now
+    assert one.child_ids == frozenset({a, added.child_id})
+    assert world.household.child(one, added.child_id) == added  # the first guardian sees what the second added
+    assert household_of(world, stranger).guardians[0].guardian_id == stranger.guardian_id
+    assert [g.guardian_id for g in household_of(world, one).guardians] == [g.guardian_id for g in household.guardians]
+
+
+def test_a_new_guardian_signs_up_in_a_scope_that_knows_nothing_yet_and_a_child_is_known_to_its_own_scope(world: World) -> None:
+    household = world.household.create_household(GuardianContact("new@synthetic.example"), "sms")
+    scope = world.household.guardian_scope(household.guardians[0].guardian_id)
+    child = world.household.add_child(scope, Nickname("kid"), 5, Interests(()))
+    assert world.household.learner_scope(child.child_id) == LearnerScope(child.child_id)  # a child's scope sees its own profile
+    assert world.gate(child.child_id).consent is Consent.NONE  # and its gate was made in its scope
+    with pytest.raises(Exception, match="not known"):
+        world.household.learner_scope("child-synthetic-9")
+
+
+# --- the roles that work across children read, and a login that is not a member of one cannot take it ------------------------------
+
+
+def test_the_notifier_reaches_the_guardians_of_a_child_in_any_household_and_a_deleted_child_has_none(world: World) -> None:
+    one, (a, b) = world.family(children=2)
+    two, (c,) = world.family()
+    world.household.add_guardian(one, GuardianContact("dad@synthetic.example"), "email")
+    for child in (a, c):
+        world.consent.grant(one if child == a else two, child, world.request())
+    assert [(r.channel) for r in world.household.contacts_for(a)] == ["sms", "email"]
+    assert [(r.channel) for r in world.household.contacts_for(c)] == ["sms"]
+    assert world.household.contacts_for(b) != ()  # its gate says no consent, the household still has guardians to tell
+    world.consent.delete(two, c)
+    assert world.household.contacts_for(c) == () and world.household.contacts_for("child-synthetic-9") == ()
+
+
+def test_the_nightly_scan_and_the_purge_work_across_children_with_the_roles_that_read(world: World) -> None:
+    from arkacademy.family.contracts import ProcessorEntry, RegistryRow
+    from tests.fixtures.family.world import AZURE, AZURE_MOVED
+
+    one, (a,) = world.family()
+    two, (c,) = world.family()
+    for scope, child in ((one, a), (two, c)):
+        world.consent.grant(scope, child, world.request())
+    world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"core"})))
+    world.registry.retire(AZURE.hash)
+    assert sorted(r.child_id for r in world.reconsent.scan()) == sorted([a, c])  # every child, each renewed in its own scope
+    assert world.reconsent_request(a) is not None and world.reconsent_request(c) is not None
+    assert world.reconsent.scan() == world.reconsent.scan() and len(world.notifier.asked) == 2  # a guardian is asked once
+    world.consent.delete(one, a)
+    world.relay.pump()
+    assert [job.child_id for job in world.purge_jobs()] == [a] and world.purge.overdue() == ()
+    assert world.purge.run().completed == (a,) and world.purge_job(a).completed_at is not None
+    with world.begin(child_id=a) as tx:
+        assert world.households.has_child(tx, a) is False  # the profile went in the child's own scope
+    assert world.household.child(two, c) is not None and isinstance(ProcessorEntry, type)
+
+
+def test_a_login_that_may_only_be_the_application_cannot_run_a_job_that_needs_another_role(pg_database) -> None:
+    storage = pg_storage(pg_database, member_of=(APP,))
+    try:
+        world = World(storage=storage)
+        scope, (child,) = world.family()
+        assert world.consent.grant(scope, child, world.request()).epoch == 1  # what the application does, it does
+        with pytest.raises(pg.InsufficientPrivilegeError):
+            world.purge.overdue()  # the purge's role
+        with pytest.raises(pg.InsufficientPrivilegeError):
+            world.household.contacts_for(child)  # the notifier's
+        with pytest.raises(pg.InsufficientPrivilegeError):
+            world.reconsent.scan()
+    finally:
+        storage.close()
+
+
+def test_a_transaction_takes_one_of_the_roles_of_the_context_and_no_other(world: World) -> None:
+    for role in ("arkacademy_reviewer", "postgres", "x; DROP SCHEMA family", ""):
+        with pytest.raises(ValueError, match="roles"):
+            world.db.begin(role=role)
+    with world.db.begin(role="arkacademy_purge") as tx:
+        assert tx.fetchval("SELECT current_user") == "arkacademy_purge"
+    with world.db.begin() as tx:
+        assert tx.fetchval("SELECT current_user") == "arkacademy_app" and tx.fetchval("SELECT current_setting('is_superuser')") == "off"
+    with world.begin(child_id="child-synthetic-1") as tx:
+        assert tx.fetchval("SELECT current_setting('app.child_id', true)") == "child-synthetic-1"
+        assert tx.fetchval("SELECT coalesce(current_setting('app.guardian_id', true), '')") == ""
+    with world.db.begin(scope=GuardianScope("guardian-synthetic-1", frozenset())) as tx:
+        assert tx.fetchval("SELECT current_setting('app.guardian_id', true)") == "guardian-synthetic-1"
+        assert tx.fetchval("SELECT coalesce(current_setting('app.child_id', true), '')") == ""
+    with pytest.raises(TypeError):
+        world.db.begin(scope="child-synthetic-1")  # type: ignore[arg-type]

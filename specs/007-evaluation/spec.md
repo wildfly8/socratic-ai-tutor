@@ -1,6 +1,6 @@
 # Context: Evaluation (layers 1 and 2)
 
-**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (EVL-2026-11-27 b: the owner's strategy analysis: capability benchmarks, Korean learners, new hard assertions)
+**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-11-29 (EVL-2026-11-29: the build; EVL-D14 to EVL-D16 and EVL-D19, EVL-Q6 to EVL-Q9)
 
 ## 1. Boundary
 
@@ -53,9 +53,19 @@
 | `009-platform` | Customer of CI, the model gateway and deploy; supplier of the signed release verdict to the deploy gate (EVL-P1) | `evaluation.contracts.Verdict` |
 | `010-vision` | Downstream: capability benchmarks computed from the vision PoC runs; T1 scenarios with recorded partner payloads (GS-VIS) | `evaluation.contracts.CapabilityBenchmark` |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-29)
 
-Proposed; nothing is built.
+**Built (2026-11-29)**: the model of [invariants.md](./invariants.md) and [data-model.md](./data-model.md) with its evidence (property suites,
+curated mutants, unit and integration tests on PostgreSQL 16, mutmut); the scenario decoder, the 60 golden scenarios frozen in the suite
+`mvp@1`, the predicate library and the runner at T0 and T1 with the recordings store, the child simulator (T2), the voice tier over a port
+(T3), judges, the calibration job and the drift alarm, the sampling plan and the review use cases, execution of a run's cells and judging of
+its T2 transcripts, verdict signing and the release check with its file format, counterfactuals, the run report, the capability benchmark
+runner and the Korean EFL personas and glossed items as data. **Not built, and why**: the review web page (`web/`, EVL-D10); the real
+`001` harness adapter (`001`'s turn graph is not wired; the reference harness stands in and the same tests run against the adapter through
+`ARKACADEMY_GOLDEN_HARNESS`); the voice rig and the Korean-accented voices (a synthesis partner, validated with bilingual educators; consented
+recordings are EVL-Q3); the simulator realism study (T039, EVL-Q1) and the rubric ratification session (T090, EVL-Q2), which need educators;
+the fundraising capability report (T043), which needs real measurements. The contract other contexts use is
+`src/arkacademy/evaluation/contracts/` ([contracts/release-verdict.md](./contracts/release-verdict.md)).
 
 ### User scenarios and acceptance
 
@@ -148,9 +158,13 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | EVL-D8 | The release verdict is signed by the evaluation service and verified by the deploy job; the owner's go is recorded separately | EVL-P1; a verdict cannot be forged or reused for another build |
 | EVL-D11 | Three levels of evidence, none substituting for another: *capability* (can a partner or a model do this? capability benchmarks, the PoC track), *reliability* (do the critical behaviours stay within bounds under realistic and adverse conditions? the invariants and golden scenarios), *value* (is the interaction good, and do children learn and families pay? the rubric here and the outcomes of `008`) | The owner's analysis (2026-11-27): "a successful demonstration doesn't establish behavioral reliability", and a PoC convinces engineers while an MVP must convince customers |
 | EVL-D12 | Capability benchmarks are bound to the partner's exact configuration hash and a frozen dataset, expire after 90 days, and are re-run on any configuration change; the release gate requires them only for the child's path; PoC capabilities (group audio, vision) feed `008`'s fundraising evidence and the roadmap, never the pilot build | A vendor's claim, or last month's measurement of another model version, is not evidence about what the child meets |
+| EVL-D14 | The score a transcript has for a criterion is the educators' lowest label if there is one, else the lowest score of a judge configuration that is eligible when the verdict is issued, else none; a T2 transcript with none leaves the floor unmet (`unscored`) (added EVL-2026-11-29) | Educators are the authority (EVL-D5); the lowest score is the cautious reading for a gate; a transcript nobody scored cannot be assumed fine. The spec said "only scores from eligible judges or educators" and left the combination open |
+| EVL-D15 | A judge's score carries the hash of the configuration actually used: the model is the one the gateway reports, and a gateway that served another model than the configuration names produces no score at all (`model_substituted`). `k` samples are aggregated by the lower median (what the gate's median does for even `k`); samples two levels apart flag the item for an educator; a score without evidence turns of this transcript is invalid and asked once more (added EVL-2026-11-29) | EVL-I4 S1: a score of a configuration that no calibration covers must not gate, and a silent fallback to another model is exactly that |
+| EVL-D16 | The release verdict is signed with HMAC-SHA256 (standard library) by a key read from a named environment variable, and published as a closed JSON file `arkacademy.release-verdict/1` that keeps the fields of the platform's provisional format; an asymmetric scheme replaces it behind the signer and verifier ports (added EVL-2026-11-29; proposed to the owner with EVL-Q9) | No asymmetric library is installed; the scheme is two ports; the trust model is stated: the deploy job's verifying copy of the key could also sign, so its identity must be trusted not to (EVL-P1 A3). Answers `009`'s PLT-Q6 |
+| EVL-D19 | A `judge.<metric>` sub-score is not produced by this build: a gating soft expectation on one is `unobserved` and fails the gate, so a suite that lists one cannot pass until the owner and the lead educator decide who scores it and how it is calibrated (EVL-Q6) (added EVL-2026-11-29) | The spec names the sub-scores (17 in the catalog) but not their judge or their calibration; calibration is per criterion against educators who score criteria, not yes-or-no metrics. The safe default fails closed |
 | EVL-D13 | Korean EFL personas in the simulator, Korean-accented synthetic voices at T3 (consented recordings when VOX-Q4 allows), bilingual educators and glossed calibration items | The pilot's children are Korean learners of English (`008` OUT-D3); a suite of native-English five-year-olds would test the wrong child |
 
-Technical decisions EVL-D9 to EVL-D10 are in [plan.md](./plan.md).
+Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18 and EVL-D20 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -175,11 +189,32 @@ Technical decisions EVL-D9 to EVL-D10 are in [plan.md](./plan.md).
 - **EVL-Q4**: zero-data-retention coverage of the API features used for judging pilot transcripts (Message Batches) ·
   owner · blocks judging of pilot transcripts through batches (synchronous calls are the fallback; batches are not
   offered on every cloud platform, `009` PLT-Q4).
+- **EVL-Q6** (added EVL-2026-11-29): who scores the `judge.<metric>` sub-scores of the catalog (17 soft expectations: `judge.hint_escalation`,
+  `judge.warm_redirect`, ...) and how they are calibrated · owner with the lead educator · blocks the gate passing for a suite that lists
+  one (the safe default: such an expectation is `unobserved` and fails, EVL-D19).
+- **EVL-Q7** (added EVL-2026-11-29): the weekly drift alarm of FR-EVL-7: the kappa below which a judge's calibrations expire and the fewest
+  judge-educator pairs the check takes seriously · lead educator · blocks nothing (default in configuration: kappa 0.6, ten pairs).
+- **EVL-Q8** (added EVL-2026-11-29): the words of the judge prompts: the final anchors and the two exemplar excerpts per level of rubric.md's judge
+  protocol · educators with EVL-Q2 · blocks calibration (default: the anchors alone; adding exemplars changes the prompt hash, so the judge
+  configurations are calibrated after, EVL-I4).
+- **EVL-Q9** (added EVL-2026-11-29): the signature scheme of the release verdict and who holds the verifying key (EVL-D16; `009`'s PLT-Q6) ·
+  owner with `009` · blocks the release workflow reading signed verdicts (the platform's fail-closed default stands).
 - **EVL-Q5**: the thresholds of each capability benchmark (recognition accuracy and calibration on Korean children's
   English, diarization and attribution for group audio, precision and recall per visual behaviour), fixed before the runs ·
   owner with the lead educator · blocks the capability verdicts.
 
 ## 5. History (newest first)
+
+- **2026-11-29** · EVL-2026-11-29 the build · assignment of the coordinating session (2026-11-28; resumed 2026-11-29): build the context · the
+  domain, application and adapters of section 3 with the evidence of [invariants.md](./invariants.md), 60 golden scenarios in the suite
+  `mvp@1`, the reference harness and the predicate library. **Defects and gaps found and amended** (no invariant weakened): *GS-HINT-02* said
+  "three wrong answers" and ended with a `Reveal`, which `001`'s ladder (H = 3) does not give: the reveal follows the fourth (golden-scenarios.md,
+  contracts/scenario-format.md); *the model of `Calibration`* lacked the criterion that the safety-recall condition needs and the early expiry of
+  a drift alarm (invariants.md); *the combination of educators' and judges' scores* was unstated (EVL-D14); *a judge's configuration actually
+  used* needed a rule for a gateway that serves another model (EVL-D15); *the verdict's format and signature* were undefined, which blocked `009`
+  (EVL-D16, [contracts/release-verdict.md](./contracts/release-verdict.md), PLT-Q6); *the `judge.<metric>` sub-scores* have no judge (EVL-D19,
+  EVL-Q6); the wording of curated mutants EVL-I2/mu-1 and EVL-I6/mu-4 was made exact. New files: data-model.md, contracts/release-verdict.md.
+  New decisions EVL-D14 to EVL-D20, questions EVL-Q6 to EVL-Q9 · built (integration pending)
 
 - **2026-11-27** · EVL-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with the analysis' three levels of evidence ("PoC evaluation", "MVP evaluation",

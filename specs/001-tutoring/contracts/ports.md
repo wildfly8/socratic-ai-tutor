@@ -1,6 +1,6 @@
 # Contract: ports of the tutoring context
 
-**Owner**: `001-tutoring` · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
+**Owner**: `001-tutoring` · **Last amended**: 2026-11-28 (TUT-2026-11-28)
 
 Ports the application layer depends on. Signatures are Python `Protocol`s; the implementations live in `adapters/` or in
 the named context's `contracts` module. Every call that leaves the process has a timeout and a typed failure, never an
@@ -33,8 +33,9 @@ class CurriculumPort(Protocol):                # curriculum.contracts (003)
     def items(self, refs: Sequence[ItemRef]) -> list[PublishedItem]: ...        # with LeakSpec and fallbacks
     def retrieve(self, plan_ref: PlanRef, step: int, k: int) -> list[Asset]: ...  # CUR-P1: approved assets of the pinned plan only
 
-class ProgressPort(Protocol):                  # progress.contracts (002)
-    def due_reviews(self, learner_id: LearnerId, limit: int = 2) -> list[ItemRef]: ...
+class ProgressPort(Protocol):                  # progress.contracts (002); async, as built (TUT-2026-11-28)
+    async def due_reviews(self, learner_id: LearnerId, limit: int = 2) -> list[ItemRef]: ...   # most overdue first; none without active consent
+    async def progress_view(self, learner_id: LearnerId) -> ProgressView: ...                   # what CurriculumPort.next_plan takes
 
 class HeldOutPort(Protocol):                   # outcomes.contracts (008)
     def held_out(self, learner_id: LearnerId) -> frozenset[ItemRef]: ...         # empty unless enrolled (OUT-P1)
@@ -42,7 +43,9 @@ class HeldOutPort(Protocol):                   # outcomes.contracts (008)
 class ChildGatePort(Protocol):                 # family.contracts (004), inside the caller's transaction (FAM-D3)
     def acquire_for_start(self, tx: Tx, child_id: ChildId, session_id: SessionId,
                           reserve_s: int) -> GateGrant | GateRefusal: ...         # FOR UPDATE
-    def check_for_commit(self, tx: Tx, child_id: ChildId, session_id: SessionId) -> GateToken | GateRefusal: ...  # FOR SHARE
+    def check_for_commit(self, tx: Tx, child_id: ChildId, session_id: SessionId,
+                         consent_epoch_at_start: int) -> GateToken | GateRefusal: ...  # FOR SHARE; `epoch-changed` when the
+        # consent epoch is no longer the one the lesson started under (`GateGrant.consent_epoch` kept as `epochAtStart`; FAM-P1)
     def set_safety_block(self, tx: Tx, child_id: ChildId, cause_event_id: EventId) -> None: ...  # FOR UPDATE
     def release(self, tx: Tx, child_id: ChildId, session_id: SessionId, used_s: int) -> None: ...  # FOR UPDATE
 

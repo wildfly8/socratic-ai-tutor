@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/run.py
++++ b/src/arkacademy/evaluation/domain/run.py
+@@ -128,7 +128,7 @@
+         if self.verdict is not None:
+             return Rejection("verdict_issued", "a verdict is final; nothing is recorded after it")
+         if isinstance(command, RecordAttempt):
+-            if command.cell not in self.cells:
++            if command.cell not in self.cells and not isinstance(command.cell, Cell):
+                 return Rejection("unknown_cell", "the attempt is not for a cell of the pinned suite")
+             if not self._result_ok(command.result):
+                 return Rejection("bad_result", "an attempt has a log digest, finite soft metrics and named assertions")

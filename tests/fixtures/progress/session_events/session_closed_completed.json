@@ -1,0 +1,22 @@
+{
+  "description": "A completed lesson with its active seconds (the additive field LRN-D8 asks of 001).",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0101",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionClosed@v1",
+    "at": "2027-01-18T05:40:00+00:00",
+    "payload": {
+      "status": "Completed",
+      "active_s": 540
+    }
+  },
+  "expect": {
+    "lesson": {
+      "completed": true,
+      "active_seconds": 540,
+      "local_day": "2027-01-18"
+    }
+  }
+}

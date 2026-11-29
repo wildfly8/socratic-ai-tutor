@@ -1,0 +1,10 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -62,7 +62,6 @@
+             view = await self._gate.read()
+         except GateUnavailable:
+             self.gate_failures += 1
+-            await self._apply(self.session.gate_changed())
+             return
+         if number < self._current_from:
+             return

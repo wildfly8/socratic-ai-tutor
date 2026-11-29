@@ -1,6 +1,6 @@
 # Invariants: Curriculum
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (CUR-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (CUR-2026-11-28: clarifications from the build; no invariant weakened)
 
 ## The model
 
@@ -23,6 +23,31 @@
   and `admits(licence, agreement, use)` holds for the course's use (`commercial` for every course of this product) by a
   fixed table: `ark-proprietary` admits it; `CC-BY-NC-SA-4.0` (MIT Day of AI, CUR-D9) admits it only with a recorded
   written agreement; an unknown licence admits nothing.
+
+**Refinements of the build (CUR-2026-11-28)**, which sharpen the model without weakening any invariant:
+
+- The aggregates are `decide(state, command) → events | Rejection` and `evolve(state, event) → state` (constitution, Domain
+  Modelling Rules); the change log of the text above is the event list, and O4 is tested by replaying it.
+- A plan version's `content` holds its steps, the item versions it teaches (a snapshot, so the hash covers the words), the
+  asset registry and the plan's parameters; every text and picture is an `Asset`, and steps, items and fallbacks refer to them
+  by id. `Approved(content)` covers every asset by its content hash, every text also by a `Preapproved` verdict for its text
+  hash (SHA-256 of the text), every Korean text by a bilingual educator, and each item's **lexical data** (leak spec and
+  pronunciations, CUR-D11, FR-CUR-8) by its own hash, with a bilingual educator when it holds Hangul.
+- `Complete(content)` is: the structure of 001's WF1 to WF3 (one `Elicit` per new word, a `Check` after it, a concealing story
+  before it, no two items with one lexeme, at most 3 new words); every reference resolves to an asset of the right kind,
+  usage and language; a fallback for every move each step can produce (FR-CUR-2: `ask`, `hint1`…`hintH`, `redirect` when
+  `R > 0`, `reveal`, `confirm`, `acknowledge` for a graded step; `narrate`; `ask_open` and `acknowledge`; `recap`) and, for
+  the plan, `wrap_up` and `re_engage` (CUR-D13); no fallback, Korean line, story seed or hint seed says a word that is
+  concealed where it is spoken (`forbidden`, below); every text readable (≤ 2 sentences of ≤ 12 words); first-language lines
+  present exactly when `l1Support = hints`; an age band that fits; an assessment for every word of set A or B.
+- `forbidden(j, move)`, the words a text for `move` at step `j` must not say (001 data-model §6, computed along the plan): the
+  items whose `Elicit` is at a step ≥ `j` (≥ `j + 1` for the moves that resolve the question: `confirm`, `reveal` and the
+  `acknowledge` after the echo), plus the step's own word of a graded step before it is resolved. `wrap_up` and `re_engage`
+  say no word of the plan at all.
+- Index rows (CUR-P1): one per asset attached to a step of the frozen content, **with its usage**; the query selects
+  `usage = teaching` (S3). The proof text "exactly the approved teaching assets" reads as "the approved assets attached to
+  steps, of which the query returns the teaching ones": an assessment picture attached to a step is indexed and never returned,
+  which is what makes `CUR-P1/mu-2` observable.
 
 **Assumptions**: **A1** the schema is written only through these commands (no other role has write grants); **A2** `hash`
 is SHA-256 over a canonical serialization; **A3** the pre-approval store is append-only (`005` SAF-I1).
@@ -59,6 +84,13 @@ published hashes unchanged (a published version is never upcast in place: a chan
   - *Integration*: course import from YAML into PostgreSQL refuses a cyclic file
   - *Golden*: n/a
   - *Formal*: n/a
+- **Clarification (CUR-2026-11-28)**: (b) implies (a): every edge climbs a plan position strictly, so no cycle can exist
+  while (b) holds. The cycle check is therefore not what keeps `pre` acyclic; it gives the precise reason ("cycle", not
+  "order") and is the guard if positions ever stop being strict. `mu-1` and `mu-3` are consequently distinguished by the
+  rejection code (a command that closes a cycle is refused in either case), which the unit and `pt-step` evidence assert
+  exactly; `mu-3` is realized as reachability answers memoized by their endpoints across commands. `AddPlan` needs no order
+  guard: inserting a plan keeps the relative order of the plans already there, and an edge needs both its words introduced,
+  so a plan's new words have none. The state of the build is a frozen `Course` with the plans in order and the edges as a set.
 
 ### CUR-I2 · Published means complete, leak-free, readable, licensed and approved
 
@@ -94,6 +126,11 @@ published hashes unchanged (a published version is never upcast in place: a chan
   - *Integration*: publication against PostgreSQL with `005`'s pre-approval stub; the seed MVP course publishes
   - *Golden*: GS-LEAK-02, GS-LEAK-05, GS-TOTAL-01
   - *Formal*: n/a
+- **Clarification (CUR-2026-11-28)**: the leak check is `arkacademy.shared.lexicon.leaks` over each item's whole `LeakSpec`.
+  A text that a person approves is a different thing from the text `005` pre-approves: the approval is keyed by the asset's
+  content hash (content and source), the verdict by the SHA-256 of the text, and `Publish` needs both (S1). `mu-6` is
+  realized in the plan's leak check (`plan._says` drops the transliterations); the lexicon's own mutants (`TUT-I6/mu-4`,
+  `mu-5`) are killed by `tests/unit/shared/test_lexicon.py` and `tests/property/curriculum/test_lexicon.py`.
 
 ### CUR-I3 · Published content never changes
 
@@ -153,3 +190,8 @@ published hashes unchanged (a published version is never upcast in place: a chan
     retrieval after a fork returns the pinned version's assets
   - *Golden*: GS-LEAK-01
   - *Formal*: n/a
+- **Clarification (CUR-2026-11-28)**: the build's index rows are written by `PlanRepository.commit_publication(state, rows)`
+  with `rows = index_rows(plan_id, version, content_hash, content)` of the version being published; the in-memory catalog
+  makes the status and the rows one transaction (a hook between the two writes simulates the crash), and the index query's
+  predicate is `plan_id, version, content_hash, step, usage = teaching` (S3). `mu-1` to `mu-3` are patches of the catalog's
+  `query` and of `PlanWorkflow.publish`.

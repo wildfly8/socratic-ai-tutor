@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -115,7 +115,7 @@
+         return Rejection("not_active", "the lesson is not active")
+     if not s.phase.awaiting:
+         return Rejection("not_awaiting", "the lesson is not waiting for a response")
+-    if s.last_prompt is None or cmd.pid != s.last_prompt.pid:
++    if s.last_prompt is None:
+         return Rejection("wrong_prompt", "the response is not to the prompt the lesson awaits")
+     if s.reengage:
+         return Rejection("reengage_pending", "the tutor has not welcomed the child back yet")

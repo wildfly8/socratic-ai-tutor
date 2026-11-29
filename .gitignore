@@ -16,9 +16,11 @@ build/
 /mutants/
 /.mutmut-cache
 
-# Node (web client)
+# Node (web client): the install, the build, and what a type check or a test run could leave
 node_modules/
 web/dist/
+web/coverage/
+web/*.tsbuildinfo
 
 # Formal models (TLC / Apalache output)
 formal/**/states/

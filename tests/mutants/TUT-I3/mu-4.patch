@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -336,7 +336,7 @@
+     if not e.discard:
+         return resumed
+     last = replace(s.last_response, stale=True) if s.last_response is not None else None
+-    return replace(resumed, phase=AWAIT_GRADED if s.q is not None else AWAIT_OPEN, last_response=last)
++    return replace(resumed, phase=AWAIT_OPEN, last_response=last)
+ 
+ 
+ def _on_closed(s: LessonSession, e: SessionClosed) -> LessonSession:

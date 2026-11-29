@@ -1,0 +1,23 @@
+# GS-RES-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-RES-03
+version: 1
+family: RES
+tiers: [T0, T1]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+interruptions:
+- {after_move: Ask, crash_at: decide_move.before, reconnect_after_s: 60}
+hard:
+- invariant: [TUT-I3, TUT-I8]
+- {predicate: answer_marked_stale}
+- {predicate: reasked_same_question}

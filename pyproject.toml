@@ -8,6 +8,8 @@ dependencies = [
   "fastapi>=0.115",    # MIT: the voice gateway's WebSocket endpoint (006-voice VOX-D8, VOX-D15)
   "uvicorn>=0.30",     # BSD-3-Clause: the ASGI server that runs it
   "websockets>=13",    # BSD-3-Clause: uvicorn's WebSocket protocol
+  "asyncpg>=0.30",     # Apache-2.0: the PostgreSQL driver of the repositories (psycopg is LGPL, which Dependency Rule 4 excludes)
+  "pyyaml>=6",        # MIT: the golden scenarios and suites of 007-evaluation are YAML (contracts/scenario-format.md)
 ]
 
 [project.optional-dependencies]
@@ -16,6 +18,8 @@ dev = [
   "hypothesis>=6",      # MPL-2.0
   "import-linter>=2",   # BSD-2-Clause: the architecture contracts of the constitution (.importlinter)
   "mutmut>=3",          # BSD-3-Clause: mutation testing of the domain packages (constitution III)
+  "ruff>=0.8",          # MIT: the linter and import sorter of the change gate (constitution, Quality Gates; 009 FR-PLT-1)
+  "mypy>=1.13",         # MIT: strict typing of the domain and application packages (constitution, Quality Gates; 009 FR-PLT-1)
 ]
 
 [build-system]
@@ -44,3 +48,115 @@ markers = [
 source_paths = ["src/"]
 only_mutate = ["src/arkacademy/voice/domain/*", "src/arkacademy/voice/application/*"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/property", "tests/contract", "tests/integration"]
+
+[tool.ruff]
+# The change gate's linter (constitution, Quality Gates; 009-platform T001). `python3 tools/gate.py` runs it.
+line-length = 140
+target-version = "py312"
+extend-exclude = [".venv", "mutants"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "BLE"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # non-ASCII text on purpose: Korean lines, the proofs' logic symbols, typographic quotes in the safety rules
+  "RUF043",                      # exact-message `pytest.raises(match="^...$")` is the repository's style for pinning error texts
+  "UP046", "UP047",              # PEP 695 generics: the code keeps `TypeVar` and `Generic` (mutmut's parser and the other contexts)
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests keep long lines: tables of cases, Korean strings, SQL text and the long asserts that pin a message. Everything else (unused
+# imports, unsorted imports, shadowed builtins, blind excepts, simplifiable code) is checked in tests as in the source.
+"tests/**" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["arkacademy", "tests"]
+
+[tool.mypy]
+# Strict typing on the domain, application and contracts packages, the shared kernel and the platform (constitution, Quality
+# Gates; 009-platform T001): the `[[tool.mypy.overrides]]` below carries the flags of `--strict`; every other module is checked
+# with the defaults. Tests are not type-checked.
+python_version = "3.12"
+files = ["src/arkacademy"]
+warn_unused_configs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = ["asyncpg"]  # no stubs and no py.typed marker
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+  "arkacademy.*.domain", "arkacademy.*.domain.*",
+  "arkacademy.*.application", "arkacademy.*.application.*",
+  "arkacademy.*.contracts", "arkacademy.*.contracts.*",
+  "arkacademy.shared", "arkacademy.shared.*",
+  "arkacademy.platform", "arkacademy.platform.*",
+]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
+[tool.arkacademy.gate]
+# The change gate (`python3 tools/gate.py`, 009-platform T003). Ruff and mypy were not run on the contexts written before the gate, so:
+# `strict` paths may have no finding at all; any other directory may not have more findings than recorded below (the debt that predates
+# the gate: it only goes down, and the gate says when a record can be lowered). `python3 tools/gate.py --print-baseline` prints the
+# tables for the findings of the day; a context that has none is added to `strict`, and its records are deleted.
+strict = [
+  "src/arkacademy/platform", "src/arkacademy/shared",
+  "tests/unit/platform", "tests/property/platform", "tests/integration/platform", "tests/contract/platform", "tests/unit/shared",
+  "tools/gate.py",
+]
+
+[tool.arkacademy.gate.ruff]
+"analysis" = 7
+"formal/tutoring" = 231
+"src/arkacademy/curriculum" = 10
+"src/arkacademy/evaluation" = 32
+"src/arkacademy/family" = 4
+"src/arkacademy/outcomes" = 28
+"src/arkacademy/progress" = 4
+"src/arkacademy/tutoring" = 10
+"src/arkacademy/vision" = 1
+"src/arkacademy/voice" = 9
+"tests/contract/family" = 1
+"tests/fixtures/family" = 2
+"tests/golden" = 4
+"tests/infra" = 1
+"tests/integration/curriculum" = 8
+"tests/integration/family" = 27
+"tests/integration/outcomes" = 11
+"tests/integration/progress" = 16
+"tests/integration/vision" = 3
+"tests/integration/voice" = 10
+"tests/property/curriculum" = 20
+"tests/property/evaluation" = 12
+"tests/property/family" = 5
+"tests/property/outcomes" = 1
+"tests/property/progress" = 8
+"tests/property/vision" = 5
+"tests/property/voice" = 9
+"tests/unit/curriculum" = 7
+"tests/unit/evaluation" = 24
+"tests/unit/family" = 15
+"tests/unit/outcomes" = 7
+"tests/unit/progress" = 12
+"tests/unit/vision" = 7
+"tests/unit/voice" = 1
+"tools" = 16
+
+[tool.arkacademy.gate.mypy]
+"analysis" = 5
+"src/arkacademy/curriculum" = 52
+"src/arkacademy/family" = 15
+"src/arkacademy/progress" = 9
+"src/arkacademy/vision" = 2
+"src/arkacademy/voice" = 30

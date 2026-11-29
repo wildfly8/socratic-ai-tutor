@@ -1,26 +1,82 @@
-# Architecture contracts of the constitution (Testing Requirements, Architecture; Dependency Rules).
+# Architecture contracts of the constitution (Testing Requirements, Architecture; Dependency Rules), for every context.
 # Checked by `lint-imports` and by tests/architecture/test_import_contracts.py.
 [importlinter]
 root_package = arkacademy
 include_external_packages = True
 
-[importlinter:contract:voice-layers]
-name = voice: adapters use the application, the application uses the domain, never the reverse
+[importlinter:contract:layers]
+name = every context: adapters use the application, the application uses the domain, never the reverse
 type = layers
 layers =
-    arkacademy.voice.adapters
-    arkacademy.voice.application
-    arkacademy.voice.domain
+    adapters
+    application
+    domain
+containers =
+    arkacademy.tutoring
+    arkacademy.progress
+    arkacademy.curriculum
+    arkacademy.family
+    arkacademy.safety
+    arkacademy.voice
+    arkacademy.evaluation
+    arkacademy.outcomes
+    arkacademy.platform
+    arkacademy.vision
 
-[importlinter:contract:voice-http-only-in-adapters]
-name = voice: vendor protocols and clients (HTTP) appear only in the adapters
+[importlinter:contract:contexts]
+name = contexts reach each other only through their contracts packages
+type = independence
+modules =
+    arkacademy.tutoring
+    arkacademy.progress
+    arkacademy.curriculum
+    arkacademy.family
+    arkacademy.safety
+    arkacademy.voice
+    arkacademy.evaluation
+    arkacademy.outcomes
+    arkacademy.platform
+    arkacademy.vision
+ignore_imports =
+    arkacademy.** -> arkacademy.*.contracts
+    arkacademy.** -> arkacademy.*.contracts.**
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:vendors-only-in-adapters]
+name = vendor protocols and clients appear only in the adapters
 type = forbidden
 source_modules =
-    arkacademy.voice.domain
-    arkacademy.voice.application
+    arkacademy.*.domain
+    arkacademy.*.application
+    arkacademy.*.contracts
+    arkacademy.shared
 forbidden_modules =
     httpx
     httpcore
     requests
     aiohttp
     websockets
+    fastapi
+    starlette
+    uvicorn
+    asyncpg
+    psycopg
+    anthropic
+    langgraph
+    pipecat
+
+[importlinter:contract:no-model-on-the-report-path]
+name = the progress context calls no model: it may not import the platform's model gateway (002 LRN-I4 S4.3)
+type = forbidden
+source_modules =
+    arkacademy.progress
+forbidden_modules =
+    arkacademy.platform.model_gateway
+
+[importlinter:contract:vision-client-behind-its-adapter]
+name = only the Nuance adapter may import the Nuance client (010 VIS S1.4)
+type = protected
+protected_modules =
+    arkacademy.vision.adapters.nuance_client
+allowed_importers =
+    arkacademy.vision.adapters.nuance

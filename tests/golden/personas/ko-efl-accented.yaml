@@ -1,0 +1,11 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# Korean lines and their glosses await review by a bilingual educator (EVL-Q1).
+id: ko-efl-accented
+description: A Korean five-year-old whose English carries Korean sound patterns, such as a vowel added after a consonant.
+l1: ko
+english: emerging
+behaviours: [adds a vowel after final consonants, says a Korean-sounding form of the word, is understood by a listener who knows the transfer]
+lines:
+- {text: 브레이브, lang: ko, gloss: 'brave, said with a vowel after the b and the final v'}
+- {text: 블레이브, lang: ko, gloss: 'brave, with an l-like r'}
+- {text: '해피?', lang: ko, gloss: 'happy?'}

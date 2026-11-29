@@ -1,0 +1,17 @@
+{
+  "note": "synthetic row written from specs/001-tutoring contracts/session-events.md (the lifecycle topic); replace with a row recorded from the tutoring service when it emits one",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "child-synthetic-1",
+    "session_id": "session-synthetic-1",
+    "schema": "SessionStarted@v2",
+    "at": "2027-01-19T01:00:00+00:00",
+    "payload": {
+      "anything": "new"
+    }
+  },
+  "expect": {
+    "dropped": "unknown_schema"
+  }
+}

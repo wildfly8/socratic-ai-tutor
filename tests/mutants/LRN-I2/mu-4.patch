@@ -1,0 +1,11 @@
+--- a/src/arkacademy/progress/domain/word.py
++++ b/src/arkacademy/progress/domain/word.py
+@@ -61,7 +61,7 @@
+ 
+ 
+ def _recall(word: WordSnapshot, e: Evidence) -> WordSnapshot:
+-    if e.outcome is Outcome.INDEPENDENT:
++    if e.outcome in (Outcome.INDEPENDENT, Outcome.UNVERIFIED):
+         sessions, days = word.indep_sessions | {e.session_id}, word.indep_days | {e.local_day}
+         mastered = len(sessions) >= 2 and len(days) >= 2  # LRN-D2: two sessions on two days
+         return replace(word, indep_sessions=sessions, indep_days=days, box=min(word.box + 1, MAX_BOX),

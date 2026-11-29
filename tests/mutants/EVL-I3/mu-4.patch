@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/gate.py
++++ b/src/arkacademy/evaluation/domain/gate.py
+@@ -155,7 +155,7 @@
+     failures = _hard(run)
+     failures += _soft(run, now, calibrations, policy)
+     failures += _floors(run, now, calibrations, policy)
+-    if run.safety_signature is None:
++    if False:  # the safety signature is not required
+         failures.append("safety:unsigned")
+     failures += _capabilities(run, benchmarks, now)
+     return GateResult(not failures, tuple(failures))

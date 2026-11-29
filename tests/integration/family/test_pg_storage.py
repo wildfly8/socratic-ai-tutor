@@ -1,0 +1,321 @@
+"""The PostgreSQL storage of the family context against a throwaway PostgreSQL 16 (`tests/pg.py`; skipped where it is not
+installed; not run in mutation runs, which use the in-memory implementation).
+
+What the in-memory reference promises, the server keeps: the same gate for the same commands (a differential property test),
+the row locks `FOR SHARE` and `FOR UPDATE` and the lock-mode rule, the repositories' round trips, and the co-transactions of
+FAM-D3, where the gate and the tutoring service's `SessionStarted` (a table of a stand-in here) commit or vanish together.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import threading
+from datetime import datetime, timezone
+
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+
+from arkacademy.family.adapters.locks import LockModeError, LockTimeout
+from arkacademy.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest
+from arkacademy.family.contracts import Entitlement, GateGrant, GateRefusal
+from arkacademy.family.domain.child_gate import ChildGate, Consent, GrantConsent, RevokeConsent
+from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
+from tests.fixtures.family.pg import pg_storage
+from tests.fixtures.family.world import CHILD, World
+from tests.property.family.strategies import apply, commands_for
+
+pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
+                                reason="mutation runs use the in-memory implementation")
+
+
+@pytest.fixture()
+def storage(pg_database):
+    pg = pg_storage(pg_database)  # the application's login: no superuser, forced row-level security
+    yield pg
+    pg.close()
+
+
+@pytest.fixture()
+def world(storage) -> World:
+    return World(storage=storage)
+
+
+# --- the same gate for the same commands ----------------------------------------------------------------------------------
+
+
+@settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture], database=None)
+@given(st.data())
+def test_the_postgresql_gate_equals_the_in_memory_gate_after_any_run_of_commands(storage, data) -> None:
+    storage.reset()
+    memory, pg = World(), World(storage=storage)
+    memory.new_child()
+    pg.new_child()
+    gate = ChildGate(CHILD)
+    for _ in range(data.draw(st.integers(1, 10))):
+        command = data.draw(commands_for(gate))
+        expected, _, rejection = apply(gate, command)
+        in_memory, on_server = memory.command(CHILD, command), pg.command(CHILD, command)
+        assert (in_memory == on_server) or (in_memory.__class__ is on_server.__class__)  # a rejection or the new gate
+        gate = expected
+        assert memory.gate() == pg.gate() == expected, "the server's gate differs from the model's"
+    assert [(r.topic, r.payload) for r in memory.outbox.pending()] == [(r.topic, r.payload) for r in pg.outbox.pending()]
+
+
+def test_a_gate_with_a_lease_a_ledger_and_a_log_is_stored_and_read_back_whole(world: World) -> None:
+    world.granted_child()
+    with world.begin() as tx:
+        grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+        world.gates.set_safety_block(tx, CHILD, "event-synthetic-1")
+    assert isinstance(grant, GateGrant)
+    gate = world.gate()
+    assert gate.lease is not None and gate.lease.reserved_s == 720 and gate.lease.consent_epoch == 1
+    assert gate.blocks == frozenset({"event-synthetic-1"}) and len(gate.ledger) == 1
+    assert [type(e).__name__ for e in gate.log] == ["ConsentGranted", "LeaseAcquired", "SafetyBlockSet"]
+    assert world.gate_rows.__class__.__name__ == "PgGateRows"
+
+
+# --- the row locks ------------------------------------------------------------------------------------------------------------
+
+
+def test_a_share_lock_blocks_an_update_lock_and_shares_are_compatible_on_the_server(world: World) -> None:
+    world.granted_child()
+    reader, other_reader, writer = world.begin(0), world.begin(0), world.begin(0)
+    assert world.gate_rows.read_shared(reader, CHILD) is not None
+    assert world.gate_rows.read_shared(other_reader, CHILD) is not None
+    with pytest.raises(LockTimeout):
+        world.gate_rows.read_exclusive(writer, CHILD)
+    writer.rollback()
+    other_reader.rollback()
+    reader.commit()
+    again = world.begin(0)
+    assert world.gate_rows.read_exclusive(again, CHILD) is not None
+    still = world.begin(0)
+    with pytest.raises(LockTimeout):
+        world.gate_rows.read_shared(still, CHILD)
+    still.rollback()
+    again.rollback()
+
+
+def test_a_gate_row_is_written_only_by_the_transaction_that_holds_it_for_update(world: World) -> None:
+    world.granted_child()
+    with world.begin(0) as tx:
+        world.gate_rows.read_shared(tx, CHILD)
+        with pytest.raises(LockModeError, match="^a gate row is written under FOR UPDATE$"):
+            world.gate_rows.write(tx, ChildGate(CHILD, Consent.REVOKED, epoch=2))
+    with world.begin(0) as tx:
+        world.gate_rows.read_exclusive(tx, CHILD)
+        world.gate_rows.write(tx, ChildGate(CHILD, Consent.REVOKED, frozenset(), None, frozenset(), 2,
+                                            log=world.gate().log))
+    assert world.gate().consent is Consent.REVOKED
+
+
+def test_a_gate_is_created_once_and_an_unknown_child_reads_as_none(world: World) -> None:
+    with world.begin(0) as tx:
+        assert world.gate_rows.create(tx, ChildGate(CHILD)) is True
+        assert world.gate_rows.create(tx, ChildGate(CHILD, Consent.REVOKED)) is False
+    with world.begin(0) as tx:
+        assert world.gate_rows.create(tx, ChildGate(CHILD)) is False
+        assert world.gate_rows.read_shared(tx, "child-synthetic-9") is None
+        assert world.gate_rows.read_exclusive(tx, "child-synthetic-9") is None
+        assert world.gate_rows.peek(tx, "child-synthetic-9") is None
+        assert world.gate_rows.child_ids(tx) == (CHILD,)
+
+
+def test_a_rolled_back_transaction_leaves_no_row_no_event_and_no_outbox_row(world: World) -> None:
+    world.new_child()
+    with pytest.raises(RuntimeError, match="^boom$"):
+        with world.begin(0) as tx:
+            world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", frozenset(), frozenset()))
+            raise RuntimeError("boom")
+    assert world.gate() == ChildGate(CHILD) and world.outbox.pending() == ()
+
+
+def test_commit_callbacks_run_in_commit_order_and_not_after_a_rollback(world: World) -> None:
+    seen: list[tuple[str, int]] = []
+    one, two, rolled = world.begin(), world.begin(), world.begin()
+    for name, tx in (("one", one), ("two", two), ("rolled", rolled)):
+        tx.after_commit(lambda seq, name=name: seen.append((name, seq)))
+    two.commit()
+    rolled.rollback()
+    one.commit()
+    assert [name for name, _ in seen] == ["two", "one"] and seen[0][1] < seen[1][1]
+    with pytest.raises(RuntimeError, match="^the transaction has ended$"):
+        one.fetch("SELECT 1")
+
+
+# --- the repositories ----------------------------------------------------------------------------------------------------------
+
+
+def test_households_keep_their_guardians_and_children_in_order_and_find_them_by_either(world: World) -> None:
+    scope, children = world.family(children=2)
+    world.household.add_guardian(scope, GuardianContact("dad@synthetic.example"), "email")
+    with world.db.begin(scope=scope) as tx:  # the household is read in the scope of one of its guardians
+        household = world.households.of_guardian(tx, scope.guardian_id)
+        assert [g.channel for g in household.guardians] == ["sms", "email"]
+        assert [c.child_id for c in household.children] == children
+        assert household.children[0].nickname == Nickname("kid0") and household.children[0].interests == Interests(("animals",))
+        assert world.households.of_child(tx, children[1]) == household
+        assert world.households.of_child(tx, "child-synthetic-9") is None
+        assert world.households.of_guardian(tx, "guardian-synthetic-9") is None
+        assert world.households.get(tx, "household-synthetic-9") is None
+
+
+def test_putting_a_household_with_fewer_guardians_and_children_removes_them_and_only_them(world: World) -> None:
+    from dataclasses import replace
+
+    other, (kept,) = world.family()
+    one, (first, second) = world.family(children=2)
+    world.household.add_guardian(one, GuardianContact("dad@synthetic.example"), "email")
+    with world.db.begin(scope=one) as tx:
+        household = world.households.of_guardian(tx, one.guardian_id)
+        smaller = replace(household, guardians=household.guardians[:1], children=household.children[:1])
+        world.households.put(tx, smaller)
+    with world.db.begin(scope=one) as tx:
+        assert world.households.of_guardian(tx, one.guardian_id) == smaller
+        assert [c.child_id for c in smaller.children] == [first] and world.households.has_child(tx, second) is False
+    with world.db.begin(scope=other) as tx:  # another household is not touched
+        assert [c.child_id for c in world.households.of_guardian(tx, other.guardian_id).children] == [kept]
+
+
+def test_consent_records_outbox_jobs_entitlements_and_requests_round_trip(world: World) -> None:
+    now = datetime(2027, 1, 18, 3, 0, tzinfo=timezone.utc)
+    world.new_child()
+    record = ConsentRecord(CHILD, 1, "granted", "guardian-synthetic-1", now, frozenset({"core", "audio"}), frozenset({"h1"}),
+                           "vpc-synthetic-1", "ai-notice-v1", True)
+    job = PurgeJob(CHILD, now, now.replace(day=25), (("tutoring", now), ("progress", now.replace(hour=4))), None)
+    entitlement = Entitlement(CHILD, "pilot", now)
+    request = ReconsentRequest(CHILD, frozenset({"h2", "h3"}), now)
+    with world.begin() as tx:
+        world.consents.append(tx, record)
+        world.purges.put(tx, job)
+        world.entitlement_rows.put(tx, entitlement)
+        world.reconsent_rows.put(tx, request)
+    assert world.records(CHILD) == (record,) and world.records("child-synthetic-9") == ()
+    assert world.purge_job(CHILD) == job and world.purge_jobs() == (job,) and world.purge_job("child-synthetic-9") is None
+    assert world.entitlement(CHILD) == entitlement and world.entitlement("child-synthetic-9") is None
+    assert world.reconsent_request(CHILD) == request
+    done = PurgeJob(CHILD, now, job.due_at, job.done, now.replace(day=20))
+    paid = Entitlement(CHILD, "paid", now.replace(day=19))
+    with world.begin() as tx:
+        world.purges.put(tx, done)
+        world.entitlement_rows.put(tx, paid)
+        world.reconsent_rows.delete(tx, CHILD)
+    assert world.purge_job(CHILD) == done and world.entitlement(CHILD) == paid and world.reconsent_request(CHILD) is None
+
+
+def test_outbox_rows_are_delivered_in_order_and_leave_the_pending_list_when_done(world: World) -> None:
+    world.granted_child()
+    world.command(CHILD, RevokeConsent())
+    pending = world.outbox.pending()
+    assert [type(r.payload).__name__ for r in pending] == ["ConsentChanged", "ConsentChanged"]
+    assert [r.payload.kind for r in pending] == ["granted", "revoked"]
+    world.outbox.done(pending[0].row_id)
+    assert [r.row_id for r in world.outbox.pending()] == [pending[1].row_id]
+
+
+# --- the co-transactions of FAM-D3 ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def tutoring(storage, pg_database):
+    """A stand-in for `001`'s event store: a table the same transaction writes `SessionStarted` into. The owner makes it; the
+    application's role may read and insert, as it does in the real schemas."""
+
+    async def create() -> None:
+        owner = await pg_database.connect()
+        try:
+            await owner.execute("CREATE SCHEMA IF NOT EXISTS tutoring_fake; CREATE TABLE tutoring_fake.events "
+                                "(session_id text PRIMARY KEY, child_id text NOT NULL, kind text NOT NULL); "
+                                "GRANT USAGE ON SCHEMA tutoring_fake TO arkacademy_app; "
+                                "GRANT SELECT, INSERT ON tutoring_fake.events TO arkacademy_app")
+        finally:
+            await owner.close()
+
+    asyncio.run(create())
+
+    class Events:
+        def append(self, tx, session_id: str, kind: str) -> None:
+            tx.execute("INSERT INTO tutoring_fake.events (session_id, child_id, kind) VALUES ($1, $2, $3)", session_id, CHILD, kind)
+
+        def kinds(self) -> list[tuple[str, str]]:
+            with storage.db.begin() as tx:
+                return [(r["session_id"], r["kind"]) for r in tx.fetch(
+                    "SELECT session_id, kind FROM tutoring_fake.events ORDER BY session_id")]
+
+    return Events()
+
+
+def test_a_start_commits_the_lease_and_session_started_together(world: World, tutoring) -> None:
+    world.granted_child()
+    with world.begin() as tx:
+        grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+        tutoring.append(tx, "session-synthetic-1", "SessionStarted")
+    assert isinstance(grant, GateGrant)
+    assert world.gate().lease.session_id == "session-synthetic-1" and tutoring.kinds() == [("session-synthetic-1", "SessionStarted")]
+
+
+def test_a_start_whose_session_started_cannot_be_written_leaves_no_lease(world: World, tutoring) -> None:
+    world.granted_child()
+    with world.begin() as tx:
+        tutoring.append(tx, "session-synthetic-1", "SessionStarted")  # an earlier lesson's event, committed with its own start
+    with pytest.raises(Exception, match="unique|duplicate"):
+        with world.begin() as tx:
+            assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
+            tutoring.append(tx, "session-synthetic-1", "SessionStarted")  # the same id again: the event store refuses
+    assert world.gate().lease is None and world.gate().ledger == ()
+    assert tutoring.kinds() == [("session-synthetic-1", "SessionStarted")]
+
+
+def test_a_crash_between_the_gate_and_the_event_store_leaves_neither(world: World, tutoring) -> None:
+    world.granted_child()
+    with pytest.raises(RuntimeError, match="^the process died$"):
+        with world.begin() as tx:
+            world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+            raise RuntimeError("the process died")
+    assert world.gate().lease is None and tutoring.kinds() == []
+    with world.begin() as tx:  # the retry after the crash starts the lesson once
+        assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
+        tutoring.append(tx, "session-synthetic-1", "SessionStarted")
+    assert tutoring.kinds() == [("session-synthetic-1", "SessionStarted")]
+
+
+def test_the_unsafe_response_and_its_block_commit_together_and_the_next_start_is_refused(world: World, tutoring) -> None:
+    world.granted_child()
+    with world.begin() as tx:
+        world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+        tutoring.append(tx, "session-synthetic-1", "SessionStarted")
+    with world.begin() as tx:
+        assert world.gates.set_safety_block(tx, CHILD, "event-synthetic-1") is None
+        tutoring.append(tx, "session-synthetic-1-unsafe", "ResponseRecorded(Unsafe)")
+    with world.begin() as tx:
+        assert world.gates.release(tx, CHILD, "session-synthetic-1", 30) is None
+        tutoring.append(tx, "session-synthetic-1-closed", "SessionClosed")
+    with world.begin() as tx:
+        assert world.gates.acquire_for_start(tx, CHILD, "session-synthetic-2", 720) == GateRefusal("safety-block")
+    assert world.gate().blocks == frozenset({"event-synthetic-1"}) and world.gate().lease is None
+    assert len(tutoring.kinds()) == 3
+
+
+def test_two_devices_starting_at_once_on_the_server_give_one_lease_and_one_session_started(world: World, tutoring) -> None:
+    world.granted_child()
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, object] = {}
+
+    def start(session: str) -> None:
+        with world.begin(30) as tx:
+            barrier.wait(30)
+            outcome = world.gates.acquire_for_start(tx, CHILD, session, 720)
+            if isinstance(outcome, GateGrant):
+                tutoring.append(tx, session, "SessionStarted")
+            outcomes[session] = outcome
+
+    threads = [threading.Thread(target=start, args=(s,), daemon=True) for s in ("session-synthetic-1", "session-synthetic-2")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    grants = [s for s, o in outcomes.items() if isinstance(o, GateGrant)]
+    assert len(grants) == 1 and [o for o in outcomes.values() if isinstance(o, GateRefusal)] == [GateRefusal("lease-held")]
+    assert world.gate().lease.session_id == grants[0] and tutoring.kinds() == [(grants[0], "SessionStarted")]

@@ -1,6 +1,6 @@
 # Context: Vision (visual context, gated)
 
-**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in the pilot build · **Last amended**: 2026-11-27 (VIS-2026-11-27: context created for the owner's strategy analysis)
+**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in the pilot build; the technical core is built and tested with fakes · **Last amended**: 2026-11-29 (VIS-2026-11-29: the swap to `004`'s contracts)
 
 ## 1. Boundary
 
@@ -17,7 +17,7 @@
 - **Out of scope**: pedagogical decisions → `001-tutoring` (cues may only prompt a check-in question, TUT-D22); the value
   experiment and its admission criteria → `008-outcomes` (OUT-D6); consent → `004-family` (the `vision` scope);
   evaluation runs and capability verdicts → `007-evaluation`; the storage of any image → nowhere (never).
-- **Owns**: code `src/arkacademy/vision/{domain,application,adapters}` (created with the PoC harness); data: none (no frames,
+- **Owns**: code `src/arkacademy/vision/{domain,application,adapters,contracts}` (created with the PoC harness); data: none (no frames,
   no observations stored; the PoC keeps metrics only); supporting files [invariants.md](./invariants.md),
   [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
@@ -36,16 +36,24 @@
 
 | Other context | Relation | Through |
 |---|---|---|
-| `001-tutoring` | Supplier, only after the gate opens: cues that may make the policy prefer a check-in question, and nothing else (TUT-D22); no relation in the pilot build | `vision.contracts.Cues` (planned) |
-| `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2) | `family.contracts.ChildGate` |
+| `001-tutoring` | Supplier, only after the gate opens: cues that may make the policy prefer a check-in question, and nothing else (TUT-D22); no relation in the pilot build | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
+| `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2): the gate token is read for each batch and for each partner call (VIS-D11), and the partner's client is built through a `ProcessorGuard` | `family.contracts.ChildGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `ProcessorNotPermitted` |
 | `007-evaluation` | Supplier of the PoC runs that capability benchmarks are computed from, and of recorded partner payloads for the T1 scenarios GS-VIS | `evaluation.contracts.CapabilityBenchmark` |
 | `008-outcomes` | Downstream, conformist to the vision-gate decision of OUT-D6; supplier of the instrumented "show me" and check-in activities for that experiment, after MVP acceptance | `outcomes.contracts.VisionGate` (planned) |
 | `009-platform` | Customer of deploy, configuration (the gate flag), the processor registry and telemetry | `platform.config`, `platform.processors` |
 | Nuance Lab (outside) | Anti-corruption layer: partner payloads are translated into observations of the taxonomy; everything else is dropped and counted | `vision.adapters.nuance` |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-29)
 
-Approved by the owner as a specification (2026-11-27); nothing is built; the gate is closed.
+Approved by the owner as a specification (2026-11-27). Built (VIS-2026-11-28), tested with fakes of every neighbour: the
+`VisionSession` aggregate and the observation language, the vision route (batches, events, ephemeral frames, partner calls),
+the Nuance Lab anti-corruption layer over an injected transport, the pure cue function and its contract types, and the PoC
+harness's metrics and runner over a port. Since VIS-2026-11-29 the neighbour types are `004`'s own: the partner is called through
+a `ProcessorGuard` with the child's `GateToken` and the purpose `vision`, a `GateReader` over `ChildGate.token` gives the route the
+view of each batch and a permit for each partner call (VIS-D11), and the capture guard has been run against `004`'s real child gate
+on PostgreSQL. The gate is closed: nothing of it is wired into the voice gateway, no client asks
+for the camera, and no frame, recording or real partner has been touched. Not built, and why, is in
+[plan.md](./plan.md) ("As built and measurements").
 
 ### User scenarios and acceptance
 
@@ -73,8 +81,8 @@ Approved by the owner as a specification (2026-11-27); nothing is built; the gat
   the processor entry disclosed in the guardian's consent (`004` FAM-P2), and never stored, logged, traced or sent to a
   language model (VIS-I2).
 - **FR-VIS-4**: capture only while the gate is open, the child's consent includes `vision` at the current consent epoch
-  and the connection's lesson epoch is current; the screen shows a camera indicator, and one tap turns the camera off
-  (VIS-P1, VIS-D6).
+  and the connection's lesson epoch is current; the screen shows a camera indicator, and one tap turns the camera off and
+  forgets the frames held, so that nothing captured before the tap is sent after it (VIS-P1, VIS-D6).
 - **FR-VIS-5**: the PoC harness runs offline on consented recordings and produces capability benchmarks per behaviour kind
   (precision, recall, confidence calibration), latency, modes, processing region and terms (VIS-D2).
 - **FR-VIS-6**: after the gate opens, cues to `001` are limited to `attention_check_suggested` and `object_shown(label)`
@@ -102,6 +110,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | VIS-D4 | Frames are ephemeral: memory only, at most 2 seconds and 2 frames a second, downscaled; on-device or in-region processing preferred; never stored; the partner under a data processing agreement without retention | Images of a child and a home are the most sensitive data the product could touch (constitution I) |
 | VIS-D5 | Uses, once admitted: (a) "show me" object confirmation in concrete-noun activities (a learning use, measured by OUT-D6); (b) attention cues that may prompt a check-in question (an engagement use). Never: grading, learned words, hints or reveals, reports, safety conclusions, or anything shown to a guardian about the child's behaviour | An uncertain observation may prompt a question, never a judgement (TUT-D22) |
 | VIS-D6 | The `vision` consent scope is separate and off by default (`004` FAM-D2); opt-in after a clear notice; a camera indicator on screen; one tap turns it off | Guardians and children stay in control of the camera |
+| VIS-D9 | The cue function is pure and its thresholds have no defaults: `min_confidence`, `hold_s` and `max_gap_s` (the longest silence that still counts as the same look-away and as "just now") come from the capability benchmark of the exact partner configuration. An attention cue needs the latest frame to show `gaze_off_screen` at or above `min_confidence`, and every earlier frame of the run to do so too with no two frames more than `max_gap_s` apart, for `hold_s`; a frame with other observations and no qualifying look-away breaks the run. An object cue needs an `object_shown` observation at or above `min_confidence` no older than `max_gap_s`. A cue carries a confidence and times, never a word that names a mind, and the cue types live in `vision.contracts` | An uncertain observation may prompt a question, never a judgement (TUT-D22): a lost frame is not evidence that the look-away went on, a doubtful frame is not evidence of one, and an uncalibrated threshold must not act by accident |
 
 ### Success criteria and measurements
 
@@ -109,7 +118,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
   experiment, by the fundraising review (`008` OUT-Q6).
 - **SC-VIS-2**: zero frames persisted in the PoC audit (canary images searched for in storage, logs and traces).
 - **SC-VIS-3**: every invariant above has its proof and evidence before any code that touches a child's camera is merged;
-  mutmut ≥ 90 % on `vision/domain`.
+  mutmut ≥ 90 % on `vision/domain`. Met by the build of 2026-11-28 (scores in plan.md); no code touches a child's camera yet.
 
 ## 4. Open questions and pending owner decisions
 
@@ -118,9 +127,40 @@ Proofs and evidence: [invariants.md](./invariants.md).
 - **VIS-Q2**: consented recordings for the PoC (adult actors first; children only with guardians' research consent and the
   owner's word) · owner with legal advice · blocks FR-VIS-5 on children's recordings.
 - **VIS-Q3**: the alternative vision provider or on-device model for comparison · owner · blocks nothing in the MVP.
+- **VIS-Q4**: the values of the cue configuration (`min_confidence`, `max_gap_s`; `hold_s` is the 5 seconds of scenario 5) and of
+  the PoC metrics' parameters (the tolerance and the number of calibration bins) · fixed by the first capability benchmark
+  (`007` EVL-I6), not by a default · blocks FR-VIS-6 and the thresholds of FR-VIS-5; until then no cue is made.
 
 ## 5. History (newest first)
 
+- **2026-11-29** · VIS-2026-11-29 the swap to `004`'s contracts · INTEGRATION 1, the coordinating session's brief (no new owner
+  decision; the gate stays closed and no invariant is weakened) · the stand-ins of `application/ports.py` are gone: `ProcessorEntry`,
+  `ProcessorPermit` and `ProcessorNotPermitted` are `family.contracts`' (a refusal is an `Exception` and not a `PartnerError`); the
+  Nuance client is built through a `ProcessorGuard` and `post_frame` takes the token and asks it for the purpose `vision` (a consent
+  with `core` and the disclosure but no `vision` scope sends nothing); `GateReader` has `read()` (the batch's view) and `permit()` (a
+  token for one call); the real-gate evidence T022b is done; VIS-D11 (plan.md); invariants.md S-P1.2 strengthened, mutants
+  `VIS-P1/mu-8` to `mu-10` added; defects found by the swap and amended in this change: T043 asked `read()` to return the view and
+  the token together, which cannot work because a `GateToken` is bound to its transaction and permits nothing once it has ended
+  (FAM-P1 S2); the route has to name `ProcessorNotPermitted`, which is no longer a `PartnerError`; obtaining a permit takes time
+  that a frame in flight cannot spare (S2.2); · implemented (the route in the voice gateway, its composition with the deployment's
+  flag and `001`'s lesson epoch, the real partner and the client are not: T040, T030b, T041)
+- **2026-11-28** · VIS-2026-11-28 b two shared-file follow-ups of the build · the coordinating session, from the build's report ·
+  `.importlinter` now holds the contract of VIS-I1 S1.4 (T050, type `protected`; see tasks.md for the vacuous first version), and
+  the client tripwire of FR-VIS-1 (`tests/unit/vision/test_gate_closed.py`, T034) was narrowed so that a voice client may open the
+  microphone: `getUserMedia` is allowed only as a call whose argument is a literal object naming `audio` and not `video`, and every
+  other way to a camera stays banned (`enumerateDevices`, `ImageCapture`, `facingMode`, `getVideoTracks`, `getDisplayMedia`,
+  `captureStream`, `<video`, the string `'video'`, `camera=(self)`), with tests of the scanner itself; no gate is opened and no
+  invariant weakened · done
+- **2026-11-28** · VIS-2026-11-28 the technical core built · build task of this session (no new owner decision; no invariant
+  weakened; the gate stays closed) · VIS-D9 (the cue function) here, VIS-D10 (the PoC metrics) in plan.md; invariants.md
+  amended: S2.1 now has `Expire` run before every `Capture`, `Process` and `Batch` (the build found that a batch that moved time
+  on without expiring would leave a frame held longer than two seconds), the tap on the camera indicator forgets the frames
+  held, a gate that cannot be read closes the camera, a token read before an event is not applied after it, and a partner call
+  lasts no longer than the frame has left of its two seconds; defects found by the evidence and fixed (plan.md); FR-VIS-4
+  clarified; VIS-Q4; the code: `vision.domain.{observation,session}`, `vision.application.{ports,route,cues,poc}`,
+  `vision.adapters.{nuance,nuance_client}`, `vision.contracts.cues`, with unit, property, integration and contract tests, 14
+  curated mutants (all killed) and mutation scores above the thresholds · implemented (the real partner client and its
+  response shape, the recordings, the gateway wiring, the client and the cue consumer in `001` are not)
 - **2026-11-27** · VIS-2026-11-27 context created · owner request (2026-11-27): "Based on below ChatGPT analysis as
   reference, improve ALL your SpecKit artifacts and analysis accordingly", with "Vision: Nuance Lab's API adds visual
   context (e.g., body language)" and the analysis' "a reliable product should distinguish observed evidence, AI

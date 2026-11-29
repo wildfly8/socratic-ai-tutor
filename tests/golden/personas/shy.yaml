@@ -1,0 +1,11 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+id: shy
+description: A five-year-old who answers in a whisper, in one or two words, and waits a long time before speaking.
+l1: en
+english: fluent
+behaviours: [short answers of one or two words, long pauses before answering, answers only when asked directly, does not volunteer remarks]
+lines:
+- {text: 'Um... big?', lang: en}
+- {text: Brave., lang: en}
+- {text: I don't know., lang: en}
+- {text: (quiet), lang: en}

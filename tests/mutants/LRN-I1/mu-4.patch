@@ -1,0 +1,12 @@
+--- a/src/arkacademy/progress/domain/progress.py
++++ b/src/arkacademy/progress/domain/progress.py
+@@ -81,7 +81,8 @@
+         if word.last_key is None or e.key > word.last_key:
+             snapshot = step(word, e)  # later than everything stored: one step of F (LRN-D1)
+         else:
+-            snapshot = fold([a.evidence for a in self.evidence.values() if a.evidence.item_id == e.item_id] + [e])
++            snapshot = replace(fold([a.evidence for a in self.evidence.values() if a.evidence.item_id == e.item_id] + [e]),
++                               last_key=e.key)
+         version = self.version + 1
+         return replace(self, version=version, evidence={**self.evidence, e.event_id: AppliedEvidence(e, version)},
+                        words={**self.words, e.item_id: snapshot}), ApplyResult.APPLIED

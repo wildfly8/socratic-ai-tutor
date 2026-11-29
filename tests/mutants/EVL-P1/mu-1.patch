@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/release.py
++++ b/src/arkacademy/evaluation/domain/release.py
+@@ -129,7 +129,7 @@
+ def check_release(digest: str, verdicts: Sequence[SignedVerdict], current: CurrentVersions, owner_go: bool,
+                   verifier: VerdictVerifier) -> ReleaseDecision:
+     """May the image with this digest be deployed to the pilot? Checks in the order of the module's docstring."""
+-    mine = [sv for sv in verdicts if sv.verdict.build_digest == digest]
++    mine = list(verdicts)
+     if not mine:
+         return ReleaseDecision(False, "no_verdict")
+     valid = [sv for sv in mine if sv.verifies(verifier)]

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/shared/lexicon.py
++++ b/src/arkacademy/shared/lexicon.py
+@@ -139,7 +139,7 @@
+ 
+ @lru_cache(maxsize=4096)
+ def _compile(spec: LeakSpec) -> _Compiled:
+-    forms = {normalize(spec.lexeme), spec.spelled, *(normalize(variant) for variant in spec.variants)}
++    forms = {normalize(spec.lexeme), spec.spelled}
+     allowed = tuple((normalize(pattern), _HANGUL_ONE.match(normalize(pattern)[-1]) is not None)
+                     for pattern in spec.allow_patterns)
+     return _Compiled(frozenset(forms), allowed, tuple(unicodedata.normalize("NFKC", item) for item in spec.transliterations))

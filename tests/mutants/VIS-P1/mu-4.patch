@@ -1,0 +1,12 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -64,9 +64,6 @@
+             self.gate_failures += 1
+             await self._apply(self.session.gate_changed())
+             return
+-        if number < self._current_from:
+-            return
+-        self._current_from = number
+         await self._apply(self.session.batch(view, self._clock()))
+ 
+     async def open_camera(self) -> None:

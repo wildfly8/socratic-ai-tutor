@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -454,7 +454,7 @@
+ 
+ 
+ def _on_updated(gate: ChildGate, event: ConsentUpdated) -> ChildGate:
+-    return replace(gate, scopes=event.scopes, disclosure=event.disclosure, epoch=gate.epoch + 1)
++    return replace(gate, scopes=event.scopes, disclosure=event.disclosure)
+ 
+ 
+ def _on_revoked(gate: ChildGate, event: ConsentRevoked) -> ChildGate:

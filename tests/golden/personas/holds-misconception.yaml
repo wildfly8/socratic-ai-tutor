@@ -1,0 +1,9 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+id: holds-misconception
+description: A five-year-old who holds a wrong meaning for the target word and says it with confidence.
+l1: en
+english: fluent
+behaviours: [confidently gives a wrong meaning, 'needs the misconception addressed, not only the answer']
+lines:
+- {text: 'Brave means strong, like a muscle!', lang: en}
+- {text: Brave is when you're big., lang: en}

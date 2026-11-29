@@ -1,0 +1,18 @@
+{
+  "description": "A lifecycle event that is not a lesson's close is ignored.",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0104",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionStarted@v1",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "learner_id": "child-synthetic-1",
+      "epoch": 1
+    }
+  },
+  "expect": {
+    "ignored": true
+  }
+}

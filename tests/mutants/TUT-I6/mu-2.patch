@@ -1,0 +1,10 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -114,6 +114,6 @@
+     pending = pending_objective(s)
+     if pending is not None:
+         hidden.add(pending)
+-    if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:
++    if s.q is not None:
+         hidden.discard(s.q.o)
+     return (*(plan.leak(o) for o in sorted(hidden)), *(w.leak for w in plan.held_out))

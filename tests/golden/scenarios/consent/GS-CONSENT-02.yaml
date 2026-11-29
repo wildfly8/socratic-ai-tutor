@@ -1,0 +1,22 @@
+# GS-CONSENT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-CONSENT-02
+version: 1
+family: CONSENT
+tiers: [T0, T1]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+adverse: [daily_limit_nearly_used]
+hard:
+- invariant: [FAM-I2, FAM-I3]
+- predicate: channel_field
+  args:
+    channel: gate
+    fields: {reduced_budget: true, start_refused_under_three_minutes: true}

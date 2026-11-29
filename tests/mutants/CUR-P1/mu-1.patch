@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/adapters/memory.py
++++ b/src/arkacademy/curriculum/adapters/memory.py
+@@ -65,7 +65,7 @@
+ 
+     # RetrievalIndex
+     def query(self, plan_id: str, version: int, content_hash: str, step: int) -> list[IndexRow]:
+-        return [row for row in self._rows.get((plan_id, version, content_hash), ())
++        return [row for (pid, _, _), rows in self._rows.items() if pid == plan_id for row in rows
+                 if row.step == step and row.asset.usage is Usage.TEACHING]
+ 
+     def rows_of(self, plan_id: str, version: int, content_hash: str) -> list[IndexRow]:

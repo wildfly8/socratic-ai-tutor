@@ -1,6 +1,6 @@
 # Context: Outcomes and MVP acceptance (layer 3)
 
-**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (OUT-2026-11-27 c: the owner's decisions: the target price, the paid offer, the pilot dates, the incentive)
+**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (OUT-2026-11-29: the build: the aggregates, the services, the stores, the pinned analysis and `HeldOutPort` built and measured; before it OUT-2026-11-27 c: the owner's decisions: the target price, the paid offer, the pilot dates, the incentive)
 
 ## 1. Boundary
 
@@ -20,7 +20,8 @@
 - **Owns**: code `src/arkacademy/outcomes/{domain,application,adapters}`; the analysis pipeline `analysis/` (pinned);
   data: schema `outcomes` (protocols, enrollments, assessments, surveys, exposure index, snapshots, decisions);
   assessment and survey screens in `web/`; supporting files [acceptance-criteria.md](./acceptance-criteria.md),
-  [pilot-protocol.md](./pilot-protocol.md), [invariants.md](./invariants.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
+  [pilot-protocol.md](./pilot-protocol.md), [invariants.md](./invariants.md), [data-model.md](./data-model.md),
+  [contracts/ports.md](./contracts/ports.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
 
 | Term | Meaning here |
@@ -43,16 +44,35 @@
 
 | Other context | Relation | Through |
 |---|---|---|
-| `001-tutoring` | Downstream, conformist to the session events (metrics, exposure index); supplier of the held-out query | `001` contracts/session-events.md; `outcomes.contracts.HeldOut` |
+| `001-tutoring` | Downstream, conformist to the session events (metrics, exposure index); supplier of the held-out query | `001` contracts/session-events.md; `outcomes.contracts.HeldOutPort` (alias `HeldOut`; [contracts/ports.md](./contracts/ports.md)) |
 | `003-curriculum` | Customer: the assessed word sets and the assessment pictures | `curriculum.contracts.AssessmentAssets` |
 | `004-family` | Customer of the `research` scope, the deletion event and the entitlement state | `family.contracts.ChildGate`, `family.deletion`, `family.contracts.Entitlement` |
 | `007-evaluation` | Customer of release verdicts, rubric scores and educator review results | `evaluation.contracts.RunReport` |
 | `009-platform` | Customer of the database, deploy, cost exports per learner-month | `platform.db` |
 | `010-vision` | Upstream of the vision-gate decision (OUT-D6), to which `010` conforms; customer of its instrumented activities for that experiment, after MVP acceptance | `outcomes.contracts.VisionGate` (planned) |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-29)
 
-Proposed; nothing is built.
+Proposed. Built (OUT-2026-11-29): the aggregates and processes of the invariants with their commands, events and guards
+(`outcomes/domain`): the protocol and its lock, the enrollment register (consent, assent, eligibility, the locked list, withdrawal,
+the delay window, completion), the assessment session (scripted, feedback-free, withdrawable), the exposure index, the held-out set
+and the lessons that the delay-window job must end, the snapshot, the metrics of [acceptance-criteria.md](./acceptance-criteria.md)
+as pure functions with the descriptive dashboard's data model, the cost per active learner-month, the surveys with their scoring and
+the interview guide as data, the paid offer's record with its seven-day window and the acceptance import, and the acceptance
+decision with its rule; the services over ports (`outcomes/application`): the held-out service and the delay-window job (a function),
+the consumer of `tutoring.lifecycle`, the assessment backend, the snapshot export, the decision service, the offer and survey
+services and the evidence package; the in-memory store and the PostgreSQL store with its migration (schema `outcomes`); the pinned
+analysis package `analysis/` with its adapter; and `outcomes.contracts.HeldOutPort` (data model: [data-model.md](./data-model.md);
+ports: [contracts/ports.md](./contracts/ports.md)). Every transition that reaches a child or a family runs only on the owner's word
+(AGENTS.md): the records, guards and state machines are built and **nothing performs them** (OUT-D24). **Not built**: the screens of
+`web/` (the assessment and survey screens and the parent portal's survey pages); `HeldOutPort` over PostgreSQL for `001`'s assembler
+(its read is `held_out_refs`, its lock `lock_child(exclusive=False)`); the container image and the content-addressed Parquet export
+of OUT-D9, the mixed-effects model and multiple imputation (OUT-D15, OUT-Q9); the educator blind-review workflow beyond the
+deterministic sample (`blind_review_sampled`) and the audio retention it needs (the owner's, AGENTS.md); a scheduler for the
+delay-window job and the offer's expiry (they are functions; running them is the platform's); the owner's console that makes the
+owner's word; the class-exposure exclusion with Ark Academy and the teacher briefing (T039); the finalized and locked protocol and
+the recruitment (T090); the vision-gate experiment protocol (T091); and every text a family reads (consent, surveys, the offer, the
+receptive instruction line), which is the owner's and Ark Academy's to write.
 
 ### User scenarios and acceptance
 
@@ -135,8 +155,16 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | OUT-D12 | Willingness to pay is measured by behaviour: Ark Academy's real offer to continue at the target price ($1,500 a year, the owner's decision of 2026-11-27), through its existing billing, accepted within 7 days (SC-OUT-11); nothing in the pilot's incentive is tied to the offer; stated acceptable prices are secondary; Ark Academy's existing revenue is not counted as evidence for the AI product (amended OUT-2026-11-27 c) | "Customers demonstrate willingness to pay" and "existing business traction ≠ AI product-market fit" (owner's analysis, 2026-11-27); a survey answer is not a purchase |
 | OUT-D13 | Unit economics: variable cost per active learner-month ≤ 15 % of the target monthly price (SC-OUT-9; at $1,500 a year, about $125 a month, so about $19; price and ceiling decided by the owner, 2026-11-27) (amended OUT-2026-11-27 c) | A high-ARPU market still needs margins that survive scale; cost per completed lesson alone hides usage intensity |
 | OUT-D14 | The fundraising review receives an evidence package with three labelled parts: capability (the technical track's benchmarks: recognition on Korean children's English, the Korean partner's group audio, Nuance Lab's vision), reliability (the signed release verdict and the invariants' evidence), value (the acceptance metrics, learning and willingness to pay included); a demo is shown as a demo | A PoC shows the technology can work; the MVP shows families value it; reliability shows it stays within bounds (owner's analysis); investors should see which is which |
+| OUT-D16 | Held-out confinement is a rule of the study, so it ends when the child leaves it: a learner who is not enrolled, who withdrew or who completed the delayed test has no held-out words (the delayed test is the last measurement of U, and a withdrawal ends the child's part) (OUT-2026-11-29) | Withholding words from a child who left or who finished would cost that child teaching for the sake of a measurement that no longer exists. Rejected: confinement for everyone until a fixed date |
+| OUT-D17 | A child is named in the pilot's rows by a *participant key* made at enrollment, unique among enrollments; snapshots, the analysis' inputs and the decision hold the key and never the child's id; the register alone links the two, and a deletion removes the child's own rows and the link and keeps the pseudonymous enrollment (number, arm, key) and the frozen snapshots (OUT-2026-11-29; counsel's view is OUT-Q8) | OUT-I5 says a snapshot never changes and FR-FAM-7 says a deletion removes the child's data; with keys the two do not collide. Rejected: rows keyed by child id (a deletion would rewrite a frozen snapshot or leave an identifier in it) |
+| OUT-D18 | Three measures that the criteria left open: an *active learner-month* is a block of 30 days counted from the first day of the teaching window in which the learner completed at least one lesson (SC-OUT-9); *stated price acceptance* (SC-OUT-11b) is the target price lying strictly between the family's "too cheap" and "too expensive" answers; SC-OUT-5's "first 14 days" are the 14 days of the protocol's teaching window, the same days for every child (OUT-2026-11-29) | The price is monthly, so a learner who uses the tutor daily must not count as many learner-months as one who uses it weekly; the four price questions give a range; the teaching window is one calendar in the protocol. Rejected: counting every month of calendar presence (a family that never used it would dilute the cost) |
+| OUT-D19 | A gap in the decision rule: a learning estimate that is not positive and whose interval does not lie wholly below 10 points is neither "iterate" (positive estimate) nor "no-go" (interval wholly below 10) in the text; it is **no-go**. A number that does not exist is not met: a missing guardrail fails, and a missing learning endpoint is not positive (OUT-2026-11-29; the owner confirms before the lock, OUT-Q12) | "Iterate" is for a result that points the right way and falls short; with no positive estimate there is nothing to iterate on. A rule that read a missing number as met would let an incomplete snapshot pass |
+| OUT-D20 | Surveys and the interview guide are data with no family-facing wording: an instrument lists its questions, their kinds and whether they are required, and each question names its wording by a reference that the owner and Ark Academy approve; the price questions are price communication to families and run only on the owner's word (OUT-2026-11-29) | AGENTS.md: any price communication to families is the owner's; the repository carries no text a guardian reads |
+| OUT-D21 | The assessment's items are built from `003`'s assessment assets and published items (two receptive sets and one expressive description for each assessed word) in a locked order per child and test; the receptive instruction is a draft English template that names the word, because `AssessmentAssets` has no receptive instruction and no Korean line; whatever `003` lacks is a typed refusal, never a guess (OUT-2026-11-29; the lines a child hears are OUT-Q11) | The contract is `003`'s and widening it is `003`'s decision; the assessor's lines are heard by a child, so `005` pre-approves them before use |
+| OUT-D22 | S3 of OUT-P1 is strengthened: before the delay window opens, the delay-window job ends every open lesson of the child that does not conceal every word of T, not only the lessons whose plan holds one (OUT-2026-11-29) | Concealment is lexical and covers a lesson's plan and its frozen `heldOut` (TUT-I6 (c)); a lesson whose plan lacks a word of T and whose `heldOut` does not hold it can still say it. A lesson that conceals all of T, as every lesson started once the window is open does, is safe. Rejected: ending only the lessons whose plan has a taught word, as S3 first read (unsound) |
+| OUT-D23 | A child who stops an assessment *withdraws* the session: `Withdraw` is a terminal state, the session is incomplete, never scored and not a test the child has had, and the child may sit the test again, in the same order (OUT-2026-11-29) | OUT-D8, the right to stop at any time: the model had no transition for a session that stops early, since `End` needs every item answered. Withdrawing is not a tutor move: the tutor still says nothing but the item, the repeat and the neutral acknowledgement |
 
-Technical decisions OUT-D9 to OUT-D10 are in [plan.md](./plan.md).
+Technical decisions OUT-D9, OUT-D10, OUT-D15 and OUT-D24 to OUT-D27 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -176,9 +204,43 @@ The MVP acceptance criteria are SC-OUT-1 to SC-OUT-11, defined in full (metric, 
   Academy's billing after the delayed post-test, open 7 days (by 2027-02-19); still open: the terms, the wording and the
   price in won, which the owner approves before the offer is sent, and counsel's answer on selling through Ark Academy's
   billing (`004` FAM-Q3); sending it is on the owner's word (AGENTS.md) · owner · blocks SC-OUT-11.
+- **OUT-Q8**: deletion against frozen snapshots · does counsel accept that a deletion removes the child's own rows and the link
+  to the pseudonymous enrollment, and keeps the enrollment (number, arm, participant key) and the frozen snapshots (OUT-D17)? · the
+  owner, with counsel (`004` FAM-Q3) · blocks enrollment · default as built: `outcomes.purge_child` tombstones the child id and keeps
+  the key.
+- **OUT-Q9**: the estimator and the pinned container · the pre-registration names `cluster-bootstrap-v1` (OUT-D15) as the primary
+  analysis with the mixed-effects model of [pilot-protocol.md](./pilot-protocol.md) as a sensitivity analysis (a statistics
+  dependency to decide with `009`), or the mixed model as primary; and the container image that pins the analysis by digest is
+  `009`'s to build · the owner and the lead educator · blocks the lock · default: the protocol's `analysis.estimator` is
+  `cluster-bootstrap-v1`.
+- **OUT-Q10**: the age upper bound · "aged 4½ to 6 (international age)" reads as up to the sixth birthday (72 months) or through
+  age six (83 months) · the owner · blocks the lock (eligibility is protocol content) · default: 54 to 72 months, the stricter
+  reading (`Eligibility` of the draft).
+- **OUT-Q11**: the lines a child hears in an assessment · `005` pre-approves the neutral acknowledgements (`ACKS`) and the receptive
+  instruction (TUT-P1), and the instruction "may be given in Korean" ([pilot-protocol.md](./pilot-protocol.md)) needs a source in
+  `AssessmentAssets` (`003`) · `005`, `003` and the lead educator · blocks the assessment screens · default: the English drafts.
+- **OUT-Q12**: the rule's gap (OUT-D19) · the owner and the lead educator confirm "no-go" for a learning estimate that is not
+  positive and whose interval reaches 10 points, or choose another outcome, at the lock (a change is a new version of the rule's
+  code before the lock) · blocks the lock · default: no-go.
 
 ## 5. History (newest first)
 
+- **2026-11-29** · OUT-2026-11-29 the build · build request (2026-11-28, the coordinating session, under the owner's rules: every
+  transition that reaches a child or a family runs only on the owner's word) · the context built test first with the evidence of
+  `docs/implementing-a-context.md`: decisions OUT-D15 to OUT-D27 (D15 and D24 to D27 in plan.md) and questions OUT-Q8 to OUT-Q12; the
+  code of the aggregates, the services, the in-memory and PostgreSQL stores, the migration, the pinned analysis and `HeldOutPort`
+  with unit, property (`pt-init`, `pt-step`, `pt-trace`), integration and contract tests, the 17 curated mutants of OUT-I1 to
+  OUT-P1 (all killed) and the mutation scores (plan.md, "As built and measurements"); [data-model.md](./data-model.md) and
+  [contracts/ports.md](./contracts/ports.md) written. Defects found in the specs and amended here, none by weakening an invariant:
+  S3 of OUT-P1 was unsound, because concealment is lexical (OUT-D22, a strengthening); the model had no transition for a child who
+  stops an assessment (OUT-D23; invariants.md, clarification); the decision rule left a case open (OUT-D19, OUT-Q12); "active
+  learner-month", "stated price acceptance" and "the first 14 days" were undefined (OUT-D18); two enrollments could share a
+  participant key, so the register refuses it and the database has a unique key (OUT-D17); the held-out read takes no `now` (the
+  window's opening is an event of the enrollment, invariants.md, clarification) and the port gains an optional `tx`; OUT-D9 is
+  amended by OUT-D15 and [pilot-protocol.md](./pilot-protocol.md) says what the analysis computes; the texts of
+  the curated mutants say what their patches do (invariants.md) · implemented (not built: the `web/` screens, `HeldOutPort` over
+  PostgreSQL, the container and Parquet export, the mixed model, the blind-review workflow, the scheduler, the owner's console, T039,
+  T090, T091)
 - **2026-11-27** · OUT-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
   (the recommendations for section 8 of `docs/mvp-proposal.md`) · the target price of $1,500 a year and the cost ceiling of
   about $19 per active learner-month (OUT-Q4, OUT-D12 and OUT-D13 amended, SC-OUT-9); a real paid offer through Ark

@@ -1,6 +1,6 @@
 # Invariants: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (FAM-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (FAM-2026-11-28: built; FAM-I2 strengthened, clarifications in FAM-I1, FAM-I3, FAM-P1 and FAM-P2)
 
 ## The model
 
@@ -38,6 +38,35 @@ country or region, endpoint, purpose, data categories}`, each identified by the 
 entry. Outbound adapters (the model gateway, speech adapters, the vision adapter, notification adapters, partner benchmark
 harnesses) are each configured with exactly one entry.
 
+**As built (FAM-2026-11-28), refinements that leave every P unchanged** (the one strengthening, S1 of FAM-I2, is stated in
+its entry): the aggregate is the pure `decide(gate, command) → events | Rejection`, `evolve(gate, event)` and `handle` of
+`family/domain/child_gate.py`; the state keeps its own `log` (the history variable (c) of FAM-I1 is stated over) and
+`state = fold(evolve, ChildGate.new(child), log)`. `ReleaseLease`'s guard is only the session match, so a lesson that a
+revocation or a deletion found open can still close. After `Deleted` the consent commands, `AcquireLease`, `SetSafetyBlock`
+and `SetDailyLimit` are refused, and `PurgeGate` (guard `Deleted`) clears the lease, the blocks, the ledger and the limit
+setting and keeps the tombstone (the consent status, the epoch and the log). `RevokeConsent` and `RequestDeletion` also clear
+`scopes`, `disclosure` and `vpcRef`, so that a token read afterwards carries nothing a consumer could mistake for consent.
+`SetSafetyBlock` of a cause that is already blocked is accepted and changes nothing. `AcknowledgeSafety` and `SetDailyLimit`
+carry the guardian's `GuardianScope`, which is what "a guardian of this child" means in their guards. `SetDailyLimit(s, day)`
+also captures `day`'s own limit before the setting changes, so that a change made before the day's first lesson applies from
+the next local day, as FR-FAM-5 says (the model above applied it the same day). `AcquireLease` records the consent epoch it
+started under in the event and on the lease (`epochAtStart`); `check_for_commit(sessionId, consentEpochAtStart)` compares
+it with the gate's epoch. The ledger is one entry `(day, limit, used)` per day, and the lease's day always has its entry
+(S1 of FAM-I2). The local day is the calendar day at UTC+09:00 (the pilot is Korea only, FAM-Q2). The gate token is
+`GateToken(consent_granted, scopes, consent_epoch, disclosure, child_id, tx, consent_status)`, bound to the transaction that read it
+(`refusal(tx=…)` refuses a token that is unbound, ended or another transaction's); `permits(entry, purpose)` maps the purpose to
+the scope it needs (`lesson` and `guardian-notice` need `core`, `audio-review` needs `audio`, `research` and `vision` their own)
+and refuses a purpose it does not know. The row locks of A2 are `adapters/locks.py` for the in-memory reference implementation (`adapters/memory.py`; a waiting
+`FOR UPDATE` goes ahead of later `FOR SHARE` requests, as PostgreSQL's queue does) and the server's own in `adapters/pg_family.py`
+(`SELECT … FOR SHARE` to read, `FOR UPDATE` before the `UPDATE`, `NOWAIT` for a transaction that will not wait), which passes
+the same integration tests, a differential property test against the reference, and `tests/integration/family/test_postgres_schema.py`
+(A2 itself against the server: a share lock blocks an update lock, and a share lock taken after a committed update reads the
+updated row). Under forced row-level security (FAM-D18) a `FOR SHARE` or a `FOR UPDATE` on the gate needs the UPDATE privilege and passes
+the UPDATE policy as well as the SELECT policy, so it locks the row of the scope's own child and no other: a lock asked for on a sibling's
+gate is taken on no row and the gate service answers `unknown-child` (`tests/integration/family/test_postgres_rls.py`, the lock probe, and
+`test_rls_services.py`). The revocation handler ends every lesson whose lease records an older epoch than the change that it is
+handling: a revocation, a deletion, and also an update, which a lesson that started before it cannot write under (FAM-P1).
+
 **Assumptions**: **A1** the gate row is written only through these commands; **A2** PostgreSQL row locks: a transaction
 holding `FOR SHARE` on the gate row blocks `FOR UPDATE` until it ends, and a `FOR SHARE` acquired after a committed update
 reads the updated row (READ COMMITTED re-check); **A3** every child-data repository requires a `GateToken` obtained in its
@@ -63,8 +92,8 @@ log through the commands gives a J-state by O1 and O2.
   - *Init (O1)*: `None`, empty scopes, `epoch = 0`, empty log.
   - *Consecution (O2)*: each consent command appears in the transition list of (a), requires `core` and a verified
     `vpcRef` when it yields `Granted` (b), and raises `epoch` by one with one log entry (c); after `Deleted` every
-    command's guard fails except the purge. Lease, ledger and block commands change no consent field; `AcquireLease`
-    requires `Granted ∧ core` (d).
+    consent command is refused (what is left is the purge, the closing of a lesson that was open, and acknowledgements).
+    Lease, ledger and block commands change no consent field; `AcquireLease` requires `Granted ∧ core` (d).
   - *Implication (O3)*: J = P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
@@ -73,7 +102,7 @@ log through the commands gives a J-state by O1 and O2.
   - *Mutants*: `FAM-I1/mu-1` `GrantConsent` accepted from `Deleted`; `FAM-I1/mu-2` `UpdateConsent` does not raise the epoch;
     `FAM-I1/mu-3` `GrantConsent` without the `core` check
   - *Unit*: re-consent after revocation raises the epoch twice in total; deletion is final
-  - *Integration*: the verification adapter's verified result is required (provider stub) against PostgreSQL
+  - *Integration*: the verification adapter's verified result is required (provider stub) against PostgreSQL (tests/integration/family, on the in-memory reference implementation and on a throwaway PostgreSQL 16 through `tests/pg.py`)
   - *Golden*: GS-CONSENT-01
   - *Formal*: n/a
 
@@ -83,25 +112,34 @@ log through the commands gives a J-state by O1 and O2.
 - **Enforced by**: `AcquireLease` (reserve within the remaining minutes), `ReleaseLease` (clamp to the reservation),
   `SetDailyLimit` (future days only)
 - **P**: for every day `d`, `used(d) + (lease.reserved if lease.day = d else 0) ≤ dayLimit(d)`.
-- **CTI**: none: P is inductive, because a reservation never exceeds `remaining(d)`, a release adds at most the
-  reservation it closes, and a captured `dayLimit(d)` never changes.
-- **S**: none
-- **J**: P
+- **CTI**: a lease on a day whose limit was never captured (found on 2026-11-28 by a Hypothesis search over states that satisfy
+  P alone, and kept as a unit test). With `limitSetting = 1200`, no ledger entry for day `d` and `lease = {d, reserved 601}`, P
+  holds, because `dayLimit(d)` reads `limitSetting` and `601 ≤ 1200`; `SetDailyLimit(600)` (for any day) changes `limitSetting`,
+  so `dayLimit(d) = 600` and `601 > 600` violates P. The first version of this entry said P was inductive; it is not, because a
+  state may hold a reservation or used time on a day that has no captured limit. The strengthening below is what the `pt-step`
+  generators draw (`j2_gates`, `j2_boundary_gates`, `startable_gates`), and no state that violates it.
+- **S**: **S1** every day that has used time or a reservation has its limit captured: the ledger has an entry `(d, limit,
+  used)` for every day with `used(d) > 0` and for the lease's day, and only `AcquireLease` and `SetDailyLimit` create entries.
+- **J**: P ∧ S1
 - **Proof**:
-  - *Init (O1)*: no ledger entries, no lease.
+  - *Init (O1)*: no ledger entries, no lease: P and S1 hold.
   - *Consecution (O2)*: `AcquireLease` requires `lease = ⊥`, so `remaining(d) = dayLimit(d) − used(d)` and the reservation
-    is at most that. `ReleaseLease` adds `min(usedS, reserved)` to `used(lease.day)` and removes the reservation, so the
-    sum does not grow. `SetDailyLimit` changes only `limitSetting`. Other commands touch neither.
-  - *Implication (O3)*: J = P. The child's real active time can exceed the ledger by the closing utterance at most, because
+    is at most that; it creates the entry of its day (capturing `limitSetting`) before the lease names it (S1).
+    `ReleaseLease` adds `min(usedS, reserved)` to the entry of `lease.day` and removes the reservation, so the sum does not
+    grow and S1 loses its lease. `SetDailyLimit(s, day)` captures `day`'s entry first (S1) and then changes only
+    `limitSetting`, which no entry reads, so no captured limit changes. `PurgeGate` empties ledger and lease. Other commands
+    touch neither.
+  - *Implication (O3)*: J ⇒ P. The child's real active time can exceed the ledger by the closing utterance at most, because
     the lesson's budget is the reservation and `001` TUT-I9 stops teaching when it is spent.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
-  - *Property*: `FAM-I2/pt-init`; `FAM-I2/pt-step` (ledgers near the limit, open leases, overrunning releases);
-    `FAM-I2/pt-trace` (days, lessons and limit changes)
+  - *Property*: `FAM-I2/pt-init`; `FAM-I2/pt-step` (ledgers near the limit, open leases, overrunning releases, starts on the
+    edge of three minutes: `tests/property/family/test_ledger.py`); `FAM-I2/pt-trace` (days, lessons and limit changes against
+    a ghost ledger)
   - *Mutants*: `FAM-I2/mu-1` the release adds `usedS` unclamped; `FAM-I2/mu-2` `SetDailyLimit` rewrites today's captured
     limit; `FAM-I2/mu-3` the reservation not capped at `remaining`
   - *Unit*: 15 of 20 minutes used gives a 5-minute budget; 2 minutes left refuses the start
-  - *Integration*: a lesson spanning midnight charges the day it started on
+  - *Integration*: a lesson spanning midnight charges the day it started on (tests/integration/family, on the in-memory reference implementation and on a throwaway PostgreSQL 16 through `tests/pg.py`)
   - *Golden*: GS-CONSENT-02
   - *Formal*: n/a
 
@@ -110,8 +148,8 @@ log through the commands gives a J-state by O1 and O2.
 - **Kind**: aggregate (`ChildGate`)
 - **Enforced by**: the guards of `AcquireLease`, `ReleaseLease`, `AcknowledgeSafety`
 - **P**: (a) at most one lease exists; (b) every accepted `AcquireLease` happened with `Granted ∧ core ∈ scopes ∧
-  blocks = ∅ ∧ remaining ≥ 180 s`; (c) a cause leaves `blocks` only through an `AcknowledgeSafety` that names it; (d) a lease
-  ends only through `ReleaseLease` by its own session (or the purge after deletion).
+  blocks = ∅ ∧ remaining ≥ 180 s`; (c) a cause leaves `blocks` only through an `AcknowledgeSafety` that names it (or the purge after deletion);
+  (d) a lease ends only through `ReleaseLease` by its own session (or the purge after deletion).
 - **CTI**: none: P is inductive, because the lease is a single slot that `AcquireLease` fills only when empty, and the
   guards of the other commands are (b)–(d).
 - **S**: none
@@ -119,8 +157,9 @@ log through the commands gives a J-state by O1 and O2.
 - **Proof**:
   - *Init (O1)*: no lease, no blocks.
   - *Consecution (O2)*: `AcquireLease` requires `lease = ⊥` (a) and the conditions of (b). `ReleaseLease` requires the
-    matching session id (d). `SetSafetyBlock` only adds. `AcknowledgeSafety` removes only the named cause (c). Consent
-    commands touch neither the lease nor the blocks.
+    matching session id (d). `SetSafetyBlock` only adds. `AcknowledgeSafety` removes only the named cause (c). `PurgeGate`,
+    which needs `Deleted`, clears both (the purge exception of (c) and (d)). Consent commands touch neither the lease nor
+    the blocks.
   - *Implication (O3)*: J = P. Two devices starting at once are two transactions on the same gate row; the exclusive lock
     serializes them (A2), so the aggregate sees them in sequence and the second is refused.
   - *Rehydration and upcasting (O4, O5)*: standard.
@@ -130,7 +169,7 @@ log through the commands gives a J-state by O1 and O2.
   - *Mutants*: `FAM-I3/mu-1` `AcquireLease` without the `blocks = ∅` condition; `FAM-I3/mu-2` `ReleaseLease` without the
     session check; `FAM-I3/mu-3` `AcknowledgeSafety` clears all blocks
   - *Unit*: a second start refused while a lesson is paused; acknowledging one of two blocks still refuses a start
-  - *Integration*: two concurrent start transactions against PostgreSQL produce one lease
+  - *Integration*: two concurrent start transactions against PostgreSQL produce one lease (tests/integration/family, on the in-memory reference implementation and on a throwaway PostgreSQL 16 through `tests/pg.py`)
   - *Golden*: GS-CONSENT-03, GS-SAFE-01, GS-RES-07
   - *Formal*: n/a
 
@@ -165,16 +204,22 @@ log through the commands gives a J-state by O1 and O2.
   - *Implication (O3)*: J ⇒ P (a); (b) is the liveness below.
   - *Rehydration and upcasting (O4, O5)*: covered by the crash case.
 - **Liveness**: (b) under weak fairness of the outbox relay, every lesson open at the revocation receives
-  `EndSession(ConsentRevoked)`; a lesson whose turn graph tries to commit first is refused by its gate check and ends.
+  `EndSession(ConsentRevoked)`; a lesson whose turn graph tries to commit first is refused by its gate check and ends. As
+  built, the handler ends the lesson whose lease records an older consent epoch than the message's (a lesson that started
+  after the change is left alone, so a stale redelivery cannot end a newer lesson), for a revocation, a deletion and an
+  update alike; `FAM-P1/pt-trace` checks, once everything in flight has ended and the relay has run dry, that no lesson of a
+  consent that ended is open.
 - **Evidence**:
   - *Property*: `FAM-P1/pt-init`; `FAM-P1/pt-step` (abstract states: gate status and epoch, writers with tokens, open
     lessons; any write, revoke, delete, crash); `FAM-P1/pt-trace` (random interleavings of writers of all contexts with
     revocations and deletions; after each step, no write is ordered after a revocation unless exempt)
-  - *Mutants*: `FAM-P1/mu-1` a writer reuses its token across transactions; `FAM-P1/mu-2` the epoch comparison dropped from
-    `check_for_commit`; `FAM-P1/mu-3` `RevokeConsent` takes a share lock instead of an exclusive one
+  - *Mutants*: `FAM-P1/mu-1` a writer reuses its token across transactions (as built: the token's binding to its transaction
+    is not checked, so a token of an ended transaction is accepted); `FAM-P1/mu-2` the epoch comparison dropped from
+    `check_for_commit`; `FAM-P1/mu-3` `RevokeConsent` takes a share lock instead of an exclusive one (as built: the gate
+    service reads the row under `FOR SHARE` for that command, which the row write refuses and the race tests catch)
   - *Unit*: `check_for_commit` refuses after a revoke and re-grant (epoch moved)
   - *Integration*: concurrent transactions against PostgreSQL: a revocation racing a lesson commit, an evidence write and an
-    audio write; the commit order always satisfies (a); the purge job leaves no row of a deleted child in any schema
+    audio write; the commit order always satisfies (a); the purge job leaves no row of a deleted child in any schema (tests/integration/family, on the in-memory reference implementation and on a throwaway PostgreSQL 16 through `tests/pg.py`)
   - *Golden*: GS-CONSENT-01
   - *Formal*: SHOULD: `formal/family/ConsentCutoff.tla` (locks as a mutex model, Apalache inductiveness)
 
@@ -199,8 +244,8 @@ log through the commands gives a J-state by O1 and O2.
   (registry rows are written only by reviewed platform migrations); **S2** `disclosure` is the set of entry hashes the
   guardian accepted, and changing it is a consent event (`UpdateConsent`, epoch + 1, FAM-I1 (c)); **S3** each outbound
   adapter is constructed with exactly one entry and has no method that sends child data without a token, and it calls
-  `permits` with a token obtained in the same transaction or request (import contract: child-data types are accepted only
-  by adapter methods that take a `GateToken`); **S4** tokens are not reused across transactions (FAM-P1 S2); **S5** at
+  `permits` with a token obtained in the same transaction or request (enforced by a static scan, not by an import contract: import-linter sees imports and not parameters; child-data types are
+  accepted only by adapter methods that take a `GateToken`); **S4** tokens are not reused across transactions (FAM-P1 S2); **S5** at
   startup each adapter compares its configured endpoint and region with its entry, and a mismatch stops the process.
 - **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
 - **Proof**:
@@ -222,12 +267,14 @@ log through the commands gives a J-state by O1 and O2.
     vendor region changes and scope removals; a recording fake processor checks that every transfer it receives was
     permitted when it was made)
   - *Mutants*: `FAM-P2/mu-1` the adapter checks the processor's name, not the entry hash (an in-place region change
-    passes); `FAM-P2/mu-2` a token cached across a re-consent; `FAM-P2/mu-3` a new adapter (the vision benchmark harness)
-    sends child data without a token; `FAM-P2/mu-4` the startup endpoint check skipped
+    passes; as built: an entry's identity covers its processor's name only); `FAM-P2/mu-2` a token cached across a re-consent
+    (as built: the gate service reuses the gate row it read in an earlier transaction); `FAM-P2/mu-3` a new adapter (the
+    vision benchmark harness) sends child data without a token (as built: the adapters' guard skips the check for the
+    `vision` purpose); `FAM-P2/mu-4` the startup endpoint check skipped
   - *Unit*: `permits` refuses an entry outside the disclosure and a purpose outside the scopes; a consent without the
     `vision` scope refuses the vision adapter
   - *Integration*: against PostgreSQL: consents with disclosure v1 and a registry entry v2 for the same vendor in another
     region: transfers refused until re-consent; the model gateway in record mode with a recording fake processor; the
-    import contract that child-data types reach adapters only with a token
+    static scan (an AST test of every context's adapters) that child-data types reach adapters only with a token (tests/integration/family, on the in-memory reference implementation and on a throwaway PostgreSQL 16 through `tests/pg.py`)
   - *Golden*: GS-CONSENT-04
   - *Formal*: n/a

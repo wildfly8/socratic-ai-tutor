@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -430,8 +430,6 @@
+         return Rejection("core-scope-missing")
+     if gate.lease is None or gate.lease.session_id != session_id:
+         return Rejection("not-lease-holder")
+-    if gate.epoch != consent_epoch_at_start:
+-        return Rejection("epoch-changed")
+     return None
+ 
+ 

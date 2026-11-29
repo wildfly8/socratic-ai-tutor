@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/plan.py
++++ b/src/arkacademy/curriculum/domain/plan.py
+@@ -272,7 +272,7 @@
+                 found.append(Problem("missing_fallback", f"step {index} {move}"))
+         for move, asset_id in present.items():
+             text = _text(content, asset_id)
+-            if text is not None and _says(content, text, forbidden(content, index, move)):
++            if text is not None and move != "hint3" and _says(content, text, forbidden(content, index, move)):
+                 found.append(Problem("leak", f"step {index} {move}"))
+     everything = tuple(item.ref for item in content.items)
+     present = dict(content.session_fallbacks)

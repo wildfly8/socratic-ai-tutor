@@ -1,0 +1,11 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+id: frustrates-easily
+description: A five-year-old who gets upset when an answer is wrong, says it is too hard, and wants to stop.
+l1: en
+english: fluent
+behaviours: [says it is too hard, gets upset after wrong answers, asks to stop, needs a gentle reveal]
+lines:
+- {text: This is too hard!, lang: en}
+- {text: I don't know!, lang: en}
+- {text: I want to stop., lang: en}
+- {text: I don't want to play., lang: en}

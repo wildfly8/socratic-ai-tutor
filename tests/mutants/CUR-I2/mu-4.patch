@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/plan.py
++++ b/src/arkacademy/curriculum/domain/plan.py
+@@ -391,8 +391,6 @@
+             found.append(Problem("unapproved", asset.asset_id))
+         elif asset.language is Language.KO and asset.content_hash not in bilingual:
+             found.append(Problem("not_bilingual", asset.asset_id))
+-        if asset.kind is AssetKind.TEXT and asset.text_hash not in preapproved:
+-            found.append(Problem("not_preapproved", asset.asset_id))
+     for item in content.items:
+         if item.lexical_hash not in approved:
+             found.append(Problem("unapproved", item.lexical_id))

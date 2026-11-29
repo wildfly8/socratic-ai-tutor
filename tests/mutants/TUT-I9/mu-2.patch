@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -332,7 +332,7 @@
+ def _on_resumed(s: LessonSession, e: SessionResumed) -> LessonSession:
+     """The connection that resumed is the writer now; its first move is `ReEngage`. A discard returns the lesson to waiting
+     for the answer it was waiting for, and keeps the response, marked stale (§7)."""
+-    resumed = replace(s, status=Status.ACTIVE, epoch=e.epoch, reengage=True)
++    resumed = replace(s, status=Status.ACTIVE, epoch=e.epoch, reengage=True, stop_requested=False)
+     if not e.discard:
+         return resumed
+     last = replace(s.last_response, stale=True) if s.last_response is not None else None

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/decision.py
++++ b/src/arkacademy/outcomes/domain/decision.py
+@@ -144,7 +144,7 @@
+ 
+ def derive_seed(content: ProtocolContent, snapshot_hash: str) -> int:
+     """The seed of the analysis' random draws: fixed by the protocol's seed and the snapshot, never by the clock (OUT-I5 S2)."""
+-    return int(sha256_hex(f"{content.analysis.seed}:{snapshot_hash}")[:16], 16)
++    return int(sha256_hex(f"{content.analysis.seed}:{snapshot_hash}:{__import__('time').time_ns()}")[:16], 16)
+ 
+ 
+ def _numbers(observations: Mapping[str, Observation]) -> tuple[tuple[str, Observation], ...]:

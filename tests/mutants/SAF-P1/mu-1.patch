@@ -1,0 +1,13 @@
+--- a/src/arkacademy/safety/application/notifier.py
++++ b/src/arkacademy/safety/application/notifier.py
+@@ -55,9 +55,7 @@
+         self._outbox = outbox
+ 
+     def record(self, tx: Tx, escalation: Escalation) -> None:
+-        refusal = self._gate.set_safety_block(tx, escalation.learner_id, escalation.event_id)  # S1: with the event, not after it
+-        if refusal is not None:  # the gate answers with a value; a block that was not set must not commit with its event
+-            raise BlockRefused(refusal.code)
++        # MUTANT: the block is not written in the unsafe commit's transaction (left to the incident consumer)
+         self._outbox.add(tx, TOPIC, escalation.to_payload())  # S4: the row commits with the event
+ 
+ 

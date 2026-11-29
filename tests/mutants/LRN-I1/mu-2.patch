@@ -1,0 +1,12 @@
+--- a/src/arkacademy/progress/domain/progress.py
++++ b/src/arkacademy/progress/domain/progress.py
+@@ -74,9 +74,6 @@
+         return self.words.get(item_id, UNSEEN)
+ 
+     def apply_evidence(self, e: Evidence) -> tuple[LearnerProgress, ApplyResult]:
+-        known = self.evidence.get(e.event_id)
+-        if known is not None:
+-            return self, ApplyResult.DUPLICATE if known.evidence == e else ApplyResult.CONFLICT
+         word = self.word(e.item_id)
+         if word.last_key is None or e.key > word.last_key:
+             snapshot = step(word, e)  # later than everything stored: one step of F (LRN-D1)

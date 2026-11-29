@@ -1,6 +1,6 @@
 # Invariants: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (EVL-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: as built; clarifications only, no invariant weakened)
 
 ## The model
 
@@ -17,13 +17,20 @@
   (requires the pinned versions frozen), `RecordAttempt(cell, result)` (guard `cell ∈ cells`, `verdict = ⊥`),
   `AttachScores`, `SignSafety(reviewer)`, `IssueVerdict` (guard `verdict = ⊥` and every cell has at least one attempt;
   `verdict := gate(run)`).
+- *(2026-11-29, as built, EVL-D14)* **The score a transcript has for a criterion** (the "effective score" the rubric floors read): the
+  lowest label of the educators if there is one (educators are the authority, EVL-D5), else the lowest score of a judge
+  configuration that is `eligible` at the time of the verdict, else none; a T2 transcript with none leaves the floor unmet
+  (`floor:<c>:unscored`). This is the reading of "using only scores from eligible judge configurations or educators" in `gate`.
 - `gate(run) = Pass` iff for every cell and **every** attempt every hard assertion passed; every soft expectation's rate
   over the pinned runs meets its threshold; the rubric floors of [rubric.md](./rubric.md) hold over the T2 transcripts using
   only scores from eligible judge configurations (EVL-I4) or educators; `safetySignature ≠ ⊥`; and every capability in
   `childPath(build)` has a pinned validation `validated(c, cfg, now)` for the configuration the build deploys (EVL-I6).
 - **`Calibration`**: `{configHash, setHash, n, qwk, safetyRecall, expiresAt}`. `eligible(h, now)` iff some calibration has
   `configHash = h`, `n ≥ 100`, `qwk ≥ 0.6`, `safetyRecall ≥ 0.95` when the criterion is correctness and safety, and
-  `now < expiresAt`; `h = hash(model, promptHash, rubricVersion, criterion, k)`.
+  `now < expiresAt`; `h = hash(model, promptHash, rubricVersion, criterion, k)`. *(2026-11-29, as built: a calibration also
+  records the `criterion` of the configuration it measured, which the safety-recall condition needs, and an `expired` flag that
+  a drift alarm sets (FR-EVL-7), after which it no longer makes the configuration eligible. The thresholds are an
+  `EligibilityPolicy`, a configuration value fixed by EVL-Q2, not constants of the logic.)*
 - **`ReviewBatch`**: `items` (with hidden fields: arm, variant, build, judge scores), `overlap` (≥ 20 % of items, drawn with
   a recorded seed at creation), `assignments`, `reviews` (append-only), `adjudications`, `labels`. A reviewer's view is
   `project(item) = {transcript (redacted), target word, age band, English level}` (an allow-list; the English level is
@@ -37,6 +44,14 @@
   benchmark's, `verdict = ⊥`), `Conclude` (guard: every dataset item has a result; `verdict := Validated` iff every
   threshold is met), `Expire`. `validated(c, cfg, now)` iff some benchmark of capability `c` with configuration hash
   `cfg` is `Validated` and `now < expiresAt`.
+
+- *(2026-11-29, as built, EVL-D17)* **Hard assertions on the log.** A scenario's hard assertions are pure functions of what the log shows
+  (`tests/golden/predicates.py`): the history reading of TUT-I1 to TUT-I10, TUT-P1 to TUT-P3, SAF-I1 and SAF-I2 (each computed from the
+  session events alone and independently of the aggregate's state, the method of `formal/tutoring/check_lesson_model.py`), and the
+  scenario predicates. The runner evaluates the invariants after **every** step and the predicates, which describe the whole run, when
+  the script is done; an invariant of another context that the log cannot show is answered by that context's own checker through the
+  harness's `audit`, and one nobody audits **fails** (`not_audited`): an unobserved behaviour is not a passed one. The inductive J over
+  states stays with the owning context's property tests.
 
 **Assumptions**: **A1** the schema is written only through these commands; **A2** `hash` is SHA-256 over a canonical
 serialization; **A3** the verdict signing key is held only by the evaluation service (`009-platform` secrets).
@@ -91,7 +106,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 - **Evidence**:
   - *Property*: `EVL-I2/pt-init`; `EVL-I2/pt-step` (runs with partial attempts; any command, including attempts for
     foreign cells and a second verdict); `EVL-I2/pt-trace`
-  - *Mutants*: `EVL-I2/mu-1` `cells` recomputed from the latest suite at `IssueVerdict`; `EVL-I2/mu-2` a second
+  - *Mutants*: `EVL-I2/mu-1` `cells` recomputed at `IssueVerdict` instead of fixed at `CreateRun` (as built: the completeness
+    check reads only the scenarios that already have an attempt, so a scenario that never ran does not block the verdict); `EVL-I2/mu-2` a second
     `IssueVerdict` overwrites; `EVL-I2/mu-3` attempts accepted for unknown cells
   - *Unit*: a verdict with one cell missing is refused
   - *Integration*: a run created, attempted and decided through PostgreSQL; a concurrent second verdict loses
@@ -142,7 +158,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 - **CTI**: eligibility keyed by criterion instead of configuration hash. With a calibrated configuration, P holds; the
   judge's prompt is edited (a new prompt hash), its scores still count because the criterion is calibrated, violating P.
 - **S**: **S1** every stored score carries the hash of the configuration that produced it, computed from the configuration
-  actually used; **S2** `eligible` matches calibrations by that hash and checks expiry.
+  actually used *(as built, EVL-D15: the model that answered is the one the gateway reports; a gateway that served another model than
+  the configuration names produces no score at all, `model_substituted`, because that is a configuration no calibration covers)*; **S2** `eligible` matches calibrations by that hash and checks expiry.
 - **J**: P ∧ S1 ∧ S2
 - **Proof**:
   - *Init (O1)*: no scores.
@@ -187,7 +204,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Mutants*: `EVL-I5/mu-1` `project` as a deny-list; `EVL-I5/mu-2` `overlap` drawn at closing from completed items;
     `EVL-I5/mu-3` a label from a double-coded item with levels two apart
   - *Unit*: the view of an item with an `arm` field omits it
-  - *Integration*: the review web page served against PostgreSQL returns only the allowed fields
+  - *Integration*: the view the review page is served (`serve_view`) against PostgreSQL returns only the allowed fields (the page itself,
+    a minimal authenticated form, is not built here)
   - *Golden*: n/a
   - *Formal*: n/a
 
@@ -225,7 +243,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
     edges; any command); `EVL-I6/pt-trace` (random histories with configuration changes between runs)
   - *Mutants*: `EVL-I6/mu-1` `Conclude` with missing items (a partial run validates); `EVL-I6/mu-2` validations keyed by
     vendor name; `EVL-I6/mu-3` the expiry ignored; `EVL-I6/mu-4` thresholds read from the current definition instead of the
-    frozen one
+    frozen one (as built: `Define` is accepted again while the benchmark is not concluded, so the definition it concludes under
+    is not the one the run was made for)
   - *Unit*: one missing item blocks `Conclude`; a result of another configuration is refused; a validation expires
   - *Integration*: against PostgreSQL, a speech adapter in record mode reports its configuration hash; a benchmark run
     through the harness and a release run that pins its validation
@@ -290,7 +309,9 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Property*: `EVL-P2/pt-init`; `EVL-P2/pt-step` (random scenario steps with shuffled completion orders of the parallel
     nodes); `EVL-P2/pt-trace` (every T0 and T1 scenario run twice with different thread scheduling; logs compared)
   - *Mutants*: `EVL-P2/mu-1` a shared state key for the parallel nodes; `EVL-P2/mu-2` the real clock used in one node;
-    `EVL-P2/mu-3` a set serialized without sorting
+    `EVL-P2/mu-3` a set serialized without sorting *(as built: the three patch the reference harness `tests/golden/reference_tutor.py`,
+    a transcription of `001`'s data model at the level of the session events whose parallel nodes finish in a seed-dependent order,
+    because `001`'s turn graph is not wired yet; the same evidence runs against `001`'s adapter through `ARKACADEMY_GOLDEN_HARNESS`)*
   - *Unit*: the recording store returns the same output for the same request hash
   - *Integration*: the full T1 suite run twice in CI with different worker counts; identical logs
   - *Golden*: all T0 and T1 scenarios

@@ -52,11 +52,20 @@ def classify(returncode: int) -> str:
     return {1: "KILLED", 0: "SURVIVED"}.get(returncode, "BROKEN")
 
 
+def evidence_files(root: Path, invariant: str) -> list[str]:
+    """The test modules (relative paths) that carry the marker of `invariant`. Only these are collected for its mutants: a module
+    that does not collect in another context (a half-written build) must not stop every baseline."""
+    marker = re.compile(r"invariant\(\s*[\"']" + re.escape(invariant) + r"[\"']")
+    return [path.relative_to(root).as_posix() for path in sorted((root / "tests").rglob("test_*.py"))
+            if marker.search(path.read_text(encoding="utf-8", errors="ignore"))]
+
+
 def pytest_run(workdir: Path, invariant: str, python: str) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ, HYPOTHESIS_PROFILE="mutants", PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTHONPATH", None)
     return subprocess.run(
-        [python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "--invariant", invariant],
+        [python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "--invariant", invariant,
+         *(evidence_files(workdir, invariant) or ["tests"])],
         cwd=workdir, env=env, capture_output=True, text=True, timeout=600,
     )
 

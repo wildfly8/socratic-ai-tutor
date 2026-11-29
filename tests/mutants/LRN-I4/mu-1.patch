@@ -1,0 +1,11 @@
+--- a/src/arkacademy/progress/domain/report.py
++++ b/src/arkacademy/progress/domain/report.py
+@@ -76,7 +76,7 @@
+     recalled: dict[str, date] = {}
+     for e in sorted(evidence, key=lambda record: record.key):  # the first evidence of an item, in canonical order
+         met.setdefault(e.item_id, e.local_day)
+-        if e.outcome is Outcome.INDEPENDENT:
++        if e.outcome in (Outcome.INDEPENDENT, Outcome.ANSWERED, Outcome.REVEALED):
+             recalled.setdefault(e.item_id, e.local_day)
+     closed = [fact for fact in lessons if period is None or period.contains(fact.local_day)]
+     return GuardianReport(

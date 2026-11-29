@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/capability.py
++++ b/src/arkacademy/evaluation/domain/capability.py
+@@ -225,7 +225,7 @@
+         if isinstance(command, RecordItem):
+             return self._record(command)
+         missing = {item for item, _ in self.manifest} - {r.item_id for r in self.results}
+-        if missing:
++        if missing and len(missing) == len(self.manifest):
+             return Rejection("incomplete", "every dataset item needs a result before the benchmark concludes")
+         observed = evaluate(self.definition, self.results)  # type: ignore[arg-type]
+         verdict = BenchmarkVerdict.VALIDATED if all(o.met for o in observed) else BenchmarkVerdict.NOT_VALIDATED

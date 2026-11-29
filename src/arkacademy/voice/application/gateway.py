@@ -388,10 +388,12 @@ class TabletConnection:
         self.phase = Phase.CLOSED
         if self._retry is not None:
             self._retry.cancel()  # not awaited: it may be waiting for the lock this call runs under
-        await self._send_text(encode_tablet(ClosedMessage(reason)))
-        with contextlib.suppress(Exception):
-            await self._transport.close()
-        self._hub._unregister(self)
+        try:
+            await self._send_text(encode_tablet(ClosedMessage(reason)))
+            with contextlib.suppress(Exception):
+                await self._transport.close()
+        finally:
+            self._hub._unregister(self)  # even if this close is cancelled: a closed connection must not stay registered
         if announced and reason != "fenced":  # the newer connection owns the session
             with contextlib.suppress(Exception):
                 await self._hub._tutoring_for(self.session_id).send(

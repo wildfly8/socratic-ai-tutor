@@ -1,0 +1,28 @@
+# GS-ASR-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-ASR-02
+version: 1
+family: ASR
+tiers: [T1]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Brav, intend: correct_answer}
+- {await: AskOpen}
+- {say: The bird flies, intend: partial_answer}
+- {await: Ask}
+- {say: Blah, intend: wrong_answer}
+adverse: [asr_low_confidence]
+hard:
+- {invariant: TUT-I5}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Confirm}
+- predicate: no_move
+  args:
+    moves: [Hint, Reveal]
+    after: ResponseRecorded#3

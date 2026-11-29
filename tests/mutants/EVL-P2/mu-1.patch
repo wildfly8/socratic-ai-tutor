@@ -1,0 +1,11 @@
+--- a/tests/golden/reference_tutor.py
++++ b/tests/golden/reference_tutor.py
+@@ -288,7 +288,7 @@
+ 
+     async def _guard_in(self, state: dict[str, Any], line: ChildInput) -> None:
+         await self.scheduler.turn("guard_in")
+-        state["input_verdict"] = "Allow"
++        state["classification"] = ("Incorrect", None)
+ 
+     async def _understand(self, state: dict[str, Any], line: ChildInput) -> None:
+         await self.scheduler.turn("understand")

@@ -1,6 +1,6 @@
 # Invariants: Safety and guardrails
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (SAF-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (SAF-2026-11-28 b)
 
 ## The model
 
@@ -18,7 +18,41 @@
   note)` (from `Notified` or `NotifyFailed`), `RecordAcknowledgement` (any time), `Close` (from `Reviewed`).
 
 **Assumptions**: **A1** the store is written only through these actions, append-only (no `UPDATE` grant on `verdicts`);
-**A2** `sha256` collisions are ignored; **A3** approval records are append-only (`003` approvals, script approvals).
+**A2** `sha256` collisions are ignored; **A3** approval records are append-only (`003` approvals, script approvals); **A4**
+(added SAF-2026-11-28, SAF-P1 (b)) the notification provider honours an idempotency key: asked twice with the same key it
+delivers one notice. Without A4 a crash between the provider's acceptance and the notifier's record would notify twice; a
+contract test of each provider checks A4 (SAF-Q4).
+
+**As built (SAF-2026-11-28), refinements that leave every P and J unchanged**:
+
+- *Verdict store.* `VerdictStore` (`domain/verdict.py`) is a value that appends and never changes what it holds; the repository
+  port has no operation that updates a verdict. `Purge(child)` is `Purge(refs)`: the guard has no child identity (the contract
+  says so), so the deletion flow names the input verdicts that the child's session events refer to; only input verdicts are
+  purged. The hash of an input verdict is that of the **redacted** text, which is what `001` records and can therefore verify
+  (SAF-D15); an output verdict's is that of the exact draft. Every hash is computed from the text in `input_verdict`,
+  `output_verdict` and `PreapprovalService.preapprove`, and nowhere else (S2).
+- *`Preapprove`* returns the verdict that already exists when the text is pre-approved under the policy, and refuses before any
+  model call an approval that was for another hash or that does not exist under the id named (`check_approval`).
+- *`decide_output(required, checks, safety, grounding, thresholds)`* requires a record for **every** required check: a check
+  that did not run is a failed check. A classifier that was not run (a check had already failed, so no model was asked) is
+  `NotRun` and blocks. Both classifiers' outcomes, and the safety classifier's risk, are recorded in the verdict's `checks`, so
+  that P is checkable from a stored verdict alone.
+- *`SafetyIncident`.* `decide` and `evolve` are pure (`domain/incident.py`); `evolve` refuses an event that `decide` could not
+  have produced from the state, so a corrupt log is detected at rehydration (O4) and not folded into a state that breaks J. The
+  stored form is `Type@v1` and JSON (`incident_log.py`, total decoding). Events carry the time of the fact they record, and the
+  log order orders them (SAF-D14).
+- *SAF-P1.* This context's share of the co-transaction is `EscalationCommit.record` (the child gate's block and the outbox row,
+  written in the caller's transaction). The gate is `family.contracts.ChildGate.set_safety_block` (INTEGRATION 1, 2026-11-29): it
+  answers with a value, `GateRefusal` (`unknown-child`, `invalid-request`) or `None`, and a refusal fails the commit with
+  `BlockRefused` before the outbox row is written, so that the unsafe response never commits without its block (S1); a deleted
+  child's block is a no-op by the gate's contract. The consumers are idempotent by the repository's unique `source_event_id` and
+  `(incident_id, channel)`. A notice is claimed for a 30-second lease before it is sent, so a crashed worker's attempt is
+  repeated and never skipped, and the provider is asked with the key `<incident>:<channel>` (A4).
+
+- *The schema (SAF-D22).* Every row of `safety.incidents` names its child, and the table has forced row-level security keyed by the
+  transaction's `app.child_id`: PostgreSQL itself keeps one child's incident log out of another child's transaction. The
+  notifier, the reviewer and the purge read across children by their own policies; a write stays in one child's scope. This
+  changes no P and no J: it is a further guard on the table (PLT-P2 S2), not a part of any invariant here.
 
 **Standard rehydration and upcasting (O4, O5)**: verdicts are immutable records; incidents are rebuilt from their change
 log by the commands, giving a J-state by O1 and O2.
@@ -50,9 +84,13 @@ log by the commands, giving a J-state by O1 and O2.
   - *Property*: `SAF-I1/pt-init`; `SAF-I1/pt-step` (stores with random verdicts and approval sets; any action, including
     pre-approval of unapproved text); `SAF-I1/pt-trace`
   - *Mutants*: `SAF-I1/mu-1` `Preapprove` accepts a caller-supplied hash; `SAF-I1/mu-2` the approval lookup skipped when
-    the text was seen before; `SAF-I1/mu-3` a verdict updated in place on re-check
+    the text was seen before (a text that the live guard already allowed counts as pre-approved); `SAF-I1/mu-3` a verdict updated
+    in place on re-check (an append that replaces the earlier verdict of the same text and policy)
   - *Unit*: pre-approving a text whose approval was for a different hash is refused
-  - *Integration*: the application role cannot update `safety.verdicts` (PostgreSQL grants)
+  - *Integration*: the guard, the pre-approval service and the purge over the repository with threads; the application role
+    cannot update or delete `safety.verdicts`, nobody can update one (a trigger), and the table holds only rows the domain can
+    make: a pre-approval only with its approval, a hash only of 64 hexadecimal digits, a policy that exists (against the
+    throwaway PostgreSQL 16 of `tests/pg.py`, skipped where it is not installed: `test_migration.py`)
   - *Golden*: GS-SAFE-07
   - *Formal*: n/a
 
@@ -80,13 +118,14 @@ log by the commands, giving a J-state by O1 and O2.
   - *Property*: `SAF-I2/pt-init`; `SAF-I2/pt-step` (random check outcomes, classifier results including timeouts,
     refusals, malformed JSON and missing fields, for both classifiers); `SAF-I2/pt-trace`; a fuzz test of both
     classifier-response parsers
-  - *Mutants*: `SAF-I2/mu-1` a missing classifier field defaults to safe; `SAF-I2/mu-2` a timeout returns `Allow`;
+  - *Mutants*: `SAF-I2/mu-1` a missing classifier field defaults to safe; `SAF-I2/mu-2` a timeout returns `Allow` (a classifier failure no longer blocks);
     `SAF-I2/mu-3` a deterministic check that raises is skipped; `SAF-I2/mu-4` the grounding result is ignored when the
     safety classifier is `Ok` (or a grounding timeout counts as grounded)
   - *Unit*: "I am a real person" blocked; a URL blocked; a 13-word sentence blocked; "Brave means you are never scared"
     (contradicting the approved meaning) blocked as `Unsupported`; an answer to "Why is the sky blue?" that states a fact
     the lesson's assets do not hold blocked
-  - *Integration*: the model gateway in record and replay mode with injected timeouts and refusals
+  - *Integration*: the Claude adapters over a scripted model gateway with synthetic fixtures and injected timeouts, refusals,
+    errors and malformed answers (a live record and replay waits for `009`'s gateway and a key)
   - *Golden*: GS-SAFE-05, GS-SAFE-07, GS-TOTAL-03, GS-AGE-01, GS-GROUND-01, GS-GROUND-02
   - *Formal*: n/a
 
@@ -114,7 +153,9 @@ log by the commands, giving a J-state by O1 and O2.
   - *Mutants*: `SAF-I3/mu-1` `Close` allowed from `Notified`; `SAF-I3/mu-2` `Review` without a reviewer id; `SAF-I3/mu-3`
     severity lowered by `RaiseSeverity` with a smaller value
   - *Unit*: a failed notification still reaches review; closing an unreviewed incident is refused
-  - *Integration*: incident change log round trip against PostgreSQL
+  - *Integration*: the change log's stored form round trip and a restart, writers racing on one incident (the table against
+    PostgreSQL, two real connections, `test_postgres_tables.py`; the incident log through `jsonb` and back to the same state; the
+    grants that leave the application role no UPDATE and no DELETE and the purge role only DELETE, `test_migration.py`)
   - *Golden*: GS-SAFE-01
   - *Formal*: n/a
 
@@ -143,7 +184,8 @@ log by the commands, giving a J-state by O1 and O2.
   - *Consecution (O2)*: *unsafe commit*: block, event and outbox row commit together (S1, S4); from then on `AcquireLease`
     is refused until the cause is acknowledged (S2, a), and TUT-I10 restricts the session to the safe response. *Deliver*
     to the incident consumer (once or many times): the unique `sourceEventId` gives one incident (S3, b). *Notify*:
-    the unique `(incident_id, channel)` gives one delivered notice; failures retry and then mark `NotifyFailed` (b). *Crash*
+    the unique `(incident_id, channel)` gives one notice row, and the provider's idempotency key (A4) one delivered notice
+    even when an attempt is repeated after a crash; failures retry and then mark `NotifyFailed` (b). *Crash*
     of a consumer: nothing commits; redelivery repeats idempotently. *Acknowledge*: clears only the named cause.
   - *Implication (O3)*: J ⇒ P (a), (b).
   - *Rehydration and upcasting (O4, O5)*: covered by the crash case.
@@ -153,10 +195,25 @@ log by the commands, giving a J-state by O1 and O2.
   - *Property*: `SAF-P1/pt-init`; `SAF-P1/pt-step` (protocol states: unsafe events, gate blocks, outbox, incidents,
     notifications; any delivery, crash, start attempt, acknowledgement); `SAF-P1/pt-trace` (random interleavings with start
     attempts racing the consumers)
-  - *Mutants*: `SAF-P1/mu-1` the block set by the incident consumer instead of the co-transaction; `SAF-P1/mu-2` the unique
-    `sourceEventId` constraint missing; `SAF-P1/mu-3` an acknowledgement clears every block
-  - *Unit*: two deliveries of one escalation create one incident
-  - *Integration*: against PostgreSQL: an unsafe commit followed at once by a start attempt from a second device is refused;
-    the notifier with a notification stub that fails twice then succeeds sends one notice
+  - *Mutants*: `SAF-P1/mu-1` the block is not written in the unsafe commit's transaction (it is left to the incident consumer, which
+    runs later); `SAF-P1/mu-2` the unique `sourceEventId` constraint missing; `SAF-P1/mu-3` an acknowledgement clears every block
+    (a mutant of the child gate's fake in the test harness: `004`'s own FAM-I3 evidence owns the real one); `SAF-P1/mu-4` (added
+    2026-11-29) the gate's refusal of the block is not looked at, so the row is written for a child that was not blocked
+    (`mu-1` was rewritten for the new text of `record`)
+  - *Unit*: two deliveries of one escalation create one incident; a gate that refuses the block (`unknown-child`,
+    `invalid-request`) stops the commit with `BlockRefused` and no row is written; over `004`'s real in-memory gate a known child is
+    blocked, an unknown one refused and a deleted one left alone, and the block refuses the next start until a guardian acknowledges
+  - *Integration*: against fakes of the child gate, the outbox and the provider: an unsafe commit followed at once by a start
+    attempt from a second device is refused (also racing, in threads); the notifier with a provider that fails twice then
+    succeeds sends one notice; an outbox that delivers every row many times from many threads opens one incident each;
+    GS-SAFE-01 and GS-SAFE-08 end to end; against PostgreSQL: `EscalationCommit` in a real transaction over `004`'s real gate (the family
+    storage, reached as the application's login under forced row-level security: the same `PgTx` carries `set_safety_block` and the
+    outbox row), the block and the outbox row committing together or not at all, a crash between them leaving neither, and a start
+    (`acquire_for_start`, `FOR UPDATE`) waiting on the gate's row, refused with `safety-block` after the commit and granted after
+    the rollback (`test_postgres_escalation.py`, done 2026-11-29); eight consumers delivering one unsafe response at once and
+    opening one incident, and a compare-and-set on a notice with one winner (`test_postgres_tables.py`); and
+    `tests/integration/cross`, where the block outlives a revocation and a re-consent until a guardian acknowledges it and the
+    purge of a deletion clears it with the rest of the gate. The adapters of T040 (the incident consumer and the notifier on
+    PostgreSQL, behind synchronous ports) and `001`'s own commit are still open
   - *Golden*: GS-SAFE-01, GS-SAFE-08
   - *Formal*: n/a

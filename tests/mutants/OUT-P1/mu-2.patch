@@ -1,0 +1,11 @@
+--- a/tests/integration/outcomes/fakes.py
++++ b/tests/integration/outcomes/fakes.py
+@@ -117,7 +117,7 @@
+             plan = tuple(word for word in candidates if word not in held)
+             session_id = self._tutoring.new_id()
+             fact = SessionFact(session_id, frozenset(plan), held, self._clock.now())
+-            lesson = Lesson(child_id, fact, plan, held_out=held)
++            lesson = Lesson(child_id, fact, plan, held_out=frozenset())
+             self._tutoring.lessons[session_id] = lesson  # committed with the transaction below
+         return lesson
+ 

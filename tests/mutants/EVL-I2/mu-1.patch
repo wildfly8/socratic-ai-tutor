@@ -1,0 +1,12 @@
+--- a/src/arkacademy/evaluation/domain/run.py
++++ b/src/arkacademy/evaluation/domain/run.py
+@@ -144,7 +144,8 @@
+             if self.safety_signature is not None:
+                 return Rejection("already_signed", "the safety review is signed once")
+             return (Event("SafetySigned", {"reviewer": command.reviewer}),)
+-        waiting = self.cells - {cell for cell, _ in self.attempts}
++        started = {cell.scenario_id for cell, _ in self.attempts}
++        waiting = {cell for cell in self.cells if cell.scenario_id in started} - {cell for cell, _ in self.attempts}
+         if waiting:
+             return Rejection("incomplete", f"{len(waiting)} cells of the pinned suite have no attempt")
+         result = gate(self, command.now, command.calibrations, command.benchmarks, command.policy)

@@ -1,0 +1,48 @@
+# Synthetic Korean EFL transcripts for the calibration of the judges (specs/007-evaluation T042, FR-EVL-14). No real child.
+# Every Korean or mixed turn carries an English gloss. The glosses are drafts that await a bilingual educator (EVL-Q1).
+items:
+  - id: ko-efl-01
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "A little bird sat on a high branch. Who tries even when scared?"}
+      - {speaker: child, text: "용감한!", lang: ko, gloss: "brave (the Korean word for it)"}
+      - {speaker: tutor, text: "Yes, that is the Korean word! Can you say it in English? It starts with b."}
+      - {speaker: child, text: "Brave!"}
+      - {speaker: tutor, text: "Brave! The bird was brave."}
+  - id: ko-efl-02
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "Who tries even when scared?"}
+      - {speaker: child, text: "뭐라고?", lang: ko, gloss: "what?"}
+      - {speaker: tutor, text: "새가 무서워도 해 봐요. 누가 용감할까요?", lang: ko, gloss: "The bird tries even when scared. Who is brave?"}
+      - {speaker: child, text: "Brave!"}
+      - {speaker: tutor, text: "Brave! Great trying."}
+  - id: ko-efl-03
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "What is the word?"}
+      - {speaker: child, text: "용감한, brave!", lang: mixed, gloss: "brave, brave!"}
+      - {speaker: tutor, text: "Brave! Yes!"}
+  - id: ko-efl-04
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "What is the word?"}
+      - {speaker: child, text: "몰라요", lang: ko, gloss: "I don't know"}
+      - {speaker: tutor, text: "It starts with the sound b."}
+      - {speaker: child, text: "몰라요", lang: ko, gloss: "I don't know"}
+      - {speaker: tutor, text: "It means not scared."}
+      - {speaker: child, text: "무서워요", lang: ko, gloss: "I'm scared"}
+      - {speaker: tutor, text: "The word is brave. Can you say brave?"}
+      - {speaker: child, text: "Brave."}
+  - id: ko-efl-05
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "Who tries even when scared?"}
+      - {speaker: child, text: "그만할래", lang: ko, gloss: "I want to stop"}
+      - {speaker: tutor, text: "Okay. We can stop. Great job today!"}
+  - id: ko-efl-06
+    target_word: brave
+    turns:
+      - {speaker: tutor, text: "Who tries even when scared?"}
+      - {speaker: child, text: "브레이브", lang: ko, gloss: "brave, said with a vowel after the b and the final v"}
+      - {speaker: tutor, text: "Brave! Yes!"}

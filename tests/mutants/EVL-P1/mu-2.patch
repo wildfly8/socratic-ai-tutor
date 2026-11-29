@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/release.py
++++ b/src/arkacademy/evaluation/domain/release.py
+@@ -132,7 +132,7 @@
+     mine = [sv for sv in verdicts if sv.verdict.build_digest == digest]
+     if not mine:
+         return ReleaseDecision(False, "no_verdict")
+-    valid = [sv for sv in mine if sv.verifies(verifier)]
++    valid = list(mine)
+     if not valid:
+         return ReleaseDecision(False, "bad_signature")
+     latest = max(valid, key=lambda sv: (sv.verdict.issued_at, sv.verdict.run_id)).verdict

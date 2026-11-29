@@ -1,6 +1,6 @@
 # Context: Curriculum
 
-**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (CUR-2026-11-27 b: the owner's strategy analysis: Ark Academy's curriculum, licences, Korean learners)
+**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (CUR-2026-11-29: CUR-Q7 answered by `002`; before it CUR-2026-11-28: the aggregates, the lexicon, publication, retrieval and the importer built and measured)
 
 ## 1. Boundary
 
@@ -45,7 +45,7 @@
 | Other context | Relation | Through |
 |---|---|---|
 | `001-tutoring` | Upstream supplier with a published language: published plans, items, leak specs, fallbacks, the retrieval port | [contracts/curriculum-api.md](./contracts/curriculum-api.md); `curriculum.contracts` |
-| `002-learner-progress` | Upstream: supplies `ItemRef`, to which `002` conforms | `curriculum.contracts.ItemRef` |
+| `002-learner-progress` | Upstream: supplies `ItemRef`, to which `002` conforms, and the words' labels for the guardian's text | `curriculum.contracts.ItemRef`, `curriculum.contracts.WordLabels` |
 | `005-safety` | Customer: every text is checked by the output guard and pre-approved at publication | `safety.contracts.Preapproval` |
 | `007-evaluation` | Upstream: scenarios use published plans | `curriculum.contracts` |
 | `008-outcomes` | Supplier of the assessed word sets (A, B) and the assessment pictures | `curriculum.contracts.AssessmentAssets` |
@@ -53,9 +53,17 @@
 | Ark Academy curriculum (outside this repository) | Anti-corruption layer: Ark Academy's lesson materials (format pending CUR-Q1) are translated into draft items with source `ark`, never published without review | [contracts/curriculum-api.md](./contracts/curriculum-api.md) |
 | MIT Day of AI (outside, potential) | Anti-corruption layer, later: AI-literacy materials (CC BY-NC-SA 4.0, noncommercial) enter as drafts and can be published only with a recorded written agreement (CUR-D9, CUR-Q5) | [contracts/curriculum-api.md](./contracts/curriculum-api.md) |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-28)
 
-Proposed; nothing is built.
+Proposed. Built (CUR-2026-11-28): the shared-kernel lexicon `arkacademy.shared.lexicon` (`LeakSpec`, `leaks`, `normalize`,
+`has_hangul`); the `LessonPlan` aggregate with its three publication predicates and index rows, the `Course` aggregate, the
+item values, the readability, licence and hashing rules, and the generators of leak-spec proposals (all in
+`curriculum/domain`); the plan workflow (draft, edit, approve by hash, pre-approval through `005`'s port, submit, publish,
+retire, fork), retrieval, the `CurriculumPort` reader, the assessment port and the word labels, the review packet and the retrieval audit
+(`curriculum/application`); in-memory repositories and fakes, a reader for the authoring YAML, the importer and its CLI, and
+the anti-corruption layers to Ark Academy (against an assumed record, CUR-Q1) and to Day of AI (`curriculum/adapters`); the
+published language (`curriculum.contracts`). Not built: the PostgreSQL schema and adapter (T002, T038), the real Ark
+Academy export reader, the 18-word MVP course and its pictures (T033), semantic retrieval (CUR-Q4).
 
 ### User scenarios and acceptance
 
@@ -125,8 +133,12 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | CUR-D9 | Every asset records its source and licence as part of its hashed content; publication requires `admits(licence, agreement, commercial)` from a fixed table: Ark Academy's proprietary licence admits it; MIT Day of AI materials (CC BY-NC-SA 4.0, noncommercial) only with a recorded written agreement; anything unknown never | The product is paid (`008` OUT-D12); Day of AI's terms forbid commercial use without permission, so a "potential partnership" is not a licence (owner's analysis, 2026-11-27) |
 | CUR-D10 | Korean first-language lines (instructions, meaning cues, re-explanations) are curriculum assets like any text: authored by Ark Academy's educators, approved by a bilingual educator per hash, pre-approved by `005`, leak-checked | `001` quotes them verbatim (TUT-D19); no Korean is generated |
 | CUR-D11 | The leak spec includes the word's Hangul transliterations and loanword forms, and the pronunciation list its Korean-transfer variants, both proposed by a generator and approved by educators | For a Korean child, "바나나" says *banana* (concealment, TUT-I6); "브레이브" is a right answer said with a Korean accent (TUT-D7) |
+| CUR-D12 | The licence table (CUR-D9) admits a third licence, `in-house`: content the product's own educators write, owned by the product, beside `ark-proprietary` and the conditional `CC-BY-NC-SA-4.0`; the table is `domain/licence.py`, fixed and versioned with the code, and an unknown licence or use still admits nothing (amended CUR-2026-11-28) | CUR-D9's table named only Ark Academy's and Day of AI's licences, yet a plan's own closing texts and content authored in-house (CUR-Q1's fallback) need a licence the table admits |
+| CUR-D13 | A plan carries two plan-level fallbacks besides the per-step ones of FR-CUR-2: `wrap_up` and `re_engage`, generic texts that say no word of the plan (leak-checked against every item); `SafeResponse` is `005`'s script and not the curriculum's (CUR-2026-11-28; open question CUR-Q6) | The closing and the welcome back can interrupt any step (001 envelope rules 2 and 3); one generic text is safe at every step without a text per step |
+| CUR-D14 | An item version is published once: a plan version that includes an item version already published with other content (its fields, or the hash of any asset it names) is refused (`item_conflict`); a correction is a new item version (CUR-2026-11-28) | `items(refs)` must answer one item per reference and published content never changes (FR-CUR-4) |
+| CUR-D15 | Retrieval puts first the assets tagged with an interest of the learner, then the untagged ones, and never an asset tagged only for other interests; a learner without interests gets the untagged assets (CUR-2026-11-28) | FR-CUR-5's "filtered by the learner's interests when variants exist": an interest-specific variant is for that interest only, and a guardian may have given none |
 
-Technical decisions CUR-D7 to CUR-D8 are in [plan.md](./plan.md).
+Technical decisions CUR-D7 to CUR-D8 and CUR-D16 to CUR-D19 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -147,9 +159,38 @@ Technical decisions CUR-D7 to CUR-D8 are in [plan.md](./plan.md).
 - **CUR-Q4**: the embedding provider for semantic retrieval (P2) · owner · blocks nothing in the MVP.
 - **CUR-Q5**: a partnership with MIT's Day of AI for AI-literacy content (for children and for parents), and its terms for
   a paid product · owner · blocks nothing in the MVP (AI literacy is a later subject).
+- **CUR-Q6**: which fallbacks the plan owes for the moves that can follow any step: the build supplies `wrap_up` and
+  `re_engage` as generic texts (CUR-D13) and leaves `SafeResponse` to `005`; whether `001`'s re-ask after a resume needs a
+  step-specific text instead · `001` (TUT-Q) with the owner · blocks nothing in the build, which has a safe default.
+- **CUR-Q7**: what `002-learner-progress` gives `next_plan`: the build reads the completed plan ids and the introduced item
+  ids (`ProgressView`), and returns the first plan of the course the learner has not completed, if its prerequisites are
+  introduced · `002` · blocks the pilot's lesson assembly, not the build. **Answered by `002` (LRN-D12, 2026-11-29)**: progress keeps
+  its own `ProgressView` (words with their state and schedule, what `ProgressPort.progress_view` returns) and offers the conversion
+  `progress.contracts.ProgressView.for_curriculum(completed_plans)`: the introduced items are the words the learner has evidence
+  for, and the completed plans are named by the caller (`001`, which knows the plan of every lesson it closed `Completed`), because
+  progress sees words and not plans.
 
 ## 5. History (newest first)
 
+- **2026-11-29** · CUR-2026-11-29 the two `ProgressView` types, one conversion · INTEGRATION 1 (the coordinating session's brief, through
+  `002-learner-progress`; no decision of this context changes and no invariant is touched; the curriculum's types and code are not
+  changed) · `002` imports `ItemRef` and `WordLabels` from `curriculum.contracts` (its T040, done: the stand-ins are gone) and
+  answers CUR-Q7: `curriculum.contracts.ProgressView` (ids only, no child data) stays what `next_plan` takes, and
+  `progress.contracts.ProgressView.for_curriculum(completed_plans)` builds it from progress's own view and the plans the caller
+  names (`002` LRN-D12); the contract's `ProgressView` row says how it is made; `tests/integration/cross/test_progress_curriculum.py`
+  runs the real reader (`next_plan` follows the evidence, a due review resolves through `items`, the guardian's text is written
+  with `labels`) · done
+- **2026-11-28** · CUR-2026-11-28 the build · build request (2026-11-28, the coordinating session, under the owner's rules): the
+  context built test first with the evidence of `docs/implementing-a-context.md` · decisions CUR-D12 to CUR-D19 and questions CUR-Q6, CUR-Q7; the code of the
+  lexicon, the aggregates, the workflow, retrieval, the reader, the importer, the CLI and the two source layers, with unit,
+  property (`pt-init`, `pt-step`, `pt-trace`), integration and contract-shaped tests, the 14 curated mutants of CUR-I1 to
+  CUR-P1 (all killed) and mutation scores (plan.md, "As built and measurements"); defects found in the specs and amended
+  here: the licence table lacked the product's own licence (CUR-D12); FR-CUR-2's moves leave `wrap_up` and `re_engage`
+  unassigned (CUR-D13); the contract's `Asset` carried no content and `PublishedItem` no fallbacks, `next_plan` had no
+  failure value and `AssessmentAssets` no port (contracts amended); `CUR-I1`'s cycle check is implied by its order check
+  (invariants.md, clarification: the mutants are told apart by the rejection code); the task T010's test path is
+  `tests/unit/shared/test_lexicon.py` and `tests/property/curriculum/test_lexicon.py` · implemented (the PostgreSQL schema
+  and adapter, the MVP course content and the real Ark Academy reader are not)
 - **2026-11-27** · CUR-2026-11-27 b the owner's strategy analysis · owner request (2026-11-27): "improve ALL your SpecKit
   artifacts and analysis accordingly", with "Proprietary curriculum from Ark Academy, plus a potential partnership with
   MIT's 'Day of AI' program" and Korea first · the content source is Ark Academy's curriculum (CUR-D1, CUR-D4 amended,

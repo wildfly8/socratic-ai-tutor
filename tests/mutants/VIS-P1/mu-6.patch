@@ -1,0 +1,11 @@
+--- a/src/arkacademy/vision/domain/session.py
++++ b/src/arkacademy/vision/domain/session.py
+@@ -112,7 +112,7 @@
+     def camera_off(self) -> Step:
+         """The tap on the camera indicator (FR-VIS-4): the camera closes and the frames held are forgotten, so that nothing
+         captured before the tap goes to the partner after it. The last passing check stands."""
+-        return self._stop()
++        return (replace(self, camera=False), (CameraOff(),)) if self.camera else (self, ())
+ 
+     def revoked(self) -> Step:
+         return self._disarm()

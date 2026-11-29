@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -340,7 +340,7 @@
+ 
+ 
+ def _on_closed(s: LessonSession, e: SessionClosed) -> LessonSession:
+-    return replace(s, status=e.status, end_reason=e.reason)
++    return replace(s, status=Status.PAUSED if e.reason is EndReason.SAFETY else e.status, end_reason=e.reason)
+ 
+ 
+ _EFFECTS: dict[type[Event], Callable[[LessonSession, Any], LessonSession]] = {

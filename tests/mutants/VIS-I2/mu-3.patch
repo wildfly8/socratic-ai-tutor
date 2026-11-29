@@ -1,0 +1,10 @@
+--- a/src/arkacademy/vision/application/route.py
++++ b/src/arkacademy/vision/application/route.py
+@@ -90,6 +90,7 @@
+ 
+     async def on_frame(self, frame: Frame) -> None:
+         frame_id = self._new_frame_id()
++        __import__("logging").getLogger("vision.debug").debug("thumbnail %r", frame.reveal()[:16])
+         step = self.session.capture(frame_id, self._clock())
+         await self._apply(step)  # first, so that the Drop of an expired frame cannot take the pixels of a new one that reuses its id
+         if not any(isinstance(e, Refused) for e in step[1]):

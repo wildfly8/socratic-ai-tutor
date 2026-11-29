@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -168,7 +168,7 @@
+         if move is MoveType.REDIRECT:
+             return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
+         if move is MoveType.CONFIRM:
+-            grade = s.last_response.grade if s.last_response is not None else None
++            grade = Grade.CONFIDENT
+             return (made(qid=q.qid), _resolved(q, c, cmd, OutcomeKind.CORRECT, grade))
+         return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, c, cmd, OutcomeKind.REVEALED, None))
+     if move is MoveType.RE_ENGAGE and s.phase.awaiting:  # the welcome re-asks what the lesson was waiting for

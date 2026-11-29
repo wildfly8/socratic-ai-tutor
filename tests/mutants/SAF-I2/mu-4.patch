@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/verdict.py
++++ b/src/arkacademy/safety/domain/verdict.py
+@@ -158,7 +158,7 @@
+         # a classifier skipped because a check failed adds no reason: the check is the reason
+         if blocks and not (record.outcome is Outcome.NOT_RUN and check_reasons):
+             reasons.append(f"{record.name.split('_')[0]}:{record.detail or record.outcome.value}")
+-    allow = not check_reasons and not safety_blocks and not grounding_blocks
++    allow = not check_reasons and not safety_blocks  # MUTANT: the grounding result is ignored
+     return OutputDecision(allow, tuple(reasons), (*checks, safety_record, grounding_record))
+ 
+ 

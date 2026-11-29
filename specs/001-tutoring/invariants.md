@@ -1,6 +1,6 @@
 # Invariants: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
+**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (TUT-2026-11-28 b)
 
 ## The model
 
@@ -48,6 +48,17 @@ predicate; the history properties of TUT-I3, TUT-I5, TUT-I6, TUT-I9 and TUT-I10,
 the state's fields; S-P3.1; and O4 (replaying the log gives the same state). `mutants.py` applies the curated mutants of
 this file to the model, and each must be killed. This is evidence about the model, not about the code: the code's own
 property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still required, with the model as their oracle.
+
+**Build-time check (TUT-2026-11-28 b).** The domain (`src/arkacademy/tutoring/domain`) was built against these proofs, and its
+`pt-step` tests generate J-states directly, from the conjuncts of each J alone (the fields a J does not constrain are drawn
+arbitrarily: `tests/property/tutoring/strategies.py`, `WILD`), not from reachable runs. They found two gaps that the model check of
+reachable states could not: **S9.4** (a recorded stop must not be lost: TUT-I9) and the concealment of the word of a `Check` at its
+own `Ask` (TUT-I6 (b), `mu-6`). Both are amended below, and `formal/tutoring/lesson_model.py` needs the same two amendments (a
+change of `formal/`, reported to the coordinating session). Every event carries the id and the time of its command (`cmd_id`, `at`),
+so that `evolve` keeps `applied`, `seq`, `lastNow` and `active` from the log alone (S2.1, S2.2, S9.3, O4): the first event of a command
+records its id, counts it and moves the clock, the others of the same command change none of that. Integration evidence at the domain
+tier runs against an in-memory event store that has the properties A1 and A2 assume (`tests/integration/tutoring/store.py`, rows as JSON
+through the published codec); the PostgreSQL versions are `T014` and part B.
 
 ---
 
@@ -123,8 +134,8 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     with fresh, duplicate, stale-epoch, future-epoch and earlier-time values); `TUT-I2/pt-trace` (redeliveries and
     interleaved resumes from two connections)
   - *Mutants*: `TUT-I2/mu-1` the `cmdId ∈ applied` check removed; `TUT-I2/mu-2` epoch check `<` instead of `≠` (future
-    epochs accepted); `TUT-I2/mu-3` `ResumeSession` keeps the epoch; `TUT-I2/mu-4` the clock-regression guard removed and
-    `active` incremented by `|now − lastNow|`
+    epochs accepted); `TUT-I2/mu-3` `ResumeSession` keeps the epoch; `TUT-I2/mu-4` the clock-regression guard removed (reworded
+    TUT-2026-11-28 b: one change; `active` then decreases and `lastNow` goes back)
   - *Unit*: a duplicate `RecordResponse` returns no events; a stale epoch after a device switch is rejected; a clock
     regression is rejected
   - *Integration*: `IT-TUT-RH`; two concurrent commits of one id leave one row and the second caller reads the stored
@@ -248,14 +259,17 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
 - **Kind**: aggregate (`LessonSession`)
 - **Enforced by**: the leak guard of `CommitMove` over `forbidden(s, mv)` (§6); `WF3` at start
 - **P**: (a) no committed move contains, by `leaks`, the lexeme of an objective `o ∈ O` before `o`'s `Elicit` question is
-  resolved, except that question's resolving `Confirm` or `Reveal`; (b) while a `Check` question on `o` is open, no
-  committed move contains `item(o)` except its resolving `Confirm` or `Reveal`; (c) no committed move ever contains a
+  resolved, except that question's resolving `Confirm` or `Reveal`; (b) from the `Ask` that opens a `Check`
+  question on `o` until its resolving `Confirm` or `Reveal`, no committed move contains `item(o)` except that resolving move (the `Ask`
+  included: amended TUT-2026-11-28 b; a recall whose question says the answer is no evidence of recall, constitution X); (c) no committed move ever contains a
   held-out lexeme.
 - **CTI**: `introduced = {o}` while `o`'s `Elicit` step lies ahead and no `QuestionResolved` names `o` (unreachable). The
   state satisfies P; at `o`'s concealing `Narrate`, `forbidden` excludes `item(o)` because `o ∈ introduced`, so a story
   line containing the word is accepted, violating (a).
 - **S**: **S6.1** `introduced = {o | QuestionResolved(o, Elicit, Correct or Revealed) ∈ log}`; **S6.2** `q ≠ ⊥ ∧
-  q.kind = Elicit ⇒ q.o ∉ introduced`; **S6.3** no lexeme is shared between `heldOut` and the plan's objectives (WF3,
+  q.kind = Elicit ⇒ q.o ∉ introduced`; **S6.4** (amended TUT-2026-11-28 b: the word of the question about to be asked) `concealed(s)`
+  of data-model §6 contains `item(q.o)` when `q ≠ ⊥`, and `item(steps[cursor].o)` when `phase = Ready` at a graded step (for an
+  `Elicit` it contained it already, the word not being introduced yet); **S6.3** no lexeme is shared between `heldOut` and the plan's objectives (WF3,
   constant); S1.2; S1.3.
 - **J**: P ∧ S6.1 ∧ S6.2 ∧ S6.3 ∧ S1.2 ∧ S1.3
 - **Proof**:
@@ -264,7 +278,8 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
     `Elicit` is unresolved then `o ∉ introduced` (S6.1), so `item(o) ∈ concealed(s)`; it leaves `forbidden` only when
     `mv ∈ {Confirm, Reveal}` and `q.o = o`, and then `q` is `o`'s `Elicit` question, because a `Check` on `o` comes after
     the `Elicit` (WF2) and every graded step before the cursor is resolved (S1.3). (b): an open `q` puts `item(q.o)` in
-    `concealed(s)`, removed only for its own `Confirm` or `Reveal`. (c): `heldOut ⊆ concealed(s)` always and, by S6.3,
+    `concealed(s)`, and a lesson `Ready` at a graded step puts that step's word there too (S6.4), so the `Ask` that opens a `Check`
+    is judged against it; the word leaves only for the `Confirm` or `Reveal` that resolves its question. (c): `heldOut ⊆ concealed(s)` always and, by S6.3,
     never equals `item(q.o)`, so it is never removed. S6.1 is preserved because `introduced` changes only in `evolve` of
     `Confirm` or `Reveal` on an `Elicit` question, exactly when that `QuestionResolved` is appended. S6.2: an `Ask` at
     `o`'s `Elicit` step finds `o ∉ introduced`, since WF1 gives one `Elicit` per objective and it was never resolved.
@@ -281,7 +296,8 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
   - *Mutants*: `TUT-I6/mu-1` `forbidden` omits `heldOut`; `TUT-I6/mu-2` `item(q.o)` removed from `forbidden` for every
     move, not only `Confirm`/`Reveal`; `TUT-I6/mu-3` `evolve` adds `q.o` to `introduced` at `Ask`; `TUT-I6/mu-4` `leaks`
     matches the base lexeme only, not its variants; `TUT-I6/mu-5` `leaks` ignores the Hangul transliterations of the
-    `LeakSpec`
+    `LeakSpec`; `TUT-I6/mu-6` (added TUT-2026-11-28 b) `concealed` omits the word of the graded step the lesson is about to ask, so the
+    `Ask` of a `Check` may say its word
   - *Unit*: "b-r-a-v-e" leaks; "braver" leaks; "kind of" does not leak `kind`; a concealing story with the word is
     rejected; "브레이브" and "바나나를" (a transliteration followed by a particle) leak; the gloss "용감한" does not
   - *Integration*: `IT-TUT-RH`; the seed curriculum's published fallbacks pass WF5 when loaded from PostgreSQL
@@ -366,8 +382,8 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
   - *Property*: `TUT-I8/pt-init`; `TUT-I8/pt-step` (J-states in every phase, with and without an open question, before
     and after a resume); `TUT-I8/pt-trace` (checks `resume(s)` after every step)
   - *Mutants*: `TUT-I8/mu-1` `RecordResponse` stores the `qid` as the response's `pid`; `TUT-I8/mu-2` `Reveal` leaves
-    `lastPrompt` unchanged (the echo invitation is lost); `TUT-I8/mu-3` the objective projection reads the plan's first
-    step instead of `q` and the cursor; `TUT-I8/mu-4` a discarding resume sets `Ready` (the re-ask is lost)
+    `lastPrompt` unchanged (the echo invitation is lost); `TUT-I8/mu-3` the objective projection reads the plan from its first
+    step instead of from the cursor (reworded TUT-2026-11-28 b: one change); `TUT-I8/mu-4` a discarding resume sets `Ready` (the re-ask is lost)
   - *Unit*: `resume(s)` after each event type of the "brave" lesson
   - *Integration*: `IT-TUT-RH`; `resume(rehydrate(store)) = resume(state)` after every command of random traces
   - *Golden*: GS-RES-01, GS-RES-02, GS-RES-03, GS-RES-04, GS-RES-05, GS-RES-06, GS-RES-07, GS-RES-08
@@ -380,22 +396,30 @@ property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still requi
 - **P**: once `stopRequested` or `active ≥ B − Wr` holds, no teaching move is committed afterwards; after a `StopRequest`
   response the next tutor move is `WrapUp` (or `SafeResponse` under a safety hold).
 - **CTI**: `active < B − Wr` while the log shows an earlier state with `active ≥ B − Wr` (active decreased; unreachable).
-  The state satisfies P, and rule 6 offers teaching moves again, violating "afterwards".
+  The state satisfies P, and rule 6 offers teaching moves again, violating "afterwards". A second CTI, found by the build's `pt-step`
+  (TUT-2026-11-28 b): the log holds a `StopRequest` response and no tutor move after it, `phase = Responded(StopRequest)` and
+  `stopRequested = false` (unreachable: `evolve` of the response sets the flag). The state satisfies P (no tutor move has followed
+  yet), but rule 2 does not apply, rule 8d offers a `Hint`, and the next tutor move is a hint and not a wrap-up, violating the second
+  clause of P.
 - **S**: **S9.1** `active` and `lastNow` never decrease (TUT-I2 (d)); **S9.2** `stopRequested` is never cleared; `B` and
   `Wr` are constant (frozen plan); **S9.3** (time accounting) `active` is the sum, over the accepted commands other than
-  resumes and not received while paused, of the time since the previous accepted command.
-- **J**: P ∧ S9.1 ∧ S9.2 ∧ S9.3
+  resumes and not received while paused, of the time since the previous accepted command; **S9.4** (added TUT-2026-11-28 b) a
+  recorded request to stop is never lost: if the log holds a `StopRequest` response then `stopRequested`.
+- **J**: P ∧ S9.1 ∧ S9.2 ∧ S9.3 ∧ S9.4
 - **Proof**:
-  - *Init (O1)*: flags false, `active = 0 < B − Wr` (WF4).
+  - *Init (O1)*: flags false, `active = 0 < B − Wr` (WF4), no response (S9.4).
   - *Consecution (O2)*: let `E(s) = stopRequested ∨ active ≥ B − Wr`. If `E(s)`, rules 1–2 give `allowed(s) ⊆
     {SafeResponse, WrapUp}`, so no teaching move is committed; and `E` holds after every action, because `active` does not
     decrease, `stopRequested` is never cleared (a resume never discards a `StopRequest`), and `B`, `Wr` do not change. A
-    `StopRequest` response sets the flag, so the next move comes from rule 1 or 2. §5 rule 5 adds exactly the time of
-    S9.3 and nothing else changes `active` (S9.3′).
+    `StopRequest` response sets the flag (S9.4′: it is the only action that adds a `StopRequest` response to the log, and a
+    resume never clears the flag, S9.2), so the next move comes from rule 1 or 2: by S9.4 the state of a log that holds the response
+    has the flag, which is what the second clause of P needs. §5 rule 5 adds exactly the time of S9.3 and nothing else changes
+    `active` (S9.3′).
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
-  - *Property*: `TUT-I9/pt-init`; `TUT-I9/pt-step` (J-states near and past the budget, with and without a pending stop);
+  - *Property*: `TUT-I9/pt-init`; `TUT-I9/pt-step` (J-states near and past the budget, with and without a pending stop; a recorded stop with a lost flag is excluded
+    by S9.4);
     `TUT-I9/pt-trace` (clock advances of random size, pauses, resumes)
   - *Mutants*: `TUT-I9/mu-1` rule 3 (`reengage`) placed before rule 2; `TUT-I9/mu-2` a resume clears `stopRequested`;
     `TUT-I9/mu-3` the budget test ignores `Wr`; `TUT-I9/mu-4` `active` not accumulated for `CommitMove`

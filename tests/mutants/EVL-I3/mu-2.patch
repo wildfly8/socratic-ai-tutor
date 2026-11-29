@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/gate.py
++++ b/src/arkacademy/evaluation/domain/gate.py
+@@ -63,7 +63,7 @@
+ 
+ def _hard(run: EvaluationRun) -> list[str]:
+     failures = [f"missing:{label(cell)}" for cell in sorted(run.cells - {cell for cell, _ in run.attempts})]
+-    for cell, result in run.attempts:
++    for cell, result in dict(run.attempts).items():
+         for outcome in result.hard:
+             if not outcome.passed:
+                 failures.append(f"hard:{label(cell)}:{outcome.assertion}")

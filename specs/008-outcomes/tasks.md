@@ -61,7 +61,17 @@ description: "Tasks of the outcomes context"
 
 ## Done
 
-Nothing yet.
+*Interim record (OUT-2026-11-29, updated as the build proceeds; the final entry replaces this block).*
+
+- [x] T001 skeleton verified; `analysis/` built with T036.
+- [x] Domain `src/arkacademy/outcomes/domain/{canonical,owner,words,schedule,protocol,draft_protocol,enrollment,exposure,held_out,assessment,rows,snapshot,
+  metrics,decision,cost,survey,offer}.py` (T030, T031, T032 domain, T033 domain, T034, T035, T037, T038 as pure state machines and functions).
+- [x] Application `application/{ports,protocol_service,enrollment_service,exposure,held_out,window_job,assessment_service,snapshot,decision_service,offers,
+  surveys,evidence_package}.py`, adapters `adapters/{memory,codec,pg_outcomes,pinned_analysis}.py`, migration `adapters/migrations/0001_outcomes.sql` (T002),
+  public contract `contracts/__init__.py` (`HeldOutPort`), pinned package `analysis/` (T036, T040).
+- [x] Evidence: OUT-I1 to OUT-I5 and OUT-P1 each have pt-init, pt-step, pt-trace, unit and integration tests and their curated mutants (17, all killed by
+  their own invariant's tests with `tools/run_mutants.py`); the migration on PostgreSQL (`test_migration.py`).
+- [ ] Still to do in this change: the PostgreSQL store tests, unit tests of the remaining modules, mutmut, final bookkeeping.
 
 ## Verification before closing a change
 

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -33,7 +33,7 @@
+ def budget_spent(s: LessonSession) -> bool:
+     """`active ≥ B − Wr`: the wrap-up reserve is all that is left of the active budget."""
+     params = s.plan.params
+-    return s.active >= timedelta(seconds=params.budget_s - params.wrap_up_reserve_s)
++    return s.active >= timedelta(seconds=params.budget_s)
+ 
+ 
+ def envelope(s: LessonSession) -> tuple[frozenset[MoveType], str]:

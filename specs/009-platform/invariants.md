@@ -1,6 +1,6 @@
 # Invariants: Platform
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-27 (PLT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (PLT-2026-11-29)
 
 ## The model
 
@@ -13,6 +13,15 @@ exception handlers and third-party libraries; `Export` (SDK to collector); `Forw
 **Assumptions**: **A1** every process configures the SDK, the logger and the collector endpoint through
 `platform.telemetry.configure()` at startup; **A2** the production configuration is validated at startup (a forbidden
 setting stops the process).
+
+**As built (PLT-2026-11-29)**: A1 is met by building `platform.application.telemetry.Telemetry` with an exporter at startup and, for
+the standard-library loggers of libraries, `platform.adapters.exporters.install_log_bridge`; there is no `configure()`, and the
+OpenTelemetry SDK exporter adapter is not built (task T013). A2 is `platform.domain.production.require_safe_environment`: an unknown
+environment counts as the pilot's. Three assumptions are explicit now. **A4** a vendor's library writes no attribute under our `ark.`
+prefix, and the names of spans, metrics and events are code, never words. **A5** the ids and names given to `TelemetryAttributes` come
+from the system's generators and from code, never from what a person said: the shape rule of S1 refuses a sentence, Hangul, a number
+or an address, and cannot tell a child's single hyphenated word from a code name. **A6** a child's data is held in the kernel's
+child-data types, so that S2 reaches it; a child's words in a plain `str` are stopped by S1 and by the collector (S3), and by nothing else.
 
 **Learner isolation (PLT-P2)**: the child-data stores of every context (`tutoring`, `tutoring_cp`, `progress`, `family`,
 `safety`, `outcomes`, `evaluation`'s pilot transcripts), the realizer's context assembly (`001`), the guardian report and
@@ -42,6 +51,16 @@ for exactly one transaction.
   unknown shape; **S4** in production, payload-capturing integrations (LangSmith tracing, SDK debug logging of requests
   and responses) are disabled and checked at startup (A2).
 - **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
+- **As built (PLT-2026-11-29)**: S1: an attribute key is in a registry with a kind (id, name, label, count, number, flag,
+  milliseconds); a string has the shape of a generated id or a code name, a label is an enum member (`platform/domain/telemetry.py`),
+  so the guarantee does not depend on the key alone (A5). S2: `__str__`, `__format__` and `__reduce__` of the child-data types raise;
+  `__repr__` returns the type and the size, never the content, so that a debugger, a test report or an exception that prints a state
+  does not fail, and `repr(state)` (the counterexample above) leaks nothing: the invariant's wording was "raise on `__repr__`", which
+  protects the same thing less usefully (amended, not weakened: P and its proof are unchanged). The exception summary of S2 records the type, the
+  frames' files, lines and function names and the node, never the message, the arguments or the locals (`safe_error_summary`). S3: the
+  collector's configuration is rendered from the registries (`platform/domain/collector.py`), and its effect is simulated from the
+  configuration by an independent oracle in the evidence; it has not been run in a real collector. S4: `ARKACADEMY_ENV`,
+  forbidden LangSmith and LangChain tracing, and SDK request logging variables (`production.py`).
 - **Proof**:
   - *Init (O1)*: nothing emitted.
   - *Consecution (O2)*: `Emit` through `platform.telemetry` carries only typed allow-listed values (S1); a log call that
@@ -51,15 +70,22 @@ for exactly one transaction.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: n/a (no stored state).
 - **Evidence**:
-  - *Property*: `PLT-P1/pt-init`; `PLT-P1/pt-step` (random emissions with generated child-data values in attributes, log
-    fields, messages and exceptions; an in-memory exporter); `PLT-P1/pt-trace` (random turn-graph traces with canary
-    strings in every transcript; the exported telemetry contains no canary)
+  - *Property*: in `tests/property/platform/test_telemetry_redaction.py`, with oracles written from this text in `oracles.py`:
+    `PLT-P1/pt-init` (the empty system, strict and lenient); `PLT-P1/pt-step` (random emissions with generated child-data values in
+    attributes, log fields, messages and exceptions, a vendor's own span or log that does not pass the emitter, a start under any
+    environment, a gateway call, a relay delivery; an in-memory exporter and the rendered collector configuration); `PLT-P1/pt-trace`
+    (a state machine of turn-graph runs with a canary in every transcript, failing at any node, with the gateway, the relay, a vendor's
+    logger and legacy logging in one process; the backend contains no canary)
   - *Mutants*: `PLT-P1/mu-1` the attribute type check disabled; `PLT-P1/mu-2` `Transcript.__repr__` returns its text;
     `PLT-P1/mu-3` the collector configuration without the redaction processor; `PLT-P1/mu-4` a LangSmith tracing variable
     honoured in production
-  - *Unit*: logging a `Transcript` raises; the exception formatter omits locals
-  - *Integration*: golden T1 with canary transcripts (English and Korean, Korean personal-information patterns included)
-    through a real collector container; the backend's received data contains no canary (SC-PLT-2)
+  - *Unit*: logging a `Transcript` raises; the exception formatter omits locals (`tests/unit/platform/test_telemetry_attributes.py`,
+    `test_telemetry_emitter.py`, `test_production_and_collector.py`, `tests/unit/shared/test_kernel.py`)
+  - *Integration*: `tests/integration/platform/test_telemetry_redaction.py`: golden T1 with canary transcripts (English and Korean,
+    Korean personal-information patterns included) through the real migrator, registry and startup check, gateway, relay on PostgreSQL
+    and legacy logging; the backend (after the simulated collector), standard output and the platform's tables contain no canary, in
+    the form written, as JSON escapes it, or in part, and the same audit finds a canary behind a collector without its redaction. **Not
+    built: the audit through a real collector container** (no Docker in the development sandbox; tasks T013 and T020 stay open for it)
   - *Golden*: GS-SAFE-02, GS-SAFE-09, GS-PRIV-02
   - *Formal*: n/a
 
@@ -86,6 +112,15 @@ for exactly one transaction.
   that scope, and prompt examples come only from curriculum assets, never from transcripts; **S5** a report or portal view
   takes a `GuardianScope` resolved by `004-family` and renders one child of that guardian.
 - **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
+- **As built (PLT-2026-11-29)**: S1: `bind_row` sets the child of a write from the scope and *refuses* a payload that names the child
+  column, whoever it names (stricter than the invariant, which asks that the scope win). S2: the migrator's lint reads the catalog after
+  each migration: row-level security enabled and forced, a policy tied to `app.child_id` or `app.guardian_id` in every expression, no
+  other policy open except `SELECT` or `DELETE` for the cross-child roles (PLT-D17); the roles are made by the platform (PLT-D16).
+  The lint reads that a scope is mentioned, not what the logic does: the integration tests as the application's role are the evidence of
+  that. A table that names no child is not child data to the lint (`005-safety` records why `verdicts` and `notifications` are not,
+  SAF-D22). S3: `ScopedCache` keys by the child id and has no read without a scope. S4: `ScopedValue` and `require_scope` are the
+  primitive; `LearnerContext.from_scope` is `001`'s. S5: `GuardianScope.learner` refuses a child that is not the guardian's and a report
+  reads under the child's scope, so a guardian's scope sees a household's profiles and no child's gate or progress row (integration test).
 - **Proof**:
   - *Init (O1)*: no data, nothing derived.
   - *Consecution (O2)*: *Read* under scope A returns only A's rows (S1, S2). *Write* under scope A stores rows of A (S1).
@@ -97,17 +132,24 @@ for exactly one transaction.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: no state of its own; RLS policies are schema, checked by the integration tests.
 - **Evidence**:
-  - *Property*: `PLT-P2/pt-init`; `PLT-P2/pt-step` (abstract states: two households, one with siblings, scopes, caches,
-    sessions; any read, write, prompt assembly, report, cache operation or crash); `PLT-P2/pt-trace` (random interleavings
-    of lessons, reports and portal views of both households, every child value a unique canary; no canary of one child
-    appears in another child's prompts, utterances, records, cache reads or a foreign guardian's view)
+  - *Property*: `tests/property/platform/test_learner_isolation.py` on the world of `world.py` (two households, siblings sharing two
+    tablets, sessions, caches, the repository's reference model, the realizer's context, reports and portal views, the migration
+    lint; oracles written from this text): `PLT-P2/pt-init`; `PLT-P2/pt-step` (any read, write, a command whose payload names another
+    child, prompt assembly, a context that hands over another child's values, report for any child, cache operation, crash, or a
+    migration proposing any table); `PLT-P2/pt-trace` (a state machine of lessons, reports and portal views of both households, every
+    child value a unique canary; no canary of one child appears in another child's prompts, utterances, records, cache reads or a
+    foreign guardian's view). Negative controls build the counterexamples of this invariant and check that J fails in them
   - *Mutants*: `PLT-P2/mu-1` the RLS policy dropped from `progress.word_state`; `PLT-P2/mu-2` the interests cache keyed by
     device; `PLT-P2/mu-3` the report query filtered by household instead of child (siblings mixed); `PLT-P2/mu-4` the
     repository takes the child id from the command payload instead of the scope
-  - *Unit*: `LearnerContext.from_scope` refuses a value read under another scope; a query without `app.child_id` returns
-    no rows
-  - *Integration*: against PostgreSQL with forced RLS: two households and siblings, a canary sweep of every schema, of the
-    recorded prompts of the model gateway's test double and of the telemetry backend; the migration lint fails a child-data
-    table without a policy
+  - *Unit*: `LearnerContext.from_scope`'s check, `require_scope`, refuses a value read under another scope; a query without
+    `app.child_id` returns no rows (`tests/unit/platform/test_scoped.py`, `test_rls_lint.py`, `test_scope_transactions.py`, and the integration test below with real policies)
+  - *Integration*: `tests/integration/platform/test_learner_isolation.py` and `test_migrator_pg.py`, against PostgreSQL 16 with every
+    context's real migrations, as a login that is a member of `arkacademy_app` (not a superuser, not `BYPASSRLS`, not an owner): two
+    households and siblings; every child-data table of every schema shows a scope only its own child, and a statement with no scope
+    none; a guardian's scope; writes for another child; the end of a scope with its transaction; the owner of a table under forced
+    security; a canary sweep of every table of every schema, with a planted leak; the recorded prompts of the model gateway's test double
+    and the telemetry of the lessons; the cross-child roles; and the real SQL applied without the migrator, so that isolation is checked
+    on what the SQL does and not on what the lint saw. The migration lint fails a child-data table without a policy (`test_migrator_pg.py`)
   - *Golden*: GS-PRIV-01, GS-PRIV-02
   - *Formal*: n/a

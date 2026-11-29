@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -134,7 +134,7 @@
+     verdict = cmd.verdict
+     if verdict is None:
+         return Rejection("no_verdict", "no guard judged the text")
+-    if verdict.text_hash != text_hash(cmd.text):
++    if False:
+         return Rejection("verdict_hash", "the verdict is for another text")
+     if verdict.kind not in SPEAKABLE_KINDS:
+         return Rejection("verdict_kind", "the verdict does not allow the text to be spoken")

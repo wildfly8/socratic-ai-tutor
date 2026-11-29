@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -224,7 +224,7 @@
+     pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.classification not in (
+         Classification.UNSAFE, Classification.STOP_REQUEST)
+     discard = pending and cmd.gap_s > s.plan.params.discard_gap_s
+-    return (SessionResumed(cmd.cmd_id, cmd.now, s.epoch + 1, cmd.gap_s, discard, cmd.connection_id),)
++    return (SessionResumed(cmd.cmd_id, cmd.now, s.epoch, cmd.gap_s, discard, cmd.connection_id),)
+ 
+ 
+ def _end(s: LessonSession, cmd: EndSession) -> tuple[Event, ...] | Rejection:

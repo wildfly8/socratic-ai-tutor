@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -485,7 +485,7 @@
+ 
+ 
+ def _on_acknowledged(gate: ChildGate, event: SafetyAcknowledged) -> ChildGate:
+-    return replace(gate, blocks=gate.blocks - {event.cause})
++    return replace(gate, blocks=frozenset())
+ 
+ 
+ def _on_limit(gate: ChildGate, event: DailyLimitSet) -> ChildGate:

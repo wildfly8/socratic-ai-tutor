@@ -1,0 +1,11 @@
+--- a/src/arkacademy/progress/domain/progress.py
++++ b/src/arkacademy/progress/domain/progress.py
+@@ -133,7 +133,7 @@
+         A report is a pure function of one snapshot; rendering the same cut-off and period again stores nothing new.
+         """
+         snapshot = self if as_of is None else self.as_of(as_of)
+-        report = build_report(snapshot.learner_id, snapshot.version, [a.evidence for a in snapshot.evidence.values()],
++        report = build_report(snapshot.learner_id, self.version, [a.evidence for a in snapshot.evidence.values()],
+                               snapshot.words, [a.fact for a in snapshot.lessons.values()], period)
+         if report in self.reports:
+             return self, report

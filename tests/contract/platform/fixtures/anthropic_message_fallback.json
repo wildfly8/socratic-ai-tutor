@@ -1,0 +1,22 @@
+{
+  "id": "msg_synthetic_0004",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-4-8",
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "content": [
+    {
+      "type": "text",
+      "text": "Let us try the next word together."
+    }
+  ],
+  "usage": {
+    "input_tokens": 412,
+    "output_tokens": 9,
+    "cache_read_input_tokens": 0,
+    "cache_creation_input_tokens": 380,
+    "inference_geo": "us"
+  }
+}

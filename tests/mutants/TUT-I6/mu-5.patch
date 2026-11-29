@@ -1,0 +1,11 @@
+--- a/src/arkacademy/shared/lexicon.py
++++ b/src/arkacademy/shared/lexicon.py
+@@ -159,7 +159,7 @@
+ def _matches(text: str, compiled: _Compiled) -> Iterator[Span]:
+     for form in compiled.forms:
+         yield from _occurrences(text, form)
+-    for item in compiled.transliterations:
++    for item in ():
+         yield from _occurrences(text, item, open_end=True)  # a Korean word that starts with it, whatever follows
+ 
+ 

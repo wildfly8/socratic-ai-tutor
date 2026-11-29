@@ -1,0 +1,254 @@
+"""A changed registry asks the guardians again; a deletion is purged from every schema within seven days."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+
+from arkacademy.family.application.ports import PurgeJob, ReconsentRequest
+from arkacademy.family.application.purge import FAMILY_SCHEMA, PURGE_WITHIN, PurgeReport, PurgeService
+from arkacademy.family.contracts import ChildDeleted, ConsentChanged, ProcessorEntry, RegistryRow
+from arkacademy.family.domain.child_gate import ChildGate, Consent, RequestDeletion, RevokeConsent, SetSafetyBlock
+from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, OTHER_CHILD, RecordingTarget, World
+
+CORE = frozenset({"core"})
+
+
+# --- re-consent --------------------------------------------------------------------------------------------------------
+
+
+def moved_registry(world: World) -> None:
+    world.registry.register(RegistryRow(AZURE_MOVED, CORE))
+    world.registry.retire(AZURE.hash)
+
+
+def test_nothing_is_asked_while_the_disclosure_covers_the_registry() -> None:
+    world = World()
+    world.granted_child()
+    assert world.reconsent.scan() == () and world.notifier.asked == []
+
+
+def test_a_vendor_that_moves_its_processing_asks_every_affected_guardian_once() -> None:
+    world = World()
+    world.granted_child()
+    world.granted_child(OTHER_CHILD)
+    moved_registry(world)
+    requests = world.reconsent.scan()
+    assert requests == (ReconsentRequest(CHILD, frozenset({AZURE_MOVED.hash}), world.clock.now()),
+                        ReconsentRequest(OTHER_CHILD, frozenset({AZURE_MOVED.hash}), world.clock.now()))
+    assert world.notifier.asked == [(CHILD, frozenset({AZURE_MOVED.hash})), (OTHER_CHILD, frozenset({AZURE_MOVED.hash}))]
+    world.clock.advance(3600)
+    assert world.reconsent.scan() == requests and len(world.notifier.asked) == 2  # asked once, not every night
+
+
+def test_a_second_change_asks_again_with_what_is_now_missing() -> None:
+    world = World()
+    world.granted_child()
+    moved_registry(world)
+    world.reconsent.scan()
+    world.clock.advance(60)
+    second = ProcessorEntry("Notice provider", "Synthetic Messaging", "kr", ("notify.synthetic.example",),
+                            "a notice to a guardian", ("guardian contact",))
+    world.registry.register(RegistryRow(second, CORE))
+    (request,) = world.reconsent.scan()
+    assert request.missing == frozenset({AZURE_MOVED.hash, second.hash}) and request.asked_at == world.clock.now()
+    assert len(world.notifier.asked) == 2
+
+
+def test_the_request_goes_when_the_guardian_re_consents_or_the_consent_ends() -> None:
+    world = World()
+    scope, (first, second) = world.family(children=2)
+    for child in (first, second):
+        world.consent.grant(scope, child, world.request(frozenset({"core"})))
+    moved_registry(world)
+    assert len(world.reconsent.scan()) == 2
+    world.consent.update(scope, first, world.request(disclosure=world.consent.offer(CORE).required))
+    assert [r.child_id for r in world.reconsent.scan()] == [second]
+    world.consent.revoke(scope, second)
+    assert world.reconsent.scan() == ()
+
+
+def test_only_children_whose_consent_is_granted_are_asked_and_the_scopes_decide_what_is_needed() -> None:
+    world = World()
+    world.new_child()  # never consented
+    world.granted_child(OTHER_CHILD, scopes=frozenset({"core", "audio"}))
+    world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"vision"})))  # needs `vision`, which nobody consented to
+    assert world.reconsent.scan() == () and world.notifier.asked == []
+
+
+def test_a_gate_that_is_not_granted_is_not_asked_even_if_it_still_holds_scopes() -> None:
+    world = World()
+    moved_registry(world)
+    world.put(ChildGate(CHILD, Consent.REVOKED, CORE, None, frozenset(), 2))  # leftovers a defective writer could leave
+    world.put(ChildGate(OTHER_CHILD, Consent.DELETED, CORE, None, frozenset(), 2))
+    assert world.reconsent.scan() == () and world.notifier.asked == []
+
+
+def test_a_child_that_needs_nothing_does_not_keep_the_scan_from_the_children_after_it() -> None:
+    world = World()
+    world.put(ChildGate("child-synthetic-0", Consent.REVOKED, CORE, None, frozenset(), 2))  # not granted: skipped
+    world.granted_child("child-synthetic-1", disclosure=frozenset({AZURE_MOVED.hash, CLAUDE.hash}))  # covered: nothing to ask
+    world.granted_child("child-synthetic-2")  # the one whose disclosure the vendor's move outdated
+    moved_registry(world)
+    assert [r.child_id for r in world.reconsent.scan()] == ["child-synthetic-2"]
+    assert world.notifier.asked == [("child-synthetic-2", frozenset({AZURE_MOVED.hash}))]
+
+
+def test_a_request_is_withdrawn_by_the_scan_once_the_disclosure_covers_the_registry_again() -> None:
+    from arkacademy.family.domain.child_gate import UpdateConsent
+
+    world = World()
+    world.granted_child()
+    moved_registry(world)
+    assert len(world.reconsent.scan()) == 1
+    world.command(CHILD, UpdateConsent(CORE, frozenset({AZURE_MOVED.hash, CLAUDE.hash}), frozenset()))  # not through the flow
+    assert world.reconsent_request(CHILD) is not None  # still on the books until the next scan
+    assert world.reconsent.scan() == () and world.reconsent_request(CHILD) is None
+
+
+def test_a_stale_request_for_a_revoked_child_is_withdrawn() -> None:
+    world = World()
+    world.granted_child()
+    moved_registry(world)
+    world.reconsent.scan()
+    assert world.reconsent_request(CHILD) is not None
+    world.command(CHILD, RevokeConsent())
+    assert world.reconsent.scan() == ()
+    assert world.reconsent_request(CHILD) is None  # withdrawn from the child's own row, not only left out of the answer
+
+
+def test_a_channel_that_is_down_leaves_nothing_half_done() -> None:
+    world = World()
+    world.granted_child()
+    moved_registry(world)
+    world.notifier.fail = True
+    with pytest.raises(ConnectionError):
+        world.reconsent.scan()
+    assert world.reconsent_request(CHILD) is None
+    world.notifier.fail = False
+    assert len(world.reconsent.scan()) == 1 and len(world.notifier.asked) == 1
+
+
+# --- the purge ---------------------------------------------------------------------------------------------------------
+
+
+def purge_world(**kwargs) -> tuple[World, RecordingTarget, RecordingTarget]:
+    tutoring, progress = RecordingTarget("tutoring"), RecordingTarget("progress")
+    return World(targets=(tutoring, progress), **kwargs), tutoring, progress
+
+
+def delete_child(world: World) -> str:
+    scope, (child,) = world.family()
+    world.consent.grant(scope, child, world.request())
+    world.consent.delete(scope, child)
+    world.relay.pump()
+    return child
+
+
+def test_a_deletion_schedules_one_job_due_in_a_week_whatever_the_number_of_deliveries() -> None:
+    world, *_ = purge_world()
+    message = ChildDeleted(CHILD, 2)
+    world.purge.schedule(message)
+    world.clock.advance(3600)
+    world.purge.schedule(message)
+    world.purge.schedule(ConsentChanged(CHILD, 2, "deleted"))
+    job = world.purge_job(CHILD)
+    assert job == PurgeJob(CHILD, world.clock.now() - timedelta(hours=1), world.clock.now() - timedelta(hours=1) + PURGE_WITHIN)
+    assert PURGE_WITHIN == timedelta(days=7) and len(world.purge_jobs()) == 1
+
+
+def test_the_purge_empties_every_schema_then_the_familys_own_rows_and_keeps_the_tombstone() -> None:
+    world, tutoring, progress = purge_world()
+    child = delete_child(world)
+    with world.db.begin() as tx:
+        world.gates.acquire_for_start(tx, child, "s", 720)  # (refused: deleted) the gate has nothing to purge but its setting
+    assert world.purge.run() == PurgeReport((child,), ())
+    assert tutoring.purged == [child] and progress.purged == [child]
+    job = world.purge_job(child)
+    assert job.completed_at == world.clock.now()
+    assert [schema for schema, _ in job.done] == ["tutoring", "progress", FAMILY_SCHEMA]
+    gate = world.gate(child)
+    assert gate.consent is Consent.DELETED and gate.epoch == 2 and gate.ledger == () and gate.blocks == frozenset()
+    with world.db.begin() as tx:
+        assert world.households.of_child(tx, child) is None
+    assert world.purge.run() == PurgeReport((), ()) and tutoring.purged == [child]  # a finished job is not run again
+
+
+def test_the_purge_of_the_gate_drops_what_the_gate_held_beyond_its_tombstone() -> None:
+    world, tutoring, _ = purge_world()
+    scope, (child,) = world.family()
+    world.consent.grant(scope, child, world.request())
+    world.command(child, SetSafetyBlock("cause-synthetic-1"))
+    world.consent.delete(scope, child)
+    world.relay.pump()
+    world.purge.run()
+    assert world.gate(child).blocks == frozenset() and world.gate(child).limit_setting_s == 1200
+
+
+def test_a_schema_that_fails_is_retried_and_the_others_are_not_run_again() -> None:
+    world, tutoring, progress = purge_world()
+    child = delete_child(world)
+    progress.fail_times = 1
+    assert world.purge.run() == PurgeReport((), ((child, "progress"),))
+    assert tutoring.purged == [child] and progress.purged == []
+    job = world.purge_job(child)
+    assert [schema for schema, _ in job.done] == ["tutoring"] and job.completed_at is None
+    with world.db.begin() as tx:
+        assert world.households.of_child(tx, child) is not None  # this context's own rows go last
+    assert world.purge.run() == PurgeReport((child,), ())
+    assert tutoring.purged == [child] and progress.purged == [child]
+
+
+def test_a_manifest_that_fails_does_not_keep_the_others_from_running_in_the_same_pass() -> None:
+    first, second = RecordingTarget("first"), RecordingTarget("second")
+    world = World(targets=(first, second))
+    child = delete_child(world)
+    first.fail_times = 1
+    assert world.purge.run() == PurgeReport((), ((child, "first"),))
+    assert second.purged == [child] and first.purged == []
+    assert world.purge.run() == PurgeReport((child,), ())
+    assert first.purged == [child] and second.purged == [child]
+
+
+def test_a_finished_job_does_not_hide_the_jobs_after_it() -> None:
+    tutoring = RecordingTarget("tutoring")
+    world = World(targets=(tutoring,))
+    for child in ("child-synthetic-1", "child-synthetic-2"):
+        world.granted_child(child)
+        world.command(child, RequestDeletion())
+    world.relay.pump()
+    with world.db.begin() as tx:  # the first child's job is already finished
+        job = world.purge_job("child-synthetic-1")
+        world.purges.put(tx, PurgeJob(job.child_id, job.requested_at, job.due_at, (("tutoring", world.clock.now()),),
+                                      world.clock.now()))
+    assert world.purge.run() == PurgeReport(("child-synthetic-2",), ()) and tutoring.purged == ["child-synthetic-2"]
+
+
+def test_a_job_is_overdue_only_after_its_week() -> None:
+    world, *_ = purge_world()
+    child = delete_child(world)
+    world.clock.advance(7 * 24 * 3600)
+    assert world.purge.overdue() == ()  # due exactly now: not yet overdue
+    world.clock.advance(1)
+    assert [job.child_id for job in world.purge.overdue()] == [child]
+    world.purge.run()
+    assert world.purge.overdue() == ()
+
+
+def test_two_manifests_for_one_schema_and_one_for_the_familys_own_are_refused() -> None:
+    world = World()
+    args = (world.db, world.gates, world.households, world.purges)
+    PurgeService(*args, [RecordingTarget("a"), RecordingTarget("b")], world.clock)
+    with pytest.raises(ValueError, match="^a schema has one manifest, and the family schema is this service's own$"):
+        PurgeService(*args, [RecordingTarget("a"), RecordingTarget("a")], world.clock)
+    with pytest.raises(ValueError, match="^a schema has one manifest, and the family schema is this service's own$"):
+        PurgeService(*args, [RecordingTarget(FAMILY_SCHEMA)], world.clock)
+
+
+def test_a_child_that_was_never_a_member_of_a_household_is_purged_without_error() -> None:
+    world, tutoring, _ = purge_world()
+    world.granted_child()
+    world.command(CHILD, RequestDeletion())
+    world.relay.pump()
+    assert world.purge.run().completed == (CHILD,) and tutoring.purged == [CHILD]

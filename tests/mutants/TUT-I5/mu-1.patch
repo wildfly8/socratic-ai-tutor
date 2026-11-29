@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -61,7 +61,7 @@
+         return frozenset({MoveType.ACKNOWLEDGE}), "7"
+     if classification is Classification.CORRECT:
+         return frozenset({MoveType.CONFIRM}), "8a"
+-    if q.frus + weight(classification) >= params.frustration_threshold:
++    if q.frus >= params.frustration_threshold:
+         return frozenset({MoveType.REVEAL}), "8b"
+     ladder = MoveType.HINT if q.hint < params.hint_levels else MoveType.REVEAL
+     if classification in (Classification.SILENCE, Classification.OFF_TOPIC) and q.redirects < params.redirects:

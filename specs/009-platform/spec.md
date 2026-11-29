@@ -1,6 +1,6 @@
 # Context: Platform
 
-**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-27 (PLT-2026-11-27 c: the owner's decisions: inference geography, hosting narrowed to two providers)
+**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-29 (PLT-2026-11-29: the platform's first build, its gate and the evidence of PLT-P1 and PLT-P2)
 
 ## 1. Boundary
 
@@ -52,10 +52,25 @@
 | Anthropic API (outside) | Anti-corruption layer: the model gateway, with the inference geography and processor entry of each route | `platform.model_gateway` |
 | Hosting, telemetry backend (outside) | Hosting on AWS or Google Cloud in Seoul (PLT-Q1 names which); the telemetry backend pending PLT-Q2 | `infra/` |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-29)
 
-Proposed. Built so far: Spec Kit v1.4.5 with the Claude skills, the constitution, the templates, the specs of the nine
-contexts, and `tools/check_invariants.py` (artifact mode). No product code.
+Proposed; built in part (PLT-2026-11-28, PLT-2026-11-29). **Built**: the shared kernel `arkacademy.shared` (ids, clock, event envelope,
+results, child-data types whose `repr` names a type and a size and never the content, scopes, lexicon); the platform under
+`src/arkacademy/platform/{domain,application,adapters,contracts}` and the `model_gateway` façade (PLT-D18): telemetry with its allow-list by
+shape, error summaries without locals, the collector's configuration rendered from the same registries and the startup validation of
+payload-capturing integrations (PLT-D19); the migrator, the lint of row-level security, the role bootstrap and the role-DDL check
+(PLT-D16, PLT-D17); the outbox relay (PLT-D20); the model gateway on the Messages API without an SDK, with record and replay and a cost
+ledger (PLT-D21); the processor registry and its startup check; the scope helpers with the reference models of a repository and a cache;
+`tools/gate.py` and the three workflows (PLT-D22); and the evidence of PLT-P1 and PLT-P2: two property suites, eight curated mutants,
+integration tests on a real PostgreSQL 16 connected as a role that does not bypass row-level security. The tools of the evidence standard
+are `tools/check_invariants.py`, `tools/run_mutants.py` and `tools/run_mutmut.py` (FR-PLT-3).
+
+**Not built** (each is a task or a question below): the compose file for development (T002: no Docker in the development sandbox); the
+collector's configuration as a file under `infra/` and the canary audit through a real collector (T013, T020: the configuration is rendered
+and checked, and its effect is simulated from it, never run); the OpenTelemetry SDK exporter adapter (T013); the environments, the deploy
+job, backups and the web licence check (T040 to T043; PLT-Q1); cost exports (T090: the ledger exists, the export does not); the formal
+runner (T032: Apalache and TLC need containers); the golden scenarios of the gate and the nightly (007's runner); a tool to re-drive dead
+letters (T044); the `deep` Hypothesis profile (it is registered in `tests/conftest.py`, which the platform does not own).
 
 ### User scenarios and acceptance
 
@@ -81,15 +96,19 @@ contexts, and `tools/check_invariants.py` (artifact mode). No product code.
 - **FR-PLT-1**: one repository, Python 3.12 with uv, `src/arkacademy/<context>/{domain,application,adapters,contracts}`,
   ruff and mypy strict on domain and application packages.
 - **FR-PLT-2**: the change gate, nightly and release workflows of the constitution's Quality Gates.
-- **FR-PLT-3**: the evidence tools: `tools/check_invariants.py` (artifact mode now; code mode once `tests/` exists: markers
-  and curated-mutant patches per invariant), `tools/mutation_gate.py` (per-package thresholds, a reviewed file of
-  equivalent mutants with reasons), `tools/curated_mutants.py` (applies each `tests/mutants/<ID>/mu-n.patch` in a temporary
-  worktree, runs the tests marked with the invariant, and requires them to fail), `formal/<context>/run.sh` (Apalache and
-  TLC in containers).
+- **FR-PLT-3**: the evidence tools: `tools/check_invariants.py` (artifact mode, and code mode: markers and curated-mutant
+  patches per invariant), `tools/run_mutmut.py` (the kill score of a context's domain and application packages against the
+  thresholds of 90 % and 80 %; planned as `mutation_gate.py`), `tools/run_mutants.py` (applies each
+  `tests/mutants/<ID>/mu-n.patch` in a temporary copy, runs the tests marked with the invariant, and requires them to fail;
+  planned as `curated_mutants.py`), `tools/gate.py` (all of them with the linters, the import contracts and the tests, in one
+  command: PLT-D22), `formal/<context>/run.sh` (Apalache and TLC in containers; not built). A reviewed file of equivalent
+  mutants with reasons is not built either: a surviving mutant is killed by a test or explained in `plan.md` (amended
+  PLT-2026-11-29).
 - **FR-PLT-4**: import contracts (import-linter): domain purity; context independence through `contracts` modules;
   `tutoring-speech` (only `voice.adapters` reaches speech vendors, only through `SpeakableUtterance`); model SDKs only in
   `platform.model_gateway`; child-data tables only through repositories taking a `GateToken`.
-- **FR-PLT-5**: the model gateway: the Anthropic Python SDK; default model `claude-opus-5-5`, `claude-haiku-5-5` where a
+- **FR-PLT-5**: the model gateway: the Messages API over `httpx`, without the Anthropic Python SDK (PLT-D21, amended
+  PLT-2026-11-29); default model `claude-opus-5-5`, `claude-haiku-5-5` where a
   context's plan names it; structured outputs (`output_config.format`); prompt-caching helpers for stable prefixes;
   `effort` per route; server-side refusal fallbacks on for Opus routes on the Claude API (a client-side fallback where the
   platform lacks them), then the caller's domain fallback; timeouts per route; the inference geography of PLT-D11 and the
@@ -146,6 +165,13 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 | PLT-D13 | The processor registry lives in reviewed migrations; entries are immutable; every outbound adapter declares one entry and refuses to start if its endpoint does not match | `004` FAM-P2 made structural; partners change regions and models without asking |
 | PLT-D14 | Cost exports by route, processor and active learner-month, from the model gateway's usage records and the providers' invoices | `008` SC-OUT-9 measures unit economics per learner-month against the target price |
 | PLT-D15 | Every partner capability (speech, group audio, vision, models, notifications) sits behind an anti-corruption layer with contract tests, a typed failure, a fallback or disclosed alternative, a configuration hash and a capability benchmark before child-path use | "External AI capabilities are replaceable infrastructure, while the educational domain logic remains under the startup's control" (owner's analysis); partner dependency is a named risk |
+| PLT-D16 | Database roles belong to the platform: the migrator creates `arkacademy_app`, `arkacademy_purge`, `arkacademy_notifier` and `arkacademy_reviewer` before any context migration, idempotently, `NOLOGIN`, and none of them a superuser or with `BYPASSRLS`, `CREATEROLE`, `CREATEDB` or `REPLICATION`; it refuses to go on if one has such a power. A context's migration only grants on its own tables to roles that exist, and is refused if it creates, alters or drops a role or a membership (`ROLE_DDL_GAPS` lists the migrations that predate the rule: `005-safety` 0001). A deployment's login accounts are members of the role they need and are made outside any migration (T040, PLT-Q8) (added PLT-2026-11-29) | Roles are cluster-wide; a superuser or a `BYPASSRLS` role ignores row-level security whatever the tables say, and a migration that may create roles may create one; one registry and one bootstrap keep the powers few and checkable. Asked by `005-safety`, whose migration created the roles |
+| PLT-D17 | The migration lint reads the catalog inside the migration's transaction and refuses a table with a `child_id`, `learner_id` or `guardian_id` column unless row-level security is enabled and forced, a policy ties its rows to `app.child_id` or `app.guardian_id` in every expression, and no policy opens rows without that tie except `SELECT` or `DELETE` for a cross-child role (purge, notifier, reviewer); `USING (true)` is refused. A policy that also reads another `app.*` setting is let in with a notice, `setting-bypass` (PLT-Q9). `KNOWN_GAPS` is the reviewed list of tables that predate the lint, and only shrinks (added PLT-2026-11-29) | A table with row-level security and a policy that admits every row is protected in name only: the first design of the lint counted it as protected, which the integration test on real policies showed. The lint reads that a scope is mentioned, not what a policy's logic does: the integration tests that connect as the application's role are the evidence |
+| PLT-D18 | The platform's code is layered like every context: `platform/{domain,application,adapters,contracts}`, with the model gateway's façade in `platform/model_gateway/`. The names in section 2 and in the first code tree of `plan.md` (`platform.telemetry`, `outbox`, `db`, `scope`, `processors`) are services, not packages. A context imports only `arkacademy.platform.contracts` (ports and value types, re-exported flat) (added PLT-2026-11-29) | The layers contract of `.importlinter` and `tools/run_mutmut.py` (which measures domain and application packages) then cover the platform without exceptions |
+| PLT-D19 | Telemetry's allow-list is by shape as well as by key. An attribute key is in a registry with a kind (id, name, label, count, number, flag, milliseconds); a string must have the shape of a generated id or of a code name and a label is an enum member, so a sentence, Hangul, a phone number or an address cannot pass under any key. Span, metric and event names are registries, wire keys carry the prefix `ark.`, and an exception is summarised by its type, the frames' files, lines and function names and the node, never its message, arguments or locals. The collector's configuration is rendered from the same registries: the `redaction` processor with `allow_all_keys: false` and those keys, log bodies replaced unless they are event codes (added PLT-2026-11-29) | PLT-P1 S1 and S3 from one source of truth. A list of keys alone lets a child's words through a registered key, and a provider's error message echoes the prompt |
+| PLT-D20 | The outbox relay keeps one delivery state per (outbox, row, handler) in `public.outbox_deliveries`, claims rows with `FOR UPDATE SKIP LOCKED`, delivers at least once with an exponential backoff, and buries a delivery after the policy's attempts or at the handler's word in `public.outbox_dead_letters`, which hold the handler, the topic, the attempts and a failure code and never a payload. A row's own `done_at` is set when every handler of its topic has delivered or died. A context makes its outbox table with `outbox_ddl(schema)` and writes a row in the transaction of the change it announces (added PLT-2026-11-29) | PLT-D8 made concrete. The payload stays in the context's own table, so the platform's tables hold no second copy of a child's data |
+| PLT-D21 | The model gateway calls the Messages API over `httpx` and not through the Anthropic SDK. It builds the request as deterministic bytes (`inference_geo: "us"` per PLT-D11, the pinned API version, no sampling parameters, structured output through `output_config`, server-side `fallbacks` with their beta header on Opus routes only); it turns every answer into a `ModelReply` or a typed `ModelFailure` (a refusal is an HTTP 200 with `stop_reason: refusal`); it takes the credentials from `ANTHROPIC_API_KEY` by name; it sends nothing without a permit from the guardian's disclosure (FAM-P2) and a registry entry that matches the route's endpoint and region; it logs nothing of a request or a reply and keeps a cost ledger per route and processor. Record and replay are keyed by a hash of the request and never store the prompt (amends FR-PLT-5, PLT-2026-11-29) | An SDK retries, logs and may capture payloads on its own, adds a dependency closure and hides the headers the owner's decisions need. The wire format is small, documented and testable against fixtures. PLT-D4 holds: this is still the only path to a model |
+| PLT-D22 | The change gate is `python3 tools/gate.py`: ruff, mypy, the import contracts, `tools/check_invariants.py` in both modes, the tools' own tests, every test with the CI profile on a real PostgreSQL 16 (a run that skipped the integration tests for want of it fails), the curated mutants of the contexts the change touches, and with `--mutation` mutmut on them. CI runs it as it is. Lint findings that predate the gate are recorded per directory in `pyproject.toml` and may only go down; the platform and the shared kernel allow none. The release workflow checks the evaluation context's verdict and nothing else: it builds, deploys and names no environment (T041 is separate), and it fails closed while the verdict's signature cannot be verified (PLT-Q6) (added PLT-2026-11-29) | One command for the developer and for CI. A gate introduced after the code cannot fail on code written before it, and must not let it grow |
 
 ### Success criteria and measurements
 
@@ -170,9 +196,41 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 - **PLT-Q2**: the telemetry backend (self-hosted or managed, within the data processing terms) · owner · blocks FR-PLT-6
   beyond local development.
 - **PLT-Q3**: CI runner (GitHub Actions assumed) · owner · blocks nothing.
+- **PLT-Q5**: the first entries of the processor registry. The Anthropic API entry (entity, region `us`, endpoint `api.anthropic.com`,
+  purpose, data categories) is what guardians are shown (`004` FAM-D11), and changing it is the owner's. This build inserts none: every
+  route fails its startup check until a reviewed migration inserts its entry, so nothing is sent (the safe default) · owner with `004` ·
+  blocks the first model call with a child's data.
+- **PLT-Q6**: the format and the signature scheme of the release verdict · `007-evaluation` and the owner. `tools/gate.py` holds a
+  provisional format (`arkacademy.release-verdict/1`: `digest`, `outcome`, four flags, `signature`) and fails closed while the signature
+  cannot be verified; the release workflow takes `accept_unsigned`, default false, which only the owner ticks · blocks T041.
+- **PLT-Q7**: the prices of the cost ledger. `domain/routes.py` holds provisional list prices per million tokens and the multiplier of
+  `inference_geo: "us"`; they are configuration and are replaced from the invoices before SC-PLT-7's weekly report · owner · blocks nothing.
+- **PLT-Q8**: grants and login accounts for the application. The migrations of `progress` and `outcomes` grant the application role nothing
+  yet (those of `family` and `safety` do); the logins per process and what each may do are T040's · owner with PLT-Q1 · blocks T040.
+- **PLT-Q9**: cross-child access by a setting or by a role. The policies of `008-outcomes` open rows to any transaction that sets
+  `app.role = 'ops'`, and any statement of the application can set it; a database role cannot be claimed by SQL (PLT-D16). The lint lets
+  the policy in with a notice (`setting-bypass`), the safe default that does not stop `008`; to refuse it, remove `setting-bypass` from
+  `NOTICE_CODES` in `platform/domain/rls.py` · owner with `008` · none is blocked.
 
 ## 5. History (newest first)
 
+- **2026-11-29** · PLT-2026-11-29 the evidence, the gate and the defects the evidence found · the coordinating session's assignment
+  (2026-11-28: build `009-platform`) · PLT-P1 and PLT-P2: property suites (`pt-init`, `pt-step`, `pt-trace`), eight curated mutants all
+  killed, integration tests on a real PostgreSQL as a role that does not bypass row-level security; `tools/gate.py` and the three workflows
+  (PLT-D22); the lint's policy shapes and the roles bootstrap (PLT-D16, PLT-D17). **Defects found and amended, none weakening an invariant**:
+  (1) the lint counted a policy `USING (true)` as protection: it is refused now (PLT-D17); (2) the destructive-statement check refused
+  `008-outcomes` 0001 for the word `TRUNCATE` in `BEFORE TRUNCATE ON` (a trigger that forbids it) and for `DELETE FROM` in a stored
+  function: only what applying the migration runs counts now (a `DO` block still does); (3) FR-PLT-5 named the Anthropic SDK: the gateway uses
+  the Messages API over `httpx` (PLT-D21); (4) FR-PLT-3 named `mutation_gate.py` and `curated_mutants.py`: the tools are
+  `run_mutmut.py` and `run_mutants.py`, not duplicated; (5) the code tree of `plan.md` and the task paths named packages
+  (`platform/telemetry`, `outbox`, `db`, `scope`, `processors`) that the layers contract does not allow beside the layers (PLT-D18);
+  (6) the `Evidence` of PLT-P1 asks for an audit through a real collector container, which cannot run in the development sandbox: it is
+  recorded as not built and stays a task, the evidence line says what exists. Assumptions A4 to A6 and the as-built reading of PLT-P1 S1 and S2
+  are in `invariants.md`; open questions PLT-Q5 to PLT-Q9 · proposed
+- **2026-11-28** · PLT-2026-11-28 the platform's first build · the coordinating session's assignment (2026-11-28) · the shared kernel
+  checked and completed (typing and lint, no change of behaviour); telemetry, the migrator with the row-level-security lint, the
+  outbox relay, the model gateway with record and replay, the processor registry and the scope helpers under
+  `src/arkacademy/platform/` (PLT-D18 to PLT-D21); no deploy, no environment, no secret · proposed
 - **2026-11-27** · PLT-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
   (the recommendations for section 8 of `docs/mvp-proposal.md`) · inference geography decided: US-pinned on the Claude API
   under zero data retention, a Korean-region platform if counsel rejects it, never `global` (PLT-D11 amended, PLT-Q4);

@@ -1,0 +1,32 @@
+{
+  "description": "An Elicit that ended in the reveal: still introduction evidence.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0002",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v1",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-2",
+      "objective": {
+        "item_id": "item-calm",
+        "version": 1
+      },
+      "kind": "Elicit",
+      "step": 5,
+      "outcome": "Revealed",
+      "hint": 3,
+      "frus": 3
+    }
+  },
+  "expect": {
+    "evidence": {
+      "kind": "introduction",
+      "outcome": "revealed",
+      "item_id": "item-calm",
+      "item_version": 1,
+      "local_day": "2027-01-18"
+    }
+  }
+}

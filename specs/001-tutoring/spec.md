@@ -1,6 +1,6 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-27 (TUT-2026-11-27 c: the owner's strategy analysis: Korean learners, the evidence grade, first-language support)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-28 (TUT-2026-11-28 b: part A built, the lesson aggregate and its evidence, and two amendments the build found)
 
 ## 1. Boundary
 
@@ -73,11 +73,18 @@
 | `007-evaluation` | Upstream: `007` drives the turn graph through its test ports and conforms to the session events | [contracts/turn-graph.md](./contracts/turn-graph.md); [contracts/session-events.md](./contracts/session-events.md) |
 | `008-outcomes` | Upstream of the outcome metrics (session events); customer of the held-out query for enrolled learners | [contracts/session-events.md](./contracts/session-events.md); `outcomes.contracts.HeldOut` |
 | `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
-| `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts.Cues` (planned) |
+| `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-28)
 
-Proposed; nothing is built. The model is [data-model.md](./data-model.md); the architecture is [plan.md](./plan.md) and
+Proposed. Built (TUT-2026-11-28 b, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
+and WF1 to WF5, commands, events, `decide` and `evolve`, the envelope and the policy, `resume` and `next_step`) and the published
+events' codec with its upcaster in `src/arkacademy/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 (property, unit,
+integration against an in-memory event store, curated mutants, mutation score: plan.md, "As built") and the domain's share of
+TUT-P1 to TUT-P3. Not built: the application layer (service, assembler, ids, stop floor, understanding, realization, the turn graph),
+the adapters (PostgreSQL event store and outbox, checkpointer, model clients), the process invariants' own evidence over the real turn
+graph and repository (tasks.md lists exactly what is left of TUT-P1 to TUT-P3), and the TLA+ model of TUT-P2 (T033: the checker cannot
+run in the build environment). The model is [data-model.md](./data-model.md); the architecture is [plan.md](./plan.md) and
 [research.md](./research.md).
 
 ### User scenarios and acceptance
@@ -236,6 +243,10 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | TUT-D20 | A deterministic stop-phrase floor (English and Korean lists, approved by educators) runs before the classifier; the classifier can add stop requests, never remove one | Honouring "stop" (TUT-I9) must not depend on a model call or on English; the same floor pattern as `005`'s input guard (SAF-D1) |
 | TUT-D21 | Questions outside the lesson get acknowledgement and a hand-off to a grown-up, never an improvised answer; teaching content comes only from the step's approved assets | "Never present unsupported educational answers as authoritative" (owner's analysis, 2026-11-27); the output guard's grounding check enforces it at the utterance (SAF-I2), the rubric's correctness criterion measures it |
 | TUT-D22 | Perception cues from `010-vision` (after its gate opens) may only make the policy prefer a check-in question; they never enter the envelope's rules, `learned`, the ladder, `frus` or the evidence. When the gate opens, this becomes an invariant (signal non-interference) with its proof and evidence in this file's amendment | An uncertain observation ("looking away") is a reason to ask, not a fact to act on (constitution X; owner's analysis: observed evidence, interpretation, confidence, action) |
+| TUT-D23 | The word of a graded question is hidden from the `Ask` that opens it, not only from the moves after it: `concealed(s)` has the word of the question the lesson is about to ask (amended TUT-2026-11-28 b) | A recall whose question says the answer is no evidence of recall (constitution X, TUT-I7); `003-curriculum` computes the same along the plan (CUR-I2), and WF5 and the dynamic guard must agree. Found by the build: the data model hid the word only while `q ≠ ⊥`, and the `Ask` is what opens `q` |
+| TUT-D24 | Every event carries the id and the time of its command, and the stored `SessionStarted` holds the whole frozen plan (leak specs, held-out words, fallbacks) and the consent epoch the lesson started under | `evolve` then reads only the state and the event, and the state is a fold of the log alone (O4, TUT-I8 (f)): `applied`, `seq`, `lastNow`, `active` and the plan cannot come from anywhere else without a second source of truth. The repository keeping them beside the log was rejected |
+| TUT-D25 | The domain takes what a guard needs from outside as a field of the command: the verdict, the guard policies revoked, the gap of a resume, the time | The domain reads no clock and no port (constitution IV); the hash, the kind and the revocation of a verdict are checked in the domain, over the list the application read at commit; the gap is measured by the application (the voice gateway knows when the child last took part) |
+| TUT-D26 | The policy's reason recorded with a move is one of a closed list, by the rule that offered the move, and `override` when the move committed is an element of the envelope that the policy did not pick (data-model §6; amended TUT-2026-11-28 b) | FR-TUT-15 (explainability) needs words an evaluator can group by; the data model named the field and no values. Found by mutation testing: no test pinned what the event recorded, so a reason could be wrong or missing without a red test |
 
 Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 
@@ -272,9 +283,40 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 - **TUT-Q7**: the recognizer-confidence threshold and the two tolerance bands that separate `Confident` from `Doubtful`,
   set from the speech bake-off on Korean children's English (`006` VOX-D10) · owner, on the measured trade-off · blocks
   SC-TUT-7's target.
+- **TUT-Q8**: `RecordResponse` is refused (`not_awaiting`) while the lesson is not waiting for an answer, which is the short window in
+  which the turn graph computes the reaction to the previous one (the committed move is spoken after it is committed, TUT-D5, so the
+  lesson already waits while the tutor speaks). What happens to an utterance that arrives in that window? The default, a
+  configuration value of the turn graph: hold it in arrival order (at most 3) and record it when the lesson waits again; the input guard
+  runs on it at once, and an escalation is acted on without waiting for the phase · owner and educators, with part B's design · blocks
+  nothing (the default ships).
 
 ## 5. History (newest first)
 
+- **2026-11-28** · TUT-2026-11-28 b the domain built (part A) and what building it found · the build request (2026-11-28) of the
+  coordinating session: the `LessonSession` aggregate and the evidence of TUT-I1 to TUT-I10, tests first, with the executable model of
+  `formal/tutoring/` as a second, independent oracle · built: `src/arkacademy/tutoring/{domain,contracts}`, the evidence (plan.md, "As
+  built"). Gaps and defects found by the tests and amended in the same change, none weakening an invariant: (1) **TUT-I9 was not
+  inductive**: a state with a recorded `StopRequest` and `stopRequested` false satisfied J9 and was offered a hint, so J9 gains **S9.4**
+  (found by `pt-step` over J-states drawn from the conjuncts alone, which the model check of reachable states could not see); (2)
+  **the `Ask` of a `Check` could say the word it asks for**: the data model hid a graded step's word only while its question was open, and
+  the `Ask` is what opens it, so §6's `concealed` gains the word of the question about to be asked (S6.4, TUT-I6 (b) amended, mutant
+  `mu-6`, TUT-D23; the executable model has the same gap and the differential test patches it in memory); (3) `evolve` could not keep
+  `applied`, `seq`, `lastNow` and `active` from the log, which O4 needs: every event carries its command's id and time, and the first
+  event of a command does §5 rule 5 (TUT-D24); (4) the stored `SessionStarted` must hold the leak specs, the held-out words and the
+  fallbacks and the consent epoch at start (`epochAtStart`, `004-family`'s `GateGrant.consent_epoch`), and `ResponseRecorded` the
+  escalation's category: additive fields of `contracts/session-events.md`; (5) WF5 said that every fallback present passes the leak
+  check, not which fallbacks a plan must carry: it lists them as `003-curriculum` does, WF4 gains `G ≥ 0`, and the seed plans published
+  by `003` pass WF1 to WF5 once mapped (integration test); (6) `Fallback.text` was not hidden from `repr` (a unit test). (7) `MoveCommitted.policyReason` had no listed values and no rule for a move the policy did not choose: data-model §6 lists them and the oracle of every `pt-step` checks the reason recorded (TUT-D26; found by the mutation run). Two curated
+  mutants were reworded as one change each (TUT-I2 `mu-4`, TUT-I8 `mu-3`). `vision.contracts` is named by what exists. Open question
+  TUT-Q8 (an utterance while the reaction is computed); decisions TUT-D23 to TUT-D26 · implemented (the domain and its evidence;
+  not the application layer, the adapters, the process invariants' own evidence or T033)
+- **2026-11-28** · TUT-2026-11-28 contract amendments from the first build of `002-learner-progress` · build request
+  (2026-11-28): "finish ALL implementations" · three additive changes to the published language, no invariant weakened:
+  `SessionClosed@v1` gains an optional `active_s` (the seconds the lesson was `Active`; LRN-Q3); every outbox row carries the
+  session's `learner_id` (read from `session_index` in the committing transaction); `ProgressPort` is `async` and has
+  `progress_view` besides `due_reviews`, as `progress.contracts` ships it; `ChildGatePort.check_for_commit` takes the
+  `consent_epoch_at_start` the lesson was granted (found by the build of `004-family`: without it a lesson that started under an
+  older consent epoch could still commit) · amended in `contracts/` (no code yet)
 - **2026-11-27** · TUT-2026-11-27 c the owner's strategy analysis · owner request (2026-11-27): "Based on below ChatGPT
   analysis as reference, improve ALL your SpecKit artifacts and analysis accordingly" (Korea first; Ark Academy's
   curriculum and families; a voice partner and a vision partner; the PoC and the MVP as parallel tracks; "never represent

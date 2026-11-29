@@ -1,6 +1,6 @@
 # Context: Family and consent
 
-**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-27 (FAM-2026-11-27 c: the owner's decisions: guardian verification for the pilot, where the data is processed, Korea only)
+**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (FAM-2026-11-29: forced row-level security on the child-data tables, FAM-D18; FAM-2026-11-28: the gate, the consent flow and their evidence are built; FAM-I2 strengthened, FR-FAM-5 made exact)
 
 ## 1. Boundary
 
@@ -18,9 +18,9 @@
   portal's account, consent, child profile, limits, lesson start and stop, safety acknowledgement and deletion screens.
 - **Out of scope**: lessons → `001-tutoring`; incident review and guardian safety emails → `005-safety`; the progress
   view → `002-learner-progress`; pilot enrollment → `008-outcomes` (it requires this context's research scope).
-- **Owns**: code `src/arkacademy/family/{domain,application,adapters}`; data: schema `family` (`households`, `guardians`,
+- **Owns**: code `src/arkacademy/family/{domain,application,adapters,contracts}`; data: schema `family` (`households`, `guardians`,
   `children`, `consent_records`, `child_gate`); the purge job; parent-portal screens in `web/`; supporting files
-  [invariants.md](./invariants.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
+  [invariants.md](./invariants.md), [contracts/gate-port.md](./contracts/gate-port.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
 
 | Term | Meaning here |
@@ -51,9 +51,28 @@
 | `010-vision` | Supplier of the `vision` scope check for every camera frame (VIS-P1) | `family.contracts.ChildGate` |
 | Guardian verification (outside) | Anti-corruption layer: for the pilot, Ark Academy's records of signed consent forms; before a wider launch, a Korean mobile identity-verification provider; a US VPC vendor if US families join; the result is translated into a `vpcRef` (FAM-D5) | `family.adapters.verification` (the wider launch's provider pending FAM-Q1) |
 
-## 3. Current model (as of 2026-11-27)
+## 3. Current model (as of 2026-11-29)
 
-Proposed; nothing is built.
+Proposed. Built (FAM-2026-11-28), tests first, with the evidence of every invariant and the curated mutants killed: the
+`ChildGate` aggregate as a pure state machine (`decide`, `evolve`, `handle`, `check_for_commit`), the `Household` aggregate,
+the contracts other contexts import (`ChildGate`, `GateToken` with `permits`, `GateRefusal`, `AudioGate`, the processor
+entry and registry types, `ProcessorGuard`, `ScopeIssuer`, `GuardianContacts`, `Entitlement`, `PurgeTarget`, the `family.*`
+topics), the use cases over ports (`GateService`: the co-transactions and tokens; the consent flow with a verification port;
+households and the scopes they issue; the revocation handler and the outbox relay; re-consent; the purge job; the safety
+acknowledgement; entitlement; the nightly audits as functions), an in-memory reference implementation of the storage with
+PostgreSQL's row-lock semantics, the migration of the schema `family` and the PostgreSQL storage over it (`FOR SHARE` / `FOR
+UPDATE` co-transactions on a throwaway PostgreSQL 16, the whole integration suite run on both, a differential test against the
+reference; the lock behaviour of A2 checked against the server).
+Row-level security (FAM-2026-11-29, FAM-D18): the migration of the schema enables and forces it on `households` and on the ten tables the
+platform's lint listed as known gaps, with policies tied to the transaction's `app.child_id` or `app.guardian_id`, and the use cases and
+the PostgreSQL storage run every transaction as a role and in a scope: a child's own scope for everything a child has, a guardian's
+scope for the household, and for the few jobs that must reach every child a cross-child role that only reads (the notifier, the
+purge), the writes of those jobs being made in the scope of the one child they concern. The integration tests connect as a login that is
+no superuser and prove that a scope reads and writes only its own child's rows or its own household's, through the gate's
+co-transactions as well, and each of twelve mutants of the migration (a policy dropped or opened, `FORCE` dropped, a grant widened) is
+caught. Not built: the real guardian-verification adapter (a signed form from Ark Academy: its record format is
+FAM-Q6), the Korean texts of the consent screen and the AI notice and the retention per entry (counsel, FAM-Q3), the portal
+screens in `web/`, authentication of guardians, the notification channels, and the nightly job's readers.
 
 ### User scenarios and acceptance
 
@@ -122,14 +141,17 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | FAM-D3 | **The one exception to one aggregate per transaction**: the child gate is written in the same transaction as (i) `SessionStarted` (lease, reservation), (ii) `ResponseRecorded(Unsafe)` (safety block), (iii) `SessionClosed` (release, ledger); every other child-data write takes the gate's share lock only | Consent, safety blocks and one-lesson-at-a-time need linearizable checks; eventual consistency leaves a window in which a revoked or blocked child gets a lesson (FAM-P1's and SAF-P1's CTIs). The rows are per child, so contention is nil |
 | FAM-D4 | Deletion sets the gate to `Deleted` at once; a purge job removes the child's rows from every schema within 7 days; a deleted `ChildId` is never reused | Immediate cut-off; a bounded purge; redeliveries cannot resurrect data (LRN-P1) |
 | FAM-D5 | Guardian verification through an adapter behind an anti-corruption layer, by jurisdiction: in Korea, the legal representative's consent confirmed under PIPA Article 22-2 by a method of its Enforcement Decree: for the pilot's families, whom Ark Academy knows, a signed consent form collected through Ark Academy (a written method) with a confirmation in the app; before any wider launch, a Korean mobile identity-verification service; both conditional on the legal review (FAM-Q3); in the US, a COPPA verifiable-parental-consent vendor (amended FAM-2026-11-27 b, c: the owner's decision of 2026-11-27; the wider launch's provider FAM-Q1) | The pilot is in Korea (`008` OUT-D3) with 40 families Ark Academy already knows, so a signed form is practical and auditable; families Ark Academy does not know need an identity check; the domain keeps only a `vpcRef` whatever the method |
-| FAM-D6 | Daily limit default 20 minutes (10–60), changes apply from the next local day; minimum 3 minutes to start | A captured daily limit keeps the ledger's invariant simple; short lessons for five-year-olds |
+| FAM-D6 | Daily limit default 20 minutes (10–60), changes apply from the next local day; minimum 3 minutes to start (amended FAM-2026-11-28: `SetDailyLimit` captures the day's own limit before the setting changes, so a change made before the day's first lesson also waits for the next day) | A captured daily limit keeps the ledger's invariant simple; short lessons for five-year-olds; the model applied such a change the same day, which FR-FAM-5 does not say |
 | FAM-D7 | A safety block is cleared only by a guardian's acknowledgement in the portal | A guardian must know before the child talks to the tutor again |
 | FAM-D8 | Retention (proposed, pending legal review under Korean law, FAM-Q3): redacted transcripts 90 days after the lesson (longer only under the research scope, per the pilot protocol); raw audio only with the `audio` scope, 30 days; safety incident records per legal advice; camera frames never (VIS-I2) | Minimization with enough history for quality review and the pilot |
 | FAM-D11 | The processor registry: immutable, content-addressed entries (processor, legal entity, country or region, endpoint, purpose, data categories); the consent records the accepted entry hashes; a new or changed entry needs re-consent; every outbound adapter checks `GateToken.permits` (FAM-P2) | PIPA requires prior notice of transfers abroad (Article 28-8) and the strategy relies on several partners (speech, group audio, vision, models): each is a processor, and none may receive a child's data the guardian did not accept |
 | FAM-D12 | The AI notice (FR-FAM-9) in the consent flow and the portal, in Korean for Korean families | Korea's AI Basic Act (in force since 2026-01-22) requires telling users in advance that a service uses generative AI; it is also simply honest (`001` FR-TUT-18) |
 | FAM-D13 | No payment processing in the product: paid continuation is billed by Ark Academy's existing billing; the product records only the entitlement | No card data, no payment provider to integrate for a pilot; the willingness-to-pay test of `008` uses Ark Academy's real offer (OUT-D12) |
+| FAM-D14 | The revocation handler ends every lesson whose lease records an older consent epoch than the change it is handling, for a revocation, a deletion and an update alike; a lesson that started after the change is left alone (as built, FAM-2026-11-28) | A lesson started under one epoch cannot write under another (FAM-P1 S1), so it is doomed as soon as consent changes; a stale redelivery must not end a lesson that began after it |
+| FAM-D15 | A processor entry's identity is the SHA-256 of its content (endpoints and data categories as sets); a purpose names the one consent scope it needs (`lesson` and `guardian-notice`: `core`; `audio-review`: `audio`; `research`; `vision`), and a purpose that is not listed is refused (as built, FAM-2026-11-28) | `permits(entry, purpose)` must fail closed, and an entry that changes in any field must be a different entry (FAM-P2 S1) |
+| FAM-D16 | The family's local day is the calendar day at UTC+09:00 (as built, FAM-2026-11-28) | The pilot is Korea only (FAM-Q2) and Korea keeps no daylight saving time; a household time zone comes with the first family outside Korea |
 
-Technical decisions FAM-D9 to FAM-D10 are in [plan.md](./plan.md).
+Technical decisions FAM-D9, FAM-D10, FAM-D17 and FAM-D18 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -159,8 +181,63 @@ Technical decisions FAM-D9 to FAM-D10 are in [plan.md](./plan.md).
   vendor of equal measured quality offers it (`006-voice` VOX-D3); a cloud platform's Korean region for the models if
   counsel rejects the transfer · owner with legal advice · blocks the disclosure text until counsel answers.
 
+- **FAM-Q5**: the fixed list of interests that a child profile may hold (FR-FAM-1) · the lead educator · blocks nothing: eight neutral
+  topics (animals, colors, music, numbers, shapes, sports, stories, vehicles) stand in, and the list is configuration, not code.
+- **FAM-Q6**: how Ark Academy's records of signed consent forms reach the verification adapter (their format, their delivery,
+  and how a form is bound to a guardian's account and a child) · owner with Ark Academy · blocks the real adapter (T031), not
+  the port, which has a fake.
+- **FAM-Q7**: what survives a purge on the gate: the tombstone (consent status, epoch, the child id that is never reused) and the
+  gate's change log, which holds consent events with their `vpcRef` and no child's name, voice or words; whether the consent
+  evidence should outlive the child's data is a question of retention and of proof, for counsel (FAM-Q3) · owner with legal
+  advice · the code keeps both until counsel answers (`_on_purged`, one function).
+- **FAM-Q8**: the roles of two jobs that read across children: the platform's outbox relay (it claims and marks the rows of every
+  context's outbox, `family.outbox` included, which has no child column and so no policy; the rows carry pseudonymous ids and codes
+  and the application's role may change only `done_at`) and the nightly audits (T090: they read the gate's change log and the
+  commit times of every child's rows) · `009-platform`, which owns the registry of roles (`domain/roles.py`) · blocks nothing
+  built: a relay role would let the outbox be scoped, and an auditor role would keep the audits from asking the notifier or the
+  purge for a read that is not theirs.
+
 ## 5. History (newest first)
 
+- **2026-11-29** · FAM-2026-11-29 forced row-level security on the child-data tables · the coordinator's request of 2026-11-29: the
+  platform's migration lint (`009-platform` T014) found the ten child-data tables of `0001_family.sql` without row-level security and
+  listed them as known gaps (`rls.py`), against PLT-P2 S2 and constitution principle I · `0001_family.sql` amended
+  in place (it had been applied to no database but throwaway ones, and a second migration would leave the tables unprotected between the
+  two, which the platform's lint refuses once its known gaps are dropped: a fresh `migrate` with none is refused at `family:1`):
+  enabled and forced on `households` and the ten tables, policies tied to the scope, grants to the platform's roles and no role created,
+  FAM-D18 (every transaction runs as a role and in a scope; the household's members are named on the household's own row because
+  PostgreSQL refuses a policy that reads its own table; the cross-child roles only read), the storage ports and use cases take the
+  scope and the role (`Database.begin(scope=…, role=…)`, `application/identity.py`), reads that had no transaction take one, the
+  nightly re-consent scan and the purge list as their cross-child role and write in each child's scope, the notifier reads a
+  gate's consent status and not its ledger and log (`GateRows.consent_of`), and the PostgreSQL integration suite runs as a login that is
+  no superuser; FAM-Q8 (the roles of the relay and of the audits) · done; the ten entries of the platform's known-gap list can go
+  (`stale-exemption`); no invariant changed, FAM-P1's assumption A2 restated under row-level security (invariants.md)
+
+- **2026-11-28** · FAM-2026-11-28 b the enforcement of FAM-P2 S3 and `001`'s port · the coordinating session, from the build's
+  report · S3 ("no adapter method takes child data without a `GateToken`") is about parameters, which an import contract
+  cannot see: its evidence is the static scan of every context's adapters, not an `.importlinter` entry (invariants.md S3 and the
+  integration line reworded; T042 done; the swaps of the stand-ins are T044); `001`'s `contracts/ports.md` now lists
+  `check_for_commit` with `consent_epoch_at_start` (TUT-2026-11-28) · done
+
+- **2026-11-28** · FAM-2026-11-28 the gate, the consent flow and their evidence built · the build brief of 2026-11-28 (implement, tests
+  first, every task of this context that can be built and verified without PostgreSQL, a key or a person) · the `ChildGate` and
+  `Household` domain, the contracts, the use cases, an in-memory reference implementation and the PostgreSQL storage (T040; the gate token also says
+which consent status it was read in, for `002`); the evidence of FAM-I1 to FAM-P2
+  (property tests `pt-init`, `pt-step`, `pt-trace`, unit, integration, 16 curated mutants killed, mutation scores in plan.md).
+  Defects of the spec found and amended: (1) FAM-I2's proof said P was inductive; a Hypothesis search over states that satisfy P
+  alone found a counterexample to induction (a lease of 601 s on a day whose limit was never captured, then `SetDailyLimit(600)`),
+  so FAM-I2 gains the CTI and the strengthening S1, J = P ∧ S1, and its `pt-step` tests generate exactly J (a strengthening, no
+  invariant weakened); (2) FR-FAM-5 said a changed limit applies from the next local day, but the model
+  applied a change made before the day's first lesson the same day: `SetDailyLimit` now captures the day's own limit first
+  (FAM-D6); (3) `001`'s `ChildGatePort.check_for_commit` lacks the consent epoch the lesson started under, which the model
+  needs (`epochAtStart`): the contract here takes it, and `001`'s contracts/ports.md is to follow (reported, not edited); (4)
+  FAM-I3 (c) did not mention the purge, which clears the blocks of a deleted child, and FAM-I1's proof said that every command
+  fails after `Deleted` although the closing of an open lesson and the purge must not (clarified in invariants.md). Decisions
+  FAM-D14 to FAM-D16 and open questions FAM-Q5 to FAM-Q7 added; the shape of the model's refinements is in invariants.md ("As
+  built"). Found in another context and reported, not changed: `010-vision`'s partner client takes a frame without a token
+  (FAM-P2 S3) · implemented (the gate, consent, guardianship, re-consent, revocation, deletion and purge, safety
+  acknowledgement and entitlement over in-memory and PostgreSQL storage; the portal, the Korean texts and the real
+  verification are not)
 - **2026-11-27** · FAM-2026-11-27 c the owner's decisions · owner's decision (2026-11-27): "accept your recommendations"
   (the recommendations for section 8 of `docs/mvp-proposal.md`) · guardian verification for the pilot by a signed consent
   form collected through Ark Academy with a confirmation in the app, and a mobile identity-verification service before a

@@ -1,0 +1,12 @@
+# Invented lesson plan for the tests.
+plan: plan-2
+level: ark-pilot-1
+age_band: [5, 5]
+l1_support: hints
+source:
+  provider: in-house
+  licence: in-house
+items: [w-banana@1, w-apple@1]
+recap: "We learned new words today. Great job!"
+wrap_up: "Great job today! See you next time!"
+re_engage: "Welcome back! Let's keep going."

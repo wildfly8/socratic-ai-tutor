@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/plan.py
++++ b/src/arkacademy/tutoring/domain/plan.py
+@@ -257,7 +257,7 @@
+     found = []
+     for j, step in enumerate(plan.steps):
+         first = plan.elicit_index(step.o)
+-        if step.kind is StepKind.CHECK and first is not None and not first < j:
++        if step.kind is StepKind.CHECK and first is not None and False:
+             found.append(Problem("WF2", f"step {j}"))
+         if step.conceals and (first is None or not j < first):
+             found.append(Problem("WF2", f"step {j}"))

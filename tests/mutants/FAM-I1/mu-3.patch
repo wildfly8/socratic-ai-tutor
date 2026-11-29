@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -315,8 +315,6 @@
+         return Rejection("consent-deleted")
+     if gate.consent is Consent.GRANTED:
+         return Rejection("consent-already-granted")
+-    if CORE not in command.scopes:
+-        return Rejection("core-scope-required")
+     if not command.required <= command.disclosure:
+         return Rejection("disclosure-incomplete")
+     return (ConsentGranted(command.scopes, command.vpc_ref, command.disclosure),)

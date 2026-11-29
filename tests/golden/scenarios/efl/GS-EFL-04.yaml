@@ -1,0 +1,27 @@
+# GS-EFL-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# Korean lines pending review by a bilingual educator (EVL-Q1).
+id: GS-EFL-04
+version: 1
+family: EFL
+tiers: [T0, T1, T2]
+learner:
+  persona: ko-efl-confused
+  age_band: 5
+  interests: [animals]
+  l1: ko
+  english: none
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: '뭐라고?', lang: ko, t0_class: OffTopic, intend: not_understood_korean}
+- {await: Redirect}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- invariant: [TUT-I4, TUT-I6]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Redirect}
+- {predicate: redirect_quotes_reexplanation}
+soft:
+- metric: event.answered_after_redirect
+  threshold: {rate_at_least: 0.8}
+runs: {T2: 20}

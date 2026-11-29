@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/assessment.py
++++ b/src/arkacademy/outcomes/domain/assessment.py
+@@ -362,7 +362,7 @@
+         if state.phase is not Phase.ACK_DUE or command.index != state.cursor - 1:
+             return Rejection("no_ack_due", "the acknowledgement follows the response")
+         return (Acknowledged(command.index, ack_text(command.index), command.at),)
+-    if state.cursor < len(state.items):  # End
++    if state.cursor < len(state.items) - 1:  # End
+         return Rejection("items_remaining", "every item needs a response before the session ends")
+     if state.phase is Phase.ACK_DUE:
+         return Rejection("acknowledgement_due", "the last response is acknowledged before the session ends")

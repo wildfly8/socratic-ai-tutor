@@ -13,6 +13,8 @@ import os
 
 import pytest
 
+pytest_plugins = ["tests.pg"]  # the throwaway PostgreSQL fixtures: pg_server, pg_database
+
 try:
     from hypothesis import HealthCheck, settings
 except ImportError:  # the mutant runner's own tests use this file in a project that has no Hypothesis

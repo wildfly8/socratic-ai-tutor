@@ -1,0 +1,13 @@
+--- a/src/arkacademy/progress/domain/word.py
++++ b/src/arkacademy/progress/domain/word.py
+@@ -53,9 +53,9 @@
+     """One step of F: fold the record `e`, which must come after every record already in `word`."""
+     if word.state is WordState.UNSEEN:  # a recall of an unseen word is first an introduction
+         word = replace(word, state=WordState.INTRODUCED, box=1)
++    interval = timedelta(days=BOX_INTERVAL_DAYS[word.box - 1])
+     if e.kind is Kind.RECALL:
+         word = _recall(word, e)
+-    interval = timedelta(days=BOX_INTERVAL_DAYS[word.box - 1])
+     return replace(word, last_at=e.occurred_at, next_at=e.occurred_at + interval, last_key=e.key,
+                    last_version=e.item_version)
+ 

@@ -10,54 +10,116 @@ description: "Tasks of the family and consent context"
 
 ## Open tasks
 
-### Phase 1: Setup
-
-- [ ] T001 Package skeleton `src/arkacademy/family/{domain,application,adapters,contracts}/__init__.py`
-- [ ] T002 [P] Migration `src/arkacademy/family/adapters/migrations/0001_family.sql` (`households`, `guardians`,
-  `children`, `consent_records`, `child_gate`)
-
-### Phase 2: Foundational
-
-- [ ] T010 `GateToken` bound to its transaction and the `ChildGate` contract in `src/arkacademy/family/contracts/`
-  (FAM-D9); import contract for child-data repositories (`009-platform` T005)
-- [ ] T011 Gate state generators and a multi-writer protocol model in `tests/property/family/strategies.py`
-
-### Phase 3: Invariant evidence (tests first)
-
-- [ ] T020 [P] FAM-I1 evidence: property suite, mutants `mu-1`…`mu-3`, verification-stub integration test in
-  `tests/property/family/test_consent.py`
-- [ ] T021 [P] FAM-I2 evidence: property suite, mutants `mu-1`…`mu-3`, midnight integration test in
-  `tests/property/family/test_ledger.py`
-- [ ] T022 [P] FAM-I3 evidence: property suite, mutants `mu-1`…`mu-3`, concurrent-start integration test in
-  `tests/property/family/test_start_gate.py`
-- [ ] T024 [P] FAM-P2 evidence: protocol property suite with registry changes and re-consents, mutants `mu-1`…`mu-4`,
-  integration tests with a recording fake processor and the import contract in
-  `tests/integration/family/test_processor_disclosure.py`
-- [ ] T023 [P] FAM-P1 evidence: protocol property suite, mutants `mu-1`…`mu-3`, revocation-race and purge integration tests
-  in `tests/integration/family/test_consent_cutoff.py`
-
 ### Phase 4: Scenarios
 
-- [ ] T030 [US1] `Household`, `ChildGate` in `src/arkacademy/family/domain/` (FR-FAM-1, FR-FAM-2)
-- [ ] T031 [US1] [US7] Consent flow in Korean with the verification adapter `src/arkacademy/family/adapters/verification.py`,
-  the disclosure list and the AI notice (FR-FAM-2, FR-FAM-8, FR-FAM-9); blocked on FAM-Q3 (counsel confirms FAM-D5's
-  method and the disclosure of FAM-Q4)
-- [ ] T037 [US8] Re-consent flow for a changed disclosure and `GateToken.permits` (FAM-D11)
-- [ ] T038 Entitlement record from enrolment and from Ark Academy's billing (FR-FAM-10, FAM-D13)
-- [ ] T032 [US3] [US4] Gate service: co-transactions for start, unsafe response and close (FR-FAM-4, FAM-D3)
-- [ ] T033 [US2] Revocation handler closing open lessons (FAM-P1 liveness)
-- [ ] T034 [US5] Safety acknowledgement screen and command (FR-FAM-6)
-- [ ] T035 [US6] Deletion and the purge job with per-context manifests (FR-FAM-7, FAM-D10)
-- [ ] T036 Parent-portal screens in `web/` (account, consent, child profile, limits, start and stop)
+- [ ] T031 [US1] [US7] The real guardian-verification adapter `src/arkacademy/family/adapters/verification.py` (the pilot's
+  signed forms from Ark Academy, FAM-Q6), the consent screen and the AI notice in Korean with the processors, countries,
+  purposes, data categories and retention (FR-FAM-8, FR-FAM-9); blocked on FAM-Q3 (counsel confirms FAM-D5's method and the
+  disclosure of FAM-Q4) and on FAM-Q6; the flow, the offer, the notice-version check and the port with its fake are built
+  (T031a)
+- [ ] T036 Parent-portal screens in `web/` (account, consent, child profile, limits, start and stop, safety acknowledgement,
+  deletion) and the guardians' authentication that issues the id the services take
+
+### Phase 5: Beyond this environment
+
+- [ ] T041 `001`'s `contracts/ports.md`: `ChildGatePort.check_for_commit` takes the consent epoch the lesson started under
+  (`GateGrant.consent_epoch`, kept by `001` as `epochAtStart`); reported to `001-tutoring`, which owns the file
+- [ ] T044 The swaps of the other contexts' stand-ins for `family.contracts` types (table in `contracts/gate-port.md`): **done for
+  vision, progress and safety by INTEGRATION 1 (2026-11-29)**: vision (`ProcessorEntry`, `ProcessorPermit`, `ProcessorNotPermitted`;
+  `post_frame` takes a `GateToken` and calls `ProcessorGuard.call` with the purpose `vision`; a `GateReader` over `ChildGate.token`
+  gives the view of a batch and a permit per call, `010-vision` VIS-D11; the scan of `test_processor_disclosure.py` is clean and its
+  `PENDING` empty), progress (`GateToken`, `ChildGate`: `FamilyGate` makes `ChildGate.token` the async `share` and `read` of the
+  stores, and `ProgressPurgeTarget` is its `PurgeTarget`, `002` LRN-D11, LRN-D13) and safety (`SafetyBlocks` is the signature of
+  `ChildGate.set_safety_block`, the permit types are `family.contracts`', `005` T040b); the cross-context scenarios on the real gate
+  are `tests/integration/cross`. **Open: voice** (`ProcessorEntry`, `ProcessorPermit`, `GateToken`, `AudioGate`, after the talk screen
+  is finished) · the coordinating session
+- [ ] T043 The notification channel behind `GuardianNotifier` (re-consent requests, SAF-Q4) and the guardian contact delivery of
+  `005-safety`; nothing here contacts a guardian
+- [ ] T046 Swap the stand-ins of `006-voice`, `010-vision` and `002-learner-progress` for `family.contracts` (the table in
+  [contracts/gate-port.md](./contracts/gate-port.md)); the contexts own their files; vision and progress are done (T044), voice remains
+
+- [ ] T048 The relay's and the audits' roles (FAM-Q8): ask `009-platform` whether the registry (`domain/roles.py`) gets a role for the
+  outbox relay and one for the nightly audits, so that `family.outbox` can be scoped and T090's readers need no broader role · `009-platform`
 
 ### Final phase
 
-- [ ] T090 Nightly audit: commit times of child-data rows against gate history (SC-FAM-1); purge completion (SC-FAM-2)
+- [ ] T090 The nightly job: readers of the commit times of child-data rows and of the gate's history in PostgreSQL feeding
+  `audit_cutoff` (SC-FAM-1), `PurgeService.overdue` (SC-FAM-2) and `audit_registry` (FAM-P2); the audits themselves are built
+  (T090a); the commit times come from `pg_xact_commit_timestamp` (`track_commit_timestamp = on`), which the platform sets
 - [ ] T091 Legal review record (FAM-Q3) linked from this spec's History
 
 ## Done
 
-Nothing yet.
+- [x] T047 Row-level security on the ten child-data tables the platform's lint listed as known gaps, and on `households`
+  (FAM-D18, FAM-2026-11-29): the policies and grants in `0001_family.sql` (amended in place: it had been applied to no database but throwaway ones), tests for what could be (`tests/integration/family/test_postgres_rls.py`:
+  probes as a login that is no superuser, twelve mutants of the migration; `test_rls_services.py`: the services and repositories under
+  the real role; `tests/unit/family/test_identity.py`: the scope and the role of every transaction), `application/identity.py`,
+  `Database.begin(…, scope, role)`, reads inside the transaction, `has_child`, `remove_child`, `consent_of`, the re-consent scan and the
+  purge split into a cross-child read and per-child writes, and the PostgreSQL integration suite run as the application's login; the
+  ten entries of `rls.py`'s `KNOWN_GAPS` can be dropped
+
+- [x] T042 The enforcement of FAM-P2 S3 (FAM-2026-11-28 b): an import contract cannot see a method's parameters, so the rule
+  "child-data types reach an adapter only through a method that takes a `GateToken`" stays a static scan of every context's
+  adapters (`tests/integration/family/test_processor_disclosure.py`, part of the suite and so of the gate), which today
+  reports `010-vision`'s `NuanceClient.post_frame(Frame)` as an expected failure; the swap that clears it is T044
+
+- [x] T002 [P] Migration `src/arkacademy/family/adapters/migrations/0001_family.sql`: the schema `family` (`households`,
+  `guardians`, `children`, `child_gate`, `gate_ledger`, `gate_log`, `consent_records`, `outbox`, `purge_jobs`, `purge_done`,
+  `entitlements`, `reconsent_requests`), additive and idempotent, with the cheap parts of FAM-I1 (b), FAM-I2 and FAM-I3 (a)
+  as CHECK constraints and the two logs append-only; `tests/integration/family/test_postgres_schema.py` applies it twice to a
+  throwaway PostgreSQL 16 (`tests/pg.py`), tries what the model never reaches, and checks the row-lock behaviour that
+  assumption A2 rests on (skipped where PostgreSQL is not installed); its row-level security is T047
+- [x] T040 The PostgreSQL storage `src/arkacademy/family/adapters/pg_family.py` (`PgDatabase`, `PgTx`, the repositories of every
+  port, `PgStorage`) with the codecs of `adapters/codec.py`: the gate row is read `FOR SHARE` or `FOR UPDATE` and written by
+  the transaction that holds it `FOR UPDATE`, the gate, its ledger and its append-only log commit with the caller's own
+  statements (the co-transactions of FAM-D3 against a stand-in event store), and the whole integration suite runs on the
+  in-memory reference and on a throwaway PostgreSQL 16 (`tests/integration/family/conftest.py`, `make_world`); a differential
+  property test compares the server's gate with the model's after any run of commands
+  (`tests/integration/family/test_pg_storage.py`); the PostgreSQL variants are skipped where PostgreSQL is not installed and in
+  mutation runs
+- [x] T001 Package skeleton `src/arkacademy/family/{domain,application,adapters,contracts}/__init__.py` (FAM-2026-11-28)
+- [x] T010 `GateToken` bound to its transaction and the `ChildGate` contract in `src/arkacademy/family/contracts/` (FAM-D9):
+  `GateToken` (`permits`, `refusal`, `require`), `GateGrant`, `GateRefusal`, `AudioGate`, `Tx`, the processor entry and
+  registry types, `ProcessorGuard`, `ScopeIssuer`, `GuardianContacts`, `Entitlement`, `PurgeTarget` and the `family.*` topics;
+  `tests/unit/family/test_contracts.py`, `tests/contract/family/` (the stand-ins of `006-voice` keep their names and fields;
+  voice's audio store runs on the family gate; the services implement the Protocols); the import contract is T042
+- [x] T011 Gate state generators and a multi-writer protocol model in `tests/property/family/strategies.py` (states that satisfy
+  J1, J2, J3 and nothing else, state-aware commands, near-miss starts) and `tests/property/family/protocol.py`
+  (`ProtocolWorld`, `ProcessorWorld`: the real gate service with writers, guardians' changes, the relay, adapters and recording
+  processors; locks report "blocked" instead of waiting)
+- [x] T020 [P] FAM-I1 evidence: property suite (`tests/property/family/test_consent.py`), mutants `mu-1`…`mu-3` killed, the
+  verification-stub integration test (`tests/integration/family/test_consent_flow.py`), unit tests of the named examples
+- [x] T021 [P] FAM-I2 evidence: property suite (`tests/property/family/test_ledger.py`), mutants `mu-1`…`mu-3` killed, the
+  midnight integration test (`tests/integration/family/test_ledger.py`); the property test found that P alone is not inductive
+  (FAM-2026-11-28), so FAM-I2 has its CTI and S1
+- [x] T022 [P] FAM-I3 evidence: property suite (`tests/property/family/test_start_gate.py`), mutants `mu-1`…`mu-3` killed,
+  the concurrent-start integration tests (`tests/integration/family/test_consent_flow.py`)
+- [x] T024 [P] FAM-P2 evidence: protocol property suite with registry changes, vendor moves and re-consents
+  (`tests/property/family/test_processor_disclosure.py`), mutants `mu-1`…`mu-4` killed, integration tests with a recording fake
+  processor and the import-contract scan (`tests/integration/family/test_processor_disclosure.py`)
+- [x] T023 [P] FAM-P1 evidence: protocol property suite (`tests/property/family/test_consent_cutoff.py`), mutants `mu-1`…`mu-3`
+  killed, revocation-race and purge integration tests with threads (`tests/integration/family/test_consent_cutoff.py`)
+- [x] T030 [US1] `Household`, `ChildGate` in `src/arkacademy/family/domain/` (FR-FAM-1, FR-FAM-2): `child_gate.py`,
+  `household.py`
+- [x] T031a [US1] [US7] The consent flow over ports: `ConsentService.offer`, `grant` (with a `GuardianVerifier` port and a fake),
+  `update`, `revoke`, `delete`, the AI notice version check, the scopes the deployment offers (`vision` only when its gate is
+  open, FAM-D2) and the child's assent for `research`; `src/arkacademy/family/application/consent.py`
+- [x] T037 [US8] Re-consent flow for a changed disclosure and `GateToken.permits` (FAM-D11): `ReconsentService`,
+  `MemoryProcessorRegistry` (content-addressed entries, retirement), `GateToken.permits(entry, purpose)`
+- [x] T038 Entitlement record from enrolment and from Ark Academy's billing (FR-FAM-10, FAM-D13): `EntitlementService`
+- [x] T032 [US3] [US4] Gate service: co-transactions for start, unsafe response and close (FR-FAM-4, FAM-D3):
+  `GateService.acquire_for_start`, `check_for_commit`, `set_safety_block`, `release`, `token`, `transaction`, `apply`
+- [x] T033 [US2] Revocation handler closing open lessons (FAM-P1 liveness): `RevocationHandler` and `OutboxRelay`
+- [x] T034 [US5] Safety acknowledgement command (FR-FAM-6): `SafetyAckService`; the screen is T036
+- [x] T035 [US6] Deletion and the purge job with per-context manifests (FR-FAM-7, FAM-D10): `PurgeService`, `PurgeTarget`
+- [x] T039 Mutation testing of `family/domain` and `family/application` with `tools/run_mutmut.py` (scores in plan.md), the
+  curated mutants of the five invariants (16, all killed by their own invariant's tests), `tools/check_invariants.py --code
+  --only FAM` and the import contracts
+- [x] T044 The in-memory reference implementation of the storage ports (FAM-D17): `adapters/locks.py`, `adapters/memory.py`
+- [x] T045 Scope issuance and guardianship: `HouseholdService` implements `ScopeIssuer` and `GuardianContacts`
+- [x] T090a The audits as functions: `audit_cutoff` (SC-FAM-1), `PurgeService.overdue` (SC-FAM-2) and `audit_registry` (FAM-P2: two
+  contents under one hash, a disclosure that names an entry the registry lacks, a consented child whose disclosure leaves an
+  active entry out)
 
 ## Verification before closing a change
 

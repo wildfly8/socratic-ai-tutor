@@ -1,0 +1,8 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -116,4 +116,4 @@
+         hidden.add(pending)
+     if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:
+         hidden.discard(s.q.o)
+-    return (*(plan.leak(o) for o in sorted(hidden)), *(w.leak for w in plan.held_out))
++    return (*(plan.leak(o) for o in sorted(hidden)),)

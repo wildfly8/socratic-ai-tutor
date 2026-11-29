@@ -1,0 +1,23 @@
+{
+  "description": "A version this context does not know yet is dropped, not guessed at.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0010",
+    "learner_id": "child-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-10",
+      "objective": {
+        "item_id": "item-brave",
+        "version": 3
+      },
+      "kind": "Check",
+      "outcome": "Correct"
+    }
+  },
+  "expect": {
+    "dropped": "unknown_schema"
+  }
+}

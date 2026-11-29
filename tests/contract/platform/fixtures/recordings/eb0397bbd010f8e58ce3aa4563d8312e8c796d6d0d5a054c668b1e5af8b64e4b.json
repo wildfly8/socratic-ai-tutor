@@ -1,0 +1,13 @@
+{
+  "format": "arkacademy.model-recording/1",
+  "request_hash": "eb0397bbd010f8e58ce3aa4563d8312e8c796d6d0d5a054c668b1e5af8b64e4b",
+  "result": {
+    "config_hash": "beb10f6545c9ce601341c1b088cb7d86541eddde377ec104c44dc0ca0c9660d2",
+    "error_type": null,
+    "failure": "refused",
+    "http_status": 200,
+    "kind": "failure",
+    "retry_after_s": null
+  },
+  "route": "tutoring.realize"
+}

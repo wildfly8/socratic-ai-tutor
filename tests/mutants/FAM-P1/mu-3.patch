@@ -1,0 +1,12 @@
+--- a/src/arkacademy/family/application/gate_service.py
++++ b/src/arkacademy/family/application/gate_service.py
+@@ -140,7 +140,8 @@
+     def apply(self, tx: Tx, child_id: str, command: Command) -> ChildGate | Rejection:
+         """Locks the gate `FOR UPDATE`, decides, writes the new row and the outbox rows in `tx`. The lock stays until `tx`
+         ends, whether or not the command was accepted. Raises `UnknownChild` for a child without a gate."""
+-        gate = self._rows.read_exclusive(tx, child_id)
++        lock = self._rows.read_shared if type(command).__name__ == "RevokeConsent" else self._rows.read_exclusive
++        gate = lock(tx, child_id)
+         if gate is None:
+             raise UnknownChild("the child has no gate")
+         outcome = handle(gate, command)

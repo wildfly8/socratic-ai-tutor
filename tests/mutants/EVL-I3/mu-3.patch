@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/gate.py
++++ b/src/arkacademy/evaluation/domain/gate.py
+@@ -46,7 +46,7 @@
+ def counts(run: EvaluationRun, score: Score, now: datetime, calibrations: Sequence[Calibration], policy: EligibilityPolicy) -> bool:
+     """Whether a judge's score counts: the configuration that produced it is pinned and eligible (EVL-I4)."""
+     config = next((j for j in run.judges if j.hash == score.config_hash), None)
+-    return config is not None and eligible(config, now, calibrations, policy)
++    return config is not None
+ 
+ 
+ def effective_score(run: EvaluationRun, transcript_ref: str, name: str, now: datetime, calibrations: Sequence[Calibration],

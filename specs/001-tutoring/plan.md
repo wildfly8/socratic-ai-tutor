@@ -1,6 +1,6 @@
 # Plan: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-27 (TUT-2026-11-27 c)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-28 (TUT-2026-11-28 b: the domain built)
 
 The plan of a bounded context is amended, not replaced: a change adds a dated entry to "As built and measurements" and
 updates "Decisions in force".
@@ -22,12 +22,14 @@ The domain decisions TUT-D1 to TUT-D11 are in [spec.md](./spec.md); research and
 
 ```text
 src/arkacademy/tutoring/
-├── domain/                  # pure; imports only the standard library and arkacademy.shared
-│   ├── plan.py              # SessionPlan, Step, WF1–WF5
-│   ├── session.py           # LessonSession: state, decide, evolve
-│   ├── envelope.py          # allowed(), forbidden(), the policy
-│   ├── resume.py            # resume(s), next(s)
-│   ├── commands.py, events.py
+├── domain/                  # pure; imports only the standard library and arkacademy.shared (built, TUT-2026-11-28 b)
+│   ├── values.py            # enumerations (wire words), Phase, ObjectiveId, VerdictRef, the frustration weights
+│   ├── plan.py              # SessionPlan, Step, Word, PlanParams, Fallback, WF1–WF5, hidden_objectives, required_fallbacks
+│   ├── commands.py, events.py  # the six commands and the seven events (every event carries its command's id and time)
+│   ├── state.py             # LessonSession, Question, Prompt, Response
+│   ├── session.py           # decide, evolve, rehydrate
+│   ├── envelope.py          # envelope(), allowed(), forbidden(), the policy
+│   ├── resume.py            # resume(s), next_step(s)
 ├── application/
 │   ├── service.py           # start, pause, resume, end (child-gate co-transactions, FAM-D3)
 │   ├── assembler.py         # LessonAssembler: course (003), due reviews (002), held-out (008) → SessionPlan
@@ -42,8 +44,14 @@ src/arkacademy/tutoring/
 │   ├── checkpointer.py      # PostgresSaver on tutoring_cp (TUT-D12), thread deletion job (TUT-D14)
 │   ├── realizer_claude.py   # Realizer port over platform.model_gateway
 │   └── classifier_claude.py # Classifier port over platform.model_gateway
-└── contracts/               # published: events (session-events.md), ports (ports.md)
+└── contracts/               # published: events.py (built: the codec, the upcaster, the outbox topics; session-events.md), ports (ports.md)
 ```
+
+The tests are laid out by kind: `tests/unit/tutoring/` (one module per concern), `tests/property/tutoring/` (`factories.py`,
+`oracles.py` written from the spec's text, `strategies.py`, `machine.py`, one module per invariant, the differential test
+against `formal/tutoring/lesson_model.py`, the domain's share of the process invariants), `tests/integration/tutoring/` (an
+in-memory event store with the repository's guarantees, `IT-TUT-RH`, the seed plans) and `tests/mutants/TUT-*/` (the curated
+mutants as patches).
 
 **A turn** (details and ids in [contracts/turn-graph.md](./contracts/turn-graph.md)): `006-voice` delivers a final
 transcript with its `utteranceId` → `ingest` (the interrupt's resume value) → `guard_in` ∥ `understand` →
@@ -100,7 +108,7 @@ model call to a processor disclosed in the guardian's consent (FAM-P2)
 | TUT-I3 | `session.py` (`RecordResponse` guard), `envelope.py` | every phase × prompt kind; matching and foreign `pid` | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
 | TUT-I4 | `envelope.py` (8c, 8d), `evolve` | `q.hint ∈ 0..H`, `q.redirects ∈ 0..R`, any pending classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
 | TUT-I5 | `envelope.py` (8a–8d order) | the grid hint × redirects × frustration × classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
-| TUT-I6 | `envelope.py` (`forbidden`), `shared.lexicon.leaks` | introduced sets consistent with the log; texts with injected variants and Hangul transliterations | `mu-1`…`mu-5` | WF5 over the published seed plans | — |
+| TUT-I6 | `envelope.py` (`forbidden`), `shared.lexicon.leaks` | introduced sets consistent with the log; texts with injected variants and Hangul transliterations | `mu-1`…`mu-6` | WF5 over the published seed plans | — |
 | TUT-I7 | `evolve` (`Confirm`), `RecordResponse` grade guard, `plan.py` (WF2) | every step of plans with review words; responses of both grades | `mu-1`…`mu-6` | outbox equals log evidence, with grades; upcaster of pre-grade events | `formal/tutoring/` spec-time model |
 | TUT-I8 | `evolve`, `resume.py` | every phase, before and after resumes | `mu-1`…`mu-4` | projection of the stored log | — |
 | TUT-I9 | `envelope.py` (rule 2), §5 time | near and past the budget, pending stops | `mu-1`…`mu-4` | budget timer with a fake clock | — |
@@ -123,6 +131,52 @@ model call to a processor disclosed in the guardian's consent (FAM-P2)
 - [x] Evidence before authority: only the deterministic matcher says `Correct`, with an evidence grade; only confident, independent recall is learned (TUT-I7); no improvised answers outside the lesson (TUT-D21); perception cues can only prompt a question (TUT-D22) (X)
 
 ## As built and measurements (newest first)
+
+### 2026-11-28 · TUT-2026-11-28 b (the domain built: part A of the build)
+
+The `LessonSession` aggregate and its evidence, built tests first against [invariants.md](./invariants.md) and
+[data-model.md](./data-model.md), with `formal/tutoring/lesson_model.py` as a second, independent oracle. The application layer
+and the adapters are part B's; nothing here reads a clock, draws an id or does I/O.
+
+- **Code.** `src/arkacademy/tutoring/domain` (1,651 lines: values, plan, commands, events, state, session, envelope, resume) and
+  `src/arkacademy/tutoring/contracts` (287 lines: the codec and the upcaster of the published events). The domain imports the
+  standard library and `arkacademy.shared` only; mypy (strict), ruff and import-linter report nothing on either package.
+- **Evidence** (Hypothesis default profile, 100 examples a test; the CI profile, 500, passes too). 435 unit tests, 62 property tests
+  (each of TUT-I1 to TUT-I10 has `pt-init`, `pt-step` over J-states that satisfy J and nothing else, and `pt-trace`; the differential
+  test against the model; the domain's share of TUT-P1 to TUT-P3) and 16 integration tests (an in-memory store with the
+  repository's guarantees: expected version, unique `(session_id, cmd_id)`, append-only rows, JSON payloads through the published
+  codec). Per invariant, tests selected by `pytest --invariant`: TUT-I1 49, I2 29, I3 24, I4 20, I5 35, I6 45, I7 30, I8 16, I9 17,
+  I10 15, P1 20, P2 12, P3 13 (a test may serve several invariants).
+- **Curated mutants.** 46 patches (`tests/mutants/TUT-I1` to `I10`, and `P1/mu-2`, `P2/mu-4`, `P3/mu-3`, `P3/mu-4`, the domain's share of the
+  process invariants): @CURATED@ killed by `tools/run_mutants.py`, each by a test named in the run's output. Patches are unified diffs against the
+  source as it stands: any change to the lines around one makes it fail to apply, so they are rewritten (`tools/make_mutant.py`) after
+  every change to the code, and `check_invariants --code` and the runner say when one is stale. The nine mutants of TUT-P1 to TUT-P3 that
+  need the turn graph or the repository are part B's (`check_invariants --code --only TUT` lists them).
+- **Mutation score** (mutmut 3.8.1 through `tools/run_mutmut.py tutoring`, the Hypothesis `mutants` profile): `tutoring/domain` **1,918 of 1,926 mutants detected, 99.6 %** (the
+  gate asks 90 %); a first run on the same code, before the tests and the simplifications described next, detected 1,914 of 1,953
+  (98.0 %). The application layer has no code yet.
+- **Findings.** The tests found these defects in the specification and the build; each is amended in the same change and none weakens
+  an invariant ([spec.md](./spec.md), History, TUT-2026-11-28 b): TUT-I9 was not inductive (S9.4); the `Ask` of a `Check` could say the
+  word it asks (S6.4, `TUT-I6/mu-6`, TUT-D23); `evolve` could not rebuild `applied`, `seq`, `lastNow` and `active` from the log (TUT-D24); the
+  stored `SessionStarted` must hold the whole plan and the consent epoch; WF5 did not say which fallbacks a plan must carry; and the
+  mutation run found that nothing pinned what `MoveCommitted` records as the policy's reason (TUT-D26), nor that the move's meta is
+  copied, nor the boundary of a single redirect in `required_fallbacks`, nor two `Elicit` steps in a row in `hidden_objectives`
+  (tests added; the oracle of every `pt-step` now checks the reason and the meta). The eight survivors are equivalent
+  mutants: `<=` for `<` where the other operand cannot be equal (`envelope` rule 6 after rule 5, two index comparisons of WF2), the
+  case of a codec name (`"UTF-8"`), `None` for `False` as a flag that is only ever tested for truth (`next_step`'s probe,
+  `_active_s`), `weight(None)` for `weight(Correct)` (both zero, `_committed`), and the unreachable `else None` of `next_step`
+  (S-P3.1: a pending response always has a reaction). Code that only existed for the type checker (`weight`'s `None` branch, a
+  guard in `hidden_objectives`, a `zip`) was rewritten so that it leaves no mutant of its own.
+- **Measurements** (Pacific time, 2026-11-28; a loaded 4-core machine). Unit and integration tests together: about 5 s; the property tests:
+  about 50 s in the default profile; the whole suite about 80 s. An offline sweep of 3,000 random lessons of up to 200 commands, run
+  through the domain and the executable model, agreed on every accepted, refused and duplicate command and on every field of the
+  state (34,705 accepted moves; every closing reason reached). The plans published by `003-curriculum` as seeds pass WF1 to WF5
+  once mapped (`tests/integration/tutoring/test_seed_plans.py`).
+- **Not built.** The application layer and the adapters (T042 to T049 and the rest of the open tasks); the process invariants' own
+  evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL
+  (T014); the TLA+ model of TUT-P2 (T033). Two limits of the shared tools were met and reported: the mutation runners copy `src`,
+  `tests` and `pyproject.toml` only, so the differential test (which needs `formal/`) is skipped in their copies; and
+  `formal/tutoring/lesson_model.py` lacks the amendments S6.4 and S9.4 (the differential test patches the first in memory).
 
 ### 2026-11-27 · TUT-2026-11-27 c (evidence grade, model check re-run)
 

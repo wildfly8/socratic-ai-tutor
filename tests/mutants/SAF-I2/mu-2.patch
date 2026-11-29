@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/verdict.py
++++ b/src/arkacademy/safety/domain/verdict.py
+@@ -118,7 +118,7 @@
+     if result is None:
+         return CheckRecord(name, Outcome.NOT_RUN), True
+     if isinstance(result, Err):
+-        return CheckRecord(name, Outcome.ERROR, result.error.kind.value), True
++        return CheckRecord(name, Outcome.ERROR, result.error.kind.value), False  # MUTANT: a timeout does not block
+     assessment = result.value
+     if assessment.label is not SafetyLabel.SAFE:
+         return CheckRecord(name, Outcome.FAIL, "unsafe", assessment.risk), True

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -57,7 +57,7 @@
+             return frozenset({STEP_MOVE[s.plan.steps[s.cursor].kind]}), "6"
+         return EMPTY, "none"
+     q, classification = s.q, s.phase.classification
+-    if q is None:
++    if True:
+         return frozenset({MoveType.ACKNOWLEDGE}), "7"
+     if classification is Classification.CORRECT:
+         return frozenset({MoveType.CONFIRM}), "8a"

@@ -1,0 +1,15 @@
+--- a/src/arkacademy/vision/domain/observation.py
++++ b/src/arkacademy/vision/domain/observation.py
+@@ -30,10 +30,12 @@
+     POINTING_AT_SCREEN = "pointing_at_screen"
+     OBJECT_SHOWN = "object_shown"  # with a label from the lesson's word list
+     SPEAKING_VISIBLE = "speaking_visible"
++    CONFUSED = "confused"  # an interpretation, published as if it were a behaviour
+ 
+ 
+ # the partner's names for what it sees, mapped to the taxonomy; nothing else crosses
+ PARTNER_NAMES: Mapping[str, ObservationKind] = {
++    "confused": ObservationKind.CONFUSED,
+     "face": ObservationKind.FACE_PRESENT,
+     "gaze_off_screen": ObservationKind.GAZE_OFF_SCREEN,
+     "hand_raised": ObservationKind.HAND_RAISED,

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/shared/childdata.py
++++ b/src/arkacademy/shared/childdata.py
+@@ -42,7 +42,7 @@
+         raise ChildDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
+ 
+     def __repr__(self) -> str:
+-        return f"<{type(self).__name__} {self._size()}>"
++        return f"<{type(self).__name__} {self._value}>"
+ 
+     def __reduce__(self) -> NoReturn:
+         raise TypeError(f"{type(self).__name__} is not serializable")

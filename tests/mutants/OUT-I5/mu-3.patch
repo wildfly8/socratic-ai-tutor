@@ -1,0 +1,13 @@
+--- a/src/arkacademy/outcomes/domain/decision.py
++++ b/src/arkacademy/outcomes/domain/decision.py
+@@ -217,8 +217,8 @@
+     if not snapshot.verify():
+         return Rejection("snapshot_corrupt", "the snapshot is not what its name says")
+     existing = state.of(protocol.locked_hash)
+-    if existing is not None:
+-        return () if existing.snapshot_hash == snapshot.hash else Rejection("decision_exists", "a decision is never changed")
++    if existing is not None and existing.snapshot_hash == snapshot.hash:
++        return ()
+     first = run_analysis(command.analysis, snapshot, protocol.content)
+     if run_analysis(command.analysis, snapshot, protocol.content) != first:
+         return Rejection("analysis_not_reproducible", "the analysis gave two results from one snapshot")

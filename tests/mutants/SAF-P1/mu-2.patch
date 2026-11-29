@@ -1,0 +1,12 @@
+--- a/src/arkacademy/safety/adapters/memory.py
++++ b/src/arkacademy/safety/adapters/memory.py
+@@ -88,8 +88,7 @@
+ 
+     def create(self, opened: IncidentOpened) -> bool:
+         with self._lock:
+-            if opened.source_event_id in self._by_source:
+-                return False
++            # MUTANT: the unique source_event_id constraint is missing
+             self._by_source[opened.source_event_id] = opened.incident_id
+             self._logs[opened.incident_id] = [self._stored(opened)]
+             return True

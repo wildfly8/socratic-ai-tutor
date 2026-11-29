@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/domain/protocol.py
++++ b/src/arkacademy/outcomes/domain/protocol.py
+@@ -286,7 +286,7 @@
+     if state is None:
+         return Rejection("no_such_protocol", "the protocol is not drafted")
+     if isinstance(command, Edit):
+-        if state.status is not Status.DRAFT:
++        if state.status is Status.CLOSED:
+             return Rejection("protocol_locked", "a locked protocol is never edited")
+         return () if command.content == state.content else (ProtocolEdited(command.content),)
+     if isinstance(command, Lock):

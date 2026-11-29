@@ -1,0 +1,11 @@
+--- a/src/arkacademy/progress/domain/evidence.py
++++ b/src/arkacademy/progress/domain/evidence.py
+@@ -80,7 +80,7 @@
+ 
+     @property
+     def key(self) -> EvidenceKey:
+-        return (self.occurred_at, self.event_id)
++        return (self.occurred_at,)
+ 
+ 
+ @dataclass(frozen=True)

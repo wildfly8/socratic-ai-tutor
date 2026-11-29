@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/domain/session.py
++++ b/src/arkacademy/tutoring/domain/session.py
+@@ -92,7 +92,7 @@
+     if state.status.terminal:
+         return Rejection("terminal", "the lesson is over")
+     expected = state.epoch + 1 if isinstance(command, ResumeSession) else state.epoch
+-    if command.epoch != expected:
++    if command.epoch < expected:
+         return Rejection("stale_epoch", "the command's epoch is not the epoch in force")
+     if command.now < state.last_now:
+         return Rejection("clock_regression", "the command is older than the last accepted command")

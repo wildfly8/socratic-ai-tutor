@@ -1,0 +1,11 @@
+--- a/src/arkacademy/platform/domain/production.py
++++ b/src/arkacademy/platform/domain/production.py
+@@ -41,7 +41,7 @@
+ 
+ 
+ FORBIDDEN_TRUTHY: tuple[str, ...] = (
+-    "LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGFUSE_ENABLED",
++    "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGFUSE_ENABLED",
+     "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+ )
+ """Switches that record prompts and completions when they are true."""

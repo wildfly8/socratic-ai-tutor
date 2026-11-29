@@ -1,6 +1,6 @@
 # Invariants: Voice
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (VOX-2026-11-28)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (VOX-2026-11-28 d)
 
 ## The model
 
@@ -29,6 +29,16 @@ transcript that arrives while the tutor speaks is kept and delivered without cha
 closed connection is refused; guards test the facts they protect (`tts = ⊥`, `mode = Closed`), never one inferred from
 another. `ConnectionRunner` (`voice/application/runner.py`) performs the effects under one lock and installs the state
 that lets audio through only after the stream has stopped.
+
+**The tablet's edge of VOX-I1 (VOX-2026-11-28 d), a clarification that leaves every P and J unchanged**: P(b) is stated for the
+gateway's stream, and `forwarding` turns on when the gateway has *sent* the last chunk. The tablet's own playback buffer can hold
+seconds of audio after that (a streaming vendor sends faster than real time), so the tablet closes the gap on its side (VOX-D17):
+while it still plays the tutor's audio and the gateway no longer says speaking, the frames it sends are silence of the same
+length (`captureMuted` in `web/src/screen/state.ts`) and the screen keeps speaking until the audio has played out; a barge-in
+stops the queue in the very step that changes the screen's phase. Evidence: the reducer's property test with a model of its
+effects (`web/tests/screen/state.test.ts`: playing audio implies the speaking phase; the muted microphone is the tail and nothing
+else), the controller test (`web/tests/screen/controller.test.ts`: silence goes out during the tail) and the end-to-end test
+in headless Chromium (`tests/e2e/test_talk_screen.py`).
 
 **Assumptions**: **A1** the internal channel is authenticated (`001` A6); **A2** UUIDv7 ids do not collide; **A3** every
 audio write goes through `AudioStore`, which requires a `GateToken` with the `audio` scope obtained in the write's own

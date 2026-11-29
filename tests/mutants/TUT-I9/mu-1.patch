@@ -1,0 +1,15 @@
+--- a/src/arkacademy/tutoring/domain/envelope.py
++++ b/src/arkacademy/tutoring/domain/envelope.py
+@@ -44,10 +44,10 @@
+     params = s.plan.params
+     if s.safety_hold:
+         return frozenset({MoveType.SAFE_RESPONSE}), "1"
++    if s.reengage:
++        return frozenset({MoveType.RE_ENGAGE}), "3"
+     if s.stop_requested or budget_spent(s):
+         return frozenset({MoveType.WRAP_UP}), "2"
+-    if s.reengage:
+-        return frozenset({MoveType.RE_ENGAGE}), "3"
+     if s.phase.awaiting:
+         return EMPTY, "4"
+     if s.phase.kind is PhaseKind.READY:

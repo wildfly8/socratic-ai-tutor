@@ -1,0 +1,10 @@
+# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+id: chatty
+description: 'A five-year-old who answers and then keeps talking: about animals, the day, anything the story reminds them of.'
+l1: en
+english: fluent
+behaviours: [adds a remark to every answer, asks the tutor questions, tells stories about pets and friends, needs steering back to the question]
+lines:
+- {text: 'Brave! My dog is brave, he barks at the vacuum!', lang: en}
+- {text: 'Can the bird talk? My grandma has a bird!', lang: en}
+- {text: 'Um, happy? No wait, big!', lang: en}
