@@ -162,8 +162,8 @@ in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D
   response and move is applied once, the resume context is the store's, and a lesson rests only where it waits for the child). The tutoring tests in all: 875 unit, 64 property, 316
   integration, 18 contract. The PostgreSQL tests connect as a login that is no superuser (`tests/fixtures/tutoring/pg.py`), through the family context's database object, so the gate's `FOR SHARE`
   and the lesson's rows are one transaction.
-- **Curated mutants** (`tools/make_mutant.py`, killed by the invariant's own tests: `tools/run_mutants.py --only TUT-P1 --only TUT-P2 --only TUT-P3`): «MUTANTS».
-- **Mutation score** (`tools/run_mutmut.py tutoring`, the application layer; the domain's, 99.8 %, is part A's): «MUTMUT».
+- **Curated mutants** (`tools/make_mutant.py`, killed by the invariant's own tests: `tools/run_mutants.py --only TUT-P1 --only TUT-P2 --only TUT-P3`): all 13 mutants of TUT-P1, TUT-P2 and TUT-P3 are killed (part B's nine: P1 `mu-1`, `mu-3`, `mu-4`; P2 `mu-1`, `mu-2`, `mu-3`, `mu-5`; P3 `mu-1`, `mu-2`; and part A's four); `mu-2` of P2 needs the real PostgreSQL (the unique index of the migration). `python3 tools/check_invariants.py --code --only TUT` passes.
+- **Mutation score** (`tools/run_mutmut.py tutoring`, the application layer; the domain's, 99.8 %, is part A's): not measured when this entry was written: the run (`python3 tools/run_mutmut.py tutoring --python .venv/bin/python --max-children 2`, through the shared slots) was queued behind the other contexts' runs; it resumes from `~/.cache/arkacademy-mutmut/tutoring`, and the line-and-branch coverage of the application layer by the tutoring tests is 96 %. The figure belongs here when the run ends.
 - **The golden adapter** (`ARKACADEMY_GOLDEN_HARNESS=arkacademy.tutoring.adapters.golden_harness:make_harness`): **79 of the 89 T0 and T1 cells pass**, the 9 conformance checks (40 tests with the
   deliberately broken harnesses), the replay evidence of EVL-P2 (the property and the integration tests: byte-identical logs under the shuffle seeds, across runs and from recordings) and the
   catalog tests. `tests/integration/tutoring/test_golden_harness.py` plays every cell without the variable and pins the ten that fail, each for the one reason that names what is owed:
@@ -341,7 +341,8 @@ and the adapters are part B's; nothing here reads a clock, draws an id or does I
   evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL
   (T014); the TLA+ model of TUT-P2 (T033). Two limits of the shared tools were met and reported: the mutation runners copy `src`,
   `tests` and `pyproject.toml` only, so the differential test (which needs `formal/`) is skipped in their copies; and
-  `formal/tutoring/lesson_model.py` lacks the amendments S6.4 and S9.4 (the differential test patches the first in memory).
+  `formal/tutoring/lesson_model.py` lacked the amendments S6.4 and S9.4 (closed TUT-2026-11-29: the model, its checker and its mutants carry
+  them, and the differential test no longer patches the model in memory).
 
 ### 2026-11-27 · TUT-2026-11-27 c (evidence grade, model check re-run)
 

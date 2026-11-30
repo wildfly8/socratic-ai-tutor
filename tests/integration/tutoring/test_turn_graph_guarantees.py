@@ -160,6 +160,7 @@ def test_a_reconnection_that_is_delivered_twice_is_one_resume() -> None:
     assert sum(isinstance(s.event, SessionResumed) for s in events(world)) == 1
 
 
+@pytest.mark.invariant("TUT-P1", "integration")
 @pytest.mark.invariant("TUT-P2", "integration")
 def test_a_worker_that_lost_the_race_speaks_the_text_that_was_committed_and_not_its_own_draft() -> None:
     """Two workers hold two different drafts for one move (a stuck worker and its replacement): the first commit wins, the second is

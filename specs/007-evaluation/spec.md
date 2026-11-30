@@ -229,7 +229,7 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-
   objective as a reference `{item_id, version}`, and `revealed_lesson()` joins the lessons every reading must accept; the reference harness has the same shapes
   (tasks.md T055, [golden-scenarios.md](./golden-scenarios.md), [contracts/tutoring-harness.md](./contracts/tutoring-harness.md)). GS-HINT-02, which has a reveal and which
   `001` lists as TUT-I3's golden evidence, names TUT-I4 to TUT-I6 only: naming TUT-I3 there is a new scenario version and a new suite, proposed to the coordinating
-  session and not made · built (integration pending)
+  session and not made. The same day: survivors of the mutation run were killed by new tests and equivalents removed by simplification (tasks.md T056, plan.md) · built (integration pending)
 
 - **2026-11-29** · EVL-2026-11-29 b the build, continued · assignment of the coordinating session (resumed after a restart): finish and verify
   the context · **Verified**: the 26 curated mutants of the committed build are killed by their own invariants' tests (EVL-I1 to EVL-I6,

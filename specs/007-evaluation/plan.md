@@ -78,6 +78,26 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 
 ## As built and measurements (newest first)
 
+### 2026-11-30: the echo after a reveal and the mutation survivors (EVL-2026-11-30)
+
+**Tests** (collected): unit 1,217, property 44, integration 38 (PostgreSQL 16), contract 8, golden 153 (55 run, 98 skip until `ARKACADEMY_GOLDEN_HARNESS`
+names `001`'s adapter), 1,460 in all; unit, golden, contract and the reference runner test pass (1,280 passed, 98 skipped at the last full run), property and
+integration (82) pass.
+
+**Evidence**: the 28 curated mutants are killed (EVL-I4, EVL-I6 and EVL-P2 re-run after their patched files or the reference harness changed; their patches
+regenerated with `tools/make_mutant.py`; EVL-I6 `mu-4` re-made after `_define` lost its swallowed `require_id`); seven hand-made mutants of `tut_i3` and the
+log builder are killed by the new tests (`tests/unit/evaluation/test_predicates.py`, `tests/integration/evaluation/test_runner_reference.py`). Both
+`tools/check_invariants.py` checks pass, `ruff`, `mypy` (strict) and `lint-imports` are clean.
+
+**Mutation**: the baseline of 2026-11-29 b was domain 92.7 %, application 92.4 % (targets 90 % and 80 %). This pass added survivor-killing tests
+(limits of the decoders of scenario, suite, persona, capability, judge and rubric text; exact references for kappa and alpha; the times and wiring of the use
+cases; the edges of the gate; pinned recording keys) and removed equivalents by simplification (`capability._define`, `judge` set hash, the cancelling scale
+of kappa). The final scores are those of the re-run queued through `slot.sh` (`python3 tools/run_mutmut.py evaluation`, resumable); they are not
+recorded here because the run had not finished when this entry was written. Equivalent by construction, and left: `strict=` of `zip` after a length check,
+`Fraction(0)` start values, `"UTF-8"` for `"utf-8"`, `ensure_ascii`/`allow_nan` set to `None`, messages of rejections not read by any caller, the
+`Violation.assertion` of an audit (never read).
+
+
 ### 2026-11-29 b: the build continued and verified (EVL-2026-11-29 b)
 
 **Tests** (collected, `PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/evaluation tests/property/evaluation

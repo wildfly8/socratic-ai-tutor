@@ -33,6 +33,11 @@ answer's grade). The first run of the day (TUT-2026-11-27 b, 34 mutants) found a
 conjuncts false in terminal states reached by a closing move) and three equivalent curated mutants; both were corrected
 in `invariants.md`.
 
+Results on 2026-11-30 (Pacific: 00:30, after the amendments S6.4 and S9.4, TUT-2026-11-29): `check_lesson_model.py 4000 500 1`
+clean (4,000 lessons, 119,563 accepted commands, 306,680 rejected, 40,423 duplicates); `mutants.py 1200 400`: 38 curated mutants,
+38 killed, including `TUT-I6/mu-6` (killed by S6.4) and `TUT-I9/S9.4` (killed by S9.4); the differential test
+`tests/property/tutoring/test_model_differential.py` passes (3 tests).
+
 ## TLA+ model of resume (to do, MUST before the pilot)
 
 `ResumeProtocol.tla` for TUT-P2, checked with Apalache (inductiveness of `IndInv`) and TLC (bounded exploration):

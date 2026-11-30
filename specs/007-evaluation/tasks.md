@@ -117,6 +117,10 @@ description: "Tasks of the evaluation context"
   T0 or T1 and that HINT, LEAK, RES, SAFE and STOP have a scenario at T2 and at T3
 - [x] T054 [data-model.md](./data-model.md) completed: the values, the canonical form, every aggregate with its commands, events and fields, the content of the
   frozen artifacts, the files, the storage and the ports, checked against the code (the previous build stopped while writing it)
+- [x] T056 Mutation survivors triaged (EVL-2026-11-30): new unit tests for the limits of the decoders (`test_scenario_limits`, `test_suite_limits`,
+  `test_persona_limits`, `test_capability_limits`, `test_judge_limits`, `test_rubric_text`, `test_session_log`), exact references for kappa and alpha
+  (`test_agreement_reference`), the times and wiring of the use cases (`test_service_times`, `test_execution_wiring`), the edges of the gate
+  (`test_gate_boundaries`), run scores, pinned keys; equivalents removed by simplification; final scores recorded in plan.md when the queued run ends
 - [x] T055 The echo after a reveal and the published language in the golden support (EVL-2026-11-30; a finding of `001` part A's cross-check of 600 random
   lessons): `tests/golden/predicates.py::tut_i3` reads the invitation of a `Reveal` as a prompt of no question (TUT-I3 (b), `001` data-model section 7), so the echo
   that answers it carries no `qid` and one that names the revealed question is `echo_after_a_reveal_names_a_question`; the log builders write the echo so, a plan step

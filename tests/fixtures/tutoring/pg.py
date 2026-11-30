@@ -6,7 +6,10 @@ it, so that the child gate's co-transactions and the lesson's own rows share one
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
+
+import pytest
 
 from arkacademy.family.adapters.pg_family import PgDatabase, PgStorage
 from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
@@ -27,6 +30,8 @@ class PgKit:
     """The application's database (a login in the app and purge roles), the owner's for what only the owner may do, and the logins to close."""
 
     def __init__(self, database: Any, pool_size: int = 4) -> None:
+        if os.environ.get("MUTANT_UNDER_TEST"):  # mutmut measures the application with the in-memory store; a server per test would multiply its cost
+            pytest.skip("mutmut runs use the in-memory implementation; the PostgreSQL variants run in the normal suite")
         async def prepare() -> str:
             owner = await database.connect()
             try:
