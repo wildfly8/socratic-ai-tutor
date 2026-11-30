@@ -1,6 +1,6 @@
 # Context: Evaluation (layers 1 and 2)
 
-**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: the harness contract, the review marks, the time bound; EVL-D21 to EVL-D23, EVL-Q10)
+**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-11-30 (EVL-2026-11-30: the echo after a reveal; before: EVL-2026-11-29 b, the harness contract, the review marks, the time bound; EVL-D21 to EVL-D23, EVL-Q10)
 
 ## 1. Boundary
 
@@ -218,6 +218,18 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-
   owner with the lead educator · blocks the capability verdicts.
 
 ## 5. History (newest first)
+
+- **2026-11-30** · EVL-2026-11-30 the echo after a reveal · request of the coordinating session (2026-11-30), on a finding of `001` part A's cross-check (600
+  random lessons of the real domain, encoded by the real codec, read by this context's hard assertions: TUT-I1 to TUT-I10 and TUT-P1 hold on all of them except as
+  follows) · **Defect found and amended** (no invariant weakened): *the assertion TUT-I3 and the log builders expected the echo that answers a `Reveal` to carry
+  the revealed question's `qid`*, while TUT-I3 (b), S3.1 and `001`'s data model section 7 say it carries none (the move itself resolved the question, so the
+  invitation it leaves is a prompt of no question). It was latent (no scenario that names TUT-I3 has a reveal) and would have rejected the real tutor on its first
+  reveal. The predicate now reads the prompt of a `Reveal` as belonging to no question and flags an echo that names one (`echo_after_a_reveal_names_a_question`);
+  the builders write the echo without a `qid`, a plan step as `001` now publishes it (`{kind, o, objective, conceals, l1}`: `o` beside `objective`, additive) and an
+  objective as a reference `{item_id, version}`, and `revealed_lesson()` joins the lessons every reading must accept; the reference harness has the same shapes
+  (tasks.md T055, [golden-scenarios.md](./golden-scenarios.md), [contracts/tutoring-harness.md](./contracts/tutoring-harness.md)). GS-HINT-02, which has a reveal and which
+  `001` lists as TUT-I3's golden evidence, names TUT-I4 to TUT-I6 only: naming TUT-I3 there is a new scenario version and a new suite, proposed to the coordinating
+  session and not made · built (integration pending)
 
 - **2026-11-29** · EVL-2026-11-29 b the build, continued · assignment of the coordinating session (resumed after a restart): finish and verify
   the context · **Verified**: the 26 curated mutants of the committed build are killed by their own invariants' tests (EVL-I1 to EVL-I6,

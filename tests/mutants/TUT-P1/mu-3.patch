@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/speech.py
++++ b/src/arkacademy/voice/domain/speech.py
+@@ -57,7 +57,7 @@
+             raise UnverifiedSpeech("the text is not valid Unicode") from exc
+         if not isinstance(message.text_hash, str) or not _SHA256_HEX.fullmatch(message.text_hash):
+             raise UnverifiedSpeech("the verdict carries no valid text hash")
+-        if not hmac.compare_digest(message.text_hash.lower(), digest):
++        if False and not hmac.compare_digest(message.text_hash.lower(), digest):  # MUTANT: the gateway skips its hash check
+             raise UnverifiedSpeech("the text does not match its verdict hash")
+         korean = HANGUL.search(text) is not None
+         if korean and message.kind != "Preapproved":

@@ -4,13 +4,14 @@ must agree on whether it was accepted, rejected or a duplicate, on the events it
 the oracles holds on the domain's side.
 
 The model is a second, independent transcription of the data model (production code never imports it, and it never imports production
-code; it is loaded here by path). Two things differ on purpose and are handled in the open:
+code; it is loaded here by path). One thing differs on purpose and is handled in the open:
 
-* the model's `concealed(s)` has the gap that TUT-2026-11-28 b closed (the `Ask` of a `Check` could say the word it asks for); the
-  model is patched in memory with the amendment, and `test_the_model_before_the_amendment_accepts_what_the_domain_refuses` shows the
-  unpatched model accepting that `Ask`;
 * the model has neither variants, nor spelled-out forms, nor transliterations (a text is a set of tokens), so the texts of this test
   say a word of the plan as a whole word only.
+
+The model carries the amendments of TUT-2026-11-28 b since TUT-2026-11-29 (S6.4: `concealed(s)` holds the word of the question about to be
+asked; S9.4 is a conjunct of its checker); `test_the_model_before_the_amendment_accepts_what_the_domain_refuses` removes S6.4 from the
+model in memory and shows the model of before accepting the `Ask` of a `Check` that says its word, which the domain refuses.
 """
 
 from __future__ import annotations
@@ -51,19 +52,16 @@ from tests.property.tutoring.strategies import build_plan
 
 C, M = Classification, MoveType
 MODEL_PATH = Path(__file__).resolve().parents[3] / "formal" / "tutoring" / "lesson_model.py"
-PATCH_OLD = '''    if s.q is not None: c.add(p["item"][s.q["o"]])
-    return c'''
-PATCH_NEW = '''    if s.q is not None: c.add(p["item"][s.q["o"]])
-    elif s.phase == ("Ready",) and s.cursor < s.m and p["steps"][s.cursor][0] in ("Elicit", "Check"): c.add(p["item"][p["steps"][s.cursor][1]])
-    return c'''
+AMENDMENT = '''    elif s.phase == ("Ready",) and s.cursor < s.m and p["steps"][s.cursor][0] in ("Elicit", "Check"): c.add(p["item"][p["steps"][s.cursor][1]])
+'''  # S6.4 as the model carries it: the line of `concealed` that hides the word of the question about to be asked
 
 
-def load_model(patched: bool):
+def load_model(amended: bool):
     source = MODEL_PATH.read_text(encoding="utf-8")
-    if patched:
-        assert source.count(PATCH_OLD) == 1, "the model changed: re-read the amendment of TUT-2026-11-28 b"
-        source = source.replace(PATCH_OLD, PATCH_NEW)
-    spec = importlib.util.spec_from_file_location("lesson_model_formal" + ("_patched" if patched else ""), MODEL_PATH)
+    if not amended:
+        assert source.count(AMENDMENT) == 1, "the model changed: re-read the amendment S6.4 of TUT-2026-11-28 b"
+        source = source.replace(AMENDMENT, "")
+    spec = importlib.util.spec_from_file_location("lesson_model_formal" + ("" if amended else "_unamended"), MODEL_PATH)
     module = importlib.util.module_from_spec(spec)
     exec(compile(source, str(MODEL_PATH), "exec"), module.__dict__)
     return module
@@ -76,8 +74,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @cache
-def model_module(patched: bool = True):
-    return load_model(patched)
+def model_module(amended: bool = True):
+    return load_model(amended)
 
 
 # --- the same plan for both ---------------------------------------------------------------------------------------------------
@@ -262,7 +260,7 @@ def test_the_sequences_reach_every_move_and_every_close() -> None:
     assert seen["rejected"] > 100 and seen["duplicate"] > 0
 
 
-# --- the amendment of TUT-2026-11-28 b ------------------------------------------------------------------------------------------
+# --- the amendment of TUT-2026-11-28 b, carried by the model since TUT-2026-11-29 -------------------------------------------------
 
 
 def test_the_model_before_the_amendment_accepts_what_the_domain_refuses() -> None:

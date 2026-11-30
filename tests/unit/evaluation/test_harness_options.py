@@ -8,7 +8,7 @@ import dataclasses
 import pytest
 
 from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.application.harness import HarnessOptions, recording_port
+from arkacademy.evaluation.application.harness import HarnessError, HarnessOptions, recording_port
 from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
 from arkacademy.evaluation.application.recordings import RecordingModelPort, request_hash
 
@@ -65,3 +65,9 @@ def test_in_replay_mode_a_hit_is_served_and_a_miss_is_a_typed_failure_with_no_li
     assert ask(replay, OTHER) == ModelFailure("recording_missing")
     assert len(stand_in.asked) == asked  # the stand-in is never consulted in replay mode: a miss is never a silent live call
     assert request_hash(OTHER) not in store.recordings
+
+
+def test_a_harness_error_is_a_short_code_and_says_nothing_else() -> None:
+    problem = HarnessError("recording_missing")
+    assert problem.code == "recording_missing" and str(problem) == "recording_missing" and problem.args == ("recording_missing",)
+    assert repr(problem) == "HarnessError('recording_missing')"

@@ -114,7 +114,11 @@ export function ChildPage({ id }: { id: string }) {
                             <dt>{t.ageLabel}</dt>
                             <dd>{format(t.childAge, { n: child.profile.age_band })}</dd>
                             <dt>{t.interestsLabel}</dt>
-                            <dd>{child.profile.interests.map((interest) => interestLabel(t, interest)).join(', ')}</dd>
+                            <dd>
+                              {child.profile.interests.length === 0
+                                ? t.interestsNone
+                                : child.profile.interests.map((interest) => interestLabel(t, interest)).join(', ')}
+                            </dd>
                           </dl>
                         )}
                         <button type="button" className="btn" onClick={() => setEditing(true)} data-testid="edit-profile">

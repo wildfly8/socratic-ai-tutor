@@ -1,6 +1,6 @@
 --- a/tests/golden/reference_tutor.py
 +++ b/tests/golden/reference_tutor.py
-@@ -302,7 +302,7 @@
+@@ -298,7 +298,7 @@
  
      async def _guard_in(self, state: dict[str, Any], line: ChildInput) -> None:
          await self.scheduler.turn("guard_in")

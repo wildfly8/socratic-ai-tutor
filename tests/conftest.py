@@ -4,7 +4,8 @@
 checks that a curated mutant of an invariant is killed by that invariant's own evidence (constitution III).
 
 Hypothesis profiles: `default` for development, `ci` for the gate, `mutants` (derandomized, so that a mutant that
-survives once survives every time) for the mutant runs.
+survives once survives every time) for the mutant runs, `deep` (5000 examples) for the nightly's long job and for
+one-off hunts (`HYPOTHESIS_PROFILE=deep pytest tests/property/<context>`; 009-platform T048).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ except ImportError:  # the mutant runner's own tests use this file in a project 
 else:
     settings.register_profile("default", max_examples=100, deadline=None, suppress_health_check=[HealthCheck.too_slow])
     settings.register_profile("ci", max_examples=500, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+    settings.register_profile("deep", max_examples=5000, deadline=None, suppress_health_check=[HealthCheck.too_slow])
     settings.register_profile(
         "mutants", max_examples=200, deadline=None, derandomize=True, database=None,
         suppress_health_check=[HealthCheck.too_slow],

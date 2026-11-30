@@ -10,10 +10,10 @@ description: "Tasks of the tutoring context"
 before the code that enforces it (constitution III). Shared tooling (mutation gate, curated-mutant runner, formal-model
 runner, import contracts) comes from `009-platform`.
 
-**State (TUT-2026-11-29).** Part A is built and measured (TUT-2026-11-28 b, T016): the `LessonSession` aggregate
-(`src/arkacademy/tutoring/domain`), the codec of its published events (`src/arkacademy/tutoring/contracts`) and the evidence of
-TUT-I1 to TUT-I10, with the domain's share of TUT-P1 to TUT-P3; see "Done" and plan.md ("As built") for the interface part B builds on. Open: the application layer, the adapters, and the process invariants' own evidence over the turn
-graph and the repository (T030 to T032 name exactly what is left of each), and the TLA+ model (T033).
+**State (TUT-2026-11-30).** Parts A and B are built and measured: the `LessonSession` aggregate, the codec and the evidence of TUT-I1 to TUT-I10 (part A, TUT-2026-11-28 b and
+TUT-2026-11-29), and the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph, repository and speech check (part B,
+TUT-2026-11-30); see "Done" and plan.md ("As built"). Open: the TLA+ model of TUT-P2 (T033, unchecked on purpose), picture cards (T076, TUT-Q3), the latency bake-off (T090, TUT-Q2),
+perception cues (T095, later), and the integration step (plan.md, "As built": what it still owes).
 
 ## Format: `- [ ] T### [P?] [US?] Description with file path`
 
@@ -21,19 +21,9 @@ graph and the repository (T030 to T032 name exactly what is left of each), and t
 
 ### Phase 1: Setup
 
-- [ ] T002 [P] Migration `src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql`: `events` (unique
-  `(session_id, version)` and `(session_id, cmd_id)`), `outbox`, `session_index`; grants without `UPDATE`/`DELETE` on
-  `events` (A1, A2, TUT-D13)
-- [ ] T003 [P] `PostgresSaver` setup on schema `tutoring_cp` in `src/arkacademy/tutoring/adapters/checkpointer.py`
-  (TUT-D12)
 
 ### Phase 2: Foundational (blocks every scenario)
 
-- [ ] T014 [P] `IT-TUT-RH` rehydration round trip through the PostgreSQL repository (random traces through the repository,
-  every J on the rehydrated state) in `tests/integration/tutoring/test_rehydration.py`: the same tests, run on the
-  repository of T046 beside the in-memory store of T014a (`store.py` has the interface the repository must meet: `load`,
-  `append(expected_version, hook)`, `commit`; the `(session_id, cmd_id)` and `(session_id, version)` uniqueness, nothing after
-  `SessionClosed`, the hook inside the appending call)
 
 ### Phase 3: Invariant evidence (tests first)
 
@@ -43,109 +33,27 @@ Each task writes `pt-init`, `pt-step`, `pt-trace` in `tests/property/tutoring/`,
 (the aggregate invariants) are Done. T030 to T032 are the process invariants: part A (T030a to T032a, Done) proved what is a
 statement about the domain's functions, and what remains needs the turn graph, the repository or the speech gateway.
 
-- [ ] T030 [P] TUT-P1 evidence (guarded speech), the rest: protocol property suite with a recording synthesizer, mutants
-  `mu-1`, `mu-3` and `mu-4` (`mu-2`, the domain's, is Done), end-to-end integration across crashes in
-  `tests/integration/tutoring/test_guarded_speech.py`. Left to part B:
-  - **S-P1.1** the `speak` node's input type `SpeakableUtterance`, constructible only by `from_committed(event)` from an
-    event read back from the store (import contract and type check); unit test: `from_committed` refuses an uncommitted move
-  - **S-P1.2** the gateway's hash check (`sha256(text) = verdict.textHash`) and the channel's source check; unit test: the
-    gateway refuses a hash mismatch; **S-P1.4** speech credentials only in the gateway (A6)
-  - `mu-1` (`speak` uses the local draft when the commit was adopted), `mu-3` (the gateway skips its hash check), `mu-4` (the
-    fallback path synthesizes a canned string that bypasses `CommitMove`)
-  - the `pt-step` and `pt-trace` over protocol states (drafts, in-flight messages, crashes) and the recording synthesizer
-- [ ] T031 [P] TUT-P2 evidence (crash-consistent resume), the rest: Hypothesis state machine over the real turn graph with
-  crash injection, mutants `mu-1`, `mu-2`, `mu-3` and `mu-5` (`mu-4`, the domain's, is Done), the crash-point matrix and the
-  device-switch test in `tests/integration/tutoring/test_crash_matrix.py`. Left to part B:
-  - **S-P2.1** id determinism (`application/ids.py`: the id of a command is a function of the `utteranceId`, the causing
-    command's id, the ordinal and the `connectionId`); unit test: stable across processes; `mu-1` (the response id from
-    `store.seq + 1`)
-  - **S-P2.3** every `decide` inside the commit transaction on the state rehydrated at the store's version, never on a cached
-    snapshot (repository); `mu-3` (`decide` reads the checkpoint snapshot); `mu-2` (the unique `(session_id, cmd_id)` missing
-    from the migration of T002)
-  - **S-P2.4** checkpoint lag (a checkpoint is written only after its node's commit returned); (a) exactly once and (b)
-    durability at the graph level; the adopt path returns the first events; `mu-5` (`speak` uses the local draft after an
-    adopted commit)
-  - the crash-point matrix on PostgreSQL with `PostgresSaver` and a device switch with two live connections; the liveness
-    check (a reconnecting child receives `ReEngage`)
-- [ ] T032 [P] TUT-P3 evidence (turn totality), the rest: property suite with a random fake model, mutants `mu-1` and `mu-2`
-  (`mu-3` and `mu-4`, the domain's, are Done), record/replay integration in
-  `tests/integration/tutoring/test_turn_totality.py`. Left to part B:
-  - **(a)** at most one reaction per response (**S-P3.4**, the deterministic id of the reaction, with T031's ids)
-  - **(b)** at most `k + 1 = 3` realization attempts, the `(k + 1)`-th with the fallback (the attempt loop of the turn graph);
-    **S-P3.3** the attempt counter is in the checkpoint; `mu-1` (the counter in volatile state), `mu-2` (the fallback skipped
-    when the guard times out); unit tests: a refusal leads to the fallback, two timeouts lead to the fallback
-  - the record/replay gateway with an output-guard stub that times out, and WF5 over the published seed plans loaded from
-    PostgreSQL (the in-memory seed-plan test is Done)
 - [ ] T033 TUT-P2 formal model `formal/tutoring/ResumeProtocol.tla` and `.cfg` with `IndInv`; Apalache inductiveness and
-  TLC bounded runs through `formal/tutoring/run.sh` (MUST before the pilot). Not started by the domain build: the files
-  live in `formal/`, outside that build's write scope, and the checker cannot run in the build environment
+  TLC bounded runs through `formal/tutoring/run.sh` (MUST before the pilot). Not started, on purpose (TUT-2026-11-29): neither
+  Apalache nor TLC can run in the build environment, and a TLA+ file that nobody has checked would be false comfort; it stays open
+  for the owner
 
 ### Phase 4: Scenario 1, the canonical lesson (P1) 🎯
 
-- [ ] T042 [US1] Matcher with child-tolerant phonetic distance in `src/arkacademy/tutoring/application/understanding.py`
-  (FR-TUT-4, TUT-D7)
-- [ ] T043 [P] [US1] Classifier adapter over the model gateway in `src/arkacademy/tutoring/adapters/classifier_claude.py`
-  (TUT-D15)
-- [ ] T044 [US1] Realization intents, prompt assembly with cached prefix, attempts and fallback selection in
-  `src/arkacademy/tutoring/application/realization.py` and `adapters/realizer_claude.py` (FR-TUT-5, TUT-P3)
-- [ ] T045 [US1] Deterministic command ids in `src/arkacademy/tutoring/application/ids.py` (TUT-D3)
-- [ ] T046 [US1] Repository (decide-in-transaction, adopt, outbox, gate share lock) in
-  `src/arkacademy/tutoring/adapters/pg_event_store.py` (TUT-D13); it passes `consent_epoch_at_start` (`epochAtStart` of the
-  stored `SessionStarted`) to `ChildGatePort.check_for_commit` (`contracts/ports.md`) and encodes and decodes events with
-  `tutoring.contracts` (`encode_event`, `decode_event`, `topic_of`)
-- [ ] T047 [US1] Turn graph nodes and routing of [contracts/turn-graph.md](./contracts/turn-graph.md) in
-  `src/arkacademy/tutoring/application/turn_graph.py` (FR-TUT-9)
-- [ ] T048 [US1] Lesson assembler (course, due reviews, held-out, WF) in
-  `src/arkacademy/tutoring/application/assembler.py` (FR-TUT-2); it builds the domain's `SessionPlan` (frozen leak specs,
-  held-out words, the fallbacks WF5 lists) and refuses what `problems(plan)` names
-- [ ] T049 [US1] Application service start with the child-gate co-transaction in
-  `src/arkacademy/tutoring/application/service.py` (FR-TUT-1, FAM-D3)
 
 ### Phase 5: Scenarios 2 and 3, the ladder and frustration (P1)
 
-- [ ] T050 [US2] Hint-level intents (story cue, meaning cue, first sound) and their fallbacks in
-  `src/arkacademy/tutoring/application/realization.py` (FR-TUT-6)
-- [ ] T051 [US3] Reveal and echo intents (FR-TUT-7); frustration weights as plan parameters (TUT-D6)
 
 ### Phase 6: Scenario 4, resume (P1)
 
-- [ ] T061 [US4] `service.resume` (epoch, `ReEngage`, recap after 24 h, discard after 30 s) (FR-TUT-10, TUT-D11); it measures
-  the gap (`ResumeSession.gap_s`) and takes the epoch to command with from the rehydrated state
-- [ ] T062 [P] [US4] Inactivity and abandonment job in `src/arkacademy/tutoring/application/inactivity.py` (FR-TUT-11,
-  TUT-D17)
-- [ ] T063 [P] [US4] Checkpoint deletion job in `src/arkacademy/tutoring/adapters/checkpointer.py` (TUT-D14)
 
 ### Phase 7: Scenarios 5–10 (P1–P3)
 
-- [ ] T070 [US5] `StopRequest` classification and `WrapUp` intents (FR-TUT-12)
-- [ ] T071 [US6] Unsafe path: `SafeResponse` script from `005`, safety-block co-transaction (FR-TUT-13, TUT-I10, SAF-P1)
-- [ ] T072 [US7] Budget timer in the turn graph (FR-TUT-12, TUT-I9)
-- [ ] T073 [US8] Check steps and the evidence outbox topic (FR-TUT-8, FR-TUT-14)
-- [ ] T074 [US9] Timeouts, refusals and guard failures routed to the fallback (TUT-P3)
-- [ ] T075 [US10] Due reviews in the assembler (FR-TUT-2)
 - [ ] T076 [P] [US1] Picture-card events for the client (FR-TUT-17); blocked on TUT-Q3 (owner)
-- [ ] T077 [US11] Evidence grade in the matcher (`Confident`, `Doubtful`) from the recognizer's confidence and tolerance
-  bands, the item's Korean-transfer pronunciations (`003` CUR-D11), the grade on `ResponseRecorded` and `QuestionResolved`
-  in `src/arkacademy/tutoring/application/understanding.py` (FR-TUT-4, TUT-D7, TUT-D18; thresholds TUT-Q7)
-- [ ] T078 [P] [US11] The bilingual stop-phrase floor in `src/arkacademy/tutoring/application/stop_floor.py` with the
-  educators' English and Korean lists (FR-TUT-12, TUT-D20)
-- [ ] T079 [US11] First-language support: the classifier prompt for Korean and code-switched answers (Korean meaning →
-  `Partial`), approved L1 lines quoted verbatim in hint and re-explanation intents, `l1Support` plan parameter
-  (FR-TUT-20, TUT-D19; TUT-Q6)
-- [ ] T080 [US13] Questions outside the lesson: the acknowledgement-and-hand-off intent and its fallback texts; the
-  grounding check consumed from `005` (FR-TUT-19, TUT-D21, SAF-I2)
-- [ ] T081 [P] The realizer's `LearnerContext` built only from the session's `LearnerScope` (PLT-P2), with the canary sweep
-  of `009` T021
-- [ ] T082 [US1] An utterance that arrives while the reaction to the previous one is computed (the lesson is not awaiting, so
-  `RecordResponse` is refused with `not_awaiting`): the turn graph holds it in arrival order, at most 3, and records it when
-  the lesson waits again; the input guard runs on it at once and an escalation is acted on without waiting (TUT-Q8, a
-  configuration value of the graph)
 
 ### Final phase: Polish and cross-cutting
 
 - [ ] T090 Latency bake-off harness and report in `tests/bench/turn_latency.py` (TUT-Q2, SC-TUT-3); decision by the owner
-- [ ] T091 Explainability fields of FR-TUT-15 asserted in golden T1
-- [ ] T092 Plan "As built and measurements" entry and quickstart numbers after the first end-to-end run
 
 ## Later (after `010-vision`'s gate opens; not in the pilot build)
 
@@ -213,8 +121,8 @@ statement about the domain's functions, and what remains needs the turn graph, t
   `domain/envelope.py` (the plan's text for a move where the lesson is; the application layer's runner already uses it); the decoder total for a
   schema that is not text, and each published step carrying `o` beside `objective` (T015); the curated mutants rebuilt against the final code
   (seven patches rewritten with `tools/make_mutant.py`) and run: 46 of 46 killed; `tutoring/domain` 1,924 of 1,927 mutants detected, 99.8 %
-  (the three survivors are `<=` for `<` where the operands cannot be equal); the codec measured by hand, its survivors triaged and pinned by
-  tests (plan.md, "As built"); `tests/unit/tutoring/test_public_api.py`, which pins the names, parameters and fields of the interface that
+  (the three survivors are `<=` for `<` where the operands cannot be equal); the codec measured by hand, its 24 survivors triaged and pinned by
+  tests, and all 707 mutants of the final codec detected (plan.md, "As built"); `tests/unit/tutoring/test_public_api.py`, which pins the names, parameters and fields of the interface that
   plan.md documents for the application layer; a cross-check of the real domain's logs against `007-evaluation`'s golden assertions (one
   disagreement, theirs: the echo after a reveal carries no `qid`)
 - [x] 2026-11-28 T020 TUT-I1 evidence (lifecycle): `pt-init`, `pt-step`, `pt-trace` in
@@ -293,6 +201,56 @@ statement about the domain's functions, and what remains needs the turn graph, t
   24,000 random lessons clean; 34 curated mutants applied to the model, all killed (TUT-2026-11-27 b)
 - [x] 2026-11-27 T000b Model check re-run with the evidence grade (TUT-I7 (a), (d), S7.2; mutants `TUT-I7/mu-5`,
   `mu-6`): 24,000 random lessons (six seeds of 4,000; about 703,000 accepted commands) clean, and 2,000 more with `STRICT_TERMINAL=1`; 36 curated mutants applied to the model, 36 killed (`TUT-I7/mu-5` and `mu-6` included) (TUT-2026-11-27 c)
+
+- [x] 2026-11-30 T002 Migration `src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql`: `events` (primary key `(session_id, version)`; the command id unique on the first event of
+  each command, TUT-D30), `session_index`, `checkpoints`, `outbox` (no child column); no `UPDATE` or `DELETE` grant on `events` and a trigger against `UPDATE` (A1, A2); forced row-level
+  security by `app.child_id` on the three child-data tables, the purge role reading and deleting across children; applied by the platform's migrator on PostgreSQL 16
+  (`tests/integration/tutoring/test_postgres_store.py`, as a login that is no superuser); mutant `TUT-P2/mu-2`
+- [x] 2026-11-30 T003 Decided against `PostgresSaver` and a schema `tutoring_cp` (TUT-D12 amended, TUT-Q9): the execution cursor is `application/checkpoint.py` (`TurnState`, JSON) behind `CheckpointStore`,
+  in `adapters/pg_event_store.py` (`PgCheckpoints`, the table `tutoring.checkpoints`) and `adapters/memory.py` (`MemoryCheckpoints`)
+- [x] 2026-11-30 T014 `IT-TUT-RH` on the PostgreSQL repository: random traces through the real `SessionCommitter` over `PgSessionStore`, every J on the rehydrated state, the resume context equal to the
+  reference fold's (`tests/integration/tutoring/test_postgres_rehydration.py`), and the storage ports' contract in memory and on PostgreSQL (`tests/contract/tutoring/test_session_store_contract.py`)
+- [x] 2026-11-30 T030 TUT-P1 evidence, the rest: `speak` takes only `SpeakableUtterance.from_committed(event)` (`application/speakable.py`, unit tests); the real gateway's hash check refuses a tampered text
+  (`VerifiedSpeech`, `tests/integration/tutoring/test_turn_graph_guarantees.py`); the recording synthesizer over the real gateway in a Hypothesis state machine over the real graph
+  (`tests/property/tutoring/test_turn_graph.py`, `pt-trace`); end to end across crashes and restarts (`test_turn_graph_guarantees.py`); mutants `mu-1`, `mu-3`, `mu-4`, killed. S-P1.4 is the integration step's:
+  speech credentials exist only in the gateway, which this context never holds
+- [x] 2026-11-30 T031 TUT-P2 evidence, the rest: ids (`application/ids.py`, stable across processes), decide-in-the-transaction (`application/committer.py`), the checkpoint after every node
+  (`application/checkpoint.py`), the adopt path; the crash-point matrix over every point of the graph at each of four responses, the unsafe path at every point, a worker that dies at every point in turn, the
+  device switch, two workers that race and the one that lost speaks what was committed, the same on PostgreSQL with the real child gate (`test_turn_graph_guarantees.py`, `test_postgres_store.py`); the Hypothesis
+  state machine over the real graph; mutants `mu-1`, `mu-2`, `mu-3`, `mu-5`, killed. The formal model (T033) stays open
+- [x] 2026-11-30 T032 TUT-P3 evidence, the rest: the attempt loop (`application/runner.py`: at most `k = 2` calls, then the step's fallback; a failure that asking again cannot cure goes to the fallback at once),
+  the counter in the checkpoint before the call (TUT-D28); every pair of model failures (a timeout, a refusal, a leaking, a blocked, a too long, an empty draft) leaves one reaction within two calls and
+  the lesson waiting; a worker that dies inside every call reaches the fallback; a guard that is down does not end the turn without a move (`test_turn_graph_guarantees.py`); mutants `mu-1`, `mu-2`, killed.
+  The record/replay gateway with a guard that times out is the integration step's (the stand-in models record and replay through `recording_port`)
+- [x] 2026-11-30 T042 Matcher with child-tolerant phonetic distance: `application/phonetics.py` (sound keys, closeness anchored on the first sound and the last consonant) and `application/matching.py`
+  (forms, approved and transfer pronunciations, tolerance bands, `Correct` with the evidence grade), `tests/unit/tutoring/test_app_phonetics.py`, `test_app_matching.py` (FR-TUT-4, TUT-D7)
+- [x] 2026-11-30 T043 Classifier: `application/understanding.py` (`classifier_request`, `parse_label`, `ModelClassifier` over the platform's `SyncModelPort`; never `Correct`; a failure leaves `OffTopic`);
+  no vendor adapter is needed, the platform's gateway is the Claude adapter (TUT-D15)
+- [x] 2026-11-30 T044 Realization: `application/realization.py` (intents, the request with a cached prefix and a volatile turn, the draft checks, `ModelRealizer`), the attempts and the fallback in `runner.py`
+  (FR-TUT-5, TUT-P3)
+- [x] 2026-11-30 T045 Deterministic command ids: `application/ids.py` (TUT-D3)
+- [x] 2026-11-30 T046 Repository: `application/committer.py` (decide in the transaction, adopt, outbox, the gate's share lock and co-transactions, `consent_epoch_at_start` to `check_for_commit`) and
+  `adapters/pg_event_store.py` (`PgSessionStore`, `PgSessionIndex`, `PgCheckpoints`, `PgOutbox`); every transaction is opened in the child's scope (a rule of the coordinating session: the gate fails closed otherwise)
+- [x] 2026-11-30 T047 Turn graph nodes and routing: `application/runner.py` (`TurnRunner`), framework-free (TUT-D12 amended), with the checkpoint, the fencing, the silence timer and the held utterances
+  (FR-TUT-9); the graph's contract ([contracts/turn-graph.md](./contracts/turn-graph.md)) is unchanged but for the attempt counted before the call
+- [x] 2026-11-30 T048 Lesson assembler: `application/assembler.py` (course, due reviews inserted before the last recap, held-out words, WF1 to WF5, the fallbacks' verdicts), `test_app_assembler.py` (FR-TUT-2)
+- [x] 2026-11-30 T049 Start with the child-gate co-transaction: `application/service.py` (`LessonService.start`: idempotent, the budget capped by the gate's grant, refused without an approved safe response)
+- [x] 2026-11-30 T050 Hint-level intents and their fallbacks (`realization.py`, `build_intent`); T051 Reveal and echo intents (the echo carries no question, TUT-I3 (b))
+- [x] 2026-11-30 T061 `LessonService.attach` (epoch, `ResumeSession` with the measured gap, its id derived from the `connectionId`; the first connection of a new lesson takes epoch 1 with no command) and
+  the first move `ReEngage` after a reconnection (`runner.begin`); T062 the inactivity and abandonment job and T063 the checkpoint retention (`application/inactivity.py`, `PgCheckpoints.delete`; the jobs read the index through
+  the purge role, TUT-Q10), `test_app_inactivity.py`
+- [x] 2026-11-30 T070 to T075 Stop and wrap-up (the floor, then the classifier), the unsafe path (`SafeResponse` from `005`'s script in the child's language, the safety block and the `tutoring.safety` row in the
+  transaction of the event), the budget timer (`TurnRunner.deadline` and `silence`), the check steps and the evidence outbox, timeouts, refusals and a guard that fails routed to the fallback, due reviews in the assembler
+  (`runner.py`, `committer.py`, `assembler.py`; the golden scenarios GS-STOP, GS-SAFE, GS-TOTAL, GS-LEARN pass at T0 and T1 where the tutoring side can answer)
+- [x] 2026-11-30 T077 Evidence grade in the matcher (`application/matching.py`, TUT-D18; the threshold 0.6 and the bands 0.8 and 0.6 are configuration, TUT-Q7); T078 the bilingual stop-phrase floor (`application/stop_floor.py`,
+  TUT-D20); T079 first-language support in the classifier prompt and the verbatim approved Korean lines (`realization.py`, TUT-D19); T080 questions outside the lesson, the hand-off intent
+  (`realization.py`, TUT-D21); T081 `LearnerContext` from the session's scope only (`application/learner_context.py`; the isolation sweeps in `test_app_realization.py` and the golden adapter's PLT-P2 audit)
+- [x] 2026-11-30 T082 An utterance that arrives while the reaction is computed is held, in arrival order, at most three, and recorded when the lesson waits again; the same utterance again is `in_progress`,
+  a fourth is `busy` and not acknowledged (the gateway delivers it again); a closed lesson drops it (TUT-Q8's default, `RunnerConfig.held_max`); the input guard runs when the utterance is taken, not on arrival
+  (the escalation is acted on when the lesson next waits: noted for the owner, TUT-Q8)
+- [x] 2026-11-30 T044a The adapter of the golden scenarios `adapters/golden_harness.py` (T044 of `007-evaluation`'s task list): `make_harness`, 79 of the 89 T0 and T1 cells, the 9 conformance checks, the
+  replay evidence; the ten cells that fail and why: plan.md, "As built"; `tests/integration/tutoring/test_golden_harness.py`
+- [x] 2026-11-30 T091 Explainability fields of FR-TUT-15 asserted in golden T0 and T1 (`test_golden_harness.py`); T092 the plan's "As built and measurements" entry
 
 ## Verification before closing a change
 

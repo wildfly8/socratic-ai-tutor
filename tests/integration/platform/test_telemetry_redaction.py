@@ -284,8 +284,8 @@ def test_the_platforms_own_tables_hold_codes_counts_and_names_only(pg_database) 
             assert {(r["handler"], r["status"], r["attempts"], r["last_code"]) for r in states} == {("progress.evidence", "dead", 2, "error:valueerror")}
             letters = await connection.fetch("SELECT source, handler, topic, attempts, code FROM public.outbox_dead_letters")
             assert {tuple(r.values()) for r in letters} == {("tutoring.outbox", "progress.evidence", TOPIC, 2, "error:valueerror")}
-            history = await connection.fetch("SELECT context, version, checksum FROM public.schema_migrations")
-            assert [(r["context"], r["version"]) for r in history] == [("platform", 1)]
+            history = await connection.fetch("SELECT context, version, checksum FROM public.schema_migrations ORDER BY version")
+            assert [(r["context"], r["version"]) for r in history] == [("platform", f.version) for f in discover()[0] if f.context == "platform"]
         finally:
             await connection.close()
 

@@ -1,7 +1,10 @@
 """Randomized check of TUT-I1..I10 (with their strengthenings), S-P3.1 and O4 on the executable model.
 
 Usage: python3 formal/tutoring/check_lesson_model.py SESSIONS STEPS SEED   (STRICT_TERMINAL=1 also demands the
-coherence conjuncts in terminal states not reached by a closing move; see specs/001-tutoring/invariants.md)."""
+coherence conjuncts in terminal states not reached by a closing move; see specs/001-tutoring/invariants.md).
+TUT-2026-11-29: the strengthenings found by building the domain are checked too: S6.4 (the word of the question that is open or
+about to be asked is concealed, and the `Ask` of a `Check` does not say it) and S9.4 (a recorded request to stop is never lost,
+and from the log alone no teaching move follows it)."""
 import copy, random, sys, time
 from lesson_model import *
 W_SPEC = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
@@ -108,6 +111,9 @@ def check(s, before, cmd, ev, hist):
                 need(e["mv"] in ("Confirm", "Reveal") and openq is not None and openq["o"] == o, "TUT-I6(a)", f"{o} said before resolution by {e['mv']}")
         if openq is not None and openq["kind"] == "Check" and p["item"][openq["o"]] in T:
             need(e["mv"] in ("Confirm", "Reveal"), "TUT-I6(b)", "check target said while open")
+        if e["mv"] == "Ask":   # (b) as amended: the Ask that opens a Check question is judged against its word too
+            k, o, _ = p["steps"][before.cursor]
+            need(not (k == "Check" and p["item"][o] in T), "TUT-I6(b)", "the Ask of a Check says the word it asks for")
     # update independent history trackers
     for e in ev:
         if e["e"] == "MoveCommitted" and e["mv"] == "Ask":
@@ -118,6 +124,10 @@ def check(s, before, cmd, ev, hist):
             hist["open_q"] = None
     need(s.introduced == hist["resolved_elicit"], "S6.1", "introduced != resolved elicits")
     if s.q is not None and s.q["kind"] == "Elicit": need(s.q["o"] not in s.introduced, "S6.2", "elicit q on introduced word")
+    # S6.4: the word of the question that is open, or that the lesson is about to ask, is concealed (for an Elicit it always was)
+    if s.q is not None: need(p["item"][s.q["o"]] in concealed(s), "S6.4", "the open question's word is not concealed")
+    if s.phase == ("Ready",) and s.cursor < m and p["steps"][s.cursor][0] in GRADED:
+        need(p["item"][p["steps"][s.cursor][1]] in concealed(s), "S6.4", "the word of the question about to be asked is not concealed")
     # ---------- TUT-I7
     indep = {e["o"] for e in log if e["e"] == "QuestionResolved" and e["kind"] == "Check" and e["outcome"] == ("Correct", 0)
              and e.get("grade") == "Confident"}
@@ -153,6 +163,12 @@ def check(s, before, cmd, ev, hist):
     if s.stopRequested or s.active >= p["B"] - p["Wr"]: hist["exhausted"] = True
     if before.stopRequested or before.status in ("Active", "Paused") and before.active >= p["B"] - p["Wr"]:
         for e in mvs: need(e["mv"] in CLOSE, "TUT-I9", "move after exhaustion not closing")
+    # ---------- S9.4 a recorded request to stop is never lost; and from the log alone, no teaching move follows one
+    if hist["stopped"]:
+        for e in mvs: need(e["mv"] in CLOSE, "TUT-I9", f"{e['mv']} after a request to stop")
+    for e in ev:
+        if e["e"] == "ResponseRecorded" and e["c"] == "StopRequest": hist["stopped"] = True
+    if hist["stopped"]: need(s.stopRequested, "S9.4", "a recorded request to stop is lost")
     # ---------- S9.3 active accounting (independent of the code's `active`)
     if ev and cmd["t"] != "Resume" and before.status != "Paused": hist["active"] += cmd["now"] - before.lastNow
     need(s.active == hist["active"], "S9.3", f"active {s.active} != accounted {hist['active']}")
@@ -222,7 +238,7 @@ def main(sessions, steps, seed):
         if not WF(plan): continue
         s = Session(plan, 0); s.applied.add("start"); s.seq = 1
         s.log.append(dict(e="SessionStarted", cmd="start"))
-        hist = dict(resolved_elicit=set(), open_q=None, exhausted=False, unsafe=False, active=0, frus=0)
+        hist = dict(resolved_elicit=set(), open_q=None, exhausted=False, unsafe=False, stopped=False, active=0, frus=0)
         cmds = []
         closed_steps = 0
         for n in range(steps):

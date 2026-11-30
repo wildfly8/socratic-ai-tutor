@@ -1,6 +1,6 @@
 --- a/src/arkacademy/evaluation/domain/capability.py
 +++ b/src/arkacademy/evaluation/domain/capability.py
-@@ -225,7 +225,7 @@
+@@ -226,7 +226,7 @@
          if isinstance(command, RecordItem):
              return self._record(command)
          missing = {item for item, _ in self.manifest} - {r.item_id for r in self.results}

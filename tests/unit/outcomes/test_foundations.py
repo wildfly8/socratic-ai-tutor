@@ -11,7 +11,7 @@ from fractions import Fraction
 
 import pytest
 
-from arkacademy.outcomes.domain.canonical import canonical, digest, sha256_hex, to_jsonable
+from arkacademy.outcomes.domain.canonical import _text, canonical, digest, sha256_hex, to_jsonable
 from arkacademy.outcomes.domain.draft_protocol import draft_schedule
 from arkacademy.outcomes.domain.owner import OwnerAction, OwnerWord, reference_for
 from arkacademy.outcomes.domain.schedule import AssessmentKind, DateWindow
@@ -43,6 +43,14 @@ class Outer:
 def test_the_canonical_text_is_sorted_compact_utf8_json() -> None:
     assert canonical({"b": [1, "x"], "a": None}) == '{"a":null,"b":[1,"x"]}'
     assert canonical("용감") == '"용감"'  # not escaped: UTF-8
+
+
+def test_the_text_writer_refuses_nan_and_infinity_by_itself() -> None:
+    """Defence in depth: `to_jsonable` refuses every float, and the writer that follows it would still refuse one that got past."""
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            _text(bad)
+    assert _text({"b": ["é", 1], "a": None}) == '{"a":null,"b":["é",1]}'
 
 
 def test_the_hash_is_sha256_of_the_canonical_text() -> None:

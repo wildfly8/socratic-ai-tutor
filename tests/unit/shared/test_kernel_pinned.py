@@ -104,7 +104,7 @@ def test_a_clock_starts_at_a_utc_time_and_says_so() -> None:
 def test_a_rejection_code_is_letters_digits_underscores_and_hyphens() -> None:
     for code in ("unknown_item", "not-allowed", "a1", "x_y-z"):
         assert Rejection(code).code == code
-    for bad in ("", "has space", "dot.ted", "a b_c", "semi;colon"):
+    for bad in ("", "has space", "dot.ted", "a b_c", "semi;colon", "_", "-", "_-_"):  # separators alone are not a word
         refused(lambda bad=bad: Rejection(bad), "a rejection code is a short identifier")
 
 
@@ -223,6 +223,13 @@ def test_an_envelope_is_json_in_sorted_compact_form_with_the_words_as_written() 
         '"type":"Spoke@v2"}'
     )
     assert EventEnvelope.from_json(text) == envelope(data={"z": "사과", "a": [1, {"b": None}]}, type="Spoke", version=2, seq=3, event_id="e-1", stream_id="s-1")
+
+
+def test_an_envelope_whose_data_was_changed_after_it_was_made_to_hold_a_non_number_cannot_be_written() -> None:
+    made = envelope(data={"x": 1.5})
+    made.data["x"] = float("nan")  # the dict is the caller's to change; the writer does not trust it
+    with pytest.raises(ValueError, match="Out of range float values are not JSON compliant"):
+        made.to_json()
 
 
 def test_an_envelope_read_back_is_in_utc_whatever_the_machine_says_the_local_time_is(monkeypatch: pytest.MonkeyPatch) -> None:

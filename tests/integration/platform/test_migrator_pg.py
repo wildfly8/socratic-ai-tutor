@@ -68,7 +68,7 @@ def test_a_migration_that_changed_after_it_was_applied_is_refused(pg_database) -
             await migrate(files, PgMigrationStore(connection))
             edited = MigrationFile.make("platform", "0001_platform.sql", files[0].sql + "\n-- an edit after the fact\n")
             with pytest.raises(MigrationRefused) as raised:
-                await migrate([edited], PgMigrationStore(connection))
+                await migrate([edited, *files[1:]], PgMigrationStore(connection))
             assert raised.value.codes == ("changed:platform:1",)
         finally:
             await connection.close()
@@ -161,7 +161,7 @@ def test_two_migrators_never_run_at_once(pg_database) -> None:
                 await asyncio.sleep(0.6)
                 assert not task.done()  # it waits for the lock the first one holds
             report = await asyncio.wait_for(task, 10)
-            assert len(report.applied) == 1
+            assert len(report.applied) == len(files)
         finally:
             await holder.close()
             await waiter.close()

@@ -1,7 +1,8 @@
 """The outbox relay as other contexts use it (specs/009-platform FR-PLT-10, PLT-D8): the row a handler receives, the handler's
 interface, and the two ways a handler tells the relay that it failed.
 
-A context writes its events to its own outbox table in the transaction of the change they announce (`outbox_ddl` is the table),
+A context writes its events to its own outbox table in the transaction of the change they announce (`outbox_ddl` is the table and
+`outbox_grants` what the application's role, in whose process the relay runs, may do with it),
 and registers one handler per topic it consumes. The relay hands each row to each handler of its topic **at least once**: a crash, a
 timeout or a lost acknowledgement means the handler sees the row again, so a handler must be idempotent, keyed by `row.source` and
 `row.row_id`, or by an event id in the payload (`002` LRN-P1: set semantics; `005` SAF-P1: one incident per source event).
@@ -18,9 +19,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy, is_code, outbox_ddl
+from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy, is_code, outbox_ddl, outbox_grants
 
-__all__ = ["GiveUp", "OutboxHandler", "OutboxRow", "OutboxSource", "RetryLater", "RetryPolicy", "outbox_ddl"]
+__all__ = ["GiveUp", "OutboxHandler", "OutboxRow", "OutboxSource", "RetryLater", "RetryPolicy", "outbox_ddl", "outbox_grants"]
 
 
 @dataclass(frozen=True)

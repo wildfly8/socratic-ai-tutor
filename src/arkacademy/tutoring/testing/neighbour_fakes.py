@@ -93,6 +93,11 @@ class FakeChildGate:
     def acknowledge_safety(self, child_id: str) -> None:
         gate = self.gate(child_id)
         gate.blocks = frozenset()
+        self.log.append(("block_cleared", child_id, ""))
+
+    def leases(self) -> dict[str, str]:
+        """The lease each child holds now (a lesson that started and has not closed)."""
+        return {child: gate.lease for child, gate in sorted(self._gates.items()) if gate.lease is not None}
 
     # --- the port ---------------------------------------------------------------------------------------------------------------
 
@@ -137,9 +142,9 @@ class FakeChildGate:
 
         def take() -> None:
             gate.lease, gate.reserved_s = session_id, budget
+            self.log.append(("start_granted", child_id, f"{budget}"))
 
         self._later(tx, take)
-        self.log.append(("start_granted", child_id, f"{budget}"))
         return GateGrant(session_id, self._today, budget, gate.epoch, self._token(tx, child_id))
 
     def check_for_commit(self, tx: Tx, child_id: str, session_id: str, consent_epoch_at_start: int) -> GateToken | GateRefusal:
@@ -168,9 +173,9 @@ class FakeChildGate:
 
         def block() -> None:
             gate.blocks = gate.blocks | {cause_event_id}
+            self.log.append(("safety_block", child_id, cause_event_id))
 
         self._later(tx, block)
-        self.log.append(("safety_block", child_id, cause_event_id))
         return None
 
     def release(self, tx: Tx, child_id: str, session_id: str, used_s: int) -> GateRefusal | None:
@@ -183,9 +188,9 @@ class FakeChildGate:
             if gate.lease == session_id:
                 gate.used_today_s += min(used_s, gate.reserved_s)
                 gate.lease, gate.reserved_s = None, 0
+                self.log.append(("released", child_id, f"{used_s}"))
 
         self._later(tx, free)
-        self.log.append(("released", child_id, f"{used_s}"))
         return None
 
     def token(self, tx: Tx, child_id: str) -> GateToken:

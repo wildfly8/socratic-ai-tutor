@@ -174,6 +174,13 @@ def tut_i2(view: LogView) -> list[Violation]:
 # --- TUT-I3: one open question, attribution ---------------------------------------------------------------------------
 
 
+def prompt_qid(prompt: SessionEvent) -> Any:
+    """The question a prompt belongs to, which is the `qid` the response to it carries (TUT-I3 (b); 001 data-model section 7, clarified
+    TUT-2026-11-29). A `Reveal` names the question it resolves, but the invitation it leaves, to say the word back (the echo), is a prompt of
+    no question, because the move itself resolved it."""
+    return None if prompt.move == "Reveal" else prompt.payload.get("qid")
+
+
 def tut_i3(view: LogView) -> list[Violation]:
     out: list[Violation] = []
     last_prompt: SessionEvent | None = None
@@ -190,8 +197,9 @@ def tut_i3(view: LogView) -> list[Violation]:
         elif e.type == "ResponseRecorded":
             if last_prompt is None or e.payload.get("pid") != last_prompt.payload.get("pid"):
                 out.append(violation("TUT-I3", i, "response_to_another_prompt"))
-            elif e.payload.get("qid") != last_prompt.payload.get("qid"):
-                out.append(violation("TUT-I3", i, "response_qid_is_not_the_prompts"))
+            elif e.payload.get("qid") != prompt_qid(last_prompt):
+                out.append(violation("TUT-I3", i, "echo_after_a_reveal_names_a_question" if last_prompt.move == "Reveal"
+                                     else "response_qid_is_not_the_prompts"))
             last_response = e
         elif e.type == "QuestionResolved":
             if e.payload.get("outcome") in ("Correct", "Revealed") and (last_response is None or last_response.payload.get("qid") != e.payload.get("qid")):

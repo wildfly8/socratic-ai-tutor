@@ -90,7 +90,36 @@ the `research` scope; no real child data anywhere (synthetic learners, cohorts a
 
 ## As built and measurements (newest first)
 
-*(OUT-2026-11-29; the measurements are in the first entry below, which is written when the mutation run ends.)*
+- **2026-11-29** (OUT-2026-11-29 b), the build continued, completed and measured. *Code added to what the first build (next entry) had:* the stream scans that read a session
+  only for the child it names (`sessions_of`) and the refusal of a session id with a colon; the pinned version's entries of `003` in `build_items` (OUT-D29); the lock's completeness
+  (`RULE_ENDPOINTS`, `eligibility_invalid`, `assessment_invalid`, `price_invalid`, `rule_invalid`, `teaching_window_length`: OUT-D28); `EndKind.of_lifecycle`; the lifecycle decoder
+  reading a step's `objective`; one `scope_of` and `check_scope` in `application/ports.py` that both stores obey (a child's stream names its child, as the migration's CHECK demands); the
+  adapters `adapters/evaluation.py` (`007`'s `RunReport`, `CapabilityRow` and `ReviewSummary` as this context's verdict, capability report, review rows and critical failures) and
+  `adapters/family.py` (`OutcomesPurgeTarget`, this context's entry in `004`'s deletion manifest, refusing unless the gate says `Deleted`); simplifications that remove dead branches
+  (the delay-window job asks for the open lessons and nothing older and no longer asks twice whether there is a register, the guards ask for the locked hash and not also for the
+  draft status, the cost per completed lesson always exists, the decision's numbers are sorted by their unique names and no key). *Tests:* **627 tests** in
+  `tests/{unit,property,integration,contract}/outcomes` (366 unit, 41 property, 121 integration, 99 contract; 453 before), 164 of them marked as evidence
+  (OUT-I1 22, OUT-I2 30, OUT-I3 25, OUT-I4 23, OUT-I5 32, OUT-P1 32); the property tests pass at the CI profile (500 examples); 30 of the integration tests run against
+  a real PostgreSQL 16 server (the migration, the stores, the races of an enrollment and an administration against a lesson start and the window job); the lifecycle fixtures are 30
+  (12 written from `001`'s document, 6 recorded with `001`'s real encoder and 12 derived from them); branch coverage of `src/arkacademy/outcomes` and `analysis/` by the tests that
+  are not property tests: 3,049 statements and 836 branches, every one covered (100 %), 586 tests in 35 seconds. *Curated mutants* (`tools/run_mutants.py --only <ID>` for each of the six invariants): all 17 are KILLED by their own invariant's tests (`OUT-P1/mu-3` was written again after the
+  window job was simplified). *Mutation testing* (`tools/run_mutmut.py outcomes --max-children 2`, 5,103 mutants): **domain 3,332 of 3,336 mutants detected, 99.9 %**, **application 1,735 of 1,767 detected, 98.2 %** (targets 90 % and 80 %);
+  the 36 survivors (4 in the domain, 32 in the application) are all equivalent mutants, each with its reason: 20 replace the type that `typing.cast` is given, which it ignores at run time; 6 pass no protocol to `decide` for `Withdraw` and `Complete`, which never read it (a family can always leave, and a delayed test that has ended always completes); 2 are `optional=None` for `optional=False` in `_ref_ids` (both false); 2 are the encoding of the files that `decision_service._code_digest` reads, `None` (UTF-8 on this machine) and `"UTF-8"` (an alias); `exposure = ""` where only the delayed test reads the exposure; `completed = None` where `if completed` reads it; in the domain, `ensure_ascii=None` and `allow_nan=None` for the `False` of the canonical text (both false), `"UTF-8"` for `"utf-8"`, and the explicit `False` of an `Amendment`'s flag, which is the field's default. Every other survivor of the runs before was killed by a test or by removing the code it mutated (a
+  branch that could not be reached, a guard that said what another said); the tests that mutation testing asked for are listed in the History entry of the same date, item (10).
+  *Defects found against the neighbours' real code and by review, each with a test*: History of the same date (the colon in a child id, the version of an assessed word, the lock's
+  completeness, the step of `001`'s plan, the missing manifest entry of the deletion, the two sets that `003` does not publish, the pause that no context specifies). *Not built*: as
+  in spec.md section 3 and tasks.md (the `web/` screens, `HeldOutPort` over PostgreSQL for `001`, the real `LessonIndex`, `LessonControl`, `ExpressiveMatcher`, `ChildGateReader`,
+  `ExternalFacts` and `CostExports`, the container image and the Parquet export, the mixed model, the blind-review workflow, the scheduler, the owner's console, the pause, T039, T090,
+  T091). `analysis/` is measured by its tests and its coverage, not by `mutmut`, which `tools/run_mutmut.py` runs on `src/arkacademy/<context>` only. Measured on a shared machine; the property tests ran at the CI profile and the mutation runs use the `mutants`
+  profile (200 examples, derandomized). To repeat: `HYPOTHESIS_PROFILE=ci PYTHONPATH=src .venv/bin/python -m pytest -q tests/{unit,property,integration,contract}/outcomes`,
+  `python3 tools/run_mutants.py --python .venv/bin/python --only OUT-I1` (and `OUT-I2` to `OUT-I5`, `OUT-P1`), `python3 tools/run_mutmut.py outcomes --python .venv/bin/python --max-children 2 --show`.
+- **2026-11-29** (OUT-2026-11-29), the first build, test first: the domain (`canonical`, `owner`, `words`, `schedule`, `protocol`, `draft_protocol`, `enrollment`, `assessment`,
+  `exposure`, `held_out`, `survey`, `metrics`, `rows`, `snapshot`, `decision`, `offer`, `cost`: event-sourced aggregates with `decide`, `evolve` and `fold`, and pure functions), the
+  application (the services of the protocol, the enrollment, the assessment, the surveys, the offers, the snapshot and the decision, `HeldOutService`, `ExposureConsumer`,
+  `DelayWindowJob`, the evidence package, the ports), the adapters (the in-memory store, the PostgreSQL store over asyncpg with its codec and migration `0001_outcomes.sql`, the
+  pinned analysis), `outcomes.contracts` (`HeldOutPort`) and `analysis/` (SplitMix64, the bootstrap and the endpoints, standard library only, exact arithmetic); 453 tests of the four
+  kinds, the property tests with `pt-init`, `pt-step` and `pt-trace` for each invariant, and the 17 curated mutants of OUT-I1 to OUT-P1, all killed. That build did not record
+  mutation scores: the entry above does.
 
 ## Complexity tracking
 

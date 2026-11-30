@@ -259,6 +259,10 @@ def test_korean_text_is_sent_as_it_is_and_a_custom_base_url_is_joined() -> None:
     assert "사과를 먹었어요".encode() in wire.body and wire.url == "http://127.0.0.1:8080/v1/messages"
 
 
+def test_only_slashes_are_taken_off_the_end_of_a_base_url() -> None:
+    assert build_wire(OPUS, request(), base_url="https://example.test/proxyX//").url == "https://example.test/proxyX/v1/messages"
+
+
 @pytest.mark.parametrize(("base", "host"), [(BASE_URL, HOST), ("http://127.0.0.1:8080", "127.0.0.1"), ("https://example.test/v1", "example.test"), ("http://localhost", "localhost")])
 def test_the_host_a_base_url_sends_to(base: str, host: str) -> None:
     assert host_of(base) == host

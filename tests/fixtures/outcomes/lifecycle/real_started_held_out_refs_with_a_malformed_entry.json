@@ -108,12 +108,14 @@
             "conceals": false,
             "kind": "Narrate",
             "l1": null,
+            "o": null,
             "objective": null
           },
           {
             "conceals": false,
             "kind": "Elicit",
             "l1": null,
+            "o": "w-00@1",
             "objective": {
               "item_id": "w-00",
               "version": 1
@@ -123,6 +125,7 @@
             "conceals": false,
             "kind": "Check",
             "l1": null,
+            "o": "w-01@1",
             "objective": {
               "item_id": "w-01",
               "version": 1
@@ -132,6 +135,7 @@
             "conceals": true,
             "kind": "Narrate",
             "l1": null,
+            "o": "w-06@1",
             "objective": {
               "item_id": "w-06",
               "version": 1
@@ -141,6 +145,7 @@
             "conceals": false,
             "kind": "Elicit",
             "l1": null,
+            "o": "w-06@1",
             "objective": {
               "item_id": "w-06",
               "version": 1
@@ -150,6 +155,7 @@
             "conceals": false,
             "kind": "Recap",
             "l1": null,
+            "o": null,
             "objective": null
           }
         ]

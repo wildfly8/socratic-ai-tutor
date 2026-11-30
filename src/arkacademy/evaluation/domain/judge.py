@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from arkacademy.shared.ids import require_id
+from arkacademy.shared.ids import is_valid_id
 from arkacademy.shared.result import Rejection
 
 from .canonical import content_hash
@@ -156,9 +156,7 @@ class CalibrationLog:
             return Rejection("bad_kappa", "kappa lies in [-1, 1]")
         if command.safety_recall is not None and (not _is_number(command.safety_recall) or not 0.0 <= command.safety_recall <= 1.0):
             return Rejection("bad_recall", "recall lies in [0, 1] or is not measured")
-        try:
-            require_id(command.set_hash, "a set hash")
-        except ValueError:
+        if not is_valid_id(command.set_hash):
             return Rejection("bad_set", "the labelled set is named by its hash")
         entry = Calibration(self.config_hash, command.config.criterion, command.set_hash, command.n, float(command.qwk),
                             None if command.safety_recall is None else float(command.safety_recall), command.now,

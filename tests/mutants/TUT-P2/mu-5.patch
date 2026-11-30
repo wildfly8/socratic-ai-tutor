@@ -1,0 +1,12 @@
+--- a/src/arkacademy/tutoring/application/runner.py
++++ b/src/arkacademy/tutoring/application/runner.py
+@@ -575,6 +575,9 @@
+             self._d.observer.fenced(None)
+             return RunResult(FENCED)
+         event = next((s for s in stored if s.event_id == committed.event_id), None)
++        if event is not None and turn.draft is not None:  # MUTANT: speaks its own draft, under a verdict that matches it
++            own = replace(event.event.verdict, text_hash=sha256(turn.draft.text))
++            event = replace(event, event=replace(event.event, text=turn.draft.text, verdict=own))
+         if event is not None:
+             with suppress(NotSpeakable):  # a policy revoked since the commit: nothing is said that the guard no longer stands behind
+                 self._d.speech.speak(SpeakableUtterance.from_committed(event, self._d.revoked.revoked()))

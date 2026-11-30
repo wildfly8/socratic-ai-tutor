@@ -66,7 +66,7 @@ class DelayWindowJob:
             log = list(await tx.read(stream))
             register = E.fold(log)
             enrollment = None if register is None else register.of(child_id)
-            if protocol is None or register is None or enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:
+            if protocol is None or enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:  # no register has no enrollment
                 return WindowResult(child_id, WindowStatus.SKIPPED)
             if enrollment.window_opened_at is not None:
                 return WindowResult(child_id, WindowStatus.ALREADY_OPEN)

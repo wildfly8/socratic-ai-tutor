@@ -1,6 +1,6 @@
 # Context: Platform
 
-**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-30 (PLT-2026-11-30: the lists of exemptions are empty, mutation tests; PLT-2026-11-29 b: the dead-letter command, the gate's mutation targets, the workflows' guards and the checks against the published documents; PLT-2026-11-29: the platform's first build, its gate and the evidence of PLT-P1 and PLT-P2)
+**Spec**: `specs/009-platform` · **Code**: PLT · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-30 (PLT-2026-11-30 c: the cost export and the scheduled jobs; PLT-2026-11-30 b: the application's grants on the platform's tables, the `deep` profile; PLT-2026-11-30: the lists of exemptions are empty, mutation tests; PLT-2026-11-29 b: the dead-letter command, the gate's mutation targets, the workflows' guards and the checks against the published documents; PLT-2026-11-29: the platform's first build, its gate and the evidence of PLT-P1 and PLT-P2)
 
 ## 1. Boundary
 
@@ -12,7 +12,7 @@
   tools (`tools/check_invariants.py`, the mutation gate, the curated-mutant runner, the formal-model runner); import
   contracts; container images (API with the turn-graph workers, voice gateway, jobs); environments (dev, staging, pilot);
   the deploy job and its release-gate check (EVL-P1); secrets; PostgreSQL operations, backups and per-context migrations;
-  the in-process outbox relay; the model gateway; telemetry (OpenTelemetry SDK, collector, backend); the shared kernel
+  the in-process outbox relay; scheduled jobs (PLT-D26); the model gateway; telemetry (OpenTelemetry SDK, collector, backend); the shared kernel
   `arkacademy.shared` (ids, clock, event envelope, result types; `lexicon` with semantics owned by `003`); the web build;
   learner isolation (scopes, row-level security, the canary harness, PLT-P2); the processor registry (built here,
   semantics owned by `004-family`, FAM-P2); hosting in Korea and the inference geography of model calls; cost accounting
@@ -59,8 +59,8 @@ results, child-data types whose `repr` names a type and a size and never the con
 `src/arkacademy/platform/{domain,application,adapters,contracts}` and the `model_gateway` façade (PLT-D18): telemetry with its allow-list by
 shape, error summaries without locals, the collector's configuration rendered from the same registries and the startup validation of
 payload-capturing integrations (PLT-D19); the migrator, the lint of row-level security, the role bootstrap and the role-DDL check
-(PLT-D16, PLT-D17), with no exemption left: every context's real migrations apply as they are; the outbox relay (PLT-D20) and the operator's command for its dead letters (PLT-D23); the model gateway on the Messages API without an SDK, with record and replay and a cost
-ledger (PLT-D21); the processor registry and its startup check; the scope helpers with the reference models of a repository and a cache;
+(PLT-D16, PLT-D17), with no exemption left: every context's real migrations apply as they are; the outbox relay (PLT-D20) and the operator's command for its dead letters (PLT-D23); the application's grants on the platform's own tables (PLT-D24); the model gateway on the Messages API without an SDK, with record and replay and a cost
+ledger (PLT-D21), the ledger's hand-over to the database by the hour and the cost export that `008-outcomes` reads, with the figures entered from invoices (PLT-D25); scheduled jobs run once per slot across processes, with their history and an operator's command (PLT-D26); the processor registry and its startup check; the scope helpers with the reference models of a repository and a cache;
 `tools/gate.py` and the three workflows (PLT-D22); and the evidence of PLT-P1 and PLT-P2: two property suites, eight curated mutants,
 integration tests on a real PostgreSQL 16 connected as a role that does not bypass row-level security. The tools of the evidence standard
 are `tools/check_invariants.py`, `tools/run_mutants.py` and `tools/run_mutmut.py` (FR-PLT-3).
@@ -68,9 +68,9 @@ are `tools/check_invariants.py`, `tools/run_mutants.py` and `tools/run_mutmut.py
 **Not built** (each is a task or a question below): the compose file for development (T002: no Docker in the development sandbox); the
 collector's configuration as a file under `infra/` and the canary audit through a real collector (T013, T020: the configuration is rendered
 and checked, and its effect is simulated from it, never run); the OpenTelemetry SDK exporter adapter (T013); the environments, the deploy
-job, backups and the web licence check (T040 to T043; PLT-Q1); cost exports (T090: the ledger exists, the export does not); the formal
-runner (T032: Apalache and TLC need containers); the golden scenarios of the gate and the nightly (007's runner); the `deep` Hypothesis profile
-(it is registered in `tests/conftest.py`, which the platform does not own: T048); the import contracts that FR-PLT-4 names and `.importlinter`
+job, backups and the web licence check (T040 to T043; PLT-Q1); the composition root that starts the relay, the scheduler with the contexts' jobs and
+the usage recorder (T053: it belongs to no context yet); a role for the nightly audits (T051, PLT-Q11); the formal runner (T032: Apalache and TLC need
+containers); the golden scenarios of the gate and the nightly (007's runner); the import contracts that FR-PLT-4 names and `.importlinter`
 (not the platform's) lacks (T005: what is left is a decision).
 
 ### User scenarios and acceptance
@@ -132,10 +132,16 @@ runner (T032: Apalache and TLC need containers); the golden scenarios of the gat
 - **FR-PLT-12**: the processor registry: content-addressed entries in reviewed migrations; each outbound adapter configured
   with one entry and checked at startup against its endpoint and region (`004` FAM-P2, PLT-D13).
 - **FR-PLT-13**: cost accounting: model, speech, notification and infrastructure cost per route, processor and active
-  learner-month, exported for `008` SC-OUT-9 (PLT-D14).
+  learner-month, exported for `008` SC-OUT-9 (PLT-D14). As built (PLT-D25): the platform exports the cost lines by local day, route, processor and
+  category in integer micro-dollars (`CostExport`); the model's are measured by the gateway and stored by the hour, the others are entered from the
+  providers' invoices; the division by active learner-months is `008`'s (OUT-D18), because the platform does not know who is active.
 - **FR-PLT-14**: partner adapter conventions: an anti-corruption layer per partner, contract tests on recorded fixtures, a
   timeout and a typed failure, a domain fallback or a disclosed alternative vendor, a configuration hash reported on every
   call, and a capability benchmark before any child-path use (`007` EVL-I6, PLT-D15).
+- **FR-PLT-15**: scheduled jobs: a context exposes `Job`s (a code name, a schedule that is every n seconds, daily or weekly at a wall-clock time in a
+  named zone, an idempotent async body); the platform runs each once per slot across every process that serves them, tries a failed attempt again,
+  cuts it off at its timeout, takes over a run whose process died, keeps the history of the runs and lets an operator read it and put a given-up run
+  back (PLT-D26).
 
 ### Aggregates and invariants
 
@@ -174,6 +180,9 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 | PLT-D21 | The model gateway calls the Messages API over `httpx` and not through the Anthropic SDK. It builds the request as deterministic bytes (`inference_geo: "us"` per PLT-D11, the pinned API version, no sampling parameters, structured output through `output_config`, server-side `fallbacks` with their beta header on Opus routes only); it turns every answer into a `ModelReply` or a typed `ModelFailure` (a refusal is an HTTP 200 with `stop_reason: refusal`); it takes the credentials from `ANTHROPIC_API_KEY` by name; it sends nothing without a permit from the guardian's disclosure (FAM-P2) and a registry entry that matches the route's endpoint and region; it logs nothing of a request or a reply and keeps a cost ledger per route and processor. Record and replay are keyed by a hash of the request and never store the prompt (amends FR-PLT-5, PLT-2026-11-29) | An SDK retries, logs and may capture payloads on its own, adds a dependency closure and hides the headers the owner's decisions need. The wire format is small, documented and testable against fixtures. PLT-D4 holds: this is still the only path to a model |
 | PLT-D22 | The change gate is `python3 tools/gate.py`: ruff, mypy, the import contracts, `tools/check_invariants.py` in both modes, the tools' own tests, every test with the CI profile on a real PostgreSQL 16 (a run that skipped the integration tests for want of it fails), the curated mutants of the contexts the change touches, and with `--mutation` mutmut on them. CI runs it as it is. Lint findings that predate the gate are recorded per directory in `pyproject.toml` and may only go down; the platform and the shared kernel allow none. Mutation is measured on the packages whose own code or tests changed (a context, or the shared kernel), one run each, because a package that does well must not hide one that does not; a change to what every context uses (the tools, `pyproject.toml`, the test support) moves no package's score and leaves it to the nightly run. The release workflow checks the evaluation context's verdict and nothing else: it builds, deploys and names no environment (T041 is separate), it fails closed while the verdict's signature cannot be verified (PLT-Q6), and it fails a run that accepts an unsigned verdict unless the repository's owner started it (added PLT-2026-11-29; amended PLT-2026-11-29 b) | One command for the developer and for CI. A gate introduced after the code cannot fail on code written before it, and must not let it grow. The first design measured mutation on every context whenever the kernel or the tools changed, which is hours of work that a change to the tools cannot move; a skip for a server that would not start (`initdb failed`) was not counted as a skipped integration test, and a mutation job without PostgreSQL scores the integration tests' kills as survivors |
 | PLT-D23 | Dead letters are put back by an operator's command and never by the relay (`python -m arkacademy.platform.adapters.outbox_admin`: `dead [--source S]`, `requeue --source S (--row R [--handler H] \| --all)`). What is dead now is a delivery whose state is `dead`, shown with its latest burial (the history of burials stays); putting it back makes it `pending` and due at once with one attempt, so that the handler is called again with `attempt` 2, and opens the context's outbox row again, in one transaction that locks the context's row first and the delivery's state second, in the relay's own order, so that the two cannot deadlock. A request names a row or says `--all` for one table, never neither. It prints ids, names, codes and counts, never a payload, and shows times in Pacific time (added PLT-2026-11-29 b) | The relay buries a delivery and keeps its payload in the context's own row (PLT-D20); without a way back, a handler fixed after an outage leaves its rows lost for good. A requeue by the relay itself would deliver again what a person has not looked at |
+| PLT-D24 | The platform's own tables are used by one role, the application's: `0002_platform_grants.sql` grants `arkacademy_app` `SELECT, INSERT, UPDATE` on `public.outbox_deliveries`, `SELECT, INSERT` on `public.outbox_dead_letters` (and `USAGE` on its sequence) and `SELECT` on `public.processor_registry`, and no other role anything on them; the migrator's history, `schema_migrations`, is nobody's but the owner's. The relay, the operator's command for the dead letters and the registry's loader run in the API process (PLT-D1) as that role, so **the relay has no role of its own**: the standard outbox table has no child column, so no policy, and the application may only insert a row and change its `done_at` (`outbox_grants(schema)` writes those three grants for a context's migration). An entry of the registry is added and `active` changed only by a reviewed migration run as the owner (PLT-D13). A role for the nightly audits that read across children is a proposal (PLT-Q11) (added PLT-2026-11-30) | The first migration granted nothing, which works for the schema owner that every other test connects as and for no deployment: the first relay pass would have failed with `permission denied for table outbox_deliveries`, which connecting the relay, the command and the loader as `arkacademy_app` on every context's real migrations showed. A second role for the relay would need a policy that opens every context's rows to it, which PLT-D17 lets only a reader or a deleter have; an outbox that names no child needs none |
+| PLT-D25 | The cost export is read from the database, and the gateway's ledger is what fills it. The ledger counts every call, failed ones included, under (hour at UTC, route, model, processor) and hands over what it counted since the last hand-over (`drain`, `restore`; a lock makes both whole across threads); `UsageRecorder.flush` adds the hand-over to `public.model_usage` (several processes write one table) and puts it back if the store fails or the flush is cancelled, and runs every minute and once more as the process stops (it is per-process work, not a job); what a dying process had counted and not yet stored is the only loss, and the invoices are what the export is reconciled with. A day's cost is the sum of the hours that start in that day *in the zone asked for* (Korea's by default: the days of the pilot's families, at UTC+9; exact for a zone whose offset is whole hours), so that the same rows answer for any zone. The export (`CostExport.lines`, `CostLine`: day, route, processor, category, micro-dollars, the shape of `008`'s `CostRow`) has the model's measured lines, with no line for a zero cost, and the figures that an operator enters from an invoice for what the gateway cannot measure (`costs_admin enter --usd`: one per day, route, processor and category, replaced by a corrected one; the category `model` is refused). A reply of a model with no price is in no line and is counted (`unpriced_calls`), never as zero; `costs_admin lines` says which of the product's variable categories (model, speech, infrastructure) have no line yet. A name that no table can hold is tidied or filed as `unknown`, so that counting never refuses a call. No prompt, reply or child is in these tables (PLT-P1); `008`'s adapter maps a `CostLine` to its `CostRow` (added PLT-2026-11-30) | `008` SC-OUT-9 asks for cost lines by route and processor in micro-dollars and the ledger was in memory, lost with the process. Cost per lesson is `008`'s division of these lines by its own counts: attributing a call to a lesson would put a session id in a ledger of money. Speech, notification and infrastructure cost come from invoices because the gateway cannot see them; a total without them would look smaller than it is, which is why the command says what is missing |
+| PLT-D26 | Scheduled jobs are run by a scheduler that needs nothing but the database. A context exposes `Job`s; `Scheduler.serve` polls, and for each job works out the latest *slot* at or before now (`domain/schedule.py`: an interval counted from the epoch, a day or a week at a wall-clock time in a named zone; a time the clock skips is the moment it would have shown, a time it shows twice is the first) and begins that (job, slot) in `public.job_runs`, whose primary key is how processes agree that one runs it, whichever notices first. A process that was away runs the latest slot only (a body does what is due now). A failed attempt is tried again after the policy's wait (three attempts: a minute, five minutes, then given up for the slot; a body may ask for longer with `RetryLater` or give up with `GiveUp`); an attempt past the job's timeout is a failure; a cancelled attempt is put back for the next poll at once and the cancellation goes on; a run begun by a process that died is taken over when its lease (the timeout and a minute) is over, and a late finisher cannot overwrite the run that took over (attempts are compared). A run keeps names, times, a count and a code (a type's name, never a message); `jobs_admin runs` lists them in Pacific time and `jobs_admin requeue` puts the latest given-up run of a job back for one more attempt. The scheduler runs in the API process as the application's role (PLT-D24) (added PLT-2026-11-30) | `002`, `003`, `004` and `008` waited for "the platform's scheduler" (weekly reports, nightly audits, delay windows, expiring offers) and the platform had none. The hosting is not decided (PLT-Q1), so a cloud's cron cannot be assumed, and a cron that runs a command on every replica agrees on nothing and leaves nothing to read after a failure; a broker is refused by PLT-D8. A table keyed by (job, slot) is the least that works on every deployment, and it can later be triggered from outside by calling the same poll |
 
 ### Success criteria and measurements
 
@@ -208,7 +217,8 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
 - **PLT-Q7**: the prices of the cost ledger. `domain/routes.py` holds provisional list prices per million tokens and the multiplier of
   `inference_geo: "us"`; they are configuration and are replaced from the invoices before SC-PLT-7's weekly report · owner · blocks nothing.
 - **PLT-Q8**: grants and login accounts for the application. The migrations of `progress` and `outcomes` grant the application role nothing
-  yet (those of `family` and `safety` do); the logins per process and what each may do are T040's · owner with PLT-Q1 · blocks T040.
+  yet (those of `family` and `safety` do, and since 0002 the platform's own do: PLT-D24); the logins per process and what each may do are
+  T040's · owner with PLT-Q1 · blocks T040.
 - **PLT-Q9**: cross-child access by a setting or by a role. The policies of `008-outcomes` open rows to any transaction that sets
   `app.role = 'ops'`, and any statement of the application can set it; a database role cannot be claimed by SQL (PLT-D16). The lint lets
   the policy in with a notice (`setting-bypass`), the safe default that does not stop `008`; to refuse it, remove `setting-bypass` from
@@ -219,8 +229,45 @@ The platform's gates enforce the other contexts' evidence; the platform holds no
   week (`17 10 * * 1`), or by hand only (delete the `schedule` trigger; `workflow_dispatch` stays) · owner · blocks committing
   `nightly.yml` (the change gate and the release check do not wait for it).
 
+- **PLT-Q11**: a role for the nightly audits (`004` FAM-Q8's second half, `002` T036's `audit_outbox` and `audit_reports`, `004` T090's readers
+  of commit times, `003` T091): they read rows of every child, and no role of the registry is theirs (a notifier or a purge asked to read what
+  is not its job would widen its policies). The proposal is `arkacademy_auditor`, cross-child like the three others (PLT-D17 then lets a context
+  give it `SELECT` and a `FOR SELECT` policy and nothing else, never a write or a `BYPASSRLS`), added to `domain/roles.py` in the same change as
+  to `tests/pg.py`'s `APP_ROLES`, which `tests/infra/test_app_roles.py` requires to be the same list (the coordinator's file: so it waits for his
+  word). The relay's half is answered: it needs no role (PLT-D24). The safe default is no new role: an audit reads where `004` already grants
+  its notifier, or runs as the schema owner in a one-off job · coordinator, `002`, `004` · blocks nothing built.
+
+- **PLT-Q12**: who enters the figures of the providers' invoices (speech, notifications, infrastructure) and how often. The model's cost is
+  measured and exported at once; the others arrive monthly on an invoice and only a person can enter them (`costs_admin enter --usd`, PLT-D25), and a
+  cost per learner-month built without them is smaller than it is (`costs_admin lines` says which of the product's variable categories have no line
+  yet). The safe default is that nobody enters anything and the export holds the model's lines alone · owner · blocks nothing built.
+
 ## 5. History (newest first)
 
+- **2026-11-30** · PLT-2026-11-30 c the cost export and the scheduled jobs · the coordinating session's message (2026-11-30: the composition needs of the
+  other contexts, what they expect of the platform) · **Found by reading what the contexts wait for**: `002` T037, `003` T091, `004` T090 and `008`
+  T043 wait for "the platform's scheduler", which did not exist; `008` T042 for `CostExports`, of which the platform had a ledger in memory and no
+  export; `004` T048 asks for roles of the relay and of the audits. **Built** (PLT-D25, PLT-D26, FR-PLT-13 and FR-PLT-15; T052, T090): the usage
+  ledger hands its counts over by the hour, the recorder stores them and the export reads them as cost lines in micro-dollars with the invoices'
+  figures beside them; scheduled jobs run once per slot across processes with retries, timeouts, takeover of a dead run and an operator's command.
+  Tested in memory and on PostgreSQL against each other (a differential of 250 steps for four seeds on the jobs, one of three seeds on the usage),
+  as the application's role, and through both commands. **Defects found while writing them, none weakening an invariant**: the ledger was a
+  read-modify-write of a dict with no lock, which loses a count when two threads reply at once (a lock makes the counting and the hand-over whole, and a
+  test with threads that trade places every microsecond holds it); a model name the provider returns that is no code name, or a processor named with
+  a line break, would have refused every later flush and so stopped the costs for good: such names are tidied or filed as `unknown` and a call is
+  never refused for its name; the relay's code of a failure moved to `domain/outbox.py` (`failure_code`) because the scheduler uses it too, no
+  behaviour changed. **Open**: the audits' role (PLT-Q11, T051), who enters the invoices (PLT-Q12), the composition root (T053) and a shared
+  synchronous unit of work (T054) · proposed
+- **2026-11-30** · PLT-2026-11-30 b the platform's grants and the `deep` profile · the coordinating session's messages (2026-11-30: finish `009` and what the other
+  contexts expect of it; `deep` registered) · **Defect found by connecting as the application's role, none weakening an invariant**: 0001 created the
+  relay's tables and the registry and granted nothing, so that a relay, the dead-letter command and the registry's loader that run as any role
+  but the owner failed with `permission denied`; every other test of the platform connects as the schema owner, which needs no grant. PLT-D24 and
+  `0002_platform_grants.sql` grant the application's role the least the code needs and nothing to any other role; `outbox_grants(schema)` is the
+  same for a context's outbox (`004`'s real migration is the check); `tests/integration/platform/test_platform_grants.py` runs the work as the role
+  and shows what it still cannot do. The four tests that assumed one platform migration take the number from the files. FAM-Q8's first half
+  is answered (no relay role) and its second half is PLT-Q11. **`deep`** (T048): registered by the coordinator in `tests/conftest.py`; the gate's check
+  of a named profile is generic, so `--profile deep` and the nightly start, and its test reads the real file. **Mutation**: the seven survivors that
+  a test could tell apart are killed by tests (see `plan.md`); the others are equivalent by construction · proposed
 - **2026-11-30** · PLT-2026-11-30 no exemption left, a destructive gap closed and the evidence of the mutation run · the coordinating session's
   messages (2026-11-30: drop the known-gap list and the role-exemption list; lower the gate's records) · **Exemptions**: `004-family`'s migration
   locks its ten tables and `family.households`, and `005-safety`'s migration no longer creates the roles, so the migrator applies every context's

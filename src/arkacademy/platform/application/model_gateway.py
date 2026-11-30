@@ -17,14 +17,17 @@ such as the safety context's guards). Record and replay wrap either, for the pip
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import astuple, dataclass, field
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Protocol
 
 from arkacademy.family.contracts import EndpointMismatch, ProcessorEntry, entry_hash, verify_startup
 from arkacademy.platform.contracts.model import ModelPort, Permit, SyncModelPort
 from arkacademy.shared.clock import Clock
 
+from ..domain.costs import Totals, UsageDelta, clean_key, hour_bucket
 from ..domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest, request_hash
 from ..domain.recording import Recording
 from ..domain.routes import PRICES, Price, Route, cost_micro_usd
@@ -105,43 +108,54 @@ class Routes:
 # --- cost ---------------------------------------------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Totals:
-    calls: int = 0
-    failures: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cache_read_tokens: int = 0
-    cache_write_tokens: int = 0
-    cost_micro_usd: int = 0
-    unpriced_calls: int = 0  # replies of a model with no price: their cost is unknown, not zero
-
-    def __add__(self, other: Totals) -> Totals:
-        return Totals(*(a + b for a, b in zip(astuple(self), astuple(other), strict=True)))
-
-
 class UsageLedger:
     """What the calls cost, by route and model, and by processor: the figures `008` SC-OUT-9 divides by active learner-months (PLT-D14).
-    Counts and sums only; the export of them is T090."""
+    Counts and sums only. Besides the totals since the process started, the ledger keeps what has not been stored yet, by hour (`drain`
+    hands it over, `restore` takes back what a store refused): `application.costs.UsageRecorder` writes it to the database, which is where
+    the cost exports are read (PLT-D25). A lock makes the counting and the hand-over whole when calls come from several threads."""
 
     def __init__(self, prices: Mapping[str, Price] | None = None) -> None:
         self._prices = dict(PRICES if prices is None else prices)
         self._totals: dict[tuple[str, str, str], Totals] = {}
+        self._unsaved: dict[tuple[datetime, str, str, str], Totals] = {}
+        self._lock = threading.Lock()
 
-    def reply(self, reply: ModelReply, processor: str) -> int | None:
-        """Count a reply; returns its cost in micro-dollars, or None when the model has no price."""
+    def reply(self, reply: ModelReply, processor: str, at: datetime) -> int | None:
+        """Count a reply made at `at`; returns its cost in micro-dollars, or None when the model has no price."""
         u = reply.usage
         geo = reply.inference_geo or "us"
         cost = cost_micro_usd(self._prices, reply.model, geo, u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_write_tokens)
-        key = (reply.route, reply.model, processor)
-        self._totals[key] = self._totals.get(key, Totals()) + Totals(
-            1, 0, u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_write_tokens, cost or 0, 1 if cost is None else 0
+        self._count(
+            (reply.route, reply.model, processor), at,
+            Totals(1, 0, u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_write_tokens, cost or 0, 1 if cost is None else 0),
         )
         return cost
 
-    def failure(self, failure: ModelFailure, processor: str) -> None:
-        key = (failure.route, "", processor)
-        self._totals[key] = self._totals.get(key, Totals()) + Totals(calls=1, failures=1)
+    def failure(self, failure: ModelFailure, processor: str, at: datetime) -> None:
+        self._count((failure.route, "", processor), at, Totals(calls=1, failures=1))
+
+    def _count(self, key: tuple[str, str, str], at: datetime, totals: Totals) -> None:
+        route, model, processor = clean_key(*key)
+        bucket = hour_bucket(at)
+        with self._lock:
+            kept = (route, model, processor)
+            self._totals[kept] = self._totals.get(kept, Totals()) + totals
+            slot = (bucket, *kept)
+            self._unsaved[slot] = self._unsaved.get(slot, Totals()) + totals
+
+    def drain(self) -> list[UsageDelta]:
+        """What has been counted since the last drain, by hour, route, model and processor, oldest first; the ledger forgets it (the totals
+        below do not change)."""
+        with self._lock:
+            taken, self._unsaved = self._unsaved, {}
+        return [UsageDelta(bucket, route, model, processor, totals) for (bucket, route, model, processor), totals in sorted(taken.items())]
+
+    def restore(self, deltas: Iterable[UsageDelta]) -> None:
+        """Take back deltas that a store did not keep: they are handed over again with what was counted since."""
+        with self._lock:
+            for item in deltas:
+                slot = (item.bucket, item.route, item.model, item.processor)
+                self._unsaved[slot] = self._unsaved.get(slot, Totals()) + item.totals
 
     def by_route(self) -> dict[str, Totals]:
         return self._sum(lambda key: key[0])
@@ -154,7 +168,9 @@ class UsageLedger:
 
     def _sum(self, group: Callable[[tuple[str, str, str]], str]) -> dict[str, Totals]:
         out: dict[str, Totals] = {}
-        for key, totals in self._totals.items():
+        with self._lock:
+            held = list(self._totals.items())
+        for key, totals in held:
             name = group(key)
             out[name] = out.get(name, Totals()) + totals
         return out
@@ -208,9 +224,10 @@ class _Core:
 
     def _account(self, request: ModelRequest, result: ModelReply | ModelFailure, started: float) -> None:
         processor = self._processor(request.route)
-        cost = self.ledger.reply(result, processor) if isinstance(result, ModelReply) else None
+        now = self._clock.now()
+        cost = self.ledger.reply(result, processor, now) if isinstance(result, ModelReply) else None
         if isinstance(result, ModelFailure):
-            self.ledger.failure(result, processor)
+            self.ledger.failure(result, processor, now)
         t = self._telemetry
         if t is None:
             return

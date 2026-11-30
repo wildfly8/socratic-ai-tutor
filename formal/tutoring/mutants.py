@@ -1,4 +1,6 @@
-"""Curated mutants of specs/001-tutoring/invariants.md applied to the executable model: each must be killed."""
+"""Curated mutants of specs/001-tutoring/invariants.md applied to the executable model: each must be killed.
+TUT-2026-11-29: `TUT-I6/mu-6` (the amendment S6.4 removed again) and `TUT-I9/S9.4` (a mutant of the model's own: the response that
+records a request to stop forgets to raise the flag, the counterexample of the second amendment; invariants.md lists no patch for it)."""
 import importlib, io, contextlib, sys, types
 import lesson_model as base
 
@@ -25,6 +27,7 @@ MUTANTS = [
   ("TUT-I6/mu-2", 'if mv in ("Confirm", "Reveal") and s.q is not None: c = c - ', 'if s.q is not None: c = c - '),
   ("TUT-I6/mu-3", 's.q = dict(qid=e["pid"], step=s.cursor, o=o, kind=kind, hint=0, redirects=0, frus=0)',
                   's.q = dict(qid=e["pid"], step=s.cursor, o=o, kind=kind, hint=0, redirects=0, frus=0); s.introduced.add(o) if kind == "Elicit" else None'),
+  ("TUT-I6/mu-6", '    elif s.phase == ("Ready",) and s.cursor < s.m and p["steps"][s.cursor][0] in ("Elicit", "Check"): c.add(p["item"][p["steps"][s.cursor][1]])\n', ''),
   ("TUT-I7/mu-1", 'if e["kind"] == "Check" and e["hint"] == 0 and e.get("grade") == "Confident": s.learned.add(e["o"])', 'if e["kind"] == "Check" and e.get("grade") == "Confident": s.learned.add(e["o"])'),
   ("TUT-I7/mu-2", 'if e["kind"] == "Elicit": s.introduced.add(e["o"])\n                rev =', 'if e["kind"] == "Elicit": s.introduced.add(e["o"])\n                if e["kind"] == "Check": s.learned.add(e["o"])\n                rev ='),
   ("TUT-I7/mu-3", 'if e["kind"] == "Check" and e["hint"] == 0 and e.get("grade") == "Confident": s.learned.add(e["o"])', 'if e["hint"] == 0 and e.get("grade") == "Confident": s.learned.add(e["o"])'),
@@ -39,6 +42,7 @@ MUTANTS = [
   ("TUT-I9/mu-2", 's.status = "Active"; s.epoch = e["epoch"]; s.reengage = True', 's.status = "Active"; s.epoch = e["epoch"]; s.reengage = True; s.stopRequested = False'),
   ("TUT-I9/mu-3", 'if s.stopRequested or s.active >= p["B"] - p["Wr"]: return {"WrapUp"}', 'if s.stopRequested or s.active >= p["B"]: return {"WrapUp"}'),
   ("TUT-I9/mu-4", 'if cmd["t"] != "Resume" and s.status != "Paused": s.active +=', 'if cmd["t"] not in ("Resume", "Move") and s.status != "Paused": s.active +='),
+  ("TUT-I9/S9.4", 'if e["c"] == "StopRequest": s.stopRequested = True', 'if e["c"] == "StopRequest": pass'),
   ("TUT-I10/mu-1", '    if s.safetyHold: return {"SafeResponse"}\n    if s.stopRequested or s.active >= p["B"] - p["Wr"]: return {"WrapUp"}\n    if s.reengage: return {"ReEngage"}\n',
                    '    if s.stopRequested or s.active >= p["B"] - p["Wr"]: return {"WrapUp"}\n    if s.reengage: return {"ReEngage"}\n    if s.safetyHold: return {"SafeResponse"}\n'),
   ("TUT-I10/mu-2", 's.phase[1] not in ("Unsafe", "StopRequest")', 's.phase[1] not in ("StopRequest",)'),

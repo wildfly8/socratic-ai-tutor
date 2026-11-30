@@ -1,11 +1,11 @@
 --- a/src/arkacademy/evaluation/domain/capability.py
 +++ b/src/arkacademy/evaluation/domain/capability.py
-@@ -234,7 +234,7 @@
+@@ -235,7 +235,7 @@
              "expires_at": (command.now + timedelta(days=self.valid_days)).isoformat()}),)
  
      def _define(self, command: Define) -> Decision:
 -        if self.defined:
 +        if self.defined and self.verdict is not None:
              return Rejection("already_defined", "a definition is frozen when it is made; a changed one is a new benchmark")
-         try:
-             require_id(command.config.vendor, "a vendor")
+         pairs = all(isinstance(pair, tuple) and len(pair) == 2 for pair in command.manifest)  # an item and its hash
+         parts = [command.config.vendor, command.config.cfg, *(x for pair in command.manifest for x in pair)]

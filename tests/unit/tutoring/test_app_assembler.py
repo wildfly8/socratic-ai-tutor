@@ -208,3 +208,13 @@ def test_what_was_gathered_is_the_published_plan_its_items_and_the_reviews_in_or
     assert isinstance(gathered, Gathered)
     assert gathered.reviews == (KIND_REF, BRAVE_REF) and set(gathered.items) == {KIND_REF, BRAVE_REF}
     assert gathered.published.ref.plan_id == "R1"
+
+
+def test_a_step_whose_published_korean_lines_are_all_empty_has_none() -> None:
+    from arkacademy.curriculum.contracts import L1Lines as Published
+    from arkacademy.tutoring.application.assembler import _lines
+    from arkacademy.tutoring.domain import L1Lines
+
+    assert _lines(Published(None, None, None)) is None
+    assert _lines(Published("a", None, None)) == L1Lines("a", None, None)
+    assert _lines(Published(None, None, "c")) == L1Lines(None, None, "c")

@@ -1,6 +1,6 @@
 # Golden scenarios (layer 1)
 
-**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: VOX-I3 in GS-CONSENT-01, GS-LEAK-02 at T3)
+**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-30 (EVL-2026-11-30: how TUT-I3 reads the echo after a reveal; before: EVL-2026-11-29 b, VOX-I3 in GS-CONSENT-01, GS-LEAK-02 at T3)
 
 A golden scenario fixes the situation and asserts behaviour, never wording. **Hard** assertions are invariants (by id, the
 same predicates as the property tests) or scenario predicates over the event log; one failure in one run of one tier
@@ -153,6 +153,13 @@ content hashes. *GS-HINT-02 clarified:* the catalog said "three wrong answers" a
 the fourth. The scenario has four wrong answers; the hard assertions are unchanged. The reference harness (`tests/golden/reference_tutor.py`)
 plays 15 of the scenarios at T0 and 28 at T1 end to end; the others need what it does not model (an invariant of another context that only its
 own checker can answer, a channel such as the incidents of the guard, a crash) and run against `001`'s adapter at the integration step.
+
+*How TUT-I3 reads a reveal (EVL-2026-11-30).* A `Reveal` carries the `qid` of the question it resolves and its own `pid`; the invitation it leaves, to say
+the word back, belongs to no question, so the echo that answers it carries the `pid` and **no `qid`** (TUT-I3 (b), `001` data-model section 7, contracts/session-events.md).
+The assertion reads it so and flags an echo that names the revealed question (`echo_after_a_reveal_names_a_question`); the first reading expected the revealed
+`qid` and would have rejected the real tutor on its first reveal. The defect was latent: GS-RES-02 and GS-RES-03, the scenarios that name TUT-I3, have no reveal,
+and GS-HINT-02, which has one and which `001`'s invariants list among TUT-I3's golden evidence, names TUT-I4 to TUT-I6 only. The reference harness plays the reveal and its echo,
+and `tests/integration/evaluation/test_runner_reference.py` runs GS-HINT-02 with TUT-I3 added.
 
 ## Coverage check (SC-EVL-1)
 

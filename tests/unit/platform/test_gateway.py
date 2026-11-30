@@ -281,6 +281,26 @@ def test_a_model_without_a_price_is_counted_as_unpriced_not_free() -> None:
     assert haiku_ledger.total().cost_micro_usd == 1_100_000 and haiku_ledger.total().unpriced_calls == 0
 
 
+def test_the_gateway_counts_each_call_to_the_hour_its_clock_says_it_was_made_in() -> None:
+    clock = ManualClock()  # 2027-01-18 00:00 UTC
+    ledger = UsageLedger()
+    transport = ScriptedTransport(
+        WireResponse(200, message_body("a", usage={"input_tokens": 10, "output_tokens": 5, "inference_geo": "us"})),
+        WireResponse(200, message_body("b", usage={"input_tokens": 10, "output_tokens": 5, "inference_geo": "us"})),
+        WireResponse(500, b"{}"),
+    )
+    gateway = Gateway(make_routes(), transport, clock, ledger=ledger)
+    run(gateway.complete(ask(), permit=Permit()))
+    clock.advance(90 * 60)
+    run(gateway.complete(ask(), permit=Permit()))
+    run(gateway.complete(ask(), permit=Permit()))  # a failure, in the same hour as the second call
+    assert [(d.bucket.isoformat(), d.model, d.totals.calls, d.totals.failures) for d in ledger.drain()] == [
+        ("2027-01-18T00:00:00+00:00", "claude-opus-5-5", 1, 0),
+        ("2027-01-18T01:00:00+00:00", "", 1, 1),
+        ("2027-01-18T01:00:00+00:00", "claude-opus-5-5", 1, 0),
+    ]
+
+
 def test_the_ledger_adds_totals_and_starts_empty() -> None:
     assert UsageLedger().total() == Totals() and UsageLedger().by_route() == {}
     assert Totals(1, 2, 3, 4, 5, 6, 7, 8) + Totals(10, 20, 30, 40, 50, 60, 70, 80) == Totals(11, 22, 33, 44, 55, 66, 77, 88)

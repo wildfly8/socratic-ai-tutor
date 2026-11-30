@@ -31,6 +31,16 @@ describe('a childs page', () => {
     for (const section of ['consent', 'limit', 'progress', 'deletion']) expect(hrefs).toContain(`#/children/c1/${section}`);
     expect(hrefs).toContain('#/');
   });
+  it('says so when no interest was chosen, and never leaves the value blank', async () => {
+    const api = new FakeApi();
+    api.kids = [grantedChild('c1', { profile: { nickname: 'Bori', age_band: 5, interests: [] } })];
+    await open(api);
+    const values = Array.from(document.querySelectorAll('dl.facts dd')).map((value) => value.textContent);
+    expect(values).toEqual(['Bori', format(ko.childAge, { n: 5 }), ko.interestsNone]);
+    cleanup();
+    await open(api, 'en');
+    expect(document.querySelector('dl.facts')?.textContent).toContain(en.interestsNone);
+  });
   it('is in English when the page is', async () => {
     await open(new FakeApi(), 'en');
     expect(screen.getByText(en.sectionConsent)).toBeTruthy();

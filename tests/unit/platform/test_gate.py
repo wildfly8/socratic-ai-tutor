@@ -413,9 +413,21 @@ def test_a_hypothesis_profile_that_conftest_does_not_register_stops_the_tests_st
     conftest = tmp_path / "conftest.py"
     conftest.write_text('settings.register_profile("default", max_examples=100)\nsettings.register_profile("ci", max_examples=500)\n')
     fake = Fake()
-    outcome = make_gate(fake, profile="deep", conftest=conftest).tests()
-    assert not outcome.ok and "profile deep is not registered" in outcome.detail and fake.commands == []
-    conftest.write_text(conftest.read_text() + 'settings.register_profile("deep", max_examples=5000)\n')
-    assert make_gate(fake, profile="deep", conftest=conftest).tests().ok and len(fake.commands) == 1
-    assert gate.profile_registered("ci") and gate.profile_registered("mutants") and not gate.profile_registered("no-such-profile")
+    outcome = make_gate(fake, profile="long", conftest=conftest).tests()  # a name that no conftest of the repository has: a typo, say
+    assert not outcome.ok and "profile long is not registered" in outcome.detail and fake.commands == []
+    conftest.write_text(conftest.read_text() + 'settings.register_profile("long", max_examples=5000)\n')
+    assert make_gate(fake, profile="long", conftest=conftest).tests().ok and len(fake.commands) == 1
+    assert not gate.profile_registered("no-such-profile")
     assert not gate.profile_registered("ci", tmp_path / "missing.py")
+
+
+def test_every_profile_the_gate_offers_is_registered_in_the_real_conftest_and_a_deep_run_starts_with_it() -> None:
+    """`tests/conftest.py` is the coordinator's: it registers `default`, `ci`, `deep` (5000 examples, 009 T048) and `mutants`; the gate's check
+    reads that file, so the nightly's `--profile deep` starts instead of stopping with a message."""
+    for name in ("default", "ci", "deep", "mutants"):
+        assert gate.profile_registered(name), name
+    fake = Fake()
+    assert gate.main(["--only", "tests", "--profile", "deep", "--python", "python"], fake) == 0
+    assert [dict(env) for env in fake.envs] == [{"HYPOTHESIS_PROFILE": "deep"}] and "pytest" in fake.commands[0]
+    typo = Fake()
+    assert gate.main(["--only", "tests", "--profile", "deeep", "--python", "python"], typo) == 1 and typo.commands == []

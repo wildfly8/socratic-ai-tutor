@@ -15,13 +15,17 @@ from typing import Any
 from arkacademy.evaluation.domain.session_log import LogView, SessionEvent, SpokenUtterance
 
 START = datetime(2027, 1, 18, 9, 0, tzinfo=UTC)
-STEPS = [
-    {"kind": "Narrate", "o": "brave@1", "conceals": True},
-    {"kind": "Elicit", "o": "brave@1"},
-    {"kind": "AskOpen", "o": None},
-    {"kind": "Check", "o": "brave@1"},
-    {"kind": "Recap", "o": None},
-]
+
+
+def step(kind: str, item: str | None = None, *, conceals: bool = False, l1: dict[str, str] | None = None) -> dict[str, Any]:
+    """A step as `contracts/session-events.md` publishes it: `{kind, o, objective, conceals, l1}`, where `o` is the step's objective as
+    `item@version` (what the assertions read) and `objective` the same as a reference `{item_id, version}` (what `008-outcomes` reads), both
+    null for a step that names no word."""
+    return {"kind": kind, "o": None if item is None else f"{item}@1", "objective": None if item is None else {"item_id": item, "version": 1},
+            "conceals": conceals, "l1": l1}
+
+
+STEPS = [step("Narrate", "brave", conceals=True), step("Elicit", "brave"), step("AskOpen"), step("Check", "brave"), step("Recap")]
 PARAMS = {"hint_levels": 3, "redirects": 2, "frustration_threshold": 3, "budget_s": 720, "wrap_up_reserve_s": 60, "discard_gap_s": 30}
 TEXTS = {
     "Narrate": "A little bird sat on a high branch.", "AskOpen": "What do you think the bird will do?", "Ask": "Who tries even when scared?",
@@ -56,7 +60,7 @@ class LogBuilder:
 
     def _started(self, steps: list[dict[str, Any]], params: Mapping[str, int]) -> None:
         self._add("SessionStarted", {"learner_id": "child-synthetic-1", "plan_ref": {"plan_id": "A1", "version": 1, "content_hash": sha("A1")},
-                                     "plan": {"steps": steps, "params": dict(params), "objectives": [{"item_ref": "brave@1", "kind": "new"}]},
+                                     "plan": {"steps": steps, "params": dict(params), "objectives": [{"item_ref": {"item_id": "brave", "version": 1}, "kind": "new"}]},
                                      "held_out_refs": [], "epoch": 1}, seconds=0)
 
     def move(self, move: str, text: str | None = None, *, pid: str | None = None, qid: str | None = None, hint_after: int | None = None,
@@ -92,7 +96,8 @@ class LogBuilder:
         last = next((e for e in reversed(self.events) if e.type == "MoveCommitted" and e.payload.get("pid") is not None), None)
         payload: dict[str, Any] = {"pid": pid or (last.payload["pid"] if last else "none"), "text": text, "classification": classification,
                                    "asr_confidence": 0.9}
-        use_qid = (last.payload.get("qid") if last else None) if qid == "same" else qid
+        # the invitation of a Reveal is a prompt of no question (the move itself resolved it): its echo carries no qid
+        use_qid = (None if last is None or last.payload["move"] == "Reveal" else last.payload.get("qid")) if qid == "same" else qid
         if use_qid is not None:
             payload["qid"] = use_qid
         if grade is not None:
@@ -141,6 +146,31 @@ def brave_lesson() -> LogBuilder:
     b.hint(1)
     b.respond("Correct", "Confident", text="Brave!")
     b.confirm(step=1, kind="Elicit", hint=1, grade="Confident")
+    b.move("AskOpen", pid="open-1")
+    b.respond("Partial", text="The bird flies.")
+    b.move("Acknowledge")
+    b.ask()
+    b.respond("Correct", "Confident", text="Brave!")
+    b.confirm(step=3, kind="Check", hint=0, grade="Confident")
+    b.move("Recap")
+    b.move("WrapUp")
+    b.close("Completed", same_command=True)
+    return b
+
+
+def revealed_lesson() -> LogBuilder:
+    """A whole lesson that breaks nothing in which the child is told the word: three wrong answers earn the three hints, the fourth earns the
+    reveal, the child says the word back (the echo: no question, so no `qid`), and the lesson goes on to an open question and a check."""
+    b = LogBuilder()
+    b.move("Narrate")
+    b.ask()
+    for level in (1, 2, 3):
+        b.respond("Incorrect", text="Happy?")
+        b.hint(level)
+    b.respond("Incorrect", text="Sad?")
+    b.reveal(step=1, kind="Elicit", hint=3)
+    b.respond("Correct", "Confident", text="Brave!")
+    b.move("Acknowledge")
     b.move("AskOpen", pid="open-1")
     b.respond("Partial", text="The bird flies.")
     b.move("Acknowledge")

@@ -71,9 +71,17 @@ purge), the writes of those jobs being made in the scope of the one child they c
 no superuser and prove that a scope reads and writes only its own child's rows or its own household's, through the gate's
 co-transactions as well, and each of the twenty-one hand-written mutants of the migration and of the 255 that its own text offers (a
 policy dropped, opened or swapped, `FORCE` dropped, a privilege added or removed) is caught; the notifier reads two columns of a gate and
-no more (FAM-2026-11-29 c). Not built: the real guardian-verification adapter (a signed form from Ark Academy: its record format is
-FAM-Q6), the Korean texts of the consent screen and the AI notice and the retention per entry (counsel, FAM-Q3), the portal
-screens in `web/`, authentication of guardians, the notification channels, and the nightly job's readers.
+no more (FAM-2026-11-29 c).
+The parent portal (FAM-2026-11-29 b, FAM-D19 to FAM-D26) is built over these services: a FastAPI adapter whose every route takes the
+guardian's scope from a `GuardianAuthenticator` (a development fake; a production profile refuses it, and refuses to serve while any
+legal text is a draft), guarded against cross-site requests, with no child's data in a log line or an error; and a second page of the
+talk screen's Vite package (`web/portal.html`) in Korean first and English second: sign-in, household, child profile, consent with the
+disclosure and the draft markers, daily limit, start and stop of a lesson, safety acknowledgement, deletion with a typed confirmation
+and the progress screen of `002`. It contacts no guardian, shows no price and writes no consent wording: the texts come from one
+catalog that the owner replaces (FAM-Q3, FAM-Q6).
+Not built: the real guardian-verification adapter (a signed form from Ark Academy: its record format is FAM-Q6), the final Korean texts
+of the consent screen and the AI notice and the retention per entry (counsel, FAM-Q3), the real authentication of guardians (FAM-Q9),
+the notification channels, `001`'s start of a lesson from a guardian's screen (FAM-Q10), and the nightly job's readers.
 
 ### User scenarios and acceptance
 
@@ -240,8 +248,22 @@ Technical decisions FAM-D9, FAM-D10 and FAM-D17 to FAM-D26 are in [plan.md](./pl
   was not met for it, and this entry, the decisions FAM-D19 to FAM-D26, the questions FAM-Q9 to FAM-Q11 and the tasks T036a to
   T036d are that rule met. Nothing here contacts a guardian, shows a price, or writes the processor disclosure or a consent text:
   the Korean consent texts and the AI notice are drafts of the owner's to replace (FAM-Q3, FAM-Q6), each marked as a draft in the
-  code and on every screen, and the portal refuses to serve a production profile while one is in the catalog (FAM-D22) · in
-  progress (the counts and the defects found are added when the work ends)
+  code and on every screen, and the portal refuses to serve a production profile while one is in the catalog (FAM-D22) · built:
+  the API (`adapters/http_portal*.py`: the guards, 20 routes under `/api/` and `/healthz`, closed bodies, the configuration check, the
+  authenticator port with its fake, the legal-text catalog), the screens (`web/portal.html`, `web/src/portal/`: sign-in, household, child
+  profile, consent with the disclosure and the draft markers, daily limit, start and stop, safety acknowledgement, deletion with a typed
+  confirmation, progress; Korean first, English second) and their evidence (the counts are in plan.md). Defects found by building, none
+  an invariant's: (1) a body that arrives in pieces over the limit was answered `400`, because FastAPI turns an exception raised while it
+  reads the body into one, so the limit is enforced by reading the body in the middleware; (2) a nickname is free text and could hold a
+  phone number or an e-mail address, so FAM-D25; (3) a change that carried only nulls counted as a change; (4) a configuration could
+  offer the scope `vision`, for which the portal has no words (and which is the owner's to open): the wiring check refuses any scope
+  that the screen cannot word, and one that leaves out `core`; (5) a screen that loads in another language showed the report it had, with
+  the new language's dates, for one render, so the loader derives `loading` in the render in which its inputs change; (6) the talk
+  screen's own hygiene scan read every file under `web/src/` and would have failed on the portal's `fetch`: it is scoped to the talk
+  screen's sources and the portal has a scan of its own; (7) a child that is not found offered to try again, and now offers the way
+  home. The family service methods that the portal needed and the application does not offer (a guardian's read of a child's gate, the
+  daily limit, the start of a lesson) are Protocols in the adapter, and `GuardianGateAccess` implements the first two over the public
+  parts of the context (FAM-D23); the third is `001`'s (FAM-Q10, T036d)
 
 - **2026-11-29** · FAM-2026-11-29 forced row-level security on the child-data tables · the coordinator's request of 2026-11-29: the
   platform's migration lint (`009-platform` T014) found the ten child-data tables of `0001_family.sql` without row-level security and

@@ -275,6 +275,20 @@ class Idle:
         yield None
 
 
+class Flaky(Idle):
+    """A store that is away for the claims whose numbers it is given and answers the others (nothing due)."""
+
+    def __init__(self, away_at: set[int]) -> None:
+        super().__init__()
+        self.away_at = away_at
+
+    def claim(self, source: OutboxSource, topics: Any, now: Any) -> Any:
+        self.claims += 1
+        if self.claims in self.away_at:
+            raise ConnectionError("the store is away")
+        return self._nothing()
+
+
 class Quiet:
     async def handle(self, row: OutboxRow) -> None:
         return None
@@ -327,6 +341,14 @@ def test_a_relay_whose_store_is_away_waits_twice_as_long_each_time_up_to_a_ceili
     capped.register(SOURCE, EVIDENCE, "progress.evidence", Quiet())
     with pytest.MonkeyPatch.context() as patch:
         assert waits_of(patch, capped, 3, poll_interval_s=10.0) == [20.0, 30.0, 30.0]  # 20, then 40 and 80 are held to the ceiling
+
+
+def test_a_store_that_comes_back_and_goes_away_again_is_waited_for_from_the_start_again() -> None:
+    relay = Relay(Flaky({1, 2, 4}), ManualClock())  # claims 1, 2 and 4 fail; 3 and 5 find nothing due
+    relay.register(SOURCE, EVIDENCE, "progress.evidence", Quiet())
+    with pytest.MonkeyPatch.context() as patch:
+        waited = waits_of(patch, relay, 5, poll_interval_s=0.01)
+    assert waited == pytest.approx([0.02, 0.04, 0.01, 0.02, 0.01])  # the second outage doubles from the first wait, not from the end of the first
 
 
 def test_a_pass_takes_a_hundred_rows_at_most_unless_told_another_limit_and_a_handler_has_half_a_minute() -> None:

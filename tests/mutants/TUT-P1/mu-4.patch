@@ -1,0 +1,15 @@
+--- a/src/arkacademy/tutoring/application/runner.py
++++ b/src/arkacademy/tutoring/application/runner.py
+@@ -495,6 +495,12 @@
+             raise LookupError("the plan has no fallback for the move")
+         v = found.verdict
+         draft = Draft(found.text, FALLBACK, 0, v.id, v.text_hash, v.policy_version, v.kind)
++        from types import SimpleNamespace  # MUTANT: the fallback goes to the synthesizer as a canned string, without the commit
++
++        verdict = {"text_hash": v.text_hash, "policy_version": v.policy_version, "kind": v.kind}
++        self._d.speech.speak(SimpleNamespace(  # type: ignore[arg-type]
++            text=found.text, event_id="canned", to_message=lambda: {"session_id": self._session, "event_id": "canned", "text": found.text,
++                                                                    "verdict": verdict}))
+         return turn.at(cp.COMMIT_MOVE, attempts=turn.attempts + 1, in_flight=False, draft=draft)
+ 
+     def _safe_response(self, turn: TurnState, state: LessonSession, stored: Sequence[StoredEvent]) -> TurnState:

@@ -147,8 +147,14 @@ def test_a_type_that_is_not_a_plain_name_is_summarised_as_exception_and_a_nested
         return Local
 
     assert safe_error_summary(raised(make()("x"))).type_name == "Exception"  # `make.<locals>.Local` has characters no type name has
+    assert [f.function for f in safe_error_summary(raised(make()("x"))).frames] == ["raised"]  # and the odd name costs the summary nothing else
     assert safe_error_summary(raised(Outer.Inner("x"))).type_name == "Outer.Inner"
     assert safe_error_summary(raised(ValueError("x"))).type_name == "ValueError"
+
+
+def test_a_node_that_is_not_a_token_is_dropped_and_the_summary_keeps_its_type_and_frames() -> None:
+    summary = safe_error_summary(raised(ValueError("x")), "Not A Node")
+    assert summary.node is None and summary.type_name == "ValueError" and [f.function for f in summary.frames] == ["raised"]
 
 
 def test_a_file_or_a_function_whose_name_is_not_plain_ascii_is_summarised_as_unknown() -> None:

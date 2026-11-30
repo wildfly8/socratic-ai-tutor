@@ -148,7 +148,7 @@ def derive_seed(content: ProtocolContent, snapshot_hash: str) -> int:
 
 
 def _numbers(observations: Mapping[str, Observation]) -> tuple[tuple[str, Observation], ...]:
-    return tuple(sorted(observations.items(), key=lambda item: item[0]))
+    return tuple(sorted(observations.items()))  # the names are unique, so no two pairs are ever compared by their values
 
 
 def run_analysis(analysis: AnalysisFn, snapshot: Snapshot, content: ProtocolContent) -> AnalysisOutput:

@@ -170,3 +170,34 @@ def test_a_question_view_has_the_prompt_and_says_whether_it_is_graded() -> None:
     assert QUESTION.graded is True and OPEN.graded is False
     with pytest.raises(ValueError, match="^a question view has the tutor's prompt$"):
         QuestionView(" ")
+
+
+# --- the classifier over the platform's model port ---------------------------------------------------------------------------------------
+
+
+def test_the_model_classifier_makes_one_call_on_its_route_with_the_permit_and_gives_the_label_and_the_model() -> None:
+    from arkacademy.platform.adapters.fake_model import ScriptedSyncModel
+    from arkacademy.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
+
+    class Allowing:
+        def permits(self, entry: object, purpose: str) -> bool:
+            return True
+
+    model = ScriptedSyncModel(default=ModelReply(json.dumps({"label": "Partial"}), "classifier-test", Usage(), "end_turn", CLASSIFIER_ROUTE, "h"))
+    permit = Allowing()
+    said = ModelClassifier(model).classify(RedactedText("bra"), QuestionView("Who is it?", "brave", "trying when scared"), timeout_s=0.7,
+                                           permit=permit)
+    assert said == Labelled(C.PARTIAL, "classifier-test")
+    [request] = model.calls
+    assert request.route == CLASSIFIER_ROUTE == "tutoring.classify" and request.timeout_s == 0.7 and "<child>bra</child>" in request.user
+    assert model.permits == [permit]  # the call carried the permit it was given
+
+
+def test_the_model_classifier_turns_a_failure_or_a_reply_outside_the_contract_into_a_typed_failure() -> None:
+    from arkacademy.platform.adapters.fake_model import ScriptedSyncModel
+    from arkacademy.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
+
+    failing = ScriptedSyncModel(default=ModelFailure(FailureKind.TIMEOUT, CLASSIFIER_ROUTE))
+    assert ModelClassifier(failing).classify(RedactedText("x"), None, timeout_s=1.0) == ClassificationFailure("timeout")
+    wrong = ScriptedSyncModel(default=ModelReply(json.dumps({"label": "Correct"}), "classifier-test", Usage(), "end_turn", CLASSIFIER_ROUTE, "h"))
+    assert ModelClassifier(wrong).classify(RedactedText("x"), None, timeout_s=1.0) == ClassificationFailure("bad_reply")

@@ -117,6 +117,11 @@ def test_nothing_is_written_for_a_child_who_is_not_in_the_pilot_or_has_left_it_o
     (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": "no", "steps": []}}), "malformed"),
     (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": [{"item_ref": {"item_id": "not an id"}}], "steps": []}}), "malformed"),
     (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": [], "steps": [], }, "held_out_refs": "no"}), "malformed"),
+    (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": [], "steps": []}, "held_out_refs": None}), "malformed"),
+    (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": [], "steps": []}, "held_out_refs": 5}), "malformed"),
+    (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(), {"plan": {"objectives": [], "steps": []}, "held_out_refs": [None]}), "malformed"),
+    (LifecycleDelivery("tutoring.lifecycle", "e", child(1), "s", "SessionStarted@v1", at(),
+                       {"plan": {"objectives": [], "steps": []}, "held_out_refs": [{"item_id": "not an id", "version": 1}]}), "malformed"),
 ])
 def test_a_row_that_is_not_one_of_ours_is_dropped_with_a_reason_that_does_not_quote_it(delivery, reason) -> None:
     async def scenario() -> None:

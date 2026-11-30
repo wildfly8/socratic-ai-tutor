@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from arkacademy.shared.ids import require_id
+from arkacademy.shared.ids import is_valid_id
 from arkacademy.shared.result import Rejection
 
 from .canonical import content_hash
@@ -237,13 +237,9 @@ class CapabilityBenchmark:
     def _define(self, command: Define) -> Decision:
         if self.defined:
             return Rejection("already_defined", "a definition is frozen when it is made; a changed one is a new benchmark")
-        try:
-            require_id(command.config.vendor, "a vendor")
-            require_id(command.config.cfg, "a configuration hash")
-            for item, digest in command.manifest:
-                require_id(item, "a dataset item")
-                require_id(digest, "an item hash")
-        except ValueError:
+        pairs = all(isinstance(pair, tuple) and len(pair) == 2 for pair in command.manifest)  # an item and its hash
+        parts = [command.config.vendor, command.config.cfg, *(x for pair in command.manifest for x in pair)]
+        if not pairs or not all(is_valid_id(part) for part in parts):
             return Rejection("bad_identifier", "vendors, configuration hashes and dataset items are short identifiers")
         if command.capability != command.definition.capability:
             return Rejection("wrong_capability", "the definition measures another capability")

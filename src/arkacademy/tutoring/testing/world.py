@@ -12,14 +12,23 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from arkacademy.shared.childdata import RedactedText
 from arkacademy.shared.clock import ManualClock
 from arkacademy.shared.ids import SequentialIds
 from arkacademy.shared.scope import LearnerScope
 from arkacademy.tutoring.adapters.memory import MemoryCheckpoints, MemoryIndex, MemoryStore
 from arkacademy.tutoring.application.assembler import LessonAssembler
 from arkacademy.tutoring.application.committer import SessionCommitter
+from arkacademy.tutoring.application.matching import AsrHypothesis
 from arkacademy.tutoring.application.parallel import Parallel, SequentialParallel
-from arkacademy.tutoring.application.runner import NullObserver, RunnerConfig, RunnerDeps, TurnRunner, Understander
+from arkacademy.tutoring.application.runner import (
+    ChildUtterance,
+    NullObserver,
+    RunnerConfig,
+    RunnerDeps,
+    TurnRunner,
+    Understander,
+)
 from arkacademy.tutoring.application.service import Attached, LessonService, Started, StartRefused
 from arkacademy.tutoring.application.stop_floor import PhraseStopFloor
 from arkacademy.tutoring.application.understanding import Understanding
@@ -65,9 +74,11 @@ class TutoringWorld:
     parallel: Parallel = field(default_factory=SequentialParallel)
     config: RunnerConfig = field(default_factory=RunnerConfig)
     understander: Understander | None = None
+    escalations: Any = None  # `EscalationRecording`; the fake gate's by default
 
     def __post_init__(self) -> None:
-        self.escalations = FakeEscalationRecording(self.gate)
+        if self.escalations is None:
+            self.escalations = FakeEscalationRecording(self.gate)
         self.committer = SessionCommitter(self.store, self.gate, self.escalations, self.ids)
         self.assembler = LessonAssembler(self.curriculum, self.progress, self.held_out, self.store, PolicyVerdicts())
         self.service = LessonService(self.store, self.committer, self.assembler, self.gate, self.safe, self.clock)
@@ -97,6 +108,13 @@ class TutoringWorld:
         runner = self.runner(session_id, attached.epoch, connection_id, child)
         runner.begin(attached.cause, attached.gap_s)
         return runner
+
+
+def utterance(number: int, text: str, *, epoch: int = 1, connection_id: str = "conn-1", confidence: float = 0.9,
+              language: str = "en") -> ChildUtterance:
+    """A final transcript as the voice gateway delivers it: `u-<number>`, redacted at the edge (synthetic words only)."""
+    return ChildUtterance(f"u-{number}", connection_id, epoch, RedactedText(text), (AsrHypothesis(RedactedText(text), confidence),),
+                          confidence, (language,))
 
 
 class _Items:

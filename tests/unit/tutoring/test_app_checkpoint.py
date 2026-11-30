@@ -55,7 +55,7 @@ def test_what_the_child_said_and_the_tutor_drafted_never_show_in_a_repr() -> Non
 
 def test_the_nodes_are_the_contracts_and_the_graph_rests_where_it_waits() -> None:
     assert cp.NODES == ("ingest", "understand", "commit_response", "decide_move", "realize", "guard_out", "commit_move", "speak", "route", "end")
-    assert cp.WAITING == frozenset({cp.INGEST, cp.END})
+    assert frozenset({cp.INGEST, cp.END}) == cp.WAITING
 
 
 # --- the parallel pair --------------------------------------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-29 (TUT-2026-11-29: part A finished and measured, and what its last review found in the published language; before: TUT-2026-11-28 b, part A built, the lesson aggregate and its evidence, and two amendments the build found)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-30 (TUT-2026-11-30: part B built, the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph; before: TUT-2026-11-29, part A finished and measured)
 
 ## 1. Boundary
 
@@ -75,17 +75,20 @@
 | `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
 | `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
 
-## 3. Current model (as of 2026-11-29)
+## 3. Current model (as of 2026-11-30)
 
-Proposed. Built (TUT-2026-11-28 b, finished and measured in TUT-2026-11-29, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
+Proposed. Built (TUT-2026-11-28 b and TUT-2026-11-29, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
 and WF1 to WF5, commands, events, `decide` and `evolve`, the envelope and the policy, the plan's fallback for a move, `resume` and `next_step`) and the published
-events' codec with its upcaster in `src/arkacademy/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 (property, unit,
-integration against an in-memory event store, curated mutants, mutation score: plan.md, "As built") and the domain's share of
-TUT-P1 to TUT-P3. Not built: the application layer (service, assembler, ids, stop floor, understanding, realization, the turn graph),
-the adapters (PostgreSQL event store and outbox, checkpointer, model clients), the process invariants' own evidence over the real turn
-graph and repository (tasks.md lists exactly what is left of TUT-P1 to TUT-P3), and the TLA+ model of TUT-P2 (T033: the checker cannot
-run in the build environment). The model is [data-model.md](./data-model.md); the architecture is [plan.md](./plan.md) and
-[research.md](./research.md).
+events' codec with its upcaster in `src/arkacademy/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 and the domain's share of TUT-P1 to TUT-P3.
+Built (TUT-2026-11-30, part B): the application layer in `src/arkacademy/tutoring/application` (the ids, the stop floor, the matcher with the evidence grade, the
+classifier and the realizer over the platform's model port, the committer that decides in the transaction, the assembler, the service, the turn graph as a
+framework-free runner with its checkpoint, the jobs), the PostgreSQL repository and its migration and the in-memory reference
+(`src/arkacademy/tutoring/adapters`), the adapter of the golden scenarios (`adapters/golden_harness.py`), the fakes of the neighbours and the scripted models
+(`src/arkacademy/tutoring/testing`), and the process invariants' evidence over the real graph, repository and speech check (plan.md, "As built"). Not built: picture
+cards (T076, TUT-Q3), the latency bake-off (T090, TUT-Q2), the TLA+ model of TUT-P2 (T033: the checker cannot run in the build environment, and an unchecked model would be
+false comfort), the wiring to the voice gateway, the model gateway and the relay (the integration step), and what only the neighbours can answer in the golden
+scenarios (the guardian's notice of `005`, the progress report of `002`, the partner of `010`: plan.md, "As built"). The model is [data-model.md](./data-model.md); the
+architecture is [plan.md](./plan.md) and [research.md](./research.md).
 
 ### User scenarios and acceptance
 
@@ -248,7 +251,12 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | TUT-D25 | The domain takes what a guard needs from outside as a field of the command: the verdict, the guard policies revoked, the gap of a resume, the time | The domain reads no clock and no port (constitution IV); the hash, the kind and the revocation of a verdict are checked in the domain, over the list the application read at commit; the gap is measured by the application (the voice gateway knows when the child last took part) |
 | TUT-D26 | The policy's reason recorded with a move is one of a closed list, by the rule that offered the move, and `override` when the move committed is an element of the envelope that the policy did not pick (data-model §6; amended TUT-2026-11-28 b) | FR-TUT-15 (explainability) needs words an evaluator can group by; the data model named the field and no values. Found by mutation testing: no test pinned what the event recorded, so a reason could be wrong or missing without a red test |
 
-Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
+| TUT-D27 | The application layer is synchronous, except `LessonService.start`, which awaits the progress query of `002`; a caller on an event loop runs the rest in a thread, and the ports (the repository, the child gate, the guard, the curriculum, the models) are synchronous | The ports of the neighbours that a turn uses are synchronous (`SyncModelPort`, `ChildGate`, `Guard`), and the crash points, the checkpoint and the proofs are about one worker doing one thing at a time; an async runner would add interleavings that P2 would then have to exclude |
+| TUT-D28 | A realization attempt is counted in the checkpoint **before** the model is called, with a mark that it is in flight; a worker that finds the mark after a restart counts that attempt as failed. A response is therefore realized by at most `k = 2` calls and then the step's fallback, whatever the crashes | S-P3.3 with a crash inside the call: counting after the call gives a crash a free retry, and a worker that dies inside every call would never reach the fallback (`TUT-P3/mu-1`) |
+| TUT-D29 | The fakes of the neighbours, the scripted and stand-in models and the world that wires them are in `src/arkacademy/tutoring/testing`, not in `adapters/` | The family context's static scan (FAM-P2 S3) reads the modules directly under `adapters/` for a function that takes a child's words without a permit; a test double of the in-process guard is not an outbound adapter and must not look like one |
+| TUT-D30 | In the log, the command id is unique on the **first** event of each command: `(session_id, cmd_id) WHERE cmd_seq = 0`; the events of one command (a move and the question it resolves) share its id and are numbered `cmd_seq` 0, 1, ... | A command yields several events; a unique index over every row would refuse the second event of a command, and none at all would store a command twice (A2, `TUT-P2/mu-2`) |
+
+Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and TUT-D14 amended TUT-2026-11-30).
 
 ### Success criteria and measurements
 
@@ -288,10 +296,32 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
   lesson already waits while the tutor speaks). What happens to an utterance that arrives in that window? The default, a
   configuration value of the turn graph: hold it in arrival order (at most 3) and record it when the lesson waits again; the input guard
   runs on it at once, and an escalation is acted on without waiting for the phase · owner and educators, with part B's design · blocks
-  nothing (the default ships).
+  nothing (the default ships). As built (TUT-2026-11-30): up to three are held in arrival order and recorded when the lesson waits again; the input guard reads a
+  held utterance when it is taken, so an escalation in that window waits for the reaction to the previous utterance (a few seconds): the owner decides whether that is early enough.
+
+- **TUT-Q9**: the turn graph is framework-free (TUT-D12, amended): `langgraph-checkpoint-postgres` is LGPL and Dependency Rule 4 excludes it. Does the
+  owner approve the library after all (the nodes, the ids and the checkpoint are the contract's either way, so the change would be an adapter), or does the
+  runner stay · owner · blocks nothing (the runner ships).
+- **TUT-Q10**: the jobs that scan the sessions of every child (the inactivity and abandonment job, the retention of checkpoints) read the session index through the
+  platform's cross-child role `arkacademy_purge`, which the migration lets read and delete across children; a role of their own (a sweeper that reads the index and writes
+  nothing) would say what they do · `009-platform` and the owner · blocks nothing (the migration's grants are the ones the lint allows).
 
 ## 5. History (newest first)
 
+- **2026-11-30** · TUT-2026-11-30 part B built: the application layer, the adapters, the golden adapter and the process invariants' evidence · the request of the
+  coordinating session (2026-11-29), after part A · no invariant is weakened; what the build found and amended: (1) **the turn graph is not LangGraph**
+  (TUT-D12 amended, TUT-Q9): its checkpoint package is LGPL; the nodes, the ids and the checkpoint of [contracts/turn-graph.md](./contracts/turn-graph.md) are unchanged, and
+  `PostgresSaver` (T003) is replaced by `PgCheckpoints`; (2) **a realization attempt is counted before the model is called** (TUT-D28): the contract counted it after the call,
+  which a crash inside the call turns into a free retry, so that a worker that dies in every call never reaches the fallback (TUT-P3 (b)); the contract's `realize` row is
+  corrected; (3) **a command's id is unique on its first event only** (TUT-D30): the schema of T002 as written (`(session_id, cmd_id)` unique) cannot store a move and the
+  question it resolves; (4) **a start without an approved safe-response script is refused** (`safe_response_unavailable`): the unsafe path (FR-TUT-13) must always have its
+  pre-approved line, so a lesson fails closed; (5) **the family gate fails closed outside the child's scope** (`unknown-child`): every transaction of the repository is opened in the
+  child's scope (`set_config('app.child_id', ..., true)`), and the fakes of the tests refuse a transaction that is not (a rule from the coordinating session); (6) the neighbours do
+  not publish what the application needs and it defines as ports (`ports.py`): the guard policy versions that were revoked (`005`), the verdict of a curriculum fallback by its
+  reference (`005`), the learner's nickname and interests (`004`), and no role for the sweeps (TUT-Q10); (7) the golden adapter found a scenario that contradicts TUT-P2 (d)
+  (GS-RES-02 asks for the hint before the welcome back after a reconnection; the aggregate's rule 3 makes the welcome back first) and one that needs the harness to read a
+  re-asking `ReEngage` as `Ask` (GS-RES-03), and the contract's `plan.params` names `l1_support`, a text, among numbers (the adapter publishes it beside them): all in plan.md,
+  "As built". Evidence and numbers: plan.md, "As built and measurements", 2026-11-30.
 - **2026-11-29** · TUT-2026-11-29 part A finished and measured, and what its last review found in the published language · the request of the
   coordinating session (2026-11-29) to finish part A while part B builds the application layer · none of the amendments weakens an invariant:
   (1) **the decoder of the published events was not total**: `decode_event` raised a `TypeError` for a schema that is not hashable (a list, an
@@ -311,7 +341,13 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
   rules, `envelope.reaction`, instead of a copy of the state; `choose` takes an envelope that is not empty; a resolution is given its frustration;
   the active-time rule has no flag; one SHA-256 check); (6) a mutation run of the codec (which the shared tool does not measure) found that no
   test compared whole, after a trip through JSON, what the matcher, the classifier and the guard said of a response, how a move's words were
-  made, and a step's `reexplain` line: the tests were added; a unit test pins the names, parameters and fields of the interface the application layer
+  made, and a step's `reexplain` line: the tests were added and the run, repeated, detects every mutant of the codec; (7) the executable model
+  of `formal/tutoring/` (the build's write scope was widened to it) carries the two amendments the domain's build found, so that it agrees with the
+  amended invariants again: its `concealed` holds the word of the question about to be asked (S6.4), its checker checks S6.4 and S9.4 (each also
+  from the log alone: the `Ask` of a `Check` does not say its word, no teaching move follows a recorded stop), and its mutants gain `TUT-I6/mu-6`
+  and one of its own for S9.4, which the checker of before let survive and the checker now kills (formal/tutoring/README.md has the runs); the
+  differential test against the production domain no longer patches the model in memory, it removes S6.4 to show the model of before accepting
+  what the domain refuses; the TLA+ model of TUT-P2 (T033) is not written, as no checker can run here; a unit test pins the names, parameters and fields of the interface the application layer
   builds on (`tests/unit/tutoring/test_public_api.py`): plan.md, "As built", has the measurements and the interface · implemented
   (the domain and the codec; not the application layer, the adapters, the process invariants' own evidence or T033)
 - **2026-11-28** · TUT-2026-11-28 b the domain built (part A) and what building it found · the build request (2026-11-28) of the

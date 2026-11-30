@@ -5,6 +5,7 @@ and the typed confirmation."""
 from __future__ import annotations
 
 import string
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -84,6 +85,29 @@ def test_the_state_counts_what_a_disclosure_that_changed_leaves_unaccepted_and_o
     assert access(world).state_of(scope, cid).reconsent_missing == 1  # type: ignore[union-attr]
     world.command(cid, RevokeConsent())
     assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]  # nothing is asked of a guardian who gave none
+
+
+class RowsThatKeepScopes:
+    """A source of gate rows whose gate names a scope although consent is not granted. The domain never does this (it clears the scopes on
+    a revocation and on a deletion, `child_gate.py`), so the rule below, which is the portal's own, is shown without that help."""
+
+    def __init__(self, rows: object) -> None:
+        self._rows = rows
+
+    def peek(self, tx: object, child_id: str) -> ChildGate | None:
+        gate = self._rows.peek(tx, child_id)  # type: ignore[attr-defined]
+        return None if gate is None else replace(gate, scopes=frozenset({"core"}))
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_nothing_is_asked_of_a_guardian_who_gave_no_consent_whatever_the_row_still_names(world: World, guardian: tuple[GuardianScope, str], revoked: bool) -> None:
+    scope, cid = guardian
+    if revoked:
+        world.granted_child(cid)
+        world.command(cid, RevokeConsent())
+    odd = GuardianGateAccess(world.db, RowsThatKeepScopes(world.gate_rows), world.gates, world.registry, world.clock)  # type: ignore[arg-type]
+    state = odd.state_of(scope, cid)
+    assert isinstance(state, ChildState) and state.consent in ("none", "revoked") and state.reconsent_missing == 0
 
 
 def test_the_state_shows_the_lease_the_reserved_minutes_and_what_was_used(world: World, guardian: tuple[GuardianScope, str]) -> None:

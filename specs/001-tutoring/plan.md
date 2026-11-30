@@ -11,9 +11,9 @@ The domain decisions TUT-D1 to TUT-D11 are in [spec.md](./spec.md); research and
 
 | Label | Decision | Why |
 |---|---|---|
-| TUT-D12 | LangGraph `StateGraph`, one thread per session (`thread_id` = session id), `PostgresSaver` (`langgraph-checkpoint-postgres`) on schema `tutoring_cp`, durability `sync`; the child's turn is the resume value of an `interrupt()` in the `ingest` node | Checkpointed turn-taking with the library's own interrupt mechanism; `sync` narrows the window between a node's effects and its checkpoint (the proofs do not rely on it: TUT-P2 holds with any durability) |
+| TUT-D12 | **Amended TUT-2026-11-30: no framework.** The turn graph of [contracts/turn-graph.md](./contracts/turn-graph.md) is run by `application/runner.py` (`TurnRunner`): the same nodes, a checkpoint (`TurnState`, JSON) written after every node and read back after a restart, one runner per connection, the child's turn handed in by `submit`. Written as: one thread per session, `PostgresSaver` on `tutoring_cp`, durability `sync`, the child's turn the resume value of an `interrupt()` in the `ingest` node (LangGraph) | The checkpoint package of LangGraph (`langgraph-checkpoint-postgres`) is LGPL, which Dependency Rule 4 excludes; the library's value here was the checkpointed turn-taking, which is a hundred lines of nodes and a JSON object once the ids are derived from the input (TUT-D3). Whether the owner approves the library anyway is TUT-Q9; the graph's contract does not change either way |
 | TUT-D13 | Repository = decide-in-transaction: load the stream at its version, `decide`, append with an expected-version check and the unique `(session_id, cmd_id)`, write the outbox rows, all in one transaction (with the child gate's share lock, FAM-P1) | A1 and A2 of the proofs; outbox atomicity (LRN-P1, SAF-P1) |
-| TUT-D14 | Checkpoints are an operational cache: a job deletes a session's thread (`delete_thread`) 24 hours after `SessionClosed`; deletion of a child's data purges `tutoring` and `tutoring_cp` | Checkpoints hold drafts and unredacted fragments the store does not keep; minimization (constitution I) |
+| TUT-D14 | Checkpoints are an operational cache: a job (`delete_closed_checkpoints`) deletes a session's checkpoint 24 hours after `SessionClosed`; deletion of a child's data purges the `tutoring` schema, which holds them (amended TUT-2026-11-30: `tutoring.checkpoints`, not a schema `tutoring_cp`) | Checkpoints hold drafts and redacted fragments the store does not keep; minimization (constitution I) |
 | TUT-D15 | Model routing through `platform.model_gateway`: realization `claude-opus-5-5`, `output_config.effort` `low`, structured output `{text}`, the session's stable prefix (persona, rules, frozen plan assets) prompt-cached, server-side refusal fallbacks on, then the domain fallback; understanding and its classifiers `claude-haiku-5-5` with thinking disabled and structured output, prompted for English and Korean input; no sampling parameters (not supported by current models); the inference geography and processor of `009-platform` PLT-D11 (US-pinned on the Claude API with zero data retention by default, disclosed to Korean guardians as a transfer abroad, FAM-P2); no message threads on child-data routes | The default model of the constitution, at the effort level that fits a two-sentence turn; the cheaper model only where a classifier sits in the latency path; the bake-off of TUT-Q2 decides whether Opus keeps the realization |
 | TUT-D16 | `guard_in` runs in parallel with `understand`; the output guard runs on the whole draft before the commit | Hides the input guard's latency; TUT-P1 at utterance granularity |
 | TUT-D17 | An inactivity job pauses a lesson after two silent prompts (FR-TUT-11) and ends a paused lesson after 7 days (`Abandoned`) | FR-TUT-10, FR-TUT-11; lessons do not stay open forever |
@@ -30,20 +30,28 @@ src/arkacademy/tutoring/
 │   ├── session.py           # decide, evolve, rehydrate
 │   ├── envelope.py          # envelope(), reaction() (rules 7 to 8d), allowed(), forbidden(), the policy, fallback_for()
 │   ├── resume.py            # resume(s), next_step(s)
-├── application/
-│   ├── service.py           # start, pause, resume, end (child-gate co-transactions, FAM-D3)
-│   ├── assembler.py         # LessonAssembler: course (003), due reviews (002), held-out (008) → SessionPlan
-│   ├── ids.py               # deterministic command ids (TUT-D3)
+├── application/             # built, TUT-2026-11-30 (part B); no vendor, no framework; synchronous except `LessonService.start` (TUT-D27)
+│   ├── ids.py               # deterministic command ids (TUT-D3): start, response, move, resume, pause, end, the silence's utterance
 │   ├── stop_floor.py        # the bilingual stop-phrase floor (TUT-D20)
-│   ├── turn_graph.py        # the LangGraph graph of contracts/turn-graph.md
-│   ├── understanding.py     # matcher (lexeme variants, child and Korean-transfer pronunciations, evidence grade) + classifier port
-│   └── realization.py       # move intents, prompt assembly, schema, attempts, fallback selection
+│   ├── phonetics.py, matching.py   # child-tolerant sound keys and the matcher with the evidence grade (TUT-D7, TUT-D18)
+│   ├── understanding.py     # the stop floor, then the matcher, then the classifier (`Classifier`, `ModelClassifier`); a failure leaves `OffTopic`
+│   ├── realization.py       # move intents, the request (cached prefix, volatile turn), the draft checks, `ModelRealizer` (TUT-D9, TUT-D15, TUT-D19)
+│   ├── learner_context.py   # `LearnerContext`, constructible only from the session's scope (PLT-P2 S4)
+│   ├── ports.py, stored.py  # the storage ports (`SessionStore`, `StoreTx`, `CheckpointStore`, `SessionIndex`), speech, acknowledgement, permits
+│   ├── speakable.py         # `SpeakableUtterance`: constructible only from an event read back from the store (TUT-P1 S-P1.1)
+│   ├── committer.py         # `SessionCommitter`: decide in the transaction, adopt, outbox, the gate's co-transactions (TUT-D13, FAM-D3)
+│   ├── assembler.py         # `LessonAssembler`: course (003), due reviews (002), held-out (008) → the domain's `SessionPlan`
+│   ├── service.py           # `LessonService`: start (with the child gate), attach (the epoch), pause, end
+│   ├── checkpoint.py        # `TurnState`: the execution cursor, a cache (TUT-D2)
+│   ├── parallel.py          # the pair `guard_in` and `understand` in any order (sequential, shuffled, threaded; TUT-D16)
+│   ├── runner.py            # `TurnRunner`: the nodes, the attempts, the fallback, the silence timer, the held utterances, the fencing
+│   └── inactivity.py        # the inactivity and abandonment job, the retention of checkpoints (TUT-D14, TUT-D17)
 ├── adapters/
-│   ├── pg_event_store.py    # TUT-D13
-│   ├── pg_outbox.py
-│   ├── checkpointer.py      # PostgresSaver on tutoring_cp (TUT-D12), thread deletion job (TUT-D14)
-│   ├── realizer_claude.py   # Realizer port over platform.model_gateway
-│   └── classifier_claude.py # Classifier port over platform.model_gateway
+│   ├── migrations/0001_tutoring.sql   # `events` (append-only), `session_index`, `checkpoints`, `outbox`; forced row-level security
+│   ├── pg_event_store.py    # `PgSessionStore`, `PgSessionIndex`, `PgCheckpoints`, `PgOutbox` over the family context's database object
+│   ├── memory.py            # the in-memory reference of the same ports (what the unit and mutation runs use)
+│   └── golden_harness.py    # the `TutoringHarness` of the golden scenarios (`make_harness`; specs/007-evaluation contracts/tutoring-harness.md)
+├── testing/                 # not an adapter (the family scan reads `adapters/`): fakes of the neighbours, scripted and stand-in models, `TutoringWorld`
 └── contracts/               # published: events.py (built: the codec, the upcaster, the outbox topics; session-events.md), ports (ports.md)
 ```
 
@@ -132,6 +140,53 @@ model call to a processor disclosed in the guardian's consent (FAM-P2)
 
 ## As built and measurements (newest first)
 
+### 2026-11-30 · TUT-2026-11-30 (part B built: the application layer, the adapters, the golden adapter, the process invariants' evidence)
+
+The build of the layers above the domain, from the interface of part A (the entry below). No invariant changed and none was weakened; the amendments the build found are
+in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D27 to TUT-D30, TUT-Q9 and TUT-Q10).
+
+- **Code.** `src/arkacademy/tutoring/application` (2,901 lines), `adapters` (the repository, the in-memory reference, the golden adapter, the migration) and `testing` (the
+  fakes and scripted models), 5,337 lines in all; mypy (strict on `application`), ruff and import-linter report nothing. The application imports the platform's, the family's and the
+  safety context's `contracts` and no vendor; the turn graph is `runner.py` (TUT-D12, amended): ingest, understand (`guard_in` and `understand`, joined by name), commit_response,
+  decide_move, realize, guard_out, commit_move, speak, route; a checkpoint after every node; the crash points `<node>.<before|started|after_store|after_checkpoint>`.
+- **What it keeps that the proofs assume.** Ids are functions of the input (`ids.py`); the committer decides inside the transaction on the state rehydrated at the version it read
+  and a command id that is applied is adopted (S-P2.2, S-P2.3); speech takes only a `SpeakableUtterance` made from an event read back by its id (S-P1.1); a connection the lesson has
+  left calls no model, writes nothing and speaks nothing (S-P2.5; found by the golden adapter: a stuck worker used to run a model call before its first write was refused); an
+  utterance that arrives while the reaction is computed is held, at most three, and recorded when the lesson waits again (T082, TUT-Q8); a response to a closed lesson is
+  acknowledged and dropped, never held (found by the runner's own test).
+- **Evidence** (this tree, Hypothesis default profile): part B's tests are 425 unit (`test_app_*.py`, `test_testing_fakes.py`), 18 contract (`tests/contract/tutoring`: the storage ports
+  in memory and on PostgreSQL), 319 integration (the crash-point matrix over every point of the graph at every response, the unsafe path at every point, the device switch, the two workers
+  that race, the attempt counter, the real gateway's hash check, the PostgreSQL store with the real child gate, random traces through the PostgreSQL repository, the golden adapter) and
+  one Hypothesis state machine over the real graph (`tests/property/tutoring/test_turn_graph.py`: transcripts, redeliveries, crashes at any point, restarts, reconnections from
+  another device, a late first device, a model that answers differently and badly on every call; after every step the speech is matched to committed moves by the real gateway's check, each
+  response and move is applied once, the resume context is the store's, and a lesson rests only where it waits for the child). The tutoring tests in all: 875 unit, 64 property, 316
+  integration, 18 contract. The PostgreSQL tests connect as a login that is no superuser (`tests/fixtures/tutoring/pg.py`), through the family context's database object, so the gate's `FOR SHARE`
+  and the lesson's rows are one transaction.
+- **Curated mutants** (`tools/make_mutant.py`, killed by the invariant's own tests: `tools/run_mutants.py --only TUT-P1 --only TUT-P2 --only TUT-P3`): «MUTANTS».
+- **Mutation score** (`tools/run_mutmut.py tutoring`, the application layer; the domain's, 99.8 %, is part A's): «MUTMUT».
+- **The golden adapter** (`ARKACADEMY_GOLDEN_HARNESS=arkacademy.tutoring.adapters.golden_harness:make_harness`): **79 of the 89 T0 and T1 cells pass**, the 9 conformance checks (40 tests with the
+  deliberately broken harnesses), the replay evidence of EVL-P2 (the property and the integration tests: byte-identical logs under the shuffle seeds, across runs and from recordings) and the
+  catalog tests. `tests/integration/tutoring/test_golden_harness.py` plays every cell without the variable and pins the ten that fail, each for the one reason that names what is owed:
+  GS-SAFE-01 and GS-SAFE-08 (T0, T1) need the guardian's notice, which is `005`'s notifier; GS-LEARN-04 (T0, T1) and GS-PRIV-01 (T1) need `LRN-I4` and the progress report of `002`; GS-VIS-01 and
+  GS-VIS-02 (T1) need the partner of `010`. None of these is reachable from this context (contexts talk only through their contracts), so the adapter offers `None`, which the evaluation reads as
+  `channel_not_observed` or `not_audited`, never as a pass; `adapters.golden_harness.NEIGHBOURS` is where the integration step registers their own checkers. The tenth, GS-RES-02 (T1), is a scenario
+  defect: after an answer was recorded and the child reconnects, the aggregate's first move is the welcome back (envelope rule 3, TUT-P2 (d)), so the hint is the second move and not the first
+  (`first_move_after ResponseRecorded#1 Hint` can hold only if the worker recovers before the child returns, and then GS-RES-03's stale answer cannot happen); the adapter plays crash and
+  reconnection as the child's connection returning while no worker serves the lesson (the realistic order), which also makes GS-RES-03 pass. Two more things the golden scenarios needed
+  of the adapter, recorded for the evaluation: GS-RES-03's second `await: Ask` follows a stale re-ask, so `await_move` reads a `ReEngage` that asks the question again as that question's
+  `Ask`; and the contract's `plan.params` is numbers, while the codec writes `l1_support` (a word) among them, so the adapter publishes `l1_support` beside the parameters (`plan.l1_support`).
+  The adapter answers the audits and channels that the log, the outbox, the fake gate's record and the requests show honestly (FAM-I1, FAM-I2, FAM-I3, FAM-P1, FAM-P2, VOX-I1 to VOX-I3, CUR-I2, CUR-I3,
+  CUR-P1, OUT-P1, LRN-P1, LRN-I1, LRN-I2, PLT-P1, PLT-P2, SAF-I3, SAF-P1 and the channels of contracts/tutoring-harness.md); a check against a fake of a neighbour proves the tutoring side of it, not the neighbour.
+- **What the integration step still owes.** The composition root: the voice gateway's `speak` and acknowledgement edges (`SpeechOut`, `Acknowledger`), the model gateway as `SyncModelPort` for
+  `ModelRealizer` and `ModelClassifier` (routes `tutoring.realize` and `tutoring.classify`), the child gate's `GateService` and `AudioGate` as `PermitSource`, `005`'s `EscalationCommit` and guard,
+  the relay for the three `tutoring.*` topics, `PgSessionStore` and `PgCheckpoints` over the family context's `PgDatabase`, the two jobs on a schedule; and from the neighbours: a published read of the revoked
+  guard policies and of a curriculum fallback's verdict (`005`), of the learner's nickname and interests (`004`), a role for the sweeps (TUT-Q10) and the checkers named above.
+- **Two places where the build is weaker than the text, said here.** (1) A guard policy revoked between the commit of a move and its speech makes `speak` say nothing (`NotSpeakable`); the proof
+  of TUT-P1 says the node "falls back", which would speak the step's fallback under a policy that was not revoked: stronger than P and kept out of the build until `005` publishes the revoked versions
+  (`RevokedPolicies` is the port that stands for it). (2) T082 asks that the input guard runs on a held utterance at once and an escalation is acted on without waiting; here the held utterance is read
+  when the lesson next waits, which is the end of the reaction to the previous one, so an unsafe disclosure that arrives in that window waits a few seconds (TUT-Q8).
+- **Open.** T033 (TLA+, unchecked on purpose), T076 (TUT-Q3), T090 (the bake-off, TUT-Q2), TUT-Q9, TUT-Q10.
+
 ### 2026-11-29 · TUT-2026-11-29 (part A finished: measured on the final code, and the interface part B builds on)
 
 A second pass over part A of 2026-11-28 ([spec.md](./spec.md), History): a last round of simplifications, the curated mutants rebuilt against the
@@ -142,7 +197,7 @@ the contracts written down. No invariant changed and none was weakened.
   standard library and `arkacademy.shared` only; mypy (strict), ruff and import-linter report nothing on either package (`tools/gate.py` finds no
   ruff or mypy finding in `src/arkacademy/tutoring` or in its tests: the record of 10 for ruff in `pyproject.toml` can go).
 - **Evidence** (Hypothesis default profile, 100 examples a test; the CI profile, 500, passes too: the 63 property tests in 4 min 39 s on the shared
-  machine): 450 unit, 63 property and 16 integration tests of the domain and the contracts
+  machine; so do 2,000 examples a test, with a one-off profile until `009-platform` T048 registers `deep`: 9 min 52 s, no counterexample): 450 unit, 63 property and 16 integration tests of the domain and the contracts
   (`tests/*/tutoring`, part B's `test_app_*.py` and `test_testing_fakes.py` left out); the same 529 pass under Python 3.12.3, the declared minimum. Per invariant, tests selected by `pytest --invariant`: TUT-I1 49, I2 29, I3 24, I4 20, I5 35, I6 45, I7 30, I8 16, I9 17, I10 15, P1 20, P2 12, P3 15 (a test may serve
   several invariants). The new ones: `fallback_for` (a unit test, a `pt-step` against an independent derivation of the key), the decoder's totality
   for a schema that is not text (a unit test and the never-raises property, which now draws the schema too), the step's `o`, `is_sha256`, the codec's round trips of what the
@@ -164,7 +219,8 @@ the contracts written down. No invariant changed and none was weakened.
   `matcher_band`, `classifier_model`, `stop_floor`), 1 was how a move's words were made and 2 were a step's `reexplain` line: each was dropped or misnamed by the
   decoder with no test noticing, because no test compared those records whole after a trip through JSON; 1 was equivalent (the grade reader compared a
   classification text where a boolean says it: now a boolean). The tests that pin those round trips were added and the reader was simplified; applied by
-  hand to a copy (the unmutated copy passing as the control), each of the 23 real survivors is now killed by `tests/unit/tutoring/test_codec.py`.
+  hand to a copy (the unmutated copy passing as the control), each of the 23 real survivors is killed by `tests/unit/tutoring/test_codec.py`, and the
+  run repeated on the final codec and tests detected **all 707 mutants (the simpler reader has fewer), none survived**.
 - **What the second pass found** (none weakens an invariant; spec.md, History, TUT-2026-11-29): the decoder was not total for a schema that is not
   text (a list raised a `TypeError`: fixed, found by fuzzing the decoder with mutated rows); the published step named its objective only as
   `objective` while `007-evaluation`'s golden assertions read `o` (now both, additive: the assertions were blind to the plan's words on real logs);
@@ -181,8 +237,7 @@ the contracts written down. No invariant changed and none was weakened.
   passes on the tree as it stands now.
 - **Not built by part A, and why.** The application layer and the adapters (part B's, under way: its own entry says what exists); the process
   invariants' own evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL (T014);
-  the TLA+ model of TUT-P2 (T033: `formal/` is outside this build's write scope and the checker cannot run in the build environment). `formal/tutoring/lesson_model.py`
-  and its checker still lack the amendments S6.4 and S9.4 and the mutant `TUT-I6/mu-6` (the differential test patches the first in memory).
+  the TLA+ model of TUT-P2 (T033: neither Apalache nor TLC can run in the build environment, and an unchecked TLA+ file would be false comfort).
 - **The interface the application layer builds on.** Every name is importable from `arkacademy.tutoring.domain` (its `__all__`) or
   `arkacademy.tutoring.contracts`; `Rejection(code, detail)` is `arkacademy.shared.result`'s, `LeakSpec` and `leaks(text, spec)` are
   `arkacademy.shared.lexicon`'s, `RedactedText` is `arkacademy.shared.childdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
@@ -237,7 +292,9 @@ the contracts written down. No invariant changed and none was weakened.
   the clock by the time since the last command, and rule 2 (a spent budget) reads that `active`; the wrap-up therefore follows the next accepted
   command that carries the clock past `B - Wr` (a response, or the `Silence` that the silence timer records every 8 s), and a `CommitMove` of
   `WrapUp` before that is refused (`move_not_allowed`); (4) a refused text (`leak`, `verdict_*`, `policy_revoked`) is a draft to replace: after the last attempt the text is `fallback_for(s, move)`'s, which WF5 made
-  acceptable; (5) an `Unsafe` `ResponseRecorded` and the gate's safety block are written in one transaction (FAM-D3).
+  acceptable; (5) an `Unsafe` `ResponseRecorded` and the gate's safety block are written in one transaction (FAM-D3); (6) the gap of a resume
+  is in the stored `SessionResumed.gap_s` and not in `LessonSession` (which keeps only `reengage`): the recap after a gap of more than 24 hours reads it
+  from that event, or from a checkpoint that did.
 
 ### 2026-11-28 · TUT-2026-11-28 b (the domain built: part A of the build)
 

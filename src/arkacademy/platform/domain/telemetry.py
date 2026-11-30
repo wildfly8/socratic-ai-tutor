@@ -104,11 +104,11 @@ def wire_key(key: str) -> str:
 WIRE_KEYS: frozenset[str] = frozenset(wire_key(key) for key in (*KEYS, *ERROR_KEYS))
 
 SPANS: frozenset[str] = frozenset({
-    "turn.latency", "graph.node", "voice.stage", "model.call", "outbox.delivery", "db.migration", "startup.check",
+    "turn.latency", "graph.node", "voice.stage", "model.call", "outbox.delivery", "db.migration", "startup.check", "job.run",
 })
 METRICS: frozenset[str] = frozenset({
     "model.calls", "model.failures", "model.cost_micro_usd", "model.latency_ms", "outbox.claimed", "outbox.delivered",
-    "outbox.retried", "outbox.dead", "db.migrations_applied", "telemetry.dropped",
+    "outbox.retried", "outbox.dead", "db.migrations_applied", "job.runs", "telemetry.dropped",
 })
 EVENTS: frozenset[str] = frozenset({
     "startup.check_failed", "startup.check_passed", "model.failure", "outbox.dead_letter", "db.migration_applied",

@@ -49,7 +49,7 @@ shown to guardians (FR-LRN-6); the domain is pure and synchronous, the applicati
 | LRN-I1 | `domain/progress.py` (`apply_evidence`), `domain/word.py` | `F` of random evidence sets built by the oracles; new, duplicate, early, late records | `mu-1`…`mu-4` | unique index; rehydration; in-memory against PostgreSQL | — |
 | LRN-I2 | `domain/word.py` (recall steps) | snapshots `F(E)`, one more record of each outcome (incl. unverified); the converse of P | `mu-1`…`mu-4` | rehydration; mastery through the consumer in every delivery order | — |
 | LRN-I3 | `domain/word.py` (box, schedule) | snapshots with every box and state, every outcome | `mu-1`…`mu-3` | due-review query in memory and against PostgreSQL | — |
-| LRN-I4 | `domain/report.py`, `application/reports.py`, `templates.py`, intake | stores whose reports the oracle built; render at any cut-off and recompute | `mu-1`…`mu-4` | report during evidence application; nightly re-render audit; guardian's scope (the endpoint is T041) | — |
+| LRN-I4 | `domain/report.py`, `application/reports.py`, `templates.py`, intake | stores whose reports the oracle built; render at any cut-off and recompute | `mu-1`…`mu-4` | report during evidence application; nightly re-render audit; guardian's scope (the endpoint is T041, built in `004`'s parent portal: FAM-2026-11-29 b) | — |
 | LRN-P1 | `application/consumer.py`, gate lock, unique `processed_events` | stores built through the port: any applied subset, any gate status, a purge done or pending | `mu-1`…`mu-3` | consumer crash; revoke race; redelivery after purge, in memory and against PostgreSQL | SHOULD |
 
 ## Constitution check
@@ -85,7 +85,8 @@ shown to guardians (FR-LRN-6); the domain is pure and synchronous, the applicati
   token that permits nothing: fail closed), so the transaction factory that `FamilyGate` is given (`begin(learner_id)`) must open the
   family storage's transaction in the learner's scope. Not built: T036 (the registration with `009`'s relay and the grants and roles
   of the deployment: the progress migration grants nothing to `arkacademy_app` yet, and the platform's registry has no audit role,
-  only cross-child roles with their own `SELECT` policy), T037, T038, T041, T042, as before.
+  only cross-child roles with their own `SELECT` policy), T037, T038, T042, as before. T041 (the progress screen and its read-only
+  route) was built afterwards, in `004`'s parent portal (FAM-2026-11-29 b).
 
 - **2026-11-28** (LRN-2026-11-28), the first code: `progress/domain` (`evidence.py`, `word.py`, `progress.py`, `report.py`),
   `progress/application` (`ports.py`, `intake.py`, `consumer.py`, `queries.py`, `reports.py`, `templates.py`, `audit.py`),

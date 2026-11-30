@@ -15,7 +15,8 @@ import re
 from dataclasses import dataclass
 
 __all__ = [
-    "CODE", "Dead", "OutboxSource", "Retry", "RetryPolicy", "decide", "delay_after", "is_code", "outbox_ddl",
+    "CODE", "Dead", "OutboxSource", "Retry", "RetryPolicy", "decide", "delay_after", "failure_code", "is_code", "outbox_ddl",
+    "outbox_grants",
 ]
 
 CODE = re.compile(r"[a-z][a-z0-9_.:-]{0,63}")
@@ -27,6 +28,13 @@ def is_code(value: object) -> bool:
     """A failure code: a short lower-case token (`timeout`, `error:valueerror`). Codes say what kind of failure, never what the
     payload held, so they are safe in a table, a metric and a log line."""
     return isinstance(value, str) and CODE.fullmatch(value) is not None
+
+
+def failure_code(error: BaseException) -> str:
+    """The code of a failure that is not one the code chose: `error:` and the lower-cased name of its type, never its message (which may
+    hold a child's words). A type whose name is no code (one with another alphabet's letters) is `error:other`."""
+    code = "error:" + type(error).__name__.lower()
+    return code if is_code(code) else "error:other"
 
 
 @dataclass(frozen=True)
@@ -114,4 +122,17 @@ def outbox_ddl(schema: str) -> str:
         "    done_at    timestamptz\n"
         ");\n"
         f"CREATE INDEX outbox_pending ON {schema}.outbox (row_id) WHERE done_at IS NULL;\n"
+    )
+
+
+def outbox_grants(schema: str) -> str:
+    """What the relay needs on a context's standard outbox table, granted to the application's role, whose process it runs in (PLT-D24): the
+    application writes a row and the relay closes it (`done_at`, the only column that changes); nothing is deleted. A context's migration
+    includes this after `outbox_ddl`."""
+    if not _IDENT.fullmatch(schema):
+        raise ValueError("a schema is a lower-case word")
+    return (
+        f"GRANT SELECT, INSERT ON {schema}.outbox TO arkacademy_app;\n"
+        f"GRANT UPDATE (done_at) ON {schema}.outbox TO arkacademy_app;\n"
+        f"GRANT USAGE ON SEQUENCE {schema}.outbox_row_id_seq TO arkacademy_app;\n"
     )

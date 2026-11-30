@@ -24,7 +24,7 @@ from typing import Protocol
 from arkacademy.platform.contracts.outbox import GiveUp, OutboxHandler, OutboxRow, RetryLater
 from arkacademy.shared.clock import Clock
 
-from ..domain.outbox import Dead, OutboxSource, Retry, RetryPolicy, decide, is_code
+from ..domain.outbox import Dead, OutboxSource, Retry, RetryPolicy, decide, failure_code
 from ..domain.telemetry import Level, is_name
 from .telemetry import Telemetry
 
@@ -162,7 +162,7 @@ class Relay:
 
     async def _deliver(self, claim: Claim, now: datetime) -> RelayCounts:
         row = claim.row
-        registrations = self._registrations.get((row.source, row.topic), [])
+        registrations = self._registrations.get((row.source, row.topic))
         if not registrations:  # the store only returns rows of registered topics; if it did not, leave the row alone
             return RelayCounts(1)
         states = dict(claim.states)
@@ -212,7 +212,7 @@ class Relay:
         except TimeoutError:
             return "timeout", decide(self._policy, attempts)
         except Exception as error:  # noqa: BLE001  (any failure of a handler is a failure of that delivery; only its type is kept)
-            return _code_of(error), decide(self._policy, attempts)
+            return failure_code(error), decide(self._policy, attempts)
         return None
 
     # -- telemetry -----------------------------------------------------------------------------------------------------------
@@ -231,8 +231,3 @@ class Relay:
                 Level.WARNING, "outbox.dead_letter",
                 self._telemetry.attrs(source=row.source, topic=row.topic, handler=handler, attempts=attempts),
             )
-
-
-def _code_of(error: BaseException) -> str:
-    code = "error:" + type(error).__name__.lower()
-    return code if is_code(code) else "error:other"

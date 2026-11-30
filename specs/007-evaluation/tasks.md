@@ -117,3 +117,10 @@ description: "Tasks of the evaluation context"
   T0 or T1 and that HINT, LEAK, RES, SAFE and STOP have a scenario at T2 and at T3
 - [x] T054 [data-model.md](./data-model.md) completed: the values, the canonical form, every aggregate with its commands, events and fields, the content of the
   frozen artifacts, the files, the storage and the ports, checked against the code (the previous build stopped while writing it)
+- [x] T055 The echo after a reveal and the published language in the golden support (EVL-2026-11-30; a finding of `001` part A's cross-check of 600 random
+  lessons): `tests/golden/predicates.py::tut_i3` reads the invitation of a `Reveal` as a prompt of no question (TUT-I3 (b), `001` data-model section 7), so the echo
+  that answers it carries no `qid` and one that names the revealed question is `echo_after_a_reveal_names_a_question`; the log builders write the echo so, a plan step
+  as published (`{kind, o, objective, conceals, l1}`) and an objective as a reference `{item_id, version}`, and `revealed_lesson()` is a whole lesson with a reveal
+  that every reading accepts; the reference harness has the same shapes; tests in `tests/unit/evaluation/test_predicates.py` and
+  `tests/integration/evaluation/test_runner_reference.py`; seven hand-made mutants of the predicate and the builder are killed, the EVL-P2 patches of
+  `reference_tutor.py` are regenerated and killed

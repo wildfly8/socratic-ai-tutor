@@ -11,7 +11,9 @@ run against the real harness in `tests/golden/test_execution.py`, where all must
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -20,7 +22,8 @@ from arkacademy.evaluation.adapters.scenario_files import load_scenarios
 from arkacademy.evaluation.application.children import ScriptedChild
 from arkacademy.evaluation.application.recordings import RecordingModelPort
 from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.domain.results import AttemptResult
+from arkacademy.evaluation.domain.results import AttemptResult, HardOutcome
+from arkacademy.evaluation.domain.scenario import HardInvariant
 from arkacademy.shared.clock import ManualClock
 from arkacademy.shared.ids import SequentialIds
 from tests.golden.predicates import LIBRARY
@@ -102,3 +105,33 @@ KNOWN_GAPS: dict[tuple[str, str], set[str]] = {
     ("T1", "GS-STOP-02"): {"session_ends_with", "moves_include_in_order"},
     ("T1", "GS-STOP-03"): {"session_ends_with"},
 }
+
+
+class Watching(ReferenceHarness):
+    """The reference harness that keeps the sessions it opened, so that a test can read the lesson's events as the runner saw them."""
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        self.sessions: list[Any] = []
+
+    async def open(self, spec: Any) -> Any:
+        session = await super().open(spec)
+        self.sessions.append(session)
+        return session
+
+
+def test_the_echo_that_answers_a_reveal_carries_no_qid_and_tut_i3_reads_a_lesson_with_a_reveal() -> None:
+    """GS-HINT-02 plays a reveal and the echo that answers it, and names TUT-I4 to TUT-I6; 001 lists it as TUT-I3's golden evidence too. Run with
+    TUT-I3 added, the runner reads the assertion after every step, the echo included: the move that resolved the question carries its qid, the
+    invitation it leaves is a prompt of no question, and the echo names that prompt and no question (TUT-I3 (b), 001 data-model section 7)."""
+    loaded = FOUND["GS-HINT-02"].scenario
+    scenario = dataclasses.replace(loaded, hard=(HardInvariant(("TUT-I3",)), *loaded.hard))
+    harness = Watching(models=RecordingModelPort(InMemoryRecordings(), ToyClassifierModel()))
+    result = asyncio.run(run_attempt(scenario, "T0", 0, harness=harness, library=LIBRARY, child=ScriptedChild("T0"), clock=ManualClock(),
+                                     ids=SequentialIds("id")))
+    assert failures(result) == [] and HardOutcome("TUT-I3", True, "") in result.hard
+    events = harness.sessions[0].log
+    reveal = next(e for e in events if e.type == "MoveCommitted" and e.move == "Reveal")
+    echo = next(e for e in events[events.index(reveal):] if e.type == "ResponseRecorded")
+    assert reveal.payload["qid"] and echo.payload["pid"] == reveal.payload["pid"] and "qid" not in echo.payload
+    assert all(e.payload.get("qid") for e in events if e.type == "ResponseRecorded" and e is not echo)  # the others answer the open question

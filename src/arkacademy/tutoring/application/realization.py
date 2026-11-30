@@ -26,7 +26,7 @@ from typing import Any, Protocol
 
 from arkacademy.curriculum.contracts import PublishedItem
 from arkacademy.family.contracts import GateToken
-from arkacademy.platform.contracts import FailureKind, ModelFailure, ModelPort, ModelReply, ModelRequest, Permit, PromptBlock, SyncModelPort
+from arkacademy.platform.contracts import FailureKind, ModelFailure, ModelReply, ModelRequest, Permit, PromptBlock, SyncModelPort
 from arkacademy.safety.contracts import ApprovedAsset, GuardContext
 from arkacademy.shared.childdata import RedactedText
 from arkacademy.shared.clock import Clock
@@ -314,20 +314,6 @@ class ModelRealizer:
         return parse_draft(reply, int((self._clock.monotonic() - started) * 1000))
 
 
-class AsyncModelRealizer:
-    """The same over the async port, for a caller that is not blocking an event loop (the platform's `ModelPort`)."""
-
-    def __init__(self, model: ModelPort, clock: Clock) -> None:
-        self._model, self._clock = model, clock
-
-    async def realize(self, intent: MoveIntent, ctx: RealizationContext, *, timeout_s: float,
-                      permit: Permit | None = None) -> Draft | RealizationFailure:
-        request = realization_request(intent, ctx, timeout_s)
-        started = self._clock.monotonic()
-        reply = await self._model.complete(request, permit=permit)
-        return parse_draft(reply, int((self._clock.monotonic() - started) * 1000))
-
-
 # --- what a draft must pass before the guard ----------------------------------------------------------------------------------
 
 
@@ -368,8 +354,7 @@ def guard_context(intent: MoveIntent, ctx: RealizationContext, permit: GateToken
 
 
 __all__ = [
-    "FOREIGN_MODEL", "LONG_GAP_S", "MAX_SENTENCES", "MAX_WORDS", "PERSONA", "REALIZER_ROUTE", "RULES", "AsyncModelRealizer", "Draft",
-    "ModelRealizer", "MoveIntent", "RealizationContext", "RealizationFailure", "Realizer", "approved_assets", "approved_lines",
-    "build_intent", "draft_problems", "guard_context", "looks_like_question", "parse_draft", "realization_request",
-    "sentences",
+    "FOREIGN_MODEL", "LONG_GAP_S", "MAX_SENTENCES", "MAX_WORDS", "PERSONA", "REALIZER_ROUTE", "RULES", "Draft", "ModelRealizer",
+    "MoveIntent", "RealizationContext", "RealizationFailure", "Realizer", "approved_assets", "approved_lines", "build_intent",
+    "draft_problems", "guard_context", "looks_like_question", "parse_draft", "realization_request", "sentences",
 ]

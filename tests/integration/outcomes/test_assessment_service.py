@@ -12,6 +12,7 @@ import pytest
 from arkacademy.curriculum.contracts import UnknownItem
 from arkacademy.outcomes.application.assessment_service import RECEPTIVE_PROMPT, build_items
 from arkacademy.outcomes.domain import assessment as A
+from arkacademy.outcomes.domain import protocol as P
 from arkacademy.outcomes.domain.exposure import SessionFact
 from arkacademy.outcomes.domain.schedule import AssessmentKind
 from arkacademy.shared.childdata import RedactedText
@@ -128,6 +129,21 @@ def test_the_assessment_is_refused_without_a_locked_protocol_an_enrollment_the_d
         world.go_to(DELAYED_DAY)
         assert await world.assessment.begin(child(1), AssessmentKind.DELAYED) == Rejection(
             "window_not_open", "the delayed test is given in the delay window")
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I2", "integration")
+def test_a_closed_protocol_gives_no_assessment_even_on_the_days_that_the_schedule_names() -> None:
+    """`Close` ends the protocol and releases the confinement (OUT-Q14: it is not a pause): the pre-test of an active child on its day is refused as
+    one without a lock is, because an assessment is given under the locked protocol."""
+    async def scenario() -> None:
+        world = World()
+        await ready(world)
+        world.go_to(PRE_DAY)
+        assert (await world.protocol.close()).status is P.Status.CLOSED
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "protocol_not_locked", "an assessment is given under the locked protocol")
 
     run(scenario())
 

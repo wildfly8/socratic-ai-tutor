@@ -29,10 +29,11 @@ description: "Tasks of the platform context"
   policy refuses `github.com` release downloads). What is known: the rendered configuration's options were checked against the processors'
   package documentation on 2026-11-29 (`redaction`, `transform`, OTTL `set`, `IsString`, `IsMatch`, `memory_limiter`), never run; the documentation
   names no span events, links, resource or scope attributes (A7 in `invariants.md`)
+- [ ] T051 PLT-Q11: add `arkacademy_auditor` (cross-child, reads only) to `domain/roles.py` in the same change as to `APP_ROLES` of
+  `tests/pg.py` (the coordinator's file), a case for it in `tests/integration/platform/test_learner_isolation.py`, and `domain/roles.py`'s tests;
+  waits for the coordinator's word, because the two lists must be equal (`tests/infra/test_app_roles.py`)
 - [ ] T047 Decide PLT-Q9 with `008-outcomes`: a policy opened by `app.role = 'ops'` is a notice (`setting-bypass`); a role would be
   refused by nothing, and the lint can refuse the setting by one constant
-- [ ] T048 Register the Hypothesis profile `deep` in `tests/conftest.py` (5000 examples; it is the coordinator's file): the nightly's
-  `deep` job and `python3 tools/gate.py --profile deep` stop with a message until it is
 
 ### Phase 3: Invariant evidence (tests first)
 
@@ -56,11 +57,36 @@ description: "Tasks of the platform context"
 
 ### Final phase
 
-- [ ] T090 Cost exports per route, processor, lesson and active learner-month for `008` SC-OUT-9 (PLT-D14); the gateway's
-  `UsageLedger` records the usage, the export does not exist
+- [ ] T053 The composition root that starts what the platform provides in the API process (the usage recorder, the relay with every consumer
+  registered, the scheduler with every context's jobs, in the order of `plan.md`'s "How a process starts"): it belongs to no context yet and the
+  platform's parts are built; the voice gateway is another process and does the same for itself (`006` T001)
+- [ ] T054 Decide with `005`, `006` and `008` whether the platform provides a shared synchronous unit of work (a `Tx` with a role, a scope and a lock
+  timeout over an asyncpg pool) or the contexts keep `family`'s `PgTx` pattern; `scoped_transaction` is the async primitive that exists
 
 ## Done
 
+- [x] 2026-11-30 T052 Scheduled jobs (FR-PLT-15, PLT-D26): `domain/schedule.py` (`Every`, `Daily`, `Weekly`, `latest_slot`, `next_slot`, DST gaps and folds),
+  `application/jobs.py` (`Job`, `Scheduler.run_due` and `serve`, retries by the relay's policy, timeouts, cancellation, takeover of a dead run by lease),
+  `adapters/{memory_jobs,pg_jobs,jobs_admin}.py` and `0004_platform_jobs.sql` (`public.job_runs`, keyed by job and slot), `contracts/jobs.py`; tested
+  in memory and on PostgreSQL, with a 250-step differential between the two for four seeds and a race of two schedulers on separate connections
+  that the table settles; the span `job.run` and the metric `job.runs` join the telemetry registries
+- [x] 2026-11-30 T090 Cost exports (FR-PLT-13, PLT-D25), narrowed: the cost lines of the local days by route, processor and category in micro-dollars
+  for `008`'s `CostExports` (`domain/costs.py`, `application/costs.py`, `adapters/{memory_costs,pg_costs,costs_admin}.py`, `0003_platform_costs.sql`,
+  `contracts/costs.py`): the ledger hands its counts over by the hour and `UsageRecorder` stores them (and flushes every minute and as it stops);
+  the model's lines are measured, the other categories are entered from invoices (`costs_admin enter --usd`); unpriced replies are counted apart;
+  tested in memory and on PostgreSQL against each other, as the application's role, and through the command. *Not built, by design*: a cost per lesson
+  (the division by `008`'s own counts) and per active learner-month (`008`'s, OUT-D18); an automatic import of invoices
+
+- [x] 2026-11-30 T050 The application's grants on the platform's own tables (PLT-D24): `0002_platform_grants.sql`; `outbox_grants(schema)` for a
+  context's standard outbox (`contracts.outbox`; `004`'s real migration is its check); `tests/integration/platform/test_platform_grants.py` runs the
+  relay, the dead-letter command and the registry's loader as `arkacademy_app` on every context's real migrations (it failed with `permission
+  denied for table outbox_deliveries` before the migration existed) and shows that no other role, and the application for nothing but what 0002 grants,
+  touches the tables; the four tests that assumed one platform migration read the number from the files
+- [x] 2026-11-30 T048 The Hypothesis profile `deep` (5000 examples, no deadline, `too_slow` suppressed) is registered in `tests/conftest.py` by the
+  coordinator, whose file it is. The gate's check of a named profile is the same for every profile (`profile_registered` reads the file), so
+  `python3 tools/gate.py --profile deep` and the nightly's `deep` job start instead of stopping with a message, and the message stays for a
+  profile that nothing registers (a typo); `tests/unit/platform/test_gate.py` reads the real file for `default`, `ci`, `deep` and `mutants` and
+  runs the gate's tests step with `--profile deep` on a fake runner, and its synthetic-file case no longer uses `deep` as its example
 - [x] 2026-11-30 T045 The role-exemption list is deleted: `005-safety`'s migration has no role statement any more (its `CREATE ROLE` block went
   with the integration agent's step 3b) and `role_statements` finds none in any migration the repository holds; `migrate` has no `role_gaps`
   argument and refuses any role statement of a context's migration (PLT-D16); a unit test scans every real migration
@@ -82,7 +108,7 @@ description: "Tasks of the platform context"
 - [x] 2026-11-29 T001 `pyproject.toml`: ruff (rules E, F, W, I, B, UP, SIM, RUF, BLE; line length 140, which tests may exceed), mypy with
   the flags of `--strict` on `*.domain`, `*.application`, `*.contracts`, `arkacademy.shared` and `arkacademy.platform`, the record of
   lint debt and the strict paths of the gate (`[tool.arkacademy.gate]`), the dependencies `asyncpg` (Apache-2.0) and `pyyaml` (MIT);
-  Hypothesis profiles `default`, `ci` (500 examples) and `mutants` are in `tests/conftest.py`; `deep` is not (T048); the mutmut
+  Hypothesis profiles `default`, `ci` (500 examples), `deep` (5000; T048) and `mutants` are in `tests/conftest.py`; the mutmut
   paths and the `src/arkacademy/` layout existed. `uv lock` was run once
 - [x] 2026-11-29 T003 `.github/workflows/change-gate.yml`: `python3 tools/gate.py` on every push to `main` and every pull request, with
   PostgreSQL 16 and the web client's packages, and a second job for mutation on the changed contexts; read-only token, no environment, no

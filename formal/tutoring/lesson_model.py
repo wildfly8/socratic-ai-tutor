@@ -1,7 +1,9 @@
 """Executable transcription of specs/001-tutoring/data-model.md (§2-§8) for randomized checking of TUT-I1..I10 and
 S-P3.1. Scratch only: not product code. Texts are sets of tokens; leaks(text, lexeme) = lexeme in text.
 TUT-2026-11-27 c: a `Correct` response carries an evidence grade (Confident or Doubtful); only a confident,
-unassisted recall in a `Check` is learned."""
+unassisted recall in a `Check` is learned.
+TUT-2026-11-29: `concealed(s)` also holds the word of the graded question the lesson is about to ask (S6.4, TUT-D23: the `Ask`
+of a `Check` must not say the word it asks for); S9.4 (a recorded stop is never lost) is checked in check_lesson_model.py."""
 import copy, random
 
 TEACH = {"Narrate", "AskOpen", "Acknowledge", "Ask", "Hint", "Redirect", "Confirm", "Reveal", "Recap", "ReEngage"}
@@ -83,6 +85,7 @@ def concealed(s):
     p = s.plan
     c = {p["item"][o] for o in p["O"] - s.introduced} | set(p["heldOut"])
     if s.q is not None: c.add(p["item"][s.q["o"]])
+    elif s.phase == ("Ready",) and s.cursor < s.m and p["steps"][s.cursor][0] in ("Elicit", "Check"): c.add(p["item"][p["steps"][s.cursor][1]])
     return c
 
 def forbidden(s, mv):

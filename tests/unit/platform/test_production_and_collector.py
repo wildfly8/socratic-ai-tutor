@@ -49,6 +49,24 @@ def test_only_staging_and_the_pilot_are_production() -> None:
 
 
 @pytest.mark.invariant("PLT-P1", "unit")
+def test_the_switches_credentials_and_levels_that_stop_a_production_process_are_exactly_these() -> None:
+    """The lists are written out here, not read from the module, because a parametrised test over the module's own list cannot see an entry
+    that was taken out of it (PLT-P1/mu-4 removes one and the tests that iterate over what is left all pass)."""
+    switches = ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGFUSE_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT")
+    credentials = ("LANGSMITH_API_KEY", "LANGCHAIN_API_KEY", "LANGFUSE_SECRET_KEY", "HELICONE_API_KEY", "TRACELOOP_API_KEY", "LOGFIRE_TOKEN")
+    levels = {"ANTHROPIC_LOG": {"info", "debug"}, "HTTPX_LOG_LEVEL": {"debug", "trace"}}
+    assert switches == FORBIDDEN_TRUTHY and credentials == FORBIDDEN_PRESENT
+    assert {name: set(found) for name, found in FORBIDDEN_LEVELS.items()} == levels
+    for name in switches:
+        assert validate_environment({ENV_VAR: "pilot", name: "true"}) == (f"forbidden:{name}",)
+    for name in credentials:
+        assert validate_environment({ENV_VAR: "pilot", name: "x"}) == (f"forbidden:{name}",)
+    for name, found in levels.items():
+        for level in found:
+            assert validate_environment({ENV_VAR: "pilot", name: level}) == (f"forbidden:{name}",)
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize("name", FORBIDDEN_TRUTHY)
 @pytest.mark.parametrize("truthy", ["1", "true", "TRUE", " yes ", "on", "t", "Y"])
 def test_a_tracing_switch_that_is_on_stops_a_production_process(name: str, truthy: str) -> None:

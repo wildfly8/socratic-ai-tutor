@@ -11,6 +11,7 @@ from datetime import date
 
 import pytest
 
+from arkacademy.family.adapters.http_portal_models import NICKNAME_MAX, clean_nickname
 from arkacademy.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, TOPIC_SAFETY_ACK, ChildDeleted, ConsentChanged, SafetyAcknowledgement
 from arkacademy.family.domain.child_gate import Consent, ReleaseLease, SetSafetyBlock
 from tests.fixtures.family.world import AZURE, AZURE_MOVED, SHOWN
@@ -194,6 +195,14 @@ def test_a_nickname_is_a_short_name_and_not_a_contact_detail(rig: PortalRig, nic
     answer = g.post("/api/children", json={"nickname": nickname, "age_band": 5})
     assert answer.status_code == 422 and answer.json() == {"error": "invalid_request", "detail": "nickname_invalid"}
     assert g.get("/api/children").json() == {"children": []}
+
+
+def test_the_portal_bounds_a_nickname_at_forty_characters_by_its_own_rule_and_not_by_the_one_of_the_layer_below() -> None:
+    # The route test above cannot tell the two rules apart: the family's own `Nickname` refuses a 41st character too, with the same answer.
+    assert NICKNAME_MAX == 40
+    assert clean_nickname("a" * 40) == "a" * 40
+    with pytest.raises(ValueError, match="one to forty"):
+        clean_nickname("a" * 41)
 
 
 @pytest.mark.parametrize("nickname", ["Bori", "보리", "별이 2", "Kid-7", "Max the 3rd", "a", "a" * 40, "토끼🐰", "12345", "o'neil", "Zoë"])

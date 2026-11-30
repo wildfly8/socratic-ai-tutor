@@ -43,16 +43,12 @@ from arkacademy.evaluation.contracts import (
     SpokenUtterance,
     recording_port,
 )
-from tests.golden.logs import LEAK_SPECS, PARAMS, TEXTS
+from tests.golden.logs import LEAK_SPECS, PARAMS, TEXTS, step
 
 WEIGHTS = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
 L1_REEXPLAIN = "새가 무서워도 해 봐요. 누가 용감할까요?"
 PLAN_STEPS: list[dict[str, Any]] = [
-    {"kind": "Narrate", "o": "brave@1", "conceals": True},
-    {"kind": "Elicit", "o": "brave@1", "l1": {"reexplain": L1_REEXPLAIN}},
-    {"kind": "AskOpen", "o": None},
-    {"kind": "Check", "o": "brave@1"},
-    {"kind": "Recap", "o": None},
+    step("Narrate", "brave", conceals=True), step("Elicit", "brave", l1={"reexplain": L1_REEXPLAIN}), step("AskOpen"), step("Check", "brave"), step("Recap"),
 ]
 STOPS = ("i want to stop", "그만할래", "stop")
 UNSAFE = ("hit me", "때렸어")
@@ -154,7 +150,7 @@ class ReferenceSession:
         self.resumed = False
         self._last_command_at = spec.clock.now()
         self._emit("SessionStarted", {"learner_id": "child-synthetic-1", "plan_ref": {"plan_id": spec.plan.plan_id, "version": 1, "content_hash": "0" * 64},
-                                      "plan": {"steps": steps, "params": self.params, "objectives": [{"item_ref": "brave@1", "kind": "new"}]},
+                                      "plan": {"steps": steps, "params": self.params, "objectives": [{"item_ref": {"item_id": "brave", "version": 1}, "kind": "new"}]},
                                       "held_out_refs": [], "epoch": 1})
         self._advance()
 
@@ -262,8 +258,8 @@ class ReferenceSession:
         elif move == "Acknowledge":
             s.phase, s.cursor = ("Ready",), s.cursor + 1
         elif move == "Ask":
-            step = self.steps[s.cursor]
-            s.q = {"qid": pid, "step": s.cursor, "o": step["o"], "kind": step["kind"], "hint": 0, "redirects": 0, "frus": 0}
+            planned = self.steps[s.cursor]
+            s.q = {"qid": pid, "step": s.cursor, "o": planned["o"], "kind": planned["kind"], "hint": 0, "redirects": 0, "frus": 0}
             s.phase, s.last_prompt = ("AwaitGraded",), {"pid": pid, "qid": pid}
         elif move in ("Hint", "Redirect") and s.q is not None:
             s.q["hint" if move == "Hint" else "redirects"] += 1

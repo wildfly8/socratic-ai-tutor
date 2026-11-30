@@ -313,3 +313,58 @@ def test_the_default_drift_policy_is_ten_pairs_and_the_calibration_kappa() -> No
 def test_an_alarm_for_a_configuration_with_no_calibration_is_a_drift_with_nothing_to_expire() -> None:
     store = InMemoryEventStore()
     assert drift(store, [(4, 1)] * 10).status == "drift" and entries(store) == ()
+
+
+# --- what is measured exactly, what is said when it cannot be, and what is recorded ----------------------------------------------------
+
+
+def test_pearson_of_a_partial_correlation_is_the_exact_ratio_of_the_products_to_the_spreads() -> None:
+    assert pearson([1, 2, 3, 4], [1, 3, 2, 4]) == pytest.approx(0.8)  # 4 / sqrt(5 * 5): an asymmetric case, which a sign slip cannot satisfy
+    assert pearson([1, 2, 3, 4], [4, 2, 3, 1]) == pytest.approx(-0.8)
+    assert pearson([0, 0, 10], [0, 1, 0]) == pytest.approx(-0.5)
+    assert pearson([1.5, 2.5, 4.5], [10, 20, 40]) == pytest.approx(1.0)
+
+
+def test_each_refusal_of_a_set_says_why_in_its_own_words() -> None:
+    assert run(InMemoryEventStore(), Judge({}), []) == Rejection("empty_set", "a calibration is measured on a labelled set")
+    twice = [LabelledItem(transcript(1), 2), LabelledItem(transcript(1), 3)]
+    assert run(InMemoryEventStore(), Judge({1: 2}), twice) == Rejection("duplicate_item", "a transcript is in the set once")
+    for label in (0, 5, True, 2.0, "3", None):
+        assert run(InMemoryEventStore(), Judge({1: 2}), [LabelledItem(transcript(1), label)]) == Rejection(  # type: ignore[arg-type]
+            "bad_label", "an educators' label is a level from 1 to 4"), label
+    for label in (1, 4):
+        assert isinstance(run(InMemoryEventStore(), Judge({1: label}), [LabelledItem(transcript(1), label)]), CalibrationReport)
+
+
+def test_a_set_that_could_not_be_scored_at_all_says_so_in_its_own_words() -> None:
+    result = run(InMemoryEventStore(), Judge({0: 1}, fail={0: "timeout"}), items(1, lambda n: 1))
+    assert result == Rejection("nothing_scored", "no item of the set could be scored by this configuration")
+
+
+def test_what_is_recorded_is_the_measurement_the_policys_validity_and_the_time_the_job_ran() -> None:
+    class Watching(InMemoryEventStore):
+        def __init__(self) -> None:
+            super().__init__()
+            self.times: list[datetime] = []
+
+        async def append(self, stream, expected_version, events, at) -> None:  # type: ignore[no-untyped-def]
+            self.times.append(at)
+            await super().append(stream, expected_version, events, at)
+
+    store = Watching()
+    consensus = [1, 2, 3, 4] * 25
+    policy = EligibilityPolicy(min_n=100, min_qwk=0.6, min_safety_recall=0.95, validity_days=7)
+    report = run(store, Judge(dict(enumerate(consensus))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)], SAFETY_CONFIG, SAFETY_PROMPT, policy)
+    assert isinstance(report, CalibrationReport) and report.safety_recall == 1.0
+    (entry,) = entries(store, SAFETY_CONFIG)
+    assert (entry.safety_recall, entry.criterion, entry.qwk, entry.n) == (1.0, 5, 1.0, 100)
+    assert (entry.recorded_at, entry.expires_at) == (NOW, NOW + timedelta(days=7))  # the policy's days, not the default's sixty
+    assert store.times == [NOW]  # the store is told when it happened
+
+
+def test_the_alarm_records_which_configuration_it_expired_why_and_when() -> None:
+    store = calibrated_store()
+    drift(store, [(4, 1)] * 10)
+    events, _ = asyncio.run(store.load(StreamId("calibration", CONFIG.hash)))
+    assert events[-1].type == "CalibrationsExpired" and dict(events[-1].data) == {
+        "config_hash": CONFIG.hash, "reason": "drift", "at": (NOW + timedelta(days=7)).isoformat()}

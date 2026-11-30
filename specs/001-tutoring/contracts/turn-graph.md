@@ -18,7 +18,7 @@ The LangGraph graph that runs a lesson's turns (TUT-D12). It is the subject of T
 | `input_verdict`, `classification`, `grade` | Results of `guard_in` and `understand` (the grade exactly for `Correct`) |
 | `cause_cmd_id`, `move_ordinal` | The command that caused the next move and the move's ordinal (TUT-D3) |
 | `allowed`, `chosen_move`, `intent` | Envelope, policy choice, realization intent |
-| `draft`, `attempts`, `output_verdict` | Realization in progress; `attempts` is checkpointed (S-P3.3) |
+| `draft`, `attempts`, `in_flight`, `output_verdict` | Realization in progress; `attempts` is checkpointed (S-P3.3) **before** the model is called, with `in_flight` set, so that a worker that finds the mark after a restart counts that attempt as failed (TUT-D28, amended TUT-2026-11-30) |
 | `committed` | `{event_id, version, text, verdict}` of the last committed move |
 
 ## Nodes and durable effects
@@ -29,7 +29,7 @@ The LangGraph graph that runs a lesson's turns (TUT-D12). It is the subject of T
 | `guard_in` ∥ `understand` | input guard; stop floor, then matcher (with the evidence grade), then classifier (never `Correct`) | checkpoint |
 | `commit_response` | `RecordResponse`, id `H(session, "resp", utterance_id)` | store commit, then checkpoint |
 | `decide_move` | rehydrate, `allowed`, policy; id `H(session, "move", cause_cmd_id, ordinal)` | checkpoint |
-| `realize` | the realizer, attempt `attempts + 1` | checkpoint |
+| `realize` | writes the checkpoint with `attempts + 1` and `in_flight`, then calls the realizer (`k = 2` calls at most; a failure that asking again cannot cure, a refusal or a refusal to permit, goes to the fallback at once); an approved Korean line is the whole text and no call is made | checkpoint |
 | `guard_out` | output guard; on `Block` back to `realize` while `attempts < 2`, else the step's fallback | checkpoint |
 | `commit_move` | `CommitMove`; adopt the stored events if the id was applied | store commit, then checkpoint |
 | `speak` | `SpeechOut.speak(SpeakableUtterance.from_committed(committed))` | none (re-speaking is harmless) |

@@ -19,7 +19,9 @@ Every aggregate is event-sourced: `decide(state, command)` gives events, none fo
 - **`AssessmentSession`**: `kind ∈ {Pre, Post, Delayed}`, `items` (the locked order for this enrollment and test: `(word, itemType, assets)`),
   `cursor`, `responses` (one per item: an answer, `Refused` or `NoResponse`), `status ∈ {Running, Ended, Withdrawn}`, the moves `Prompt(i)`,
   `NeutralAck(i)`, `Repeat(i)` (at most once per item), `End`; a child who stops *withdraws* the session (`Withdraw`: terminal, incomplete, never
-  scored, and the child may sit the test again; OUT-D23). `NeutralAck(i)`'s text is `ACKS[i mod |ACKS|]` (a function of the item index only).
+  scored, and the child may sit the test again; OUT-D23). `NeutralAck(i)`'s text is `ACKS[i mod |ACKS|]` (a function of the item index only). The service
+  begins a session only under a `Locked` protocol (a `Closed` one begins nothing: `Close` ends the protocol and releases the confinement, it is not a pause, OUT-Q14), for an
+  `Active` enrollment, on a day that the schedule gives to the kind (the delayed test also needs the window open), and not twice for one kind (a withdrawn session does not count).
 - **Exposure index**: for each learner and word (compared by item id, whatever the version), the sessions whose frozen plan contains the word and
   that do not conceal it (`heldOut`), with their start and close times; open sessions count as exposure "now".
 - **`AcceptanceDecision`**: `{protocolHash, protocolVersion, snapshotHash, analysisDigest, seed, numbers, result, ownerRef, issuedAt}`, append-only,

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/application/runner.py
++++ b/src/arkacademy/tutoring/application/runner.py
+@@ -476,7 +476,7 @@
+         if intent.verbatim and intent.l1_line is not None:  # an approved Korean line is the whole text (TUT-D19): nothing is written
+             return turn.at(cp.GUARD_OUT, attempts=turn.attempts + 1, draft=Draft(intent.l1_line, FOREIGN_MODEL))
+         started = turn.at(cp.REALIZE, attempts=turn.attempts + 1, in_flight=True)
+-        self._save(started)  # the attempt is counted before the call, so that a crash cannot give it a free retry (S-P3.3)
++        self._cp = started  # MUTANT: the attempt counter lives in the worker's memory, not in the checkpoint
+         self._d.crash.hit(cp.REALIZE, "started")
+         with self._d.permits.for_child(self._scope.child_id).transaction() as permit:
+             made = self._d.realizer.realize(intent, context, timeout_s=self._d.config.realize_timeout_s, permit=permit)

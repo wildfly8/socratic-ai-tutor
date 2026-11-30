@@ -42,6 +42,24 @@ def test_json_depth_is_bounded() -> None:
     assert is_json(0.5) and is_json(-3) and is_json("") and is_json(True) and is_json(None)
 
 
+def nested(levels: int) -> list:
+    """A list inside a list, `levels` times, around a number."""
+    value: object = 1
+    for _ in range(levels):
+        value = [value]
+    return value  # type: ignore[return-value]
+
+
+def test_the_depth_limit_is_forty_levels_exactly() -> None:
+    assert is_json(nested(40)) and not is_json(nested(41))  # the number is at depth 40 or 41: the limit is on the nesting, one level at a time
+    assert is_json(nested(21)) and is_json(nested(39)) and not is_json(nested(42))
+    assert is_json({"a": nested(39)}) and not is_json({"a": nested(40)})  # an object's value is one level down, like a list's item
+    assert canonical_json(nested(40)) == "[" * 40 + "1" + "]" * 40
+    with pytest.raises(ValueError, match="^a value is plain JSON"):
+        canonical_json(nested(41))
+    assert is_json(nested(5), 35) and not is_json(nested(5), 36)  # a caller may start part-way down
+
+
 def test_a_text_that_cannot_be_encoded_is_refused_without_quoting_it() -> None:
     with pytest.raises(ValueError, match="^a text to hash is Unicode$"):
         sha256_hex("\ud800")

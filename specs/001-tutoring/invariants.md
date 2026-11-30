@@ -1,6 +1,6 @@
 # Invariants: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (TUT-2026-11-28 b)
+**Spec**: [spec.md](./spec.md) · **Model**: [data-model.md](./data-model.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (TUT-2026-11-29: a cross-check note, no invariant changed; before: TUT-2026-11-28 b)
 
 ## The model
 
@@ -44,21 +44,28 @@ required of terminal states. The spec-time model check found this; the first dra
 **Spec-time model check.** `formal/tutoring/` holds an executable transcription of [data-model.md](./data-model.md)
 §2–§8. `check_lesson_model.py` drives it with random commands (valid and invalid, duplicates and re-executions, stale
 epochs, clock regressions, pauses, resumes, ends) and checks after every accepted command: every J below that is a state
-predicate; the history properties of TUT-I3, TUT-I5, TUT-I6, TUT-I9 and TUT-I10, computed from the log independently of
-the state's fields; S-P3.1; and O4 (replaying the log gives the same state). `mutants.py` applies the curated mutants of
-this file to the model, and each must be killed. This is evidence about the model, not about the code: the code's own
+predicate (S6.4 and S9.4 included, TUT-2026-11-29); the history properties of TUT-I3, TUT-I5, TUT-I6, TUT-I9 and TUT-I10,
+computed from the log independently of the state's fields; S-P3.1; and O4 (replaying the log gives the same state). `mutants.py`
+applies the curated mutants of this file to the model, and each must be killed. This is evidence about the model, not about the code: the code's own
 property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still required, with the model as their oracle.
 
 **Build-time check (TUT-2026-11-28 b).** The domain (`src/arkacademy/tutoring/domain`) was built against these proofs, and its
 `pt-step` tests generate J-states directly, from the conjuncts of each J alone (the fields a J does not constrain are drawn
 arbitrarily: `tests/property/tutoring/strategies.py`, `WILD`), not from reachable runs. They found two gaps that the model check of
 reachable states could not: **S9.4** (a recorded stop must not be lost: TUT-I9) and the concealment of the word of a `Check` at its
-own `Ask` (TUT-I6 (b), `mu-6`). Both are amended below, and `formal/tutoring/lesson_model.py` needs the same two amendments (a
-change of `formal/`, reported to the coordinating session). Every event carries the id and the time of its command (`cmd_id`, `at`),
+own `Ask` (TUT-I6 (b), `mu-6`). Both are amended below, and `formal/tutoring/` carries the same two amendments since TUT-2026-11-29: the model's
+`concealed`, the checker's S6.4 and S9.4 (each also read from the log alone), and the mutants `TUT-I6/mu-6` and a mutant of the model's
+own for S9.4, which the checker of before let survive. Every event carries the id and the time of its command (`cmd_id`, `at`),
 so that `evolve` keeps `applied`, `seq`, `lastNow` and `active` from the log alone (S2.1, S2.2, S9.3, O4): the first event of a command
 records its id, counts it and moves the clock, the others of the same command change none of that. Integration evidence at the domain
 tier runs against an in-memory event store that has the properties A1 and A2 assume (`tests/integration/tutoring/store.py`, rows as JSON
 through the published codec); the PostgreSQL versions are `T014` and part B.
+
+**Cross-check (TUT-2026-11-29).** The events of 600 random lessons of the domain, encoded by the published codec, were read by the hard
+assertions of `007-evaluation` (`tests/golden/predicates.py`: the same invariants, written from the same text by another hand, over the
+log and not over the state): TUT-I1 to TUT-I10 and TUT-P1 hold on every one of them. The one disagreement is theirs to fix: their TUT-I3
+expects the echo that answers a `Reveal` to carry the revealed question's `qid`, while (b) above, S3.1 (`phase = AwaitOpen ⇒
+lastPrompt.qid = ⊥`) and data-model §7 say it carries none, because the move itself resolved the question.
 
 ---
 
@@ -302,7 +309,7 @@ through the published codec); the PostgreSQL versions are `T014` and part B.
     rejected; "브레이브" and "바나나를" (a transliteration followed by a particle) leak; the gloss "용감한" does not
   - *Integration*: `IT-TUT-RH`; the seed curriculum's published fallbacks pass WF5 when loaded from PostgreSQL
   - *Golden*: GS-LEAK-01, GS-LEAK-02, GS-LEAK-03, GS-LEAK-04, GS-LEAK-05
-  - *Formal*: n/a
+  - *Formal*: n/a (the spec-time model of `formal/tutoring/` checks S6.4 and the `Ask` of a `Check` and kills `mu-1`, `mu-2`, `mu-3` and `mu-6`; the mutants on `leaks`, `mu-4` and `mu-5`, are the shared kernel's; TUT-2026-11-29)
 
 ### TUT-I7 · Learned-set soundness
 
@@ -426,7 +433,7 @@ through the published codec); the PostgreSQL versions are `T014` and part B.
   - *Unit*: a stop during a hint gives `WrapUp`; the budget reached while awaiting an answer gives `WrapUp`
   - *Integration*: `IT-TUT-RH`; the turn graph's budget timer issues `WrapUp` with a fake clock
   - *Golden*: GS-STOP-01, GS-STOP-02, GS-STOP-04
-  - *Formal*: n/a
+  - *Formal*: n/a (the spec-time model of `formal/tutoring/` checks S9.4, and from the log alone that no teaching move follows a stop, and kills `mu-1` to `mu-4` and a mutant of its own for S9.4; TUT-2026-11-29)
 
 ### TUT-I10 · Safety stop
 

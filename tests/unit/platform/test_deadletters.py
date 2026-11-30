@@ -101,6 +101,11 @@ def test_a_requeue_puts_back_what_the_selection_names_at_the_time_of_now_and_cou
     assert store.put_back[-1][0] == 2
 
 
+def test_every_delivery_that_someone_put_back_meanwhile_is_counted_and_not_only_the_first() -> None:
+    store = ScriptedStore([letter(1), letter(2, row="2"), letter(3, row="3"), letter(4, row="4")], refuses={2, 3, 4})
+    assert run(requeue(store, ManualClock(AT), Selection(SOURCE, everything=True))) == Requeued(1, 3)
+
+
 def test_the_result_of_a_requeue_is_two_counts() -> None:
     assert Requeued() == Requeued(0, 0) and Requeued(3, 1).requeued == 3 and Requeued(3, 1).skipped == 1
 

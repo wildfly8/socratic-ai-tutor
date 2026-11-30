@@ -1,0 +1,11 @@
+--- a/src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql
++++ b/src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql
+@@ -36,7 +36,7 @@
+     PRIMARY KEY (session_id, version),
+     UNIQUE (event_id)
+ );
+-CREATE UNIQUE INDEX IF NOT EXISTS events_one_command_once ON tutoring.events (session_id, cmd_id) WHERE cmd_seq = 0;
++-- MUTANT: the unique constraint on (session_id, cmd_id) is missing
+ CREATE INDEX IF NOT EXISTS events_by_learner ON tutoring.events (learner_id, session_id);
+ 
+ -- The read model the jobs and the assembler read: where each session stands (status, time of its last event, the plan it is on).

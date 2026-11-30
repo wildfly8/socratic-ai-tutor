@@ -4,8 +4,20 @@ from __future__ import annotations
 
 import pytest
 
+from arkacademy.platform.adapters.pg_migrations import discover
 from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
-from arkacademy.platform.domain.outbox import Dead, OutboxSource, Retry, RetryPolicy, decide, delay_after, is_code, outbox_ddl
+from arkacademy.platform.domain.outbox import (
+    Dead,
+    OutboxSource,
+    Retry,
+    RetryPolicy,
+    decide,
+    delay_after,
+    failure_code,
+    is_code,
+    outbox_ddl,
+    outbox_grants,
+)
 
 POLICY = RetryPolicy()
 
@@ -104,3 +116,48 @@ def test_the_standard_outbox_table_is_written_for_a_schema() -> None:
     for bad in ("Tutoring", "a.b", "x; drop", "", "1abc"):
         with pytest.raises(ValueError, match="^a schema is a lower-case word$"):
             outbox_ddl(bad)
+
+
+def test_the_standard_outbox_grants_let_the_application_write_a_row_and_close_it_and_nothing_else() -> None:
+    assert outbox_grants("tutoring") == (
+        "GRANT SELECT, INSERT ON tutoring.outbox TO arkacademy_app;\n"
+        "GRANT UPDATE (done_at) ON tutoring.outbox TO arkacademy_app;\n"
+        "GRANT USAGE ON SEQUENCE tutoring.outbox_row_id_seq TO arkacademy_app;\n"
+    )
+    for bad in ("Tutoring", "a.b", "x; drop", "", "1abc"):
+        with pytest.raises(ValueError, match="^a schema is a lower-case word$"):
+            outbox_grants(bad)
+
+
+def test_every_outbox_that_a_contexts_migration_makes_carries_the_standard_grants() -> None:
+    """The relay runs as the application's role (PLT-D24): an outbox that a migration creates without these three grants fails at the first
+    relay pass of a deployment, which no test run as the schema owner would show. `004-family` and `001-tutoring` made theirs by hand."""
+    import re
+
+    made: dict[str, str] = {}
+    for migration in discover()[0]:
+        for match in re.finditer(r"CREATE TABLE (?:IF NOT EXISTS )?([a-z_]+)\.outbox\b", migration.sql):
+            made[match.group(1)] = migration.sql
+    assert {"family", "tutoring"} <= set(made)  # the contexts that announce events have one
+    for schema, sql in made.items():
+        lines = [line.strip() for line in sql.splitlines()]
+        for grant in outbox_grants(schema).splitlines():
+            assert grant in lines, f"{schema}.outbox lacks: {grant}"
+
+
+def test_a_failure_is_known_by_the_name_of_its_type_and_never_by_what_it_said() -> None:
+    assert failure_code(ValueError("a child's words")) == "error:valueerror"
+    assert failure_code(ConnectionError()) == "error:connectionerror" and failure_code(KeyboardInterrupt()) == "error:keyboardinterrupt"
+
+    class Local(Exception):  # a nested class has its own name
+        pass
+
+    class Name_With_Underscores_And_Digits_2(Exception):
+        pass
+
+    assert failure_code(Local("x")) == "error:local" and failure_code(Name_With_Underscores_And_Digits_2()) == "error:name_with_underscores_and_digits_2"
+    other = type("오류", (Exception,), {})  # a type named in another alphabet is no code
+    assert failure_code(other("x")) == "error:other"
+    long = type("E" * 80, (Exception,), {})  # nor is a name longer than a code may be
+    assert failure_code(long()) == "error:other" and is_code(failure_code(long()))
+    assert is_code(failure_code(Exception("x")))

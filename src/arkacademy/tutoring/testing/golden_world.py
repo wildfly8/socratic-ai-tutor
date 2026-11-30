@@ -39,8 +39,8 @@ from arkacademy.tutoring.domain import VerdictRef
 POLICY = "policy-golden-1"
 BRAVE_REF, KIND_REF, BANANA_REF = ItemRef("brave", 1), ItemRef("kind", 1), ItemRef("banana", 1)
 KOREAN = {
-    "instruction": "새 이야기를 생각해 봐요.",
-    "meaning_cue": "무서워도 해 보는 거예요.",
+    "instruction": "용감한 새를 생각해 봐요.",
+    "meaning_cue": "용감한 건 무서워도 해 보는 거예요.",
     "reexplain": "새가 무서워도 해 봐요. 누가 용감할까요?",
 }
 
@@ -125,6 +125,8 @@ def _plan(plan_id: str, word: str | None, l1: bool, version: int = 1) -> Publish
     else:
         ref = BRAVE_REF if word == "brave" else KIND_REF
         elicit, story, recap, check = WORDS[word]
+        if l1:  # a plan with Korean support repeats its instruction in the fallback of the question: the gloss is not the word
+            elicit = {**elicit, "ask": f"{KOREAN['instruction']} {elicit['ask']}"}
         steps = (PublishedStep("narrate", ref, (ref,), (), None), PublishedStep("elicit", ref, (), (), lines),
                  PublishedStep("ask_open", None, (), (), None), PublishedStep("check", ref, (), (), None),
                  PublishedStep("recap", None, (), (), None))

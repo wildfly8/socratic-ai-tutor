@@ -29,9 +29,9 @@ def quadratic_weighted_kappa(first: Sequence[int], second: Sequence[int], levels
         observed[index[a]][index[b]] += 1
     rows = [sum(row) for row in observed]
     columns = [sum(observed[i][j] for i in range(size)) for j in range(size)]
-    scale = (size - 1) ** 2
-    disagreement = Fraction(sum((i - j) ** 2 * observed[i][j] for i in range(size) for j in range(size)), scale)
-    expected = Fraction(sum((i - j) ** 2 * rows[i] * columns[j] for i in range(size) for j in range(size)), scale * count)
+    # the weight of a pair of levels is the squared distance over the largest squared distance; the largest cancels in the ratio
+    disagreement = Fraction(sum((i - j) ** 2 * observed[i][j] for i in range(size) for j in range(size)))
+    expected = Fraction(sum((i - j) ** 2 * rows[i] * columns[j] for i in range(size) for j in range(size)), count)
     if expected == 0:
         return 1.0
     return float(1 - disagreement / expected)

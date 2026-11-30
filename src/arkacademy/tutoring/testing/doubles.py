@@ -110,7 +110,8 @@ def default_text(intent: MoveIntent) -> str:
     if intent.move is MoveType.ASK_OPEN:
         return "What do you think the bird will do?"
     if intent.move is MoveType.ASK:
-        return "What is the word that fits the story?"
+        question = "What is the word that fits the story?"
+        return f"{intent.l1_line} {question}" if intent.l1_line else question  # the instruction in Korean, then the question
     if intent.move is MoveType.HINT:
         if intent.korean_answer:
             return "I got your idea! Can you say it in English?"
@@ -177,9 +178,11 @@ class ScriptedUnderstander:
 
     floor: PhraseStopFloor | None = field(default_factory=PhraseStopFloor)
     queue: list[tuple[Classification, Grade | None]] = field(default_factory=list)
+    by_text: dict[str, tuple[Classification, Grade | None]] = field(default_factory=dict)  # a script that survives a re-run of the node
 
     def understand(self, text: RedactedText, hypotheses: Sequence[AsrHypothesis], item: ItemSpec | None, question: QuestionView | None,
                    permit: Permit | None = None) -> Understood:
-        classification, grade = self.queue.pop(0) if self.queue else (Classification.INCORRECT, None)
+        scripted = self.by_text.get(text.reveal())
+        classification, grade = scripted or (self.queue.pop(0) if self.queue else (Classification.INCORRECT, None))
         flag = None if self.floor is None else self.floor.is_stop(text)
         return Understood(classification, grade, stop_floor=flag)

@@ -65,3 +65,21 @@ class Clock(Protocol):
 FAM-P2. `SpeakableUtterance` has no public constructor; `SpeakableUtterance.from_committed(event: MoveCommitted)` is the only
 way to make one, and the import contract `tutoring-speech` of `009-platform` keeps the speech adapters reachable only
 through `SpeechOut`.
+
+## What the application defines because a neighbour does not publish it yet (TUT-2026-11-30)
+
+`src/arkacademy/tutoring/application/ports.py` and `learner_context.py` define, each a small `Protocol` with a fake in `tutoring/testing`, what the turn graph needs and the
+neighbours' `contracts` do not give; the integration step wires a real one, or the neighbour publishes it and the port goes:
+
+| Port | What it is | Owner who should publish it |
+|---|---|---|
+| `SessionStore` / `StoreTx` | the event store a `SessionCommitter` writes through: `load`, `append(expected_version)`, `set_index`, `add_outbox`, `commit`; its `.tx` is the child gate's `Tx` (FAM-D3) | this context (`PgSessionStore`, `MemoryStore`) |
+| `CheckpointStore`, `SessionIndex` | the execution cursor of a session; the sessions in a status older than a time, across children | this context (`PgCheckpoints`, `PgSessionIndex`) |
+| `SpeechOut`, `Acknowledger` | the voice gateway's `speak` (an utterance made only from a committed event) and the acknowledgement of a transcript | `006-voice` |
+| `PermitSource` | the permit a model call carries: `family.contracts.AudioGate` is its shape | `004-family` |
+| `RevokedPolicies` | the guard policy versions `005-safety` has revoked | `005-safety` (not published) |
+| `FallbackVerdicts` | the pre-approved verdict that a curriculum fallback's reference names, bound to its text | `005-safety` (not published) |
+| `LearnerProfiles` | the learner's nickname, interests and age band, read under the learner's scope | `004-family` (not published) |
+| `ItemSource` | the published items of a plan's objectives at their pinned versions | `003-curriculum` (`CurriculumPort.items`) |
+
+Every transaction that calls the child gate's co-transactions is opened in the child's scope (`app.child_id`), or the gate fails closed (`unknown-child`).

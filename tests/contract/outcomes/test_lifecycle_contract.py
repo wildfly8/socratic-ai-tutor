@@ -5,6 +5,7 @@ written from the contract document, one per shape; replace them with rows record
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -46,7 +47,8 @@ def test_the_decoder_makes_the_expected_record_of_each_published_row(path: Path)
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
 def test_no_fixture_carries_a_secret_or_a_real_childs_data(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    assert "synthetic" in text and "@" not in text.replace("@v1", "").replace("@v2", "")  # no address, no real name
+    without_versions = re.sub(r"@v?\d+(?![\w.])", "", text)  # a schema's `@v1` and a step's `o` (`item@version`) are not addresses
+    assert "synthetic" in text and "@" not in without_versions  # no address, no real name
     assert not any(word in text.lower() for word in ("password", "token", "secret", "api_key"))
 
 

@@ -65,6 +65,49 @@ guardian contact details are personal data of the guardian and never reach telem
 
 ## As built and measurements (newest first)
 
+- **2026-11-29** (FAM-2026-11-29 b), the parent portal (T036a to T036c; `002` T041; FAM-D19 to FAM-D26): `adapters/http_portal.py`
+  (`create_portal_app` and the configuration check), `http_portal_auth.py` (`GuardianAuthenticator` and `FakeGuardianAuthenticator`: a
+  development persona is the proof, a signed cookie whose key is drawn at construction), `http_portal_models.py` (closed, strict bodies and
+  the nickname rules), `http_portal_routes.py` (20 routes under `/api/` and `/healthz`: the sign-in and its options, `/me`, the legal texts,
+  children (list, create, read, update), consent (offer, grant, update, revoke), the daily limit, lesson start and stop, the safety
+  acknowledgement, deletion in two steps, the progress), `http_portal_security.py` (the guards as pure ASGI middleware: headers, origin,
+  fetch metadata, content type, double-submit token bound to the session, body limit, counts-only access log), `http_portal_services.py`
+  (the three Protocols that the services lack, `GuardianGateAccess`, and the plain states), `http_portal_texts.py` (the one catalog of
+  legal texts, each a draft); the screens in `web/portal.html` and `web/src/portal/` (`api/` the client and its decoders, `logic/` the
+  pure rules, `ui/` the screens, `i18n/messages.ts` the catalog, `portal.css`), built with the talk screen by one `vite build`
+  (`vite.config.ts` names both pages); `tests/e2e/portal_server.py` serves the built portal with synthetic data for trying it by hand
+  (`python -m tests.e2e.portal_server --static web/dist --port 8098`). Tests, written for the specification before the code and run
+  against it: unit 479 (`tests/unit/family/test_portal_*.py`: the guards 58, the routes 211, the configuration 54, the services and the
+  deletion challenge 62, isolation 55 (every route that the application has, read from the application itself, with another household's
+  child; a Hypothesis search over bodies for an answer that differs from an unknown child's; canaries in every response and every log
+  line), the authenticator 25, the texts 14), integration 44 (`tests/integration/family/test_portal_flows.py`: the whole story of a
+  family, a revocation and a deletion with their outbox messages, the gate under two devices at once, and isolation by every route, on
+  the in-memory reference and on a real PostgreSQL 16 as a login that is no superuser: 43 run, one is the PostgreSQL-only check of the
+  role), end to end 38 (`tests/e2e/test_portal.py`: headless Chromium on a 390 x 844 screen, a synthetic guardian in Korean and another
+  in English, the whole story against the real portal, the headers as the browser got them, the cookies, a forged request, an inline
+  script and a foreign connection refused by the policy, no horizontal scroll, every control at least 44 px, every field labelled, only
+  counts in the log; about 10 s with the build), vitest 311 in 25 files (`web/tests/portal/`: the route, consent, lesson, limit, deletion
+  and progress logic, the decoders, the client, the catalogs, the stylesheet's contrast and touch rules, the hygiene scan of the sources,
+  every screen over a fake server). The portal's Python tests skip under a mutmut run (`SKIP_IN_MUTATION_RUNS`): they are adapter
+  tests, no application or domain module was added, and those have their own evidence. Hand-made mutants, run in a scratch copy of the
+  tree and never in the working one: 99 of the web logic and screens, all killed on the final code (83 of the first 90 were killed at the
+  first run; the 7 that survived were a tie in the nearest limit, three decoder guards, the challenge that the deletion screen sends, the
+  notice that the safety screen confirms and the skip link's default, and each got a test, one being an equivalent mutant that was
+  replaced by another; 9 were added with the later behaviour of the screens: the loader's inputs, the result's live region, the way home
+  from a page that is not found, the order of the texts and the account, an empty list of interests); and 64 of the guards, the routes,
+  the models, the configuration and the services, all killed (the first run left five: two were redundant guards of the origin check, so
+  the code was simplified and the two mutants have nothing left to change; one was the token that the cookie did not carry, and a test now
+  plants a cookie and a header that differ; two were hidden by the layer below, as a nickname of 41 characters is refused by the family's
+  own `Nickname` too and a revoked gate holds no scopes, and each rule of the portal's own has a test that does not lean on that layer).
+  Gates run on the last tree: the portal's tests and the camera tripwire that scans `web/` (586 passed, 1 skipped), `lint-imports` (5
+  kept, 0 broken), `npm run check` (every vitest file of the package, 48 files and 698 tests, and the licences), `npm run build`, `npm ci`
+  on a copy of the package files (they are unchanged), `check_invariants.py` and its `--code --only FAM`. Not built: the real
+  authentication (FAM-Q9) and guardian verification (FAM-Q6), the final consent wording and the retention column (counsel, FAM-Q3; the
+  registry has no such field), any notification (T043), `001`'s `LessonStarter` and the tablet's link to a lesson (FAM-Q10), a production
+  entry point (it would need those), and a CSRF key shared by several processes (one process, or the platform's secrets). The voice
+  gateway's static handler serves whatever is in the build directory, so a build directory that holds both pages gives it `portal.html`
+  too, without the portal's policy: a deployment gives each server its own page and the assets.
+
 - **2026-11-29** (FAM-2026-11-29 c), the evidence of forced row-level security completed (T047, FAM-D18): the probes of `test_postgres_rls.py` were
   tried on the mutants that the migration's own text offers (`tests/integration/family/rls_sweep.py` makes them: every statement after the
   marker dropped, a policy opened, swapped or widened, a privilege added or removed, PUBLIC added: 255; a mutant that no probe could notice is

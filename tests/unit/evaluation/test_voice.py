@@ -102,3 +102,25 @@ def test_a_lesson_at_t3_is_the_same_lesson_with_a_voice_and_a_failing_rig_fails_
     assert all(o.passed for o in voiced.hard) and voiced.log_digest == plain.log_digest != ""
     broken = attempt(VoicedChild(ScriptedChild("T1"), Rig(fail="unavailable")), "T3")
     assert broken.hard[0].assertion == "runner" and broken.hard[0].detail == "running:voice_unavailable" and not broken.hard[0].passed
+
+
+def test_the_child_who_is_voiced_is_given_what_the_tutor_said_and_who_the_learner_is() -> None:
+    seen: list[tuple[object, ...]] = []
+
+    class Watching:
+        async def next_input(self, step, tutor_said, learner) -> ChildInput:
+            seen.append((step, list(tutor_said), learner))
+            return ChildInput("Brave!")
+
+    step = Say("Brave!", "en", "Correct", "Confident")
+    asyncio.run(VoicedChild(Watching(), Rig()).next_input(step, ["Who tries?", "Think of the bird."], KO))
+    assert seen == [(step, ["Who tries?", "Think of the bird."], KO)]
+
+
+def test_the_profiles_a_voiced_child_is_given_are_the_ones_the_rig_speaks_with() -> None:
+    rig = Rig()
+    child = VoicedChild(ScriptedChild("T1"), rig, VoiceProfiles("plain", "korean", "accented"))
+    say(child, Say("Happy?", "en", "Incorrect"), EN)
+    say(child, Say("Brave!", "en", "Correct", "Confident"), KO)
+    say(child, Say("뭐라고?", "ko", "OffTopic"), KO)
+    assert [profile for _, _, profile in rig.calls] == ["plain", "accented", "korean"]

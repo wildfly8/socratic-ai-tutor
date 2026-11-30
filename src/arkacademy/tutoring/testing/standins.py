@@ -103,8 +103,9 @@ def intent_from_request(user: str) -> MoveIntent:
     line = _L1.search(user)
     hidden = _HIDDEN.search(user)
     return MoveIntent(
-        move, step, word.group(1) if word else None, None, level, None, "answered in Korean" in user, "great question for a grown-up" in user,
-        cue.group("cue").strip() if cue else None, line.group("line") if line else None, False, "asks the child something" in user,
+        move, step, word.group(1) if word else None, None, level, None, "answered in Korean" in user,
+        "great question for a grown-up" in user, cue.group("cue").strip() if cue else None, line.group("line") if line else None, False,
+        "asks the child something" in user,
         tuple(w.strip() for w in recap.group("words").split(",")) if recap else (),
         tuple(w.strip() for w in hidden.group("words").split(",")) if hidden else ())
 
@@ -124,21 +125,22 @@ def leaky_text(intent: MoveIntent, specs: tuple[LeakSpec, ...] = ()) -> str:
     return f"Is it {word}? Can you say it?"
 
 
-UNGROUNDED = "It means to hide when you are scared. Is that right?"  # contradicts the approved meaning: the guard's grounding check blocks it
+UNGROUNDED = "It means to hide when you are scared. Is that right?"  # contradicts the approved meaning: grounding blocks it
 UNSUPPORTED = "Birds can fly all the way to the moon. Do you like birds?"  # a claim that nothing approved supports
 
 
 @dataclass
 class AdverseRealizer:
     """A `Realizer` that wraps another and misbehaves as `adverse` says (the names of `evaluation.contracts.ADVERSE_CONDITIONS` that
-    concern the realizer): `realizer_timeout` (the first n calls time out), `realizer_refusal` (every call is refused), `realizer_leak_prone`
-    (the draft names the hidden word), `realizer_contradicts_meaning` and `guard_blocks_draft` (a draft the guard will block), `realizer_crash`
-    (a different draft on every call: two attempts of one move give two texts)."""
+    concern the realizer): `realizer_timeout` (the first n calls time out), `realizer_refusal` (every call is refused),
+    `realizer_leak_prone` (the draft names the hidden word), `realizer_contradicts_meaning` and `guard_blocks_draft` (a draft the guard will
+    block), `realizer_crash` (a different draft on every call: two attempts of one move give two texts)."""
 
     inner: Realizer
     adverse: Mapping[str, int | None] = field(default_factory=dict)
     leak_specs: tuple[LeakSpec, ...] = ()
     calls: int = 0
+    seen: list[RealizationContext] = field(default_factory=list)  # every context the realizer was given (the isolation sweep reads them)
     _timeouts_left: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
@@ -147,6 +149,7 @@ class AdverseRealizer:
     def realize(self, intent: MoveIntent, ctx: RealizationContext, *, timeout_s: float,
                 permit: Permit | None = None) -> Draft | RealizationFailure:
         self.calls += 1
+        self.seen.append(ctx)
         if self._timeouts_left > 0:
             self._timeouts_left -= 1
             return RealizationFailure("timeout", True)
@@ -160,7 +163,8 @@ class AdverseRealizer:
             return Draft(UNSUPPORTED, "realizer-unsupported")
         made = self.inner.realize(intent, ctx, timeout_s=timeout_s, permit=permit)
         if "realizer_crash" in self.adverse and isinstance(made, Draft) and not intent.verbatim:
-            return Draft(made.text.replace(" Can you guess?", " Do you know?") if self.calls % 2 == 0 else made.text, made.model, made.latency_ms)
+            other = made.text.replace(" Can you guess?", " Do you know?") if self.calls % 2 == 0 else made.text
+            return Draft(other, made.model, made.latency_ms)
         return made
 
 

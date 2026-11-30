@@ -1,7 +1,7 @@
 # Contract: the tutoring harness
 
 **Owner**: `007-evaluation` · **Implemented by**: `001-tutoring` (`src/arkacademy/tutoring/adapters/golden_harness.py`, task T044) · **Consumers**: the scenario
-runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay evidence of EVL-P2 · **Added**: 2026-11-29 (EVL-2026-11-29) · **Status**: as built;
+runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay evidence of EVL-P2 · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-11-30 (EVL-2026-11-30: the published step, the echo after a reveal) · **Status**: as built;
 stable: later changes are additive and dated
 
 The golden scenarios of this context play a lesson of `001-tutoring` and read what it did, in the published language of
@@ -82,10 +82,13 @@ anything else is a failed attempt `running:harness_crashed`. The runner closes t
 ## What the 60 scenarios need (`tests/golden/scenarios`, tiers T0 and T1 of the execution tests)
 
 **The events.** `SessionStarted` first, with the **whole plan** in its payload (`plan.steps[]` each with `kind` of `Narrate`, `AskOpen`, `Elicit`, `Check` or `Recap`,
-`o` the objective `item@version`, `conceals`, and, for the Korean learners, `l1.reexplain`; `plan.params` with the parameters `hint_levels`, `redirects`,
+`o` the objective `item@version` (beside `objective`, the same as a reference `{item_id, version}` that `008-outcomes` reads; both null for a step that names no word),
+`conceals`, and, for the Korean learners, `l1.reexplain`; `plan.objectives[].item_ref` a reference `{item_id, version}`; `plan.params` with the parameters `hint_levels`, `redirects`,
 `frustration_threshold`, `budget_s`, `wrap_up_reserve_s`, `discard_gap_s`), then `ResponseRecorded`, `MoveCommitted`, `QuestionResolved`, `SessionPaused`,
 `SessionResumed` and `SessionClosed` exactly as `session-events.md` lists their payloads (`move`, `text`, `verdict {id, text_hash, policy_version, kind}`, `pid`, `qid`,
 `hint_after`, `redirects_after`, `frus_after`, `envelope[]`, `realizer`, `attempts`, ...). Versions are 1..n without gaps; times come from the injected clock.
+A `ResponseRecorded` carries the `qid` of the open question the answered prompt belongs to; a `Reveal` carries the `qid` of the question it resolves and its own `pid`, and
+**the echo that answers it carries that `pid` and no `qid`** (TUT-I3 (b): the invitation of a reveal is a prompt of no question; EVL-2026-11-30).
 
 **The channels** (`channel(name)`; a scenario that reads a channel the harness does not offer **fails** with `channel_not_observed`):
 

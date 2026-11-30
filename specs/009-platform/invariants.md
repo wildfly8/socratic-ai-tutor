@@ -157,5 +157,12 @@ for exactly one transaction.
     security; a canary sweep of every table of every schema, with a planted leak; the recorded prompts of the model gateway's test double
     and the telemetry of the lessons; the cross-child roles; and the real SQL applied without the migrator, so that isolation is checked
     on what the SQL does and not on what the lint saw. The migration lint fails a child-data table without a policy (`test_migrator_pg.py`)
+  - *Cited, not owned* (`004-family`'s evidence of S5, added PLT-2026-11-30): `tests/unit/family/test_portal_isolation.py` takes every route of the
+    parent portal from the application itself and fails on one it has not classified; every route that works on one child is called by a
+    guardian of the other household and must answer as for an unknown child (404, never 403) and change nothing; every transaction the portal
+    opens must be the application's role under the calling guardian's own scope, never a cross-child role; a Hypothesis search sends arbitrary
+    bodies the same way; no canary of the other household is in a response. It fits the clause of P about a view served to a guardian who is
+    not A's guardian, and S5. It runs on `004`'s in-memory reference, so enforcement by PostgreSQL stays the integration tests above; it carries
+    no PLT-P2 marker, so it kills none of this invariant's mutants; the checks of log lines it makes are `004`'s and are not cited for PLT-P1
   - *Golden*: GS-PRIV-01, GS-PRIV-02
   - *Formal*: n/a

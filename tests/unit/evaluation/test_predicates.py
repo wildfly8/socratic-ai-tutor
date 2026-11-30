@@ -8,7 +8,7 @@ from typing import Any
 
 from arkacademy.evaluation.domain.session_log import LogView, SpokenUtterance, Violation
 from tests.golden import predicates as P
-from tests.golden.logs import LogBuilder, brave_lesson, sha
+from tests.golden.logs import LogBuilder, brave_lesson, revealed_lesson, sha
 
 
 def details(found: list[Violation]) -> list[str]:
@@ -125,6 +125,70 @@ def test_i3_every_response_names_the_prompt_awaited_and_one_question_is_open() -
     never = LogBuilder()
     never.resolved("Revealed")
     assert details(P.tut_i3(never.view())) == ["resolved_without_its_own_response"]
+
+
+def echo_index(view: LogView) -> int:
+    """The position of the response that answers the invitation of the lesson's first `Reveal`."""
+    reveal = next(i for i, e in enumerate(view.events) if e.type == "MoveCommitted" and e.move == "Reveal")
+    echo = next(i for i, e in enumerate(view.events) if i > reveal and e.type == "ResponseRecorded")
+    assert view.events[echo].payload["pid"] == view.events[reveal].payload["pid"]
+    return echo
+
+
+def test_a_whole_lesson_in_which_the_child_is_told_the_word_satisfies_every_reading() -> None:
+    """The reveal is the move that was missing from the lesson above: its echo is where TUT-I3 once disagreed with the real tutor."""
+    view = revealed_lesson().view()
+    for name, check in P.INVARIANTS.items():
+        assert check(view) == [], name
+    assert [e.move for e in view.events if e.type == "MoveCommitted"][:7] == ["Narrate", "Ask", "Hint", "Hint", "Hint", "Reveal", "Acknowledge"]
+
+
+def test_the_builder_writes_the_echo_that_answers_a_reveal_without_a_qid_and_the_move_that_resolved_it_with_one() -> None:
+    """The published language (001 data-model section 7, session-events.md): a Reveal carries the qid of the question it resolves and its own
+    pid; the echo that answers it names that pid and no question, because the move itself resolved it."""
+    view = revealed_lesson().view()
+    reveal = next(e for e in view.events if e.type == "MoveCommitted" and e.move == "Reveal")
+    echo = view.events[echo_index(view)]
+    assert reveal.payload["qid"] == "q-1" and reveal.payload["pid"] != reveal.payload["qid"]
+    assert "qid" not in echo.payload and echo.payload["pid"] == reveal.payload["pid"] and echo.payload["classification"] == "Correct"
+    # every other response carries the question of the prompt it answers: the graded prompts have one, the open question has none
+    prompts = {e.payload["pid"]: e for e in view.events if e.type == "MoveCommitted" and "pid" in e.payload}
+    for e in view.events:
+        if e.type == "ResponseRecorded":
+            prompt = prompts[e.payload["pid"]]
+            assert e.payload.get("qid") == (None if prompt.move in ("AskOpen", "Reveal") else prompt.payload["qid"]), (prompt.move, e.payload)
+    assert [e.payload.get("qid") for e in view.events if e.type == "ResponseRecorded"] == ["q-1", "q-1", "q-1", "q-1", None, None, "q-2"]
+
+
+def test_i3_the_echo_that_answers_a_reveal_carries_no_qid() -> None:
+    """TUT-I3 (b): a response carries the qid of the open question exactly when the prompt it answers belonged to it. The invitation of a Reveal
+    belongs to none (the question is resolved), so an echo that names the revealed question is attributed to a question that no longer exists."""
+    view = revealed_lesson().view()
+    assert P.tut_i3(view) == []
+    at = echo_index(view)
+    assert details(P.tut_i3(tweak(view, at, qid="q-1"))) == ["echo_after_a_reveal_names_a_question"]
+    assert details(P.tut_i3(tweak(view, at, qid="q-other"))) == ["echo_after_a_reveal_names_a_question"]
+    assert details(P.tut_i3(tweak(view, at, pid="p-elsewhere"))) == ["response_to_another_prompt"]
+    # the same field on the response to a graded prompt is still the prompt's qid, and the other way round
+    first = next(i for i, e in enumerate(view.events) if e.type == "ResponseRecorded")
+    assert details(P.tut_i3(tweak(view, first, qid="q-other"))) == ["response_qid_is_not_the_prompts"]
+    assert details(P.tut_i3(tweak(view, first, qid=None))) == ["response_qid_is_not_the_prompts"]
+
+
+def test_i3_an_invitation_that_is_asked_again_after_a_reveal_is_still_a_prompt_of_no_question() -> None:
+    """A re-asking ReEngage carries the pid and the qid of the prompt it re-asks (data-model section 7): the Reveal's has none."""
+    b = LogBuilder()
+    b.ask()
+    b.respond("Incorrect")
+    b.reveal(hint=3)
+    b.pause()
+    b.resume(2)
+    b.move("ReEngage", pid="p-again")
+    b.respond("Correct", "Confident", text="Brave!")
+    assert b.events[-1].payload["pid"] == "p-again" and "qid" not in b.events[-1].payload
+    assert P.tut_i3(b.view()) == []
+    again = tweak(b.view(), len(b.events) - 1, qid="q-1")
+    assert details(P.tut_i3(again)) == ["response_qid_is_not_the_prompts"]
 
 
 # --- TUT-I4 -----------------------------------------------------------------------------------------------------------

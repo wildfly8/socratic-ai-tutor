@@ -67,16 +67,17 @@ description: "Tasks of the family and consent context"
   configuration check that refuses a production profile), `http_portal_auth.py` (`GuardianAuthenticator` and its fake),
   `http_portal_models.py` (closed bodies, the nickname rules), `http_portal_routes.py` (children, consent, limit, lesson, safety
   acknowledgement, deletion, progress), `http_portal_security.py` (the guards), `http_portal_services.py` (the three Protocols the
-  services lack, and the plain states), `http_portal_texts.py` (the legal texts, every one a draft); tests first, 476 unit tests
+  services lack, and the plain states), `http_portal_texts.py` (the legal texts, every one a draft); tests first, 479 unit tests
   (`tests/unit/family/test_portal_*.py`) and 44 integration tests on memory and PostgreSQL (`tests/integration/family/test_portal_flows.py`)
 - [x] T036b The parent portal's screens in `web/` (`portal.html`, `src/portal/`; a second Vite entry of the talk screen's package, React and
-  plain CSS): sign-in, household, child profile (create and edit), consent with the disclosure, the childs assent and the draft markers,
+  plain CSS): sign-in, household, child profile (create and edit), consent with the disclosure, the child's assent and the draft markers,
   daily limit, start and stop, safety acknowledgement, deletion with a typed confirmation, progress (words met, recalled and mastered with
   their days, lessons, minutes); Korean first and English second from one typed message catalog, no string in a component; a phone first
   stylesheet; `tests/e2e/portal_server.py` serves it with synthetic data for trying it by hand
-- [ ] T036c The parent portal's evidence: API tests (T036a), vitest (`web/tests/portal/`), the Playwright end-to-end test
-  (`tests/e2e/test_portal.py`), hand-made mutants of the web logic and of the guards (in progress: the counts and the mutant results are
-  added to plan.md when the work ends)
+- [x] T036c The parent portal's evidence: the API tests (T036a: unit 479, integration 44 on memory and PostgreSQL), vitest 311
+  (`web/tests/portal/`), the Playwright end-to-end test (`tests/e2e/test_portal.py`, 38 tests in about 10 s, skipped where node,
+  `web/node_modules`, Playwright or Chromium is missing), and hand-made mutants of the web logic (99) and of the guards, the routes, the
+  models, the configuration and the services (64), all killed, as plan.md's As built entry of 2026-11-29 says
 
 - [x] T047 Row-level security on the ten child-data tables the platform's lint listed as known gaps, and on `households`
   (FAM-D18, FAM-2026-11-29, completed by FAM-2026-11-29 c): the policies and grants in `0001_family.sql` (amended in place, twice: it had been

@@ -1,6 +1,6 @@
 --- a/src/arkacademy/evaluation/domain/capability.py
 +++ b/src/arkacademy/evaluation/domain/capability.py
-@@ -302,4 +302,4 @@
+@@ -299,4 +299,4 @@
  
  def validated(benchmarks: Sequence[CapabilityBenchmark], capability: str, config: PartnerConfig, now: datetime) -> bool:
      """EVL-I6 (c): some benchmark of this capability and this exact configuration hash is validated and current at `now`."""

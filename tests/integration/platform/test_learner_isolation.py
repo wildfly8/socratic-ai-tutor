@@ -165,6 +165,19 @@ async def seed(c: asyncpg.Connection) -> None:
             await c.execute("INSERT INTO outcomes.ledger_session (child_id, session_id, words) VALUES ($1, $2, $3::text[])", child, f"sess-{child}", [ITEM[child]])
             await c.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ($1)", child)
             await c.execute(
+                "INSERT INTO tutoring.events (session_id, version, event_id, cmd_id, cmd_seq, learner_id, type_ref, at, payload) "
+                "VALUES ($1, 1, $2, $3, 0, $4, 'SessionStarted@v1', $5, $6::jsonb)",
+                f"tsess-{child}", f"tev-{child}", f"tcmd-{child}", child, NOW, json.dumps({"said": SAID[child]}, ensure_ascii=False),
+            )
+            await c.execute(
+                "INSERT INTO tutoring.session_index (session_id, learner_id, status, updated_at, plan_id) VALUES ($1, $2, 'Active', $3, $4)",
+                f"tsess-{child}", child, NOW, f"plan-{child}",
+            )
+            await c.execute(
+                "INSERT INTO tutoring.checkpoints (session_id, learner_id, state) VALUES ($1, $2, $3::jsonb)",
+                f"tsess-{child}", child, json.dumps({"draft": SAID[child]}, ensure_ascii=False),
+            )
+            await c.execute(
                 "INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
                 "VALUES ($1, 0, 'IncidentOpened@v1', $2::jsonb, $3, $4)",
                 f"inc-{child}", json.dumps({"excerpt": SAID[child]}, ensure_ascii=False), f"src-{child}", child,
@@ -461,8 +474,9 @@ def test_the_roles_that_cross_children_read_or_delete_only_where_a_policy_says_s
         owner = await pg_database.connect()
         try:
             platform = [f for f in discover()[0] if f.context == "platform"]
-            report = await migrate([*platform, MigrationFile.make("platform", "0002_probe.sql", PROBE)], PgMigrationStore(owner))
-            assert [(a.context, a.version) for a in report.applied] == [("platform", 1), ("platform", 2)] and report.notices == ()  # the lint lets it in
+            after = len(platform) + 1  # the probe follows the platform's own migrations, whatever their number
+            report = await migrate([*platform, MigrationFile.make("platform", f"{after:04d}_probe.sql", PROBE)], PgMigrationStore(owner))
+            assert [(a.context, a.version) for a in report.applied] == [("platform", n) for n in range(1, after + 1)] and report.notices == ()  # the lint lets it in
             for child in CHILDREN:
                 await owner.execute("INSERT INTO probe.notes (child_id, note) VALUES ($1, $2)", child, f"note of {child}")
 
