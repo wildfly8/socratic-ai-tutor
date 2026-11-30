@@ -15,13 +15,12 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from types import MappingProxyType
 
 __all__ = [
-    "CONTEXT_ORDER", "ROLE_DDL_GAPS", "Applied", "MigrationFile", "Plan", "Problem", "approval_of", "checksum_of", "destructive",
-    "parse_name", "plan", "role_statements", "strip_sql",
+    "CONTEXT_ORDER", "Applied", "MigrationFile", "Plan", "Problem", "approval_of", "checksum_of", "destructive", "parse_name", "plan",
+    "role_statements", "strip_sql",
 ]
 
 CONTEXT_ORDER: tuple[str, ...] = (
@@ -36,7 +35,7 @@ _DESTRUCTIVE = (
     ("drop-table", re.compile(r"\bDROP\s+TABLE\b", re.IGNORECASE)),
     ("drop-schema", re.compile(r"\bDROP\s+SCHEMA\b", re.IGNORECASE)),
     ("drop-column", re.compile(r"\bDROP\s+COLUMN\b", re.IGNORECASE)),
-    ("truncate", re.compile(r"(?:^|;|\b(?:BEGIN|THEN|ELSE|LOOP))\s*TRUNCATE\b", re.IGNORECASE)),  # a statement, not `BEFORE TRUNCATE ON`
+    ("truncate", re.compile(r"(?:^|;|\b(?:BEGIN|THEN|ELSE|LOOP|EXECUTE))\s*TRUNCATE\b", re.IGNORECASE)),  # not `BEFORE TRUNCATE ON`
     ("delete-from", re.compile(r"\bDELETE\s+FROM\b", re.IGNORECASE)),
 )
 _DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
@@ -64,7 +63,7 @@ def parse_name(filename: str) -> tuple[int, str]:
 
 def checksum_of(sql: str) -> str:
     """SHA-256 of the text with Unix line ends, so that a checkout with other line ends is the same migration."""
-    return hashlib.sha256(sql.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+    return hashlib.sha256(sql.replace("\r\n", "\n").encode()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -158,7 +157,7 @@ def plan(files: Iterable[MigrationFile], applied: Iterable[Applied], order: Sequ
 def _runs_when_applied(so_far: str) -> bool:
     """Whether a dollar-quoted body that starts after `so_far` is run when the migration is applied: the body of a `DO` statement, or the
     text an `EXECUTE` runs. The body of a function or a procedure, or a string, is not run, only stored."""
-    statement = so_far.rsplit(";", 1)[-1]
+    statement = so_far.rpartition(";")[2]  # what follows the last `;`, or all of it
     return _DO_STATEMENT.match(statement) is not None or _ENDS_IN_EXECUTE.search(statement) is not None
 
 
@@ -243,14 +242,3 @@ def role_statements(sql: str) -> tuple[str, ...]:
         if _GRANT_OR_REVOKE.match(text) and not _ON.search(text):
             found.add("grant-role")
     return tuple(sorted(found))
-
-
-ROLE_DDL_GAPS: Mapping[tuple[str, int], str] = MappingProxyType({
-    ("safety", 1): (
-        "005-safety's first migration creates the roles arkacademy_app, arkacademy_purge, arkacademy_notifier and "
-        "arkacademy_reviewer; they come from the platform's bootstrap now, and the block that creates them goes (found by 009 T006, "
-        "2026-11-29)"
-    ),
-})
-"""Migrations that predate the rule and still contain role statements, by (context, version), each with the reason. It only shrinks: an
-entry whose migration no longer has any is reported as a notice."""

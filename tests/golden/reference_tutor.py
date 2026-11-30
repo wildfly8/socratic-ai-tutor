@@ -14,6 +14,9 @@ run against them at the integration step (`tests/golden/conftest.py`, `ARKACADEM
 
 It does not model crashes (a `crash_at` is accepted and ignored), the guards, the realizer or the child gate: scenarios that need them
 need the real harness.
+
+It is written against `arkacademy.evaluation.contracts` and nothing else of the evaluation context, as `001`'s adapter must be: it is the worked
+example of the contract (specs/007-evaluation contracts/tutoring-harness.md), and `make_reference_harness` is its `HarnessFactory`.
 """
 
 from __future__ import annotations
@@ -25,10 +28,21 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from arkacademy.evaluation.application.harness import ChildInput, HarnessError, SessionSpec
-from arkacademy.evaluation.application.ports import Audit, ModelFailure, ModelPort, ModelReply, ModelRequest
-from arkacademy.evaluation.domain.scenario import Interruption
-from arkacademy.evaluation.domain.session_log import SessionEvent, SpokenUtterance
+from arkacademy.evaluation.contracts import (
+    Audit,
+    ChildInput,
+    HarnessError,
+    HarnessOptions,
+    Interruption,
+    ModelFailure,
+    ModelPort,
+    ModelReply,
+    ModelRequest,
+    SessionEvent,
+    SessionSpec,
+    SpokenUtterance,
+    recording_port,
+)
 from tests.golden.logs import LEAK_SPECS, PARAMS, TEXTS
 
 WEIGHTS = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
@@ -395,3 +409,9 @@ class ReferenceHarness:
 
     async def open(self, spec: SessionSpec) -> ReferenceSession:
         return ReferenceSession(spec, [dict(s) for s in self.steps], Scheduler(self.shuffle), self.shuffle, self.models if spec.replay else None)
+
+
+def make_reference_harness(options: HarnessOptions) -> ReferenceHarness:
+    """The reference as a `HarnessFactory`: the toy classifier is the stand-in model, reached at T1 through the recordings the options name
+    (recorded when `record` is set, replayed otherwise), and `shuffle` perturbs the parallel nodes and the sets."""
+    return ReferenceHarness(shuffle=options.shuffle, models=recording_port(options, ToyClassifierModel()))

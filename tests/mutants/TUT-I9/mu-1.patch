@@ -1,7 +1,7 @@
 --- a/src/arkacademy/tutoring/domain/envelope.py
 +++ b/src/arkacademy/tutoring/domain/envelope.py
-@@ -44,10 +44,10 @@
-     params = s.plan.params
+@@ -43,10 +43,10 @@
+         return EMPTY, "none"
      if s.safety_hold:
          return frozenset({MoveType.SAFE_RESPONSE}), "1"
 +    if s.reengage:

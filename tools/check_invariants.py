@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -342,6 +344,18 @@ def check_relations(ctx_map: dict[str, tuple[str, Path]], report: Report) -> Non
                 report.error(ctx_map[other][1], f"lacks the mirror row of {context}'s relation to {other}")
 
 
+def patch_problem(root: Path, patch: Path) -> str | None:
+    """Why `patch` cannot be applied to the sources under `root` (the command `tools/run_mutants.py` uses), or None when it can. A
+    patch is made against the source of its day: a later edit of its file leaves a mutant BROKEN. Without `git` nothing is checked."""
+    if shutil.which("git") is None:
+        return None
+    result = subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", str(patch.resolve())], cwd=root,
+                            capture_output=True, text=True)
+    if result.returncode == 0:
+        return None
+    return (result.stderr.strip().splitlines() or ["git apply refused it"])[-1][:160]
+
+
 def check_code(root: Path, invariants: list[Invariant], report: Report, only: frozenset[str] | None = None) -> None:
     tests = root / "tests"
     if not tests.is_dir():
@@ -362,6 +376,8 @@ def check_code(root: Path, invariants: list[Invariant], report: Report, only: fr
             patch = tests / "mutants" / inv.id / f"mu-{number}.patch"
             if not patch.exists():
                 report.error(inv.id, f"curated mutant patch missing: {patch.relative_to(root)}")
+            elif (why := patch_problem(root, patch)) is not None:
+                report.error(inv.id, f"curated mutant patch does not apply: {patch.relative_to(root)}: {why}")
 
 
 def run(root: Path, code_mode: bool = False, only: frozenset[str] | None = None

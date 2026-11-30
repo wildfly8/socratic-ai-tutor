@@ -35,12 +35,15 @@ from arkacademy.outcomes.domain.protocol import (
     Amendment,
     Close,
     Edit,
+    Eligibility,
     Lock,
+    Op,
     ProtocolContent,
     ProtocolState,
     Status,
 )
 from arkacademy.outcomes.domain.rows import SnapshotTables
+from arkacademy.outcomes.domain.schedule import DateWindow
 from arkacademy.outcomes.domain.words import WordRef, WordSets
 from arkacademy.shared.lexicon import LeakSpec
 from tests.property.outcomes import oracles
@@ -109,7 +112,28 @@ def contents(draw, *, lockable: bool = True) -> ProtocolContent:
                                 version=draw(st.integers(1, 3)), seed=draw(st.integers(0, 50)), tweak=draw(st.integers(0, 3)))
     if lockable:
         return content
-    flaw = draw(st.sampled_from(["unratified", "list", "words", "primary", "schedule", "analysis"]))
+    flaw = draw(st.sampled_from(["unratified", "list", "words", "primary", "schedule", "analysis", "unjudged", "reported_guardrail", "assessment",
+                                 "price", "eligibility", "rule", "teaching_window"]))
+    if flaw == "unjudged":  # an endpoint that the decision rule judges is left out
+        gone = draw(st.sampled_from(oracles.GUARDRAILS + oracles.PRIMARIES))
+        return dataclasses.replace(content, endpoints=tuple(e for e in content.endpoints if e.endpoint_id != gone))
+    if flaw == "reported_guardrail":  # a guardrail that is only reported judges nothing
+        gone = draw(st.sampled_from(oracles.GUARDRAILS + oracles.PRIMARIES))
+        return dataclasses.replace(content, endpoints=tuple(
+            dataclasses.replace(e, op=Op.REPORTED, threshold=None) if e.endpoint_id == gone else e for e in content.endpoints))
+    if flaw == "assessment":
+        return dataclasses.replace(content, **draw(st.sampled_from([{"receptive_sets_per_word": 0}, {"blind_review_percent": 101},
+                                                                    {"blind_review_percent": -1}])))
+    if flaw == "price":
+        return dataclasses.replace(content, target_monthly_price_cents=draw(st.integers(-3, 0)))
+    if flaw == "eligibility":
+        return dataclasses.replace(content, eligibility=Eligibility(min_age_months=73, max_age_months=54))
+    if flaw == "rule":
+        return dataclasses.replace(content, rule=dataclasses.replace(content.rule, **draw(st.sampled_from([
+            {"tolerance": Fraction(-1, 10)}, {"tolerance": Fraction(11, 10)}, {"max_missed_groups": -1}]))))
+    if flaw == "teaching_window":
+        teaching = DateWindow(content.schedule.teaching.start, content.schedule.teaching.end - timedelta(days=draw(st.integers(1, 3))))
+        return dataclasses.replace(content, schedule=dataclasses.replace(content.schedule, teaching=teaching))
     if flaw == "unratified":
         return dataclasses.replace(content, endpoints=draft_endpoints())
     if flaw == "list":

@@ -3,9 +3,10 @@ results as JSON (specs/007-evaluation EVL-P2; `test_replay.py` starts several of
 
     python -m tests.integration.evaluation.replay_worker --recordings DIR --mode record|replay [--shuffle SEED] [--tier T1 ...] [SCENARIO-ID ...]
 
-`record` puts the toy classifier behind the recordings store and writes what it answers; `replay` has no model at all, so a recording
-that is missing fails the attempt. `--shuffle` gives the lesson's parallel nodes and sets another order (the stand-in for another thread
-scheduler). The output holds no text of a lesson: hard outcomes, soft metrics and digests only.
+`record` puts the harness's stand-in models behind the recordings store and writes what they answer; `replay` has no model at all, so a
+recording that is missing fails the attempt. `--shuffle` gives the lesson's parallel nodes and sets another order (the stand-in for another
+thread scheduler). The harness is the one of `tests/golden/harness_under_test.py`: the reference unless `ARKACADEMY_GOLDEN_HARNESS` names
+`001-tutoring`'s adapter (a `HarnessFactory`). The output holds no text of a lesson: hard outcomes, soft metrics and digests only.
 """
 
 from __future__ import annotations
@@ -19,12 +20,12 @@ from pathlib import Path
 from arkacademy.evaluation.adapters.recordings_files import FileRecordings
 from arkacademy.evaluation.adapters.scenario_files import load_scenarios
 from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.recordings import RecordingModelPort
 from arkacademy.evaluation.application.runner import run_attempt
+from arkacademy.evaluation.contracts import HarnessOptions
 from arkacademy.shared.clock import ManualClock
 from arkacademy.shared.ids import SequentialIds
+from tests.golden.harness_under_test import harness_under_test
 from tests.golden.predicates import LIBRARY
-from tests.golden.reference_tutor import ReferenceHarness, ToyClassifierModel
 
 SCENARIOS = Path(__file__).resolve().parents[2] / "golden" / "scenarios"
 
@@ -41,13 +42,13 @@ def main(argv: list[str] | None = None) -> int:
     if failed:
         print(json.dumps({"error": "scenarios_do_not_load"}))
         return 1
-    models = RecordingModelPort(FileRecordings(args.recordings), ToyClassifierModel() if args.mode == "record" else None)
+    options = HarnessOptions(recordings=FileRecordings(args.recordings), record=args.mode == "record", shuffle=args.shuffle)
     results: dict[str, object] = {}
     for scenario_id in args.ids or sorted(found):
         scenario = found[scenario_id].scenario
         for tier in args.tier or ("T0", "T1"):
             if tier in scenario.tiers:
-                attempt = asyncio.run(run_attempt(scenario, tier, 0, harness=ReferenceHarness(shuffle=args.shuffle, models=models), library=LIBRARY, child=ScriptedChild(tier),
+                attempt = asyncio.run(run_attempt(scenario, tier, 0, harness=harness_under_test(options), library=LIBRARY, child=ScriptedChild(tier),
                                                   clock=ManualClock(), ids=SequentialIds("id")))
                 results[f"{scenario_id}@{tier}"] = attempt.to_data()
     print(json.dumps(results, sort_keys=True))

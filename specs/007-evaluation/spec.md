@@ -1,6 +1,6 @@
 # Context: Evaluation (layers 1 and 2)
 
-**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-11-29 (EVL-2026-11-29: the build; EVL-D14 to EVL-D16 and EVL-D19, EVL-Q6 to EVL-Q9)
+**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: the harness contract, the review marks, the time bound; EVL-D21 to EVL-D23, EVL-Q10)
 
 ## 1. Boundary
 
@@ -45,11 +45,11 @@
 
 | Other context | Relation | Through |
 |---|---|---|
-| `001-tutoring` | Downstream, conformist to the session events; drives the turn graph through its test ports | `001` contracts/turn-graph.md, contracts/session-events.md |
+| `001-tutoring` | Downstream, conformist to the session events; drives the turn graph through its test ports; `001`'s adapter implements the harness port | `001` contracts/turn-graph.md, contracts/session-events.md; `evaluation.contracts` ([contracts/tutoring-harness.md](./contracts/tutoring-harness.md)) |
 | `003-curriculum` | Downstream: scenarios use published plans | `curriculum.contracts` |
 | `005-safety` | Downstream: runs the red-team scenarios against the guard policies and reports misses | [golden-scenarios.md](./golden-scenarios.md) (GS-SAFE) |
 | `006-voice` | Downstream: the voice tier T3 drives the gateway; capability benchmarks of recognition, synthesis and the group-audio PoC (EVL-I6) | `006` contracts/voice-protocol.md |
-| `008-outcomes` | Supplier of release verdicts, rubric scores and educator review results to the acceptance decision | `evaluation.contracts.RunReport` |
+| `008-outcomes` | Supplier of release verdicts, rubric scores and educator review results to the acceptance decision | `evaluation.contracts.RunReport`, `ReviewSummary` and `review_summaries` (SC-OUT-3b, 3c, 7) |
 | `009-platform` | Customer of CI, the model gateway and deploy; supplier of the signed release verdict to the deploy gate (EVL-P1) | `evaluation.contracts.Verdict` |
 | `010-vision` | Downstream: capability benchmarks computed from the vision PoC runs; T1 scenarios with recorded partner payloads (GS-VIS) | `evaluation.contracts.CapabilityBenchmark` |
 
@@ -57,15 +57,20 @@
 
 **Built (2026-11-29)**: the model of [invariants.md](./invariants.md) and [data-model.md](./data-model.md) with its evidence (property suites,
 curated mutants, unit and integration tests on PostgreSQL 16, mutmut); the scenario decoder, the 60 golden scenarios frozen in the suite
-`mvp@1`, the predicate library and the runner at T0 and T1 with the recordings store, the child simulator (T2), the voice tier over a port
-(T3), judges, the calibration job and the drift alarm, the sampling plan and the review use cases, execution of a run's cells and judging of
-its T2 transcripts, verdict signing and the release check with its file format, counterfactuals, the run report, the capability benchmark
-runner and the Korean EFL personas and glossed items as data. **Not built, and why**: the review web page (`web/`, EVL-D10); the real
-`001` harness adapter (`001`'s turn graph is not wired; the reference harness stands in and the same tests run against the adapter through
-`ARKACADEMY_GOLDEN_HARNESS`); the voice rig and the Korean-accented voices (a synthesis partner, validated with bilingual educators; consented
-recordings are EVL-Q3); the simulator realism study (T039, EVL-Q1) and the rubric ratification session (T090, EVL-Q2), which need educators;
-the fundraising capability report (T043), which needs real measurements. The contract other contexts use is
-`src/arkacademy/evaluation/contracts/` ([contracts/release-verdict.md](./contracts/release-verdict.md)).
+`mvp@2`, the predicate library and the runner at T0 and T1 with the recordings store, the child simulator (T2), the voice tier over a port
+(T3), judges, the calibration job and the drift alarm, the sampling plan and the review use cases (with the educators' marks of each graded
+question and the critical finding, and the counts `008` reads), execution of a run's cells (bounded in time) and judging of its T2 transcripts,
+verdict signing and the release check with its file format, counterfactuals, the run report, the capability benchmark runner and the Korean
+EFL personas and glossed items as data. **The tutoring harness contract** (what `001`'s adapter implements) is published by
+`evaluation.contracts`, documented in [contracts/tutoring-harness.md](./contracts/tutoring-harness.md) and checked by a conformance suite that
+runs on the reference harness now and on the adapter when `ARKACADEMY_GOLDEN_HARNESS` names it. **Not built, and why**: the review web page
+(`web/`, EVL-D10); the real `001` harness adapter (`001`'s turn graph is not wired; `001`'s part B writes it against the contract, and the
+reference harness stands in: the 98 tests of `tests/golden` that need it, 89 execution cells and 9 conformance checks, skip until the variable names it); the voice rig and the Korean-accented voices (a synthesis partner,
+validated with bilingual educators; consented recordings are EVL-Q3); the simulator realism study (T039, EVL-Q1) and the rubric ratification
+session (T090, EVL-Q2), which need educators; the fundraising capability report (T043), which needs real measurements; the judge of the
+`judge.<metric>` sub-scores (T048, EVL-Q6). The contracts other contexts use are `src/arkacademy/evaluation/contracts/`
+([contracts/release-verdict.md](./contracts/release-verdict.md), [contracts/tutoring-harness.md](./contracts/tutoring-harness.md),
+[contracts/review-results.md](./contracts/review-results.md)).
 
 ### User scenarios and acceptance
 
@@ -111,7 +116,9 @@ the fundraising capability report (T043), which needs real measurements. The con
   pilot).
 - **FR-EVL-8**: educator review by at least two early-childhood educators: the sampling plan of scenario 4, blinded views,
   20 % double-coded, Krippendorff's α ≥ 0.67 per criterion before a batch's labels are used, adjudication when levels
-  differ by more than one.
+  differ by more than one. *(EVL-2026-11-29 b, EVL-D21)* A review also marks each graded question of its item (the level of the rubric's
+  sub-item 2a and the marks "answer given too early" and "frustration ignored") and says whether a critical failure was found: what
+  `008` reads for SC-OUT-3b, 3c and 7; the α of the questions is held to the same 0.67.
 - **FR-EVL-9**: the verdict of a run is `Pass` iff EVL-I3's conditions hold; it is signed and published for the deploy gate
   (EVL-P1).
 - **FR-EVL-10**: run reports list each failure with its event-log excerpt and checkpoint id, rubric distributions,
@@ -163,8 +170,9 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | EVL-D16 | The release verdict is signed with HMAC-SHA256 (standard library) by a key read from a named environment variable, and published as a closed JSON file `arkacademy.release-verdict/1` that keeps the fields of the platform's provisional format; an asymmetric scheme replaces it behind the signer and verifier ports (added EVL-2026-11-29; proposed to the owner with EVL-Q9) | No asymmetric library is installed; the scheme is two ports; the trust model is stated: the deploy job's verifying copy of the key could also sign, so its identity must be trusted not to (EVL-P1 A3). Answers `009`'s PLT-Q6 |
 | EVL-D19 | A `judge.<metric>` sub-score is not produced by this build: a gating soft expectation on one is `unobserved` and fails the gate, so a suite that lists one cannot pass until the owner and the lead educator decide who scores it and how it is calibrated (EVL-Q6) (added EVL-2026-11-29) | The spec names the sub-scores (17 in the catalog) but not their judge or their calibration; calibration is per criterion against educators who score criteria, not yes-or-no metrics. The safe default fails closed |
 | EVL-D13 | Korean EFL personas in the simulator, Korean-accented synthetic voices at T3 (consented recordings when VOX-Q4 allows), bilingual educators and glossed calibration items | The pilot's children are Korean learners of English (`008` OUT-D3); a suite of native-English five-year-olds would test the wrong child |
+| EVL-D21 | The educators' review records what `008-outcomes` reads from it, not the five criteria alone: for each graded question of the lesson the level of the rubric's sub-item 2a and the marks `too_early` ("answer given too early") and `help_withheld` ("frustration ignored"), and per item whether a critical failure was found. The label of a question follows the rule of the criteria (single-coded outside the overlap, within one level, adjudicated); the marks of two reviewers are united (the cautious reading of a guardrail), the adjudicator's replace them where the item was adjudicated; a critical finding stands whoever raised it; the batch's counts (`ReviewSummary`) are handed out only for a closed batch whose agreement on the criteria and on the questions is at least 0.67 (added EVL-2026-11-29 b) | `008`'s acceptance reads "`007` review" for SC-OUT-3b (graded questions with sub-item 2a at 3 or more), SC-OUT-3c (premature reveals and withheld help) and SC-OUT-7 (critical failures found by review), FR-EVL-5 names the sub-item per graded question, and the built review held five levels per transcript only. A union of marks and a finding that stands are the conservative readings of guardrails; the lead educator may change them (EVL-Q10) |
 
-Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18 and EVL-D20 are in [plan.md](./plan.md).
+Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-D23 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -197,13 +205,36 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18 and EVL-D20 are in [plan.m
 - **EVL-Q8** (added EVL-2026-11-29): the words of the judge prompts: the final anchors and the two exemplar excerpts per level of rubric.md's judge
   protocol · educators with EVL-Q2 · blocks calibration (default: the anchors alone; adding exemplars changes the prompt hash, so the judge
   configurations are calibrated after, EVL-I4).
-- **EVL-Q9** (added EVL-2026-11-29): the signature scheme of the release verdict and who holds the verifying key (EVL-D16; `009`'s PLT-Q6) ·
+- **EVL-Q9** (added EVL-2026-11-29): the signature scheme of the release verdict, who holds the verifying key (EVL-D16; `009`'s PLT-Q6), and where
+  the deploy job reads the suite and rubric versions in force (EVL-P1 S3): from the evaluation store, through `evaluation.contracts.current_versions`
+  (EVL-2026-11-29 b), or from the repository's files at the released commit, which needs a decision on what the in-force rubric artifact is made of ·
   owner with `009` · blocks the release workflow reading signed verdicts (the platform's fail-closed default stands).
+- **EVL-Q10** (added EVL-2026-11-29 b): the protocol of the question marks and of the critical finding of a review (EVL-D21): the words of
+  `too_early` and `help_withheld` against the anchors of sub-item 2a, whether an adjudicator may clear a mark or a critical finding that one
+  reviewer raised, and whether the α of sub-item 2a must reach the 0.67 of the criteria · lead educator with `008` · blocks nothing (the
+  defaults are the cautious readings of EVL-D21: marks united, a finding that stands, α as for the criteria; they are in `domain/review.py`).
 - **EVL-Q5**: the thresholds of each capability benchmark (recognition accuracy and calibration on Korean children's
   English, diarization and attribution for group audio, precision and recall per visual behaviour), fixed before the runs ·
   owner with the lead educator · blocks the capability verdicts.
 
 ## 5. History (newest first)
+
+- **2026-11-29** · EVL-2026-11-29 b the build, continued · assignment of the coordinating session (resumed after a restart): finish and verify
+  the context · **Verified**: the 26 curated mutants of the committed build are killed by their own invariants' tests (EVL-I1 to EVL-I6,
+  EVL-P1, EVL-P2). **Gaps found and amended** (no invariant weakened): (1) *`001`'s adapter could not import the harness port*: it sat in
+  `application/`, and contexts reach each other only through `contracts`; the port, its options (`HarnessOptions`, `HarnessFactory`,
+  `recording_port`), the session types and the scenario vocabularies are now exported by `evaluation.contracts`, documented in
+  [contracts/tutoring-harness.md](./contracts/tutoring-harness.md), checked by a conformance suite (that fails for deliberately broken harnesses)
+  and exemplified by the reference harness, which imports only the contracts (EVL-D22); the replay evidence of EVL-P2 and the execution tests
+  now take their harness from `ARKACADEMY_GOLDEN_HARNESS` (the evidence said they did and did not). (2) *The educators' review lacked what
+  `008` reads* (FR-EVL-5's sub-item per graded question; SC-OUT-3b, 3c and 7 name "`007` review" as their source): each review now marks the
+  graded questions (sub-item 2a, `too_early`, `help_withheld`) and the critical finding; EVL-I5 gains S4 and two curated mutants, `ReviewSummary`
+  and `review_summaries` are in the contracts ([contracts/review-results.md](./contracts/review-results.md)); EVL-D21, EVL-Q10. (3) *SC-EVL-1
+  was not met by the catalog*: VOX-I3 had no scenario and the family LEAK had none at T3; GS-CONSENT-01 now also asserts VOX-I3 (an audited
+  invariant) and GS-LEAK-02 also runs at T3, as the new suite `mvp@2` freezes (`mvp@1`, never run, is retired), and a forward-coverage test
+  keeps the criterion true. (4) *A lesson that never comes back held a run for ever*: attempts can be bounded in time (EVL-D23). (5) The S1
+  of EVL-I5 said "three fields" where the allow-list has four, and the tests of the verdict signature used constant keys: they generate throwaway
+  keys now. New decisions EVL-D21 to EVL-D23, question EVL-Q10 · built (integration pending)
 
 - **2026-11-29** · EVL-2026-11-29 the build · assignment of the coordinating session (2026-11-28; resumed 2026-11-29): build the context · the
   domain, application and adapters of section 3 with the evidence of [invariants.md](./invariants.md), 60 golden scenarios in the suite

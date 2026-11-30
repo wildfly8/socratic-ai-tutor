@@ -1,37 +1,29 @@
-"""Ports of the voice context to speech vendors, and their typed failures (006-voice VOX-D3, VOX-D13; 009 PLT-D15).
+"""Ports of the voice context to speech vendors, and their typed failures (006-voice VOX-D3, VOX-D13, VOX-D20; 009 PLT-D15).
 
-`ProcessorEntry` and `ProcessorPermit` stand in for `009-platform`'s processor registry and `004-family`'s gate token
-until those exist (`006` T037). Every adapter declares its entry and checks the permit before any byte leaves the
-service (004 FAM-P2); the gate token will satisfy `ProcessorPermit` as it is.
+The processor and gate types are `004-family`'s (`family.contracts`; INTEGRATION 1, 2026-11-29): `ProcessorEntry` is what a guardian is
+shown and accepts, `GateToken` is the child gate's token, bound to the transaction that read it, `ProcessorPermit` is what an outbound
+adapter asks before it sends (the token satisfies it as it is) and `AudioGate` is the gate of one child that opens a transaction of its
+own. The stand-ins that this module carried until then are gone; the names stay importable from here. Every adapter is built for one
+entry and asks its permit through a `ProcessorGuard` before any byte leaves the service (004 FAM-P2); voice keeps its own typed
+failures, which the gateway handles as one family: a refusal is `ProcessorNotPermitted`, a gate that cannot be read is
+`GateUnavailable`, and in both nothing was sent.
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
-from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol
+
+from arkacademy.family.contracts import AudioGate as AudioGate  # re-exported: the audio store's gate
+from arkacademy.family.contracts import GateToken as GateToken  # re-exported: what a permit hands out
+from arkacademy.family.contracts import ProcessorEntry as ProcessorEntry  # re-exported: what an adapter declares
+from arkacademy.family.contracts import ProcessorPermit
 
 from ..domain.audio import AudioSegment
 from ..domain.connection import Transcript
 from ..domain.recognition import Recognition
 from ..domain.speech import VerifiedSpeech
-
-
-@dataclass(frozen=True)
-class ProcessorEntry:
-    """Where a child's data goes when an adapter calls its vendor (004 FAM-D11, 009 PLT-D13)."""
-
-    processor: str
-    legal_entity: str
-    region: str
-    endpoints: tuple[str, ...]
-    purpose: str
-    data_categories: tuple[str, ...]
-
-
-class ProcessorPermit(Protocol):
-    def permits(self, entry: ProcessorEntry) -> bool: ...
 
 
 class SpeechError(Exception):
@@ -40,6 +32,10 @@ class SpeechError(Exception):
 
 class ProcessorNotPermitted(SpeechError):
     """The consent in force does not permit this processor. Nothing was sent."""
+
+
+class GateUnavailable(SpeechError):
+    """The child gate could not be read, so no permit could be given. Nothing was sent: no token, no call (VOX-D20)."""
 
 
 class SpeechRequestRejected(SpeechError):
@@ -96,23 +92,25 @@ class TutoringChannel(Protocol):
     ) -> None: ...
 
 
-@dataclass(frozen=True)
-class GateToken:
-    """The part of `004-family`'s gate token that the voice context reads (FAM-D9)."""
+class PermitSource(Protocol):
+    """Where a call to a speech vendor gets its permit: the child's gate token, for the length of that call (VOX-D20).
 
-    consent_granted: bool
-    scopes: frozenset[str]
-    consent_epoch: int
+    A `GateToken` is bound to the transaction that read it and permits nothing once that has ended (004 FAM-P1 S2), so a permit is
+    given for a block: the transaction stays open, and holds the child's gate row shared, until the block ends, and a revocation,
+    which takes the row exclusively, waits for the call (the hold is bounded). One block is one call, never a connection."""
 
-
-class AudioGate(Protocol):
-    def transaction(self) -> AbstractContextManager[GateToken]:
-        """A transaction holding the child gate's share lock: a revocation, which takes the exclusive lock, either
-        commits before it or waits for it (FAM-P1). The token is valid only inside the block."""
+    def permit(self) -> AbstractAsyncContextManager[ProcessorPermit]:
+        """Raises `GateUnavailable` when the gate cannot be read: then nothing is sent."""
 
 
 class ObjectStore(Protocol):
     def put(self, key: str, data: bytes, *, expires_in_days: int) -> None: ...
+
+
+class ObjectDeleter(Protocol):
+    def delete_prefix(self, prefix: str) -> int:
+        """Removes every object whose key starts with `prefix` and says how many it removed: zero when there are none, so that
+        calling it again is harmless (the deletion manifest is idempotent, FAM-D10)."""
 
 
 class AudioNotPermitted(Exception):

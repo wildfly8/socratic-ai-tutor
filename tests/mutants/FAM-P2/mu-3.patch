@@ -1,6 +1,6 @@
 --- a/src/arkacademy/family/contracts/processors.py
 +++ b/src/arkacademy/family/contracts/processors.py
-@@ -149,7 +149,7 @@
+@@ -149,6 +149,6 @@
          self.entry = entry
  
      def call(self, token: ProcessorPermit, purpose: str, send: Callable[[], T]) -> T:
@@ -8,4 +8,3 @@
 +        if purpose != VISION and not token.permits(self.entry, purpose):  # type: ignore[call-arg]
              raise ProcessorNotPermitted("the consent in force does not permit this processor for this purpose")
          return send()
- 

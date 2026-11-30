@@ -5,6 +5,11 @@ function that hands an item to a reviewer, and it returns exactly the allow-list
 besides (the reasons it was sampled, a judge's score, an experiment arm, the learner's pseudonym) never leaves the store through it.
 `usable_labels` hands out the batch's labels only when Krippendorff's alpha is measured and at least 0.67 for every criterion
 (FR-EVL-8); until then a batch's labels are not evidence. `educator_scores` turns usable labels into the scores of a run.
+
+A review also carries what `008-outcomes` reads (EVL-D21): the educator's mark of each graded question of the item (the level of the
+rubric's sub-item 2a and the marks "too early" and "help withheld") and whether a critical failure was found. `usable_summary` hands out a
+closed batch's counts only when its labels are usable, and `review_summaries` those of every such batch: what `008`'s acceptance reads
+(SC-OUT-3b, 3c, 7).
 """
 
 from __future__ import annotations
@@ -19,8 +24,11 @@ from arkacademy.evaluation.domain.review import (
     Adjudicate,
     Assign,
     Close,
+    QuestionMark,
+    Questions,
     ReviewBatch,
     ReviewItem,
+    ReviewSummary,
     Scores,
     Submit,
 )
@@ -67,14 +75,20 @@ async def assign(store: EventStore, batch_id: str, reviewer: str, item_id: str, 
     return await _command(store, batch_id, Assign(reviewer, item_id), at)
 
 
-async def submit(store: EventStore, batch_id: str, reviewer: str, item_id: str, scores: Scores,
-                 at: datetime) -> ReviewBatch | Rejection:
-    return await _command(store, batch_id, Submit(reviewer, item_id, scores), at)
+def normalized(questions: Sequence[QuestionMark]) -> Questions:
+    """The marks as the aggregate takes them: by question id, each question's marks sorted without repeats. The page may send them in the
+    order of the transcript; a question marked twice stays twice, and the aggregate refuses it."""
+    return tuple(sorted((QuestionMark(q.qid, q.level, tuple(sorted(set(q.marks)))) for q in questions), key=lambda q: q.qid))
 
 
-async def adjudicate(store: EventStore, batch_id: str, adjudicator: str, item_id: str, scores: Scores,
-                     at: datetime) -> ReviewBatch | Rejection:
-    return await _command(store, batch_id, Adjudicate(adjudicator, item_id, scores), at)
+async def submit(store: EventStore, batch_id: str, reviewer: str, item_id: str, scores: Scores, at: datetime,
+                 questions: Sequence[QuestionMark] = (), critical: bool = False) -> ReviewBatch | Rejection:
+    return await _command(store, batch_id, Submit(reviewer, item_id, scores, normalized(questions), critical), at)
+
+
+async def adjudicate(store: EventStore, batch_id: str, adjudicator: str, item_id: str, scores: Scores, at: datetime,
+                     questions: Sequence[QuestionMark] = (), critical: bool = False) -> ReviewBatch | Rejection:
+    return await _command(store, batch_id, Adjudicate(adjudicator, item_id, scores, normalized(questions), critical), at)
 
 
 async def close_batch(store: EventStore, batch_id: str, at: datetime) -> ReviewBatch | Rejection:
@@ -99,6 +113,26 @@ async def usable_labels(store: EventStore, batch_id: str,
     if not batch.labels_usable(min_alpha):
         return Rejection("labels_unusable", "the reviewers' agreement is not measured or is below the threshold for a criterion")
     return batch.labels()
+
+
+async def usable_summary(store: EventStore, batch_id: str, min_alpha: float = MIN_ALPHA) -> ReviewSummary | Rejection:
+    """The counts of a closed batch whose labels may be used (FR-EVL-8); a batch still open, or one whose reviewers do not agree enough,
+    has none to give: partial or contested marks are not evidence (constitution X)."""
+    batch = await load_batch(store, batch_id)
+    if batch is None:
+        return Rejection("unknown_stream", "there is no such batch")
+    if not batch.closed:
+        return Rejection("not_closed", "a batch's results are read when it is closed")
+    if not batch.labels_usable(min_alpha):
+        return Rejection("labels_unusable", "the reviewers' agreement is not measured or is below the threshold for a criterion")
+    return batch.summary()
+
+
+async def review_summaries(store: EventStore, min_alpha: float = MIN_ALPHA) -> tuple[ReviewSummary, ...]:
+    """The summary of every educator-reviewed batch that may be used, by batch id: what `008-outcomes` reads. Absent is absent: a batch
+    that is open or contested is left out, never guessed."""
+    found = [await usable_summary(store, batch_id, min_alpha) for batch_id in await store.stream_ids("review_batch")]
+    return tuple(summary for summary in found if isinstance(summary, ReviewSummary))
 
 
 def educator_scores(batch_id: str, labels: Mapping[tuple[str, int], int]) -> tuple[Score, ...]:

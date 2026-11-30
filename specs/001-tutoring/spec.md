@@ -1,6 +1,6 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-28 (TUT-2026-11-28 b: part A built, the lesson aggregate and its evidence, and two amendments the build found)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-29 (TUT-2026-11-29: part A finished and measured, and what its last review found in the published language; before: TUT-2026-11-28 b, part A built, the lesson aggregate and its evidence, and two amendments the build found)
 
 ## 1. Boundary
 
@@ -75,10 +75,10 @@
 | `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
 | `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
 
-## 3. Current model (as of 2026-11-28)
+## 3. Current model (as of 2026-11-29)
 
-Proposed. Built (TUT-2026-11-28 b, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
-and WF1 to WF5, commands, events, `decide` and `evolve`, the envelope and the policy, `resume` and `next_step`) and the published
+Proposed. Built (TUT-2026-11-28 b, finished and measured in TUT-2026-11-29, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
+and WF1 to WF5, commands, events, `decide` and `evolve`, the envelope and the policy, the plan's fallback for a move, `resume` and `next_step`) and the published
 events' codec with its upcaster in `src/arkacademy/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 (property, unit,
 integration against an in-memory event store, curated mutants, mutation score: plan.md, "As built") and the domain's share of
 TUT-P1 to TUT-P3. Not built: the application layer (service, assembler, ids, stop floor, understanding, realization, the turn graph),
@@ -292,6 +292,28 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md).
 
 ## 5. History (newest first)
 
+- **2026-11-29** · TUT-2026-11-29 part A finished and measured, and what its last review found in the published language · the request of the
+  coordinating session (2026-11-29) to finish part A while part B builds the application layer · none of the amendments weakens an invariant:
+  (1) **the decoder of the published events was not total**: `decode_event` raised a `TypeError` for a schema that is not hashable (a list, an
+  object), against the rule that a decoder gives an event or a typed error for every input; found by fuzzing it with mutated rows and arbitrary
+  values; it now answers `Undecodable("unknown_type")` for anything that is not text (a unit test and a property test); (2) **the published step
+  named its objective only as `objective`**, a reference `{item_id, version}` (what `008-outcomes` reads), while `007-evaluation`'s golden
+  assertions and its harness contract read `o`, the data model's name for it, as `item@version`; the contract did not say which, and the
+  assertions were blind to the plan's words on real logs: each step now carries both (additive, [contracts/session-events.md](./contracts/session-events.md));
+  (3) **the echo after a reveal carries no `qid`**, as TUT-I3 (b) and data-model §7 always said (the invitation of a `Reveal` is a prompt of no
+  question, because the move itself resolved it); the contract now says so too. A cross-check of 600 random lessons of the real domain, encoded
+  by the real codec, against `007-evaluation`'s hard assertions (`tests/golden/predicates.py`) passes every assertion of TUT-I1 to TUT-I10 and
+  TUT-P1 except TUT-I3 on this point, where the assertion and its log builder expect the echo to carry the revealed question's `qid` (and, besides,
+  SAF-I2's readability of the synthetic test texts, which the domain does not judge, and TUT-P3 at the end of a log that stops after a response):
+  a fix on the side of `007-evaluation`, reported; (4) `fallback_for(s, move)` joins the domain: the plan's pre-approved text for a move where the
+  lesson is, which the last attempt of the turn graph needs and which S-P3.2 and WF5 presuppose (a unit test, and a `pt-step` against an
+  independent derivation of the key); (5) simplifications that remove equivalent mutants and change no behaviour (`next_step` reads the reaction
+  rules, `envelope.reaction`, instead of a copy of the state; `choose` takes an envelope that is not empty; a resolution is given its frustration;
+  the active-time rule has no flag; one SHA-256 check); (6) a mutation run of the codec (which the shared tool does not measure) found that no
+  test compared whole, after a trip through JSON, what the matcher, the classifier and the guard said of a response, how a move's words were
+  made, and a step's `reexplain` line: the tests were added; a unit test pins the names, parameters and fields of the interface the application layer
+  builds on (`tests/unit/tutoring/test_public_api.py`): plan.md, "As built", has the measurements and the interface · implemented
+  (the domain and the codec; not the application layer, the adapters, the process invariants' own evidence or T033)
 - **2026-11-28** · TUT-2026-11-28 b the domain built (part A) and what building it found · the build request (2026-11-28) of the
   coordinating session: the `LessonSession` aggregate and the evidence of TUT-I1 to TUT-I10, tests first, with the executable model of
   `formal/tutoring/` as a second, independent oracle · built: `src/arkacademy/tutoring/{domain,contracts}`, the evidence (plan.md, "As

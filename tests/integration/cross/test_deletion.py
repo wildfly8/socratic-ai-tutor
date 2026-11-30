@@ -1,16 +1,16 @@
 """A deletion through every context that registered a manifest (specs/004-family FR-FAM-7, FAM-D10, SC-FAM-2; specs/002-learner-progress
-FR-LRN-5, LRN-P1 S4), on `004`'s real gate and purge job in memory and on PostgreSQL.
+FR-LRN-5, LRN-P1 S4; specs/006-voice FR-VOX-12, VOX-D21), on `004`'s real gate and purge job in memory and on PostgreSQL.
 
 The guardian deletes through the family context's consent flow; the gate closes at once and the `family.deletion` message schedules
-the job. The job calls each registered `PurgeTarget` (progress's real one, over the store, and a recording stand-in for `001`'s
-manifest, which does not exist yet) and finishes only when every schema has been purged; the sibling's rows are left alone; evidence
-that the relay redelivers afterwards is dropped by the gate and brings nothing back; and a deleted child cannot be consented for again,
-so nothing that was purged is restored. The camera, which holds nothing but memory, is closed by the next batch. A safety block, which
-the purge clears with the rest of the gate (FAM-I3 (c)), no longer stops anything, because nothing starts for a deleted child."""
+the job. The job calls each registered `PurgeTarget` (progress's real one, over the store, voice's real one, over the object store of the
+retained audio, and a recording stand-in for `001`'s manifest, which does not exist yet) and finishes only when every schema has been
+purged; the sibling's rows and the sibling's audio are left alone; evidence that the relay redelivers afterwards is dropped by the gate
+and brings nothing back; and a deleted child cannot be consented for again, so nothing that was purged is restored, audio included. The
+camera, which holds nothing but memory, is closed by the next batch, and the voice gateway sends no more audio to its vendor. A safety
+block, which the purge clears with the rest of the gate (FAM-I3 (c)), no longer stops anything, because nothing starts for a deleted
+child."""
 
 from __future__ import annotations
-
-import asyncio
 
 import pytest
 
@@ -21,6 +21,7 @@ from arkacademy.family.domain.child_gate import Consent
 from arkacademy.progress.application.ports import Handled
 from arkacademy.progress.domain.evidence import Outcome
 from arkacademy.progress.domain.progress import LearnerProgress
+from arkacademy.shared.childdata import Interests, Nickname
 from tests.fixtures.family.world import RecordingTarget
 from tests.integration.cross.rig import Stack
 from tests.integration.vision.rig import synthetic_frame
@@ -31,7 +32,7 @@ INDEPENDENT = Outcome.INDEPENDENT
 
 def job_for(stack: Stack, *targets) -> PurgeService:
     world = stack.family
-    return PurgeService(world.db, world.gates, world.households, world.purges, [stack.purge_target, *targets], world.clock)
+    return PurgeService(world.db, world.gates, world.households, world.purges, [stack.purge_target, stack.audio_purge_target, *targets], world.clock)
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -47,6 +48,12 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         await stack.open_camera(frames=2)
         await stack.route.process_next()
         assert len(stack.sent) == 1 and stack.family.gate(stack.child).blocks == frozenset({"evt-b"})
+        voice = await stack.voice().connect()  # the child's retained audio: three utterances, and the sibling's: one
+        for _ in range(3):
+            await voice.child_says()
+        sibling_voice = await stack.voice(stack.sibling).connect()
+        await sibling_voice.child_says()
+        assert len(stack.objects.keys()) == 4 and voice.vendor.heard == 3
         job = job_for(stack, tutoring)
 
         # the guardian deletes: the gate closes at once, the message schedules the job
@@ -64,13 +71,17 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         dropped = await stack.deliver(recall("evt-3", INDEPENDENT, 30, session="sess-3"))
         assert [(r.handled, r.reason) for r in dropped] == [(Handled.DROPPED, "consent_deleted")]
         assert sorted((await stack.progress_of()).evidence) == ["evt-1", "evt-2"]  # still there: the purge has not run
+        await voice.child_says()  # the voice gateway stops sending audio to its vendor and keeping it, at once; what was kept waits for the job
+        assert (voice.vendor.heard, voice.runner.recognition_failures, len(stack.objects.keys())) == (3, 1, 4)
 
         # the job: every manifest is called, and it finishes
         assert job.run() == PurgeReport((stack.child,), ())
         assert tutoring.purged == [stack.child]
         done = stack.family.purge_job(stack.child)
-        assert done is not None and done.completed_at is not None and {schema for schema, _ in done.done} == {"progress", "tutoring", "family"}
+        assert done is not None and done.completed_at is not None
+        assert {schema for schema, _ in done.done} == {"progress", "audio", "tutoring", "family"}
         assert await stack.progress_of() == LearnerProgress(stack.child)  # nothing of the child is left in the progress schema
+        assert stack.objects.keys() == [f"children/{stack.sibling}/audio/{sibling_voice.session}/conn-1/0"], "the child's audio survived its purge"
         assert all(r.learner_id != stack.child for r in await stack.store.processed_records()), "a processed row of the child survived"
         gate = stack.family.gate(stack.child)
         assert gate.consent is Consent.DELETED and (gate.blocks, gate.lease, gate.ledger) == (frozenset(), None, ())  # the tombstone
@@ -79,6 +90,8 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         sibling = await stack.progress_of(stack.sibling)
         assert sorted(sibling.evidence) == ["evt-9"] and sorted(sibling.lessons) == ["life-9"]
         assert stack.family.gate(stack.sibling).consent is Consent.GRANTED
+        await sibling_voice.child_says()  # the sibling's voice goes on, audio included
+        assert (sibling_voice.vendor.heard, sibling_voice.runner.recognition_failures, len(stack.objects.keys())) == (2, 0, 2)
         assert job.run() == PurgeReport((), ())  # a finished job is not run again
 
         # the relay redelivers what was already delivered: the gate says no, and nothing is brought back
@@ -92,8 +105,25 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         assert stack.family.gate(stack.child).consent is Consent.DELETED
         late = await stack.deliver(intro("evt-1", 0))
         assert (late[0].handled, late[0].reason) == (Handled.DROPPED, "consent_deleted")
+        await voice.connect("conn-2")  # a new connection of the deleted child's tablet: no audio store, no vendor
+        await voice.child_says()
+        assert voice.vendor.heard == 3 and not any(key.startswith(f"children/{stack.child}/") for key in stack.objects.items)
 
-    asyncio.run(scenario())
+        # the household enrolls a child again: a new id (a deleted id is never reused), consented anew, and nothing that was purged is in it
+        scope = stack.family.household.guardian_scope(stack.guardian.guardian_id)
+        profile = stack.family.household.add_child(scope, Nickname("kid0"), 5, Interests(("animals",)))
+        assert not isinstance(profile, Refused) and profile.child_id not in (stack.child, stack.sibling)
+        newcomer = profile.child_id
+        scope = stack.family.household.guardian_scope(stack.guardian.guardian_id)
+        assert stack.family.consent.grant(scope, newcomer, stack.consent(evidence="form-synthetic-2")) == ConsentDone(newcomer, 1, "granted")
+        assert await stack.progress_of(newcomer) == LearnerProgress(newcomer)
+        fresh = await stack.voice(newcomer).connect()
+        await fresh.child_says()
+        assert [key for key in stack.objects.items if key.startswith(f"children/{newcomer}/")] == [
+            f"children/{newcomer}/audio/{fresh.session}/conn-1/0"]
+        assert not any(key.startswith(f"children/{stack.child}/") for key in stack.objects.items), "the purged child's audio came back"
+
+    stack.run(scenario())
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -107,10 +137,11 @@ def test_a_manifest_that_fails_leaves_the_job_open_and_the_next_run_finishes_it_
         stack.family.consent.delete(stack.guardian, stack.child)
         stack.family.relay.pump()
         first = job.run()
-        assert first == PurgeReport((), ((stack.child, "tutoring"),))  # progress is purged; tutoring could not be reached
+        assert first == PurgeReport((), ((stack.child, "tutoring"),))  # progress and audio are purged; tutoring could not be reached
         assert await stack.progress_of() == LearnerProgress(stack.child) and tutoring.purged == []
         assert job.overdue() == ()  # inside its week
         assert job.run() == PurgeReport((stack.child,), ()) and tutoring.purged == [stack.child]
         assert [schema for schema, _ in stack.family.purge_job(stack.child).done].count("progress") == 1  # not purged again
+        assert [schema for schema, _ in stack.family.purge_job(stack.child).done].count("audio") == 1
 
-    asyncio.run(scenario())
+    stack.run(scenario())

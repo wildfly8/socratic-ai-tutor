@@ -22,6 +22,8 @@ and a directory that has fewer is reported so the record can come down. A new di
 
 A change to the shared kernel, the tools, the test support, the import contracts or pyproject.toml touches every context: the curated
 mutants of all of them run. When git cannot say what changed (no repository, no upstream), every context counts as changed: never less.
+Mutation is narrower (hours, not minutes): mutmut runs on each package whose own code or tests changed, the shared kernel included, one
+run per package; the nightly run measures them all.
 
 Standard library only.
 """
@@ -61,9 +63,13 @@ EVERYTHING = (
     "src/arkacademy/shared/", "pyproject.toml", "uv.lock", ".importlinter", "tests/conftest.py", "tests/pg.py", "tests/support.py",
     "tests/architecture/", "tools/",
 )
+SHARED = "shared"  # the kernel `src/arkacademy/shared`: mutation is measured on it as on a domain package
+MUTMUT_TESTS = ("unit", "property", "contract", "integration")  # the test directories `tools/run_mutmut.py` runs per package
 STEPS = ("ruff", "mypy", "imports", "invariants", "tools", "tests", "mutants", "mutation")
 DEFAULT_STEPS = STEPS[:-1]  # `mutation` only when asked for
-POSTGRES_SKIP = re.compile(r"SKIPPED \[(\d+)\][^\n]*(?:PostgreSQL 16 is not installed|asyncpg is not installed)")
+POSTGRES_SKIP = re.compile(
+    r"SKIPPED \[(\d+)\][^\n]*(?:PostgreSQL 16 is not installed|asyncpg is not installed|initdb failed|pg_ctl start failed)"
+)  # every skip of `tests/pg.py`: a server that could not be started is as good as no server
 MYPY_DONE = re.compile(r"^(?:Success: no issues found|Found \d+ errors? in)", re.MULTILINE)
 MYPY_ERROR = re.compile(r"^(?P<file>[^:\n]+\.pyi?):\d+(?::\d+)?: error: ", re.MULTILINE)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
@@ -96,6 +102,20 @@ def changed_contexts(files: Iterable[str]) -> set[str] | None:
     return found
 
 
+def mutation_targets(files: Iterable[str]) -> set[str]:
+    """The packages whose own code or tests a change touches, which are the ones whose mutation score the change can move: a context
+    (`src/arkacademy/<context>/`, `tests/{unit,property,contract,integration}/<context>/`) or the shared kernel (`shared`). A change to
+    what every context uses (`tools/`, `pyproject.toml`, the test support) names nobody here: the nightly run measures them all."""
+    found: set[str] = set()
+    for file in files:
+        parts = Path(file).parts
+        in_source = parts[:2] == ("src", "arkacademy")
+        in_tests = len(parts) > 1 and parts[0] == "tests" and parts[1] in MUTMUT_TESTS
+        if len(parts) > 3 and (in_source or in_tests) and parts[2] in (*CONTEXTS, SHARED):
+            found.add(parts[2])
+    return found
+
+
 def invariants_of(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
     """The invariant ids that have curated mutants (`tests/mutants/<ID>/`) in these contexts."""
     codes = {CONTEXTS[name][0] for name in contexts}
@@ -104,8 +124,11 @@ def invariants_of(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
 
 
 def built(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
-    """Of these contexts, the ones that have a domain package (mutation is measured on those)."""
-    return sorted(name for name in contexts if (root / "src" / "arkacademy" / name / "domain").is_dir())
+    """Of these packages, the ones mutation is measured on: a context that has a domain package, and the shared kernel."""
+    return sorted(
+        name for name in contexts
+        if (root / "src" / "arkacademy" / name / ("" if name == SHARED else "domain")).is_dir()
+    )
 
 
 def profile_registered(name: str, conftest: Path = ROOT / "tests" / "conftest.py") -> bool:
@@ -258,6 +281,7 @@ class Gate:
     profile: str = "ci"
     config: Mapping[str, object] | None = None
     conftest: Path = ROOT / "tests" / "conftest.py"
+    mutation_targets: set[str] | None = None  # the packages mutation is measured on; None: the changed contexts (every package if None too)
 
     def _config(self) -> Mapping[str, object]:
         return self.config if self.config is not None else gate_config()
@@ -335,12 +359,22 @@ class Gate:
         return Outcome("mutants", done.returncode == 0, text.splitlines()[-1] if text else f"exit {done.returncode}", log=text[-3000:])
 
     def mutation(self) -> Outcome:
-        names = built(self.contexts or CONTEXTS)
+        """mutmut on each package that changed, one run each: the thresholds are per package, and a package that does well would hide
+        one that does not if they were measured together."""
+        targets = self.mutation_targets if self.mutation_targets is not None else self.contexts
+        names = built([*CONTEXTS, SHARED] if targets is None else targets)  # everything counts as changed: the kernel too
         if not names:
             return Outcome("mutation", True, "no built context changed")
-        done = self.runner([self.python, "tools/run_mutmut.py", *names, "--python", self.python, "--max-children", "2"], {})
-        text = (done.stdout + done.stderr).strip()
-        return Outcome("mutation", done.returncode == 0, f"{' '.join(names)}: " + (text.splitlines()[-1] if text else ""), log=text[-3000:])
+        results: list[str] = []
+        logs: list[str] = []
+        ok = True
+        for name in names:
+            done = self.runner([self.python, "tools/run_mutmut.py", name, "--python", self.python, "--max-children", "2"], {})
+            text = (done.stdout + done.stderr).strip()
+            ok = ok and done.returncode == 0
+            results.append(f"{name}: " + (text.splitlines()[-1] if text else f"exit {done.returncode}"))
+            logs.append(f"== {name}\n" + text[-1500:])
+        return Outcome("mutation", ok, "; ".join(results), log="\n".join(logs)[-3000:])
 
     def run(self, steps: Sequence[str]) -> list[Outcome]:
         outcomes = []
@@ -404,10 +438,12 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_command) -> int
         print(f"unknown step(s): {', '.join(unknown)}; the steps are {', '.join(STEPS)}")
         return 2
     contexts: set[str] | None = None  # every context, unless git says which changed
+    targets: set[str] | None = None  # the packages mutation is measured on: the ones whose own code or tests changed
     if not args.all_contexts:
         files = changed_files(args.base)
         contexts = None if files is None else changed_contexts(files)
-    outcomes = Gate(python, runner, contexts, args.allow_skips, args.profile).run(steps)
+        targets = None if files is None else mutation_targets(files)
+    outcomes = Gate(python, runner, contexts, args.allow_skips, args.profile, mutation_targets=targets).run(steps)
     print(report(outcomes, args.verbose))
     return 0 if all(o.ok for o in outcomes) else 1
 

@@ -1,6 +1,6 @@
 # Pilot protocol (draft for pre-registration)
 
-**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-29 (OUT-2026-11-29: the Analysis section says what the pinned analysis computes) · before it 2026-11-27 (OUT-2026-11-27 c)
+**Owner**: `008-outcomes` · **Status**: draft; locked by OUT-I1 before the first enrollment · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the second receptive set is an open question, OUT-Q13) · before it OUT-2026-11-29 (the Analysis section says what the pinned analysis computes) · before it 2026-11-27 (OUT-2026-11-27 c)
 
 ## Aim and hypotheses
 
@@ -52,7 +52,7 @@ travel. No assessment is scheduled on those days.
 
 ## Measures
 
-- **Receptive**: for each assessed word, two four-picture sets (assessment pictures only); the assessor asks "Which picture
+- **Receptive**: for each assessed word, two four-picture sets (assessment pictures only; `003` publishes one set for each word as of 2026-11-29: OUT-Q13); the assessor asks "Which picture
   shows *brave*?" (the instruction may be given in Korean; the word is always said in English); correct or not. The
   assessor says every assessed word at every test, for taught and held-out words alike.
 - **Expressive**: the assessor gives the word's description ("What do we call someone who tries even when they're

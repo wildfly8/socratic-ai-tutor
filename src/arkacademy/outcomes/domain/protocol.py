@@ -66,6 +66,17 @@ class Endpoint:
             raise ValueError("a reported endpoint has no threshold and every other endpoint has one")
 
 
+# The endpoints that the decision rule of acceptance-criteria.md judges, with the role the rule gives each: five guardrails, and the
+# primary groups SC-OUT-1, SC-OUT-3b and 3c (two shares), SC-OUT-5, SC-OUT-6a and 6b, SC-OUT-11. The learning endpoint (SC-OUT-4) is named
+# by the rule itself. The rule judges what is in the content, so content that lacks one of these, or only reports it, would lock a
+# decision that ignores it (a missing safety guardrail is a decision that ignores safety): the lock refuses it.
+RULE_ENDPOINTS = {
+    "SC-OUT-2a": Role.GUARDRAIL, "SC-OUT-3a": Role.GUARDRAIL, "SC-OUT-7": Role.GUARDRAIL, "SC-OUT-8": Role.GUARDRAIL,
+    "SC-OUT-9": Role.GUARDRAIL, "SC-OUT-1": Role.PRIMARY, "SC-OUT-3b": Role.PRIMARY, "SC-OUT-3c1": Role.PRIMARY,
+    "SC-OUT-3c2": Role.PRIMARY, "SC-OUT-5": Role.PRIMARY, "SC-OUT-6a": Role.PRIMARY, "SC-OUT-6b": Role.PRIMARY, "SC-OUT-11": Role.PRIMARY,
+}
+
+
 @dataclass(frozen=True)
 class DecisionRule:
     """The decision rule of acceptance-criteria.md (OUT-D5): `tolerance` is the share of its threshold that one primary group
@@ -131,6 +142,17 @@ class ProtocolContent:
             problems.append("schedule_invalid")
         if self.analysis.draws < 1 or not 0 < self.analysis.interval_percent < 100:
             problems.append("analysis_invalid")
+        if not all(found is not None and found.role is role and found.op is not Op.REPORTED
+                   for found, role in ((self.endpoint(i), r) for i, r in RULE_ENDPOINTS.items())):
+            problems.append("rule_endpoints_missing")
+        if not 0 <= self.eligibility.min_age_months <= self.eligibility.max_age_months:
+            problems.append("eligibility_invalid")
+        if self.receptive_sets_per_word < 1 or not 0 <= self.blind_review_percent <= 100:
+            problems.append("assessment_invalid")
+        if self.target_monthly_price_cents < 1:
+            problems.append("price_invalid")
+        if not 0 <= self.rule.tolerance <= 1 or self.rule.max_missed_groups < 0:
+            problems.append("rule_invalid")
         return tuple(problems)
 
 

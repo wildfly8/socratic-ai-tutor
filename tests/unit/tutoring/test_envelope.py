@@ -166,9 +166,11 @@ def test_a_move_the_policy_did_not_pick_is_recorded_as_an_override() -> None:
     assert reason(L.say(M.REDIRECT, "Let us try once more.")) == "override"
 
 
-def test_choose_takes_an_envelope_already_computed_and_picks_nothing_from_an_empty_one() -> None:
+def test_choose_takes_an_envelope_already_computed_and_the_policy_picks_nothing_from_an_empty_one() -> None:
     s = ready()
-    assert choose(s, frozenset(), "4") is None and choose(s, frozenset({M.NARRATE}), "6").move is M.NARRATE
+    assert choose(s, frozenset({M.NARRATE}), "6").move is M.NARRATE
+    waiting = replace(s, phase=AWAIT_OPEN)
+    assert allowed(waiting) == frozenset() and policy(waiting) is None
 
 
 def test_the_pending_objective_is_the_open_question_or_the_one_about_to_be_asked() -> None:

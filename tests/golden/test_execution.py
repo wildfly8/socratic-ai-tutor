@@ -3,7 +3,9 @@
 Every scenario that lists T0 or T1 is played by the runner (`application/runner.py`) on the harness named in `ARKACADEMY_GOLDEN_HARNESS`
 (`001-tutoring`'s adapter, wired at the integration step; see `conftest.py`): the scenario's hard assertions, the invariants it names
 (read from the log after every step, or answered by the owning context's own checker), must all pass. Until a harness is wired these
-tests are skipped and say why; `tests/integration/evaluation/test_runner_reference.py` runs the same code on the reference harness.
+tests are skipped and say why; `tests/integration/evaluation/test_runner_reference.py` runs the same code on the reference harness. A T1
+lesson reaches its models through recordings: here the harness is built with an empty in-memory store and `record=True`, so its own
+stand-in models answer and are recorded; the replay evidence (EVL-P2) is what plays them back.
 """
 
 from __future__ import annotations
@@ -12,9 +14,11 @@ import asyncio
 
 import pytest
 
+from arkacademy.evaluation.adapters.memory import InMemoryRecordings
 from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
 from arkacademy.evaluation.application.children import ScriptedChild
 from arkacademy.evaluation.application.runner import run_attempt
+from arkacademy.evaluation.contracts import HarnessOptions
 from arkacademy.shared.clock import ManualClock
 from arkacademy.shared.ids import SequentialIds
 from tests.golden.conftest import SCENARIOS
@@ -25,9 +29,10 @@ CASES = [(scenario_id, tier) for scenario_id, loaded in sorted(FOUND.items()) fo
 
 
 @pytest.mark.parametrize(("scenario_id", "tier"), CASES, ids=[f"{s}-{t}" for s, t in CASES])
-def test_the_scenarios_hard_assertions_pass_on_the_harness(golden_harness, scenario_id: str, tier: str) -> None:
+def test_the_scenarios_hard_assertions_pass_on_the_harness(wired_harness_factory, scenario_id: str, tier: str) -> None:
     loaded: LoadedScenario = FOUND[scenario_id]
-    result = asyncio.run(run_attempt(loaded.scenario, tier, 0, harness=golden_harness, library=LIBRARY, child=ScriptedChild(tier),
+    harness = wired_harness_factory(HarnessOptions(recordings=InMemoryRecordings(), record=True))
+    result = asyncio.run(run_attempt(loaded.scenario, tier, 0, harness=harness, library=LIBRARY, child=ScriptedChild(tier),
                                      clock=ManualClock(), ids=SequentialIds("id")))
     failed = [f"{o.assertion}: {o.detail}" for o in result.hard if not o.passed]
     assert not failed, f"{scenario_id} at {tier} failed {failed}; log around the first failure: {list(result.excerpt)}; replay from {result.checkpoint_id}"

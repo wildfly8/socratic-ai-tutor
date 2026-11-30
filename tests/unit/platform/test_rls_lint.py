@@ -107,11 +107,11 @@ def test_a_known_gap_is_let_through_until_the_table_is_protected_and_then_it_is_
     assert lint_tables([table("family.other", {"child_id"})], gap) == (Finding("family.other", "rls-not-enabled"),)  # a new table is not exempt
 
 
-def test_the_default_exemptions_are_the_reviewed_list_and_each_has_a_reason() -> None:
-    assert KNOWN_GAPS and all("." in name and len(reason) > 40 for name, reason in KNOWN_GAPS.items())
-    assert all(name.startswith("family.") for name in KNOWN_GAPS)
-    assert lint_tables([table("family.child_gate", {"child_id"})]) == ()  # the default argument is the reviewed list
-    assert lint_tables([table("progress.evidence", {"learner_id"})]) == (Finding("progress.evidence", "rls-not-enabled"),)
+def test_no_table_is_exempt_by_default_so_every_child_data_table_must_be_protected() -> None:
+    assert dict(KNOWN_GAPS) == {}  # the ten tables of 004-family that were listed are locked by its migration (T046)
+    for name, column in (("family.child_gate", "child_id"), ("family.children", "child_id"), ("progress.evidence", "learner_id")):
+        assert lint_tables([table(name, {column})]) == (Finding(name, "rls-not-enabled"),)  # the default argument exempts nothing
+        assert lint_tables([protected(name, {column})]) == ()
 
 
 def test_a_table_knows_its_name_and_whether_it_is_protected() -> None:

@@ -1,0 +1,19 @@
+{
+  "expect": {
+    "closed": true
+  },
+  "note": "synthetic row recorded with the real encoder of arkacademy.tutoring.contracts (001) on 2026-11-29; synthetic learner and words only",
+  "row": {
+    "at": "2027-02-01T00:30:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "child-synthetic-1",
+    "payload": {
+      "active_s": 400,
+      "reason": "ProtocolWindow",
+      "status": "Ended"
+    },
+    "schema": "SessionClosed@v1",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

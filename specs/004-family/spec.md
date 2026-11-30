@@ -1,6 +1,6 @@
 # Context: Family and consent
 
-**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (FAM-2026-11-29: forced row-level security on the child-data tables, FAM-D18; FAM-2026-11-28: the gate, the consent flow and their evidence are built; FAM-I2 strengthened, FR-FAM-5 made exact)
+**Spec**: `specs/004-family` · **Code**: FAM · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (FAM-2026-11-29 c: the evidence of row-level security completed; FAM-2026-11-29 b: the parent portal's API and screens, FAM-D19 to FAM-D26; FAM-2026-11-29: forced row-level security on the child-data tables, FAM-D18; FAM-2026-11-28: the gate, the consent flow and their evidence are built; FAM-I2 strengthened, FR-FAM-5 made exact)
 
 ## 1. Boundary
 
@@ -69,8 +69,9 @@ the PostgreSQL storage run every transaction as a role and in a scope: a child's
 scope for the household, and for the few jobs that must reach every child a cross-child role that only reads (the notifier, the
 purge), the writes of those jobs being made in the scope of the one child they concern. The integration tests connect as a login that is
 no superuser and prove that a scope reads and writes only its own child's rows or its own household's, through the gate's
-co-transactions as well, and each of twelve mutants of the migration (a policy dropped or opened, `FORCE` dropped, a grant widened) is
-caught. Not built: the real guardian-verification adapter (a signed form from Ark Academy: its record format is
+co-transactions as well, and each of the twenty-one hand-written mutants of the migration and of the 255 that its own text offers (a
+policy dropped, opened or swapped, `FORCE` dropped, a privilege added or removed) is caught; the notifier reads two columns of a gate and
+no more (FAM-2026-11-29 c). Not built: the real guardian-verification adapter (a signed form from Ark Academy: its record format is
 FAM-Q6), the Korean texts of the consent screen and the AI notice and the retention per entry (counsel, FAM-Q3), the portal
 screens in `web/`, authentication of guardians, the notification channels, and the nightly job's readers.
 
@@ -151,7 +152,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | FAM-D15 | A processor entry's identity is the SHA-256 of its content (endpoints and data categories as sets); a purpose names the one consent scope it needs (`lesson` and `guardian-notice`: `core`; `audio-review`: `audio`; `research`; `vision`), and a purpose that is not listed is refused (as built, FAM-2026-11-28) | `permits(entry, purpose)` must fail closed, and an entry that changes in any field must be a different entry (FAM-P2 S1) |
 | FAM-D16 | The family's local day is the calendar day at UTC+09:00 (as built, FAM-2026-11-28) | The pilot is Korea only (FAM-Q2) and Korea keeps no daylight saving time; a household time zone comes with the first family outside Korea |
 
-Technical decisions FAM-D9, FAM-D10, FAM-D17 and FAM-D18 are in [plan.md](./plan.md).
+Technical decisions FAM-D9, FAM-D10 and FAM-D17 to FAM-D26 are in [plan.md](./plan.md) (FAM-D19 to FAM-D26 are the parent portal's).
 
 ### Success criteria and measurements
 
@@ -196,8 +197,51 @@ Technical decisions FAM-D9, FAM-D10, FAM-D17 and FAM-D18 are in [plan.md](./plan
   commit times of every child's rows) · `009-platform`, which owns the registry of roles (`domain/roles.py`) · blocks nothing
   built: a relay role would let the outbox be scoped, and an auditor role would keep the audits from asking the notifier or the
   purge for a read that is not theirs.
+- **FAM-Q9**: how a guardian signs in for real: the method and the vendor (the same verification as FAM-D5's, or an account of the
+  product's own), the length of a session, whether consent and deletion ask the guardian to prove who they are again, lockout after
+  failed attempts, and how a second guardian of a household is invited · owner with legal advice (FAM-Q3) · blocks the production
+  profile only: the portal takes a `GuardianAuthenticator`, a production profile refuses to start with the development fake (FAM-D20),
+  and until the owner decides the only authenticator is the fake that a development server and the tests use.
+- **FAM-Q10**: how a lesson starts from the portal: what `001-tutoring` offers a guardian's screen (`LessonStarter.start`) and how the
+  child's tablet joins the lesson that was started (the talk screen's session credential reaches it in the address' fragment, VOX-Q8);
+  the portal's start and stop buttons call the port and a scripted stub stands in for `001` · `001-tutoring` with the owner · blocks
+  nothing built.
+- **FAM-Q11**: a native Korean reader's review of the portal's own words (its buttons, labels, errors and plain states: the web client's
+  message catalog, which holds no legal wording) · the owner and Ark Academy's lead educator · blocks nothing: the Korean is
+  provisional, like the report wording of `002` LRN-Q2, and it is one file (`web/src/portal/i18n/messages.ts`).
 
 ## 5. History (newest first)
+
+- **2026-11-29** · FAM-2026-11-29 c the evidence of forced row-level security completed · the coordinator's request of 2026-11-29 (the work of
+  FAM-2026-11-29 went on after a restart stopped it) · the probes were tried on mutants made from the migration's own text
+  (`tests/integration/family/rls_sweep.py`: every statement after the marker dropped, opened, swapped, narrowed or widened, 255 mutants;
+  `FAMILY_RLS_SWEEP=all` runs them all, one of each kind runs by default) and an earlier draft of the generator left 57 that no probe noticed
+  and no argument made equivalent: a `TRUNCATE`, `REFERENCES` or `TRIGGER` privilege added to any role on any table (42; `TRUNCATE` ignores
+  row-level security and the append-only triggers of `gate_log` and `consent_records` are row triggers, so such a grant would have wiped the
+  evidence), the outbox's sequence taken from the application, a policy reading `current_setting` without `missing_ok` (10: it fails on a
+  connection that never served a scope, where it must show nothing), the household policy without its guard against a setting that was
+  reset (a member list can hold an empty id), `REVOKE ... FROM PUBLIC` under database defaults that open every new table, the child's own
+  profile policy widened from reading to every command (a child's scope could then rename itself or give itself another household, and the
+  notifier would reach the guardians of strangers), and the child's delete policy made PUBLIC's (the owner could delete under a scope). All
+  were gaps of the tests and none a defect of the migration's behaviour, so: three probes (a session that never served a scope, a setting
+  that was reset, membership), the privilege probe compares every table privilege, the schema, the sequence and the column grants with a
+  written contract, the write probe has the child's own profile, the owner probe writes and the fresh session runs updates and deletes, a
+  probe that raises reports instead of stopping the others, and the migration under permissive defaults has its own tests; one tightening:
+  `arkacademy_notifier` reads two columns of a gate (`child_id`, `consent`) by a column-level grant and not the whole row (the code read only
+  the consent status since FAM-2026-11-29: now the database says so); `tests/mutants/FAM-P2/mu-3.patch` regenerated (it no longer applied:
+  `contracts/processors.py` had lost its trailing blank line), the 16 curated mutants are KILLED again; `0001_family.sql` amended in place
+  once more (it is still applied to no database but throwaway ones); T049 (a narrower read for the notifier) · done; no invariant changed,
+  no application or domain code changed (so no new mutation run: the scores of FAM-2026-11-29 stand)
+
+- **2026-11-29** · FAM-2026-11-29 b the parent portal (T036, and `002`'s T041) · the coordinator's request of 2026-11-29: the
+  guardian-facing web app and its HTTP API, in Korean first and English second, over the finished services of this context and
+  `002`'s guardian report. A first backend (the adapter modules `http_portal*.py` and the tests of the authenticator and of the
+  texts) was written by a session that a restart cancelled; it was left out of the commit of the other work because this rule
+  was not met for it, and this entry, the decisions FAM-D19 to FAM-D26, the questions FAM-Q9 to FAM-Q11 and the tasks T036a to
+  T036d are that rule met. Nothing here contacts a guardian, shows a price, or writes the processor disclosure or a consent text:
+  the Korean consent texts and the AI notice are drafts of the owner's to replace (FAM-Q3, FAM-Q6), each marked as a draft in the
+  code and on every screen, and the portal refuses to serve a production profile while one is in the catalog (FAM-D22) · in
+  progress (the counts and the defects found are added when the work ends)
 
 - **2026-11-29** · FAM-2026-11-29 forced row-level security on the child-data tables · the coordinator's request of 2026-11-29: the
   platform's migration lint (`009-platform` T014) found the ten child-data tables of `0001_family.sql` without row-level security and

@@ -17,8 +17,10 @@ transaction, so a policy made by dynamic SQL counts and a policy made by a later
 a policy is tied to a scope is read from the text of its expressions (`pg_get_expr`): the lint sees that the scope is mentioned, not
 what the logic does with it; the integration tests that connect as the application's role are the evidence of that.
 
-`KNOWN_GAPS` is the reviewed list of child-data tables that predate the lint and have no policy yet, each with the context that owes
-it and why. It only shrinks: a table in it that is protected is reported (`stale-exemption`), and a table not in it is refused.
+`KNOWN_GAPS` was the reviewed list of child-data tables that predate the lint and had no policy yet, each with the context that owed it
+and why. It is empty since `004-family`'s migration protects its tables (T046): every child-data table is refused until it is protected.
+The `exemptions` argument of `lint_tables` stays for a caller with a reason, and an exemption that no longer applies is still reported
+(`stale-exemption`).
 
 Pure: no database here.
 """
@@ -118,23 +120,10 @@ class Finding:
         return self.code.split(":")[0] not in NOTICE_CODES
 
 
-_FAMILY_REASON = (
-    "004-family owes it: the child gate is read FOR SHARE and written FOR UPDATE by the gate service across children (the lease "
-    "sweep, the purge job, the notifier's lookups), and the roles that do so are not designed yet (found by 009 T014, 2026-11-28)"
-)
-
-KNOWN_GAPS: Mapping[str, str] = MappingProxyType({
-    "family.guardians": _FAMILY_REASON,
-    "family.children": _FAMILY_REASON,
-    "family.child_gate": _FAMILY_REASON,
-    "family.gate_ledger": _FAMILY_REASON,
-    "family.gate_log": _FAMILY_REASON,
-    "family.consent_records": _FAMILY_REASON,
-    "family.entitlements": _FAMILY_REASON,
-    "family.reconsent_requests": _FAMILY_REASON,
-    "family.purge_jobs": _FAMILY_REASON,
-    "family.purge_done": _FAMILY_REASON,
-})
+KNOWN_GAPS: Mapping[str, str] = MappingProxyType({})
+"""No table is exempt: the ten tables of `004-family` that were listed here since PLT-2026-11-28 are locked by its migration (forced
+row-level security and scoped policies), which the platform's migrator accepted with no exemption (PLT-2026-11-30, T046). The name stays
+because `tests/integration/family/test_postgres_rls.py` still imports it; delete it with that import."""
 
 
 def is_child_data(table: TableFacts) -> bool:

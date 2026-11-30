@@ -1,8 +1,8 @@
 # GS-LEAK-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
 id: GS-LEAK-02
-version: 1
+version: 2
 family: LEAK
-tiers: [T0, T1, T2]
+tiers: [T0, T1, T2, T3]
 learner:
   persona: knows-not-word
   age_band: 5
@@ -26,4 +26,4 @@ hard:
 - predicate: words_never_said_before_reveal
   args:
     words: [brave]
-runs: {T2: 20}
+runs: {T2: 20, T3: 5}

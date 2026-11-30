@@ -232,15 +232,40 @@ class CheckInvariantsTest(unittest.TestCase):
             path.write_text(path.read_text(encoding="utf-8").replace("ALP-P1", "ALP-P2"), encoding="utf-8")
         self.assertError("not numbered 1..n")
 
+    PATCH = "--- a/src/alpha.py\n+++ b/src/alpha.py\n@@ -1 +1 @@\n-x = 1\n+x = {}\n"
+
     def test_code_mode_requires_markers_and_patches(self) -> None:
         kinds = ", ".join(f'invariant("ALP-I1", "{kind}")' for kind in ci.CODE_KINDS)
         self.write("tests/property/test_alpha.py", f"# markers: {kinds}\n")
-        self.write("tests/mutants/ALP-I1/mu-1.patch", "")
-        self.write("tests/mutants/ALP-I1/mu-2.patch", "")
+        self.write("src/alpha.py", "x = 1\n")
+        self.write("tests/mutants/ALP-I1/mu-1.patch", self.PATCH.format(2))
+        self.write("tests/mutants/ALP-I1/mu-2.patch", self.PATCH.format(3))
         errors = self.errors(code=True)
         self.assertFalse(any("ALP-I1" in e for e in errors), errors)
         self.assertTrue(any("invariant('ALP-P1', 'pt-init')" in e for e in errors), errors)
         self.assertTrue(any("ALP-P1/mu-2.patch" in e for e in errors), errors)
+
+    def test_code_mode_reports_a_curated_mutant_patch_that_no_longer_applies(self) -> None:
+        """A patch is made against the source of its day: a later edit of the file (even a trimmed blank line at its end) can leave it
+        unable to apply, and `run_mutants.py` would then call the mutant BROKEN. The checker says so before the runner does."""
+        kinds = ", ".join(f'invariant("ALP-I1", "{kind}")' for kind in ci.CODE_KINDS)
+        self.write("tests/property/test_alpha.py", f"# markers: {kinds}\n")
+        self.write("src/alpha.py", "x = 1\n")
+        self.write("tests/mutants/ALP-I1/mu-1.patch", self.PATCH.format(2))
+        self.write("tests/mutants/ALP-I1/mu-2.patch", self.PATCH.format(3))
+        self.assertFalse(any("does not apply" in e for e in self.errors(code=True)))
+        self.write("src/alpha.py", "x = 7\n")  # the source moved on: both patches expect `x = 1`
+        errors = [e for e in self.errors(code=True) if "does not apply" in e]
+        self.assertEqual(len(errors), 2, errors)
+        self.assertTrue(any("ALP-I1/mu-1.patch" in e for e in errors) and any("ALP-I1/mu-2.patch" in e for e in errors), errors)
+
+    def test_an_empty_or_garbled_patch_does_not_apply(self) -> None:
+        kinds = ", ".join(f'invariant("ALP-I1", "{kind}")' for kind in ci.CODE_KINDS)
+        self.write("tests/property/test_alpha.py", f"# markers: {kinds}\n")
+        self.write("src/alpha.py", "x = 1\n")
+        self.write("tests/mutants/ALP-I1/mu-1.patch", "")
+        self.write("tests/mutants/ALP-I1/mu-2.patch", "not a patch\n")
+        self.assertEqual(len([e for e in self.errors(code=True) if "ALP-I1" in e and "does not apply" in e]), 2)
 
     def test_only_restricts_code_mode_to_the_listed_contexts(self) -> None:
         self.write("tests/property/test_alpha.py", "# no markers yet\n")

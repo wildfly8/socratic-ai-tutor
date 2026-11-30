@@ -6,7 +6,8 @@ the hub asks `tutoring_for(session_id)` for the link to use; the messages carry 
 into utterances with the voice activity detector and the `Endpointer` (keeping a short pre-roll so that the first
 syllable is not lost), drives a `ConnectionRunner`, and answers retries until `001` acknowledges. Nothing here knows
 a web framework, a speech vendor or a socket: they arrive through ports (Pipecat, FastAPI and Silero are adapters).
-Counters hold counts only, never a token, a transcript or audio (constitution VIII).
+Counters hold counts only, never a token, a transcript or audio (constitution VIII). The composition root gives the hub, for each
+session, the `PermitSource` of the child's gate (`permit_for(session_id)`, VOX-D20) and the audio sink of its connection.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from ..domain.speech import ENGLISH
 from .ports import (
     AudioSink,
     AuthFailed,
-    ProcessorPermit,
+    PermitSource,
     Recognizer,
     SessionVerifier,
     Synthesizer,
@@ -103,7 +104,7 @@ class GatewayHub:
         tutoring_for: Callable[[str], TutoringLink],
         recognizer: Recognizer,
         synthesizer: Synthesizer,
-        permit_for: Callable[[str], ProcessorPermit],
+        permit_for: Callable[[str], PermitSource],
         audio_for: Callable[[str, str], AudioSink],
         new_utterance_id: Callable[[], str],
         redact: Callable[[str], str],
@@ -279,7 +280,7 @@ class TabletConnection:
             channel=hub.channel,
             recognizer=hub._recognizer,
             synthesizer=hub._synthesizer,
-            permit=hub._permit_for(session_id),
+            permits=hub._permit_for(session_id),
             audio=hub._audio_for(session_id, self.connection_id),
             new_utterance_id=hub._new_utterance_id,
             redact=hub._redact,

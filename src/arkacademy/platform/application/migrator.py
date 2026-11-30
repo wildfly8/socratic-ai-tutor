@@ -18,7 +18,7 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Protocol
 
-from ..domain.migrations import CONTEXT_ORDER, ROLE_DDL_GAPS, Applied, MigrationFile, approval_of, destructive, plan, role_statements
+from ..domain.migrations import CONTEXT_ORDER, Applied, MigrationFile, approval_of, destructive, plan, role_statements
 from ..domain.rls import KNOWN_GAPS, NOTICE_CODES, TableFacts, errors_of, lint_tables
 from ..domain.roles import ROLES, RoleFacts, RoleSpec, role_problems
 from ..domain.telemetry import Level
@@ -67,7 +67,7 @@ class Notice:
     """Something to tidy or to decide that does not stop a migration: an exemption that no longer applies (the lists of known gaps may
     shrink), a policy that a setting other than the scope's opens (`setting-bypass`, PLT-Q9)."""
 
-    code: str  # stale-exemption, stale-role-exemption, setting-bypass:<policy>
+    code: str  # stale-exemption, setting-bypass:<policy>
     subject: str  # a table, or `context:version`
 
 
@@ -99,7 +99,6 @@ async def migrate(
     *,
     order: Sequence[str] = CONTEXT_ORDER,
     exemptions: Mapping[str, str] = KNOWN_GAPS,
-    role_gaps: Mapping[tuple[str, int], str] = ROLE_DDL_GAPS,
     telemetry: Telemetry | None = None,
 ) -> MigrationReport:
     async with store.exclusive():
@@ -118,10 +117,8 @@ async def migrate(
                 raise _refused(telemetry, tuple(f"destructive:{kind}:{migration.context}:{migration.version}" for kind in hazards))
             roles = role_statements(migration.sql)
             subject = f"{migration.context}:{migration.version}"
-            if roles and migration.key not in role_gaps:
+            if roles:  # roles are the bootstrap's: a context's migration only grants on its own tables (PLT-D16)
                 raise _refused(telemetry, tuple(f"roles:{kind}:{subject}" for kind in roles))
-            if not roles and migration.key in role_gaps:
-                notices.append(Notice("stale-role-exemption", subject))
             async with store.transaction() as tx:
                 await tx.execute(migration.sql)
                 findings = lint_tables(await tx.tables(), exemptions)

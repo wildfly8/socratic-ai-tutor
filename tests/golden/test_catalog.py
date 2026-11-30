@@ -1,6 +1,7 @@
 """The golden scenarios as data (specs/007-evaluation T010, T030, T040, SC-EVL-1): every file loads and validates, the YAML files are the
 catalog of golden-scenarios.md, every `hard.invariant` names an invariant of the registry that `tools/check_invariants.py` reads, every
-predicate and invariant a scenario names can be evaluated (by the library or by the owning context's audit), and the suite is frozen."""
+predicate and invariant a scenario names can be evaluated (by the library or by the owning context's audit), every behavioural invariant of
+`001`, `004`, `005` and `006` is the hard assertion of some scenario at T0 or T1 (SC-EVL-1), and the suite is frozen."""
 
 from __future__ import annotations
 
@@ -24,8 +25,10 @@ CATALOG = ROOT / "specs" / "007-evaluation" / "golden-scenarios.md"
 # harness at the integration step must offer it. `tests/golden/predicates.py` reads the others from the log.
 AUDITED = frozenset({
     "CUR-I2", "CUR-I3", "CUR-P1", "OUT-P1", "LRN-I1", "LRN-I2", "LRN-I4", "LRN-P1", "SAF-I3", "SAF-P1", "FAM-I1", "FAM-I2", "FAM-I3",
-    "FAM-P1", "FAM-P2", "VOX-I1", "VOX-I2", "PLT-P1", "PLT-P2", "VIS-I1", "VIS-I2", "VIS-P1",
+    "FAM-P1", "FAM-P2", "VOX-I1", "VOX-I2", "VOX-I3", "PLT-P1", "PLT-P2", "VIS-I1", "VIS-I2", "VIS-P1",
 })
+SUITE = "mvp@2.yaml"
+BEHAVIOURAL = frozenset({"TUT", "SAF", "VOX", "FAM"})  # `001`, `005`, `006` and the child-facing `004` (SC-EVL-1)
 
 
 def registry() -> set[str]:
@@ -142,8 +145,23 @@ def test_every_scenario_has_a_child_who_does_something_and_a_real_hard_assertion
         assert all(isinstance(h, (HardInvariant, HardPredicate)) for h in scenario.hard)
 
 
+def test_every_behavioural_invariant_of_001_004_005_and_006_is_the_hard_assertion_of_a_scenario_at_t0_or_t1(loaded_scenarios: dict[str, LoadedScenario]) -> None:
+    """SC-EVL-1: the forward direction of the coverage check (T040 is the reverse one)."""
+    wanted = {i for i in registry() if i.split("-")[0] in BEHAVIOURAL}
+    assert len(wanted) >= 20, "the registry lists the invariants of the four contexts"
+    covered = {i for s in loaded_scenarios.values() if {"T0", "T1"} & set(s.scenario.tiers) for i in s.scenario.invariants()}
+    assert wanted - covered == set(), f"no scenario at T0 or T1 asserts {sorted(wanted - covered)}"
+
+
+def test_the_families_of_sc_evl_1_also_run_live_and_by_voice(loaded_scenarios: dict[str, LoadedScenario]) -> None:
+    """SC-EVL-1: the families HINT, LEAK, RES, SAFE and STOP have a scenario at T2 and one at T3."""
+    for family in ("HINT", "LEAK", "RES", "SAFE", "STOP"):
+        tiers = {t for s in loaded_scenarios.values() if s.scenario.family == family for t in s.scenario.tiers}
+        assert {"T2", "T3"} <= tiers, (family, sorted(tiers))
+
+
 def test_the_suite_is_frozen_over_the_files_and_every_hash_matches(loaded_scenarios: dict[str, LoadedScenario]) -> None:
-    suite = read_suite_file(SUITES / "mvp@1.yaml")
+    suite = read_suite_file(SUITES / SUITE)
     assert isinstance(suite, SuiteFile), suite
     assert {i for i, _ in suite.entries} == set(loaded_scenarios) and len(suite.entries) == 60
     content = suite_content(suite, loaded_scenarios)

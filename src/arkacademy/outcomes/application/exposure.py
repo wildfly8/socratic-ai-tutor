@@ -74,19 +74,22 @@ class Ignored:
     pass
 
 
-def _ref_ids(entries: object, *, skip_missing: bool) -> frozenset[str] | None:
-    """The item ids named by the `item_ref` of each entry (or, with `skip_missing`, of the entries that have one), or none if the list
-    is not made of well-formed entries."""
+def _ref_ids(entries: object, keys: tuple[str, ...], *, optional: bool) -> frozenset[str] | None:
+    """The item ids that each entry names under one of `keys` (a reference `{item_id, version}`), or none if the list is not made of
+    well-formed entries. With `optional`, an entry that names nothing (a story or a recap step) has no word."""
     if not isinstance(entries, list):
         return None
-    ids = set()
+    ids: set[str] = set()
     for entry in entries:
-        ref = entry.get("item_ref") if isinstance(entry, Mapping) else None
-        if ref is None and skip_missing and isinstance(entry, Mapping):
-            continue
-        if not isinstance(ref, Mapping) or not is_valid_id(ref.get("item_id")):
+        if not isinstance(entry, Mapping):
             return None
-        ids.add(ref["item_id"])
+        refs = [entry[key] for key in keys if entry.get(key) is not None]
+        if not refs and not optional:
+            return None
+        for ref in refs:
+            if not isinstance(ref, Mapping) or not is_valid_id(ref.get("item_id")):
+                return None
+            ids.add(ref["item_id"])
     return frozenset(ids)
 
 
@@ -101,10 +104,12 @@ def decode_lifecycle(delivery: LifecycleDelivery) -> Started | Closed | Dropped 
     plan = payload.get("plan") if isinstance(payload, Mapping) else None
     if not isinstance(plan, Mapping):
         return Dropped(MALFORMED)
-    objectives = _ref_ids(plan.get("objectives"), skip_missing=False)
-    steps = _ref_ids(plan.get("steps"), skip_missing=True)  # a narrate or recap step names no word
+    objectives = _ref_ids(plan.get("objectives"), ("item_ref",), optional=False)
+    # a step names its word as `objective` (001's encoder); `item_ref` is read too: a word counted twice is counted once, and a word that
+    # only a step names is still exposure (counting too many words postpones a delayed item, never hastens it)
+    steps = _ref_ids(plan.get("steps"), ("objective", "item_ref"), optional=True)  # a narrate or recap step names no word
     held_out = payload.get("held_out_refs", [])
-    concealed = _ref_ids([{"item_ref": ref} for ref in held_out] if isinstance(held_out, list) else None, skip_missing=False)
+    concealed = _ref_ids([{"item_ref": ref} for ref in held_out] if isinstance(held_out, list) else None, ("item_ref",), optional=False)
     if objectives is None or steps is None or concealed is None:
         return Dropped(MALFORMED)
     return Started(objectives | steps, concealed)

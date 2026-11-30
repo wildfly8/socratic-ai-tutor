@@ -66,6 +66,20 @@ def survey_stream(child_id: str) -> str:
     return f"survey:{child_id}"
 
 
+def scope_of(stream: str) -> str:
+    """The scope that row-level security reads from a stream's name (the migration's CHECK): the protocol's and the decisions' streams hold
+    no child data (`cohort`), the register names children (`ops`), every other stream belongs to one child (`child`) and says which."""
+    if stream.startswith(("protocol:", "decisions:")):
+        return "cohort"
+    return "ops" if stream.startswith("register:") else "child"
+
+
+def check_scope(stream: str, child_id: str | None) -> None:
+    """A child's stream names its child and no other stream does, as the database demands; every store refuses what does not."""
+    if (scope_of(stream) == "child") != (child_id is not None):
+        raise ValueError("a child's stream names its child and no other stream does")
+
+
 class OutcomesTransaction(Protocol):
     """One database transaction. Everything it reads and writes commits together when the block ends normally and not at all when it
     raises (OUT-I1 to OUT-I5 A1: the schema is written only through the commands).

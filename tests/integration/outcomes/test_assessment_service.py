@@ -111,10 +111,12 @@ def test_an_expressive_answer_is_graded_by_the_matcher_and_a_doubtful_one_is_not
 def test_the_assessment_is_refused_without_a_locked_protocol_an_enrollment_the_day_or_its_assets() -> None:
     async def scenario() -> None:
         world = World()
-        assert (await world.assessment.begin(child(1), AssessmentKind.PRE)).code == "protocol_not_locked"
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "protocol_not_locked", "an assessment is given under the locked protocol")
         await ready(world)
         world.go_to(PRE_DAY)
-        assert (await world.assessment.begin(child(9), AssessmentKind.PRE)).code == "not_enrolled"
+        assert await world.assessment.begin(child(9), AssessmentKind.PRE) == Rejection(
+            "not_enrolled", "only an active child of the pilot is assessed")
         assert (await world.assessment.begin("not an id", AssessmentKind.PRE)).code == "invalid_request"
         assert await world.assessment.begin(child(1), AssessmentKind.POST) == Rejection("outside_schedule", "this test is not given today")
         first = await world.assessment.begin(child(1), AssessmentKind.PRE)
@@ -167,16 +169,43 @@ def test_the_assets_that_are_not_what_the_protocol_pinned_are_refused_with_a_typ
         await ready(world)
         world.go_to(PRE_DAY)
         world.assets.usage = "teaching"
-        assert (await world.assessment.begin(child(1), AssessmentKind.PRE)).code == "lesson_pictures_in_assessment"
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "lesson_pictures_in_assessment", "an assessment uses assessment pictures only")
         world.assets.usage = "assessment"
         world.assets.describe = False
-        assert (await world.assessment.begin(child(1), AssessmentKind.PRE)).code == "assets_incomplete"
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "assets_incomplete", "an assessed word lacks its expressive description")
         world.assets.describe = True
         world.assets.version_shift = 1
-        assert (await world.assessment.begin(child(1), AssessmentKind.PRE)).code == "assets_version_mismatch"
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "assets_version_mismatch", "the assets are not those of the version the protocol pinned")
         world.assets.version_shift = 0
-        world.assets.sets_per_word = 1
-        assert (await world.assessment.begin(child(1), AssessmentKind.PRE)).code == "assets_incomplete"
+        world.assets.sets_per_word = 1  # `003` publishes one set for each word: the protocol's two are not there (OUT-D29, OUT-Q13)
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "assets_incomplete", "an assessed word lacks its published item or its picture sets")
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I2", "integration")
+def test_a_version_of_an_assessed_word_published_after_the_pinned_one_is_ignored_and_one_that_replaces_it_is_refused() -> None:
+    """`003`'s reader returns an entry for every published version of an item, so a word that has a newer version has entries of two versions: the
+    items are made from the pinned version's, and the pinned version missing while another is there is a mismatch, not an assessment of the other."""
+    async def scenario() -> None:
+        world = World()
+        await ready(world)
+        world.go_to(PRE_DAY)
+        plain = await world.assessment.begin(child(1), AssessmentKind.PRE)
+        world.assets.newer_versions = 2
+        newer = await world.assessment.begin(child(2), AssessmentKind.PRE)
+        assert isinstance(newer, A.AssessmentSession)
+        pinned_pictures = {asset_id for item in plain.items for asset_id in item.choices}
+        assert {asset_id for item in newer.items for asset_id in item.choices} == pinned_pictures  # no picture of a later version is used
+        assert len(newer.items) == len(plain.items) == 18 and {i.word.version for i in newer.items} == {1}
+        await world.assessment.withdraw(child(1), plain.session_id)  # the child stops, and may sit the test again
+        world.assets.version_shift = 1  # now the pinned version 1 is not published, and versions 2 to 4 are
+        assert await world.assessment.begin(child(1), AssessmentKind.PRE) == Rejection(
+            "assets_version_mismatch", "the assets are not those of the version the protocol pinned")
 
     run(scenario())
 
@@ -270,6 +299,60 @@ def test_the_items_are_built_from_the_locked_words_two_receptive_sets_and_one_de
     wrong_set = [*world.assets.assessment_assets("B"), *world.assets.assessment_assets("A")]
     wrong_set = [type(e)(e.item_ref, "A" if e.word_set == "B" else "B", e.choices, e.target_id, e.prompt) for e in wrong_set]
     assert build_items(world.content, wrong_set, published) == Rejection("assets_wrong_set", "an asset belongs to another word set than the protocol's")
+
+
+INCOMPLETE = Rejection("assets_incomplete", "an assessed word lacks its published item or its picture sets")
+MISMATCH = Rejection("assets_version_mismatch", "the assets are not those of the version the protocol pinned")
+
+
+def build_with(world: World, *, entries=None, published=None):
+    """`build_items` over `003`'s entries and published items as the fake gives them, unless a test hands it others."""
+    given = entries if entries is not None else [*world.assets.assessment_assets("A"), *world.assets.assessment_assets("B")]
+    known = published if published is not None else {w.item_id: published_item(w.item_id, w.version) for w in world.content.word_sets.assessed()}
+    return build_items(world.content, given, known)
+
+
+def test_every_way_in_which_the_assets_of_a_word_are_not_what_the_protocol_pinned_is_its_own_typed_refusal_with_its_own_words() -> None:
+    world = World()
+    first = world.content.word_sets.a[0]  # the first word `build_items` meets
+    entries = [*world.assets.assessment_assets("A"), *world.assets.assessment_assets("B")]
+    published = {w.item_id: published_item(w.item_id, w.version) for w in world.content.word_sets.assessed()}
+    assert len(build_with(world)) == 18
+    # the word is not published, though entries for it are given
+    assert build_with(world, published={k: v for k, v in published.items() if k != first.item_id}) == INCOMPLETE
+    # the word has no entries at all, though it is published
+    assert build_with(world, entries=[e for e in entries if e.item_ref.item_id != first.item_id]) == INCOMPLETE
+    # entries of other versions only: the pinned version is not there
+    shifted = [replace(e, item_ref=replace(e.item_ref, version=2)) if e.item_ref.item_id == first.item_id else e for e in entries]
+    assert build_with(world, entries=shifted) == MISMATCH
+    # the published item is of another version than the one pinned
+    assert build_with(world, published={**published, first.item_id: published_item(first.item_id, 2)}) == MISMATCH
+    # fewer sets than the protocol asks for: one entry of the pinned version where two are needed
+    once = [e for e in entries if not (e.item_ref.item_id == first.item_id and e.prompt is None)]
+    assert build_with(world, entries=once) == INCOMPLETE
+    # a description is missing: the entries are there, none of them describes the word
+    undescribed = [replace(e, prompt=None) if e.item_ref.item_id == first.item_id else e for e in entries]
+    assert build_with(world, entries=undescribed) == Rejection("assets_incomplete", "an assessed word lacks its expressive description")
+    # the word's entries belong to the other set
+    other_set = [replace(e, word_set="B") if e.item_ref.item_id == first.item_id else e for e in entries]
+    assert build_with(world, entries=other_set) == Rejection("assets_wrong_set", "an asset belongs to another word set than the protocol's")
+    # a lesson picture among the four
+    lesson_picture = [replace(e, choices=(replace(e.choices[0], usage="teaching"), *e.choices[1:])) if e.item_ref.item_id == first.item_id else e
+                      for e in entries]
+    assert build_with(world, entries=lesson_picture) == Rejection("lesson_pictures_in_assessment", "an assessment uses assessment pictures only")
+
+
+def test_more_sets_than_the_protocol_asks_for_are_not_used_and_the_description_is_taken_from_the_pinned_version() -> None:
+    world = World()
+    world.assets.sets_per_word = 3
+    items = build_with(world)
+    assert len(items) == 18  # two receptive sets and a description for each of the six words, whatever else `003` gives
+    word = world.content.word_sets.a[0].item_id
+    receptive = [i for i in items if i.word.item_id == word and i.item_type is A.ItemType.RECEPTIVE]
+    assert [i.choices for i in receptive] == [tuple(f"{word}-s{n}-p{k}" for k in range(4)) for n in (0, 1)]  # the first two, in the order given
+    described = [i for i in items if i.word.item_id == word and i.item_type is A.ItemType.EXPRESSIVE]
+    assert len(described) == 1 and described[0].prompt.endswith("Describe 0.") and described[0].leak_spec.lexeme == lexeme_of(word)
+    assert all(i.target_id == i.choices[1] for i in receptive)  # the target of each set is the picture `003` named
 
 
 # --- the delayed test and OUT-I4 ----------------------------------------------------------------------------------------------

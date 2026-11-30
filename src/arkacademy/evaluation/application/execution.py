@@ -50,6 +50,7 @@ class Tools:
     child_for: Callable[[str], ChildSource]
     clock: Callable[[], Clock]
     ids: Callable[[], IdGenerator]
+    attempt_timeout_s: float | None = None  # a lesson that does not come back in this time is a failed attempt, `running:timeout`
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,8 @@ async def execute_run(store: EventStore, run_id: str, scenarios: Mapping[str, Pi
     async def play(cell: Cell, scenario: Scenario) -> None:
         async with gate:
             result = await run_attempt(scenario, cell.tier, cell.index, harness=tools.harness, library=tools.library,
-                                       child=tools.child_for(cell.tier), clock=tools.clock(), ids=tools.ids())
+                                       child=tools.child_for(cell.tier), clock=tools.clock(), ids=tools.ids(),
+                                       timeout_s=tools.attempt_timeout_s)
         async with write:
             recorded = await record_attempt(store, run_id, cell, result, now())
         if isinstance(recorded, Rejection):

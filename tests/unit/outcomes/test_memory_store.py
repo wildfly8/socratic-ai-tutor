@@ -165,3 +165,24 @@ def test_a_childs_enrollment_is_found_in_the_register_log_and_an_unknown_child_h
             assert await tx.enrollment_of(CHILD_2) is None
 
     asyncio.run(scenario())
+
+
+def test_a_childs_stream_names_its_child_and_no_other_stream_does_as_the_database_demands() -> None:
+    """The migration's CHECK (`scope = 'child'` exactly when `child_id` is set): a store that let a child's rows go in without the child, or another
+    stream's with one, would be a store whose tests pass where the database would refuse (`purge_child` and row-level security read that column)."""
+    async def scenario() -> None:
+        store = InMemoryOutcomesStore()
+        message = "^a child's stream names its child and no other stream does$"
+        async with store.begin() as tx:
+            for stream in ("assessment:child-synthetic-1:s-1", "offer:child-synthetic-1", "survey:child-synthetic-1"):
+                with pytest.raises(ValueError, match=message):
+                    await tx.append(stream, ["x"])
+            for stream in ("protocol:p-1", "decisions:" + "a" * 64, "register:r-1"):
+                with pytest.raises(ValueError, match=message):
+                    await tx.append(stream, ["x"], child_id=CHILD_1)
+            assert await tx.streams("") == []  # a refused append staged nothing
+            await tx.append("offer:child-synthetic-1", ["ok"], child_id=CHILD_1)
+            await tx.append("register:r-1", ["ok"])
+        assert store.child_of == {"offer:child-synthetic-1": CHILD_1, "register:r-1": None}
+
+    asyncio.run(scenario())

@@ -1,6 +1,6 @@
 # Data model: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-28 (TUT-2026-11-28 b: built; the pending word, S9.4, the events' ids and times, `epochAtStart`)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (TUT-2026-11-29: the echo after a reveal is recorded without a `qid`, said in §7; before: TUT-2026-11-28 b, built; the pending word, S9.4, the events' ids and times, `epochAtStart`)
 
 This is the formal model the proofs in [invariants.md](./invariants.md) are about. The code in
 `src/arkacademy/tutoring/domain/` implements it one to one: `decide` and `evolve` (`session.py`) are §5 and §7, the envelope and
@@ -37,7 +37,9 @@ hash it came from are recorded with it).
   weights `w(Frustrated) = 3`, `w(DontKnow) = w(Silence) = 1`, otherwise 0; active budget `B ≤ 720 s` (capped by the
   child's remaining daily minutes, `004-family`); wrap-up reserve `Wr = 60 s`; discard gap `G = 30 s`.
 - Fallback texts (`003-curriculum`): for every step and every move type the step can produce, a pre-approved text, and one for
-  each of the two moves that belong to no step (`WrapUp`, `ReEngage`); a `Hint` has one for each level `1..H`.
+  each of the two moves that belong to no step (`WrapUp`, `ReEngage`); a `Hint` has one for each level `1..H`. The text a turn falls
+  back to for a move where the lesson is, is the one keyed by the lesson's current step (`cursor`), by the level a `Hint` reaches
+  (`q.hint + 1`), and by no step for `WrapUp` and `ReEngage` (`fallback_for`, TUT-2026-11-29).
 - Realization parameters, frozen with the plan but never read by `decide`: `l1Support ∈ {none, hints}` and the step's
   approved first-language (Korean) lines (TUT-D19, `003-curriculum` CUR-D10).
 
@@ -171,7 +173,8 @@ The set difference is over objectives, not over lexeme specs, so a held-out spec
 Where each effect sits (the table above lists them as pairs): `MoveCommitted{Reveal}` itself sets `phase := AwaitOpen` and
 `lastPrompt` (it carries the move's `pid` and text); `QuestionResolved` clears `q` and changes `introduced`, `learned`, `cursor` and
 `phase` as listed; `SessionClosed` sets the status; `QuestionResolved{Unfinished}` only clears `q`. A re-asking `ReEngage` carries the
-`pid` and `qid` of the prompt it re-asks.
+`pid` and `qid` of the prompt it re-asks. A `Reveal`'s event carries the `qid` of the question it resolves and its own `pid`, but the
+prompt it leaves (`lastPrompt`) has no `qid`, so the echo that answers it is recorded without one (clarified TUT-2026-11-29).
 
 ## 8. The resume context: the five recovery items
 

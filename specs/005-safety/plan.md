@@ -80,7 +80,7 @@ roles of the service (`DO $$ … CREATE ROLE … $$`): the platform's migrator c
 `tests/pg.py` (its list is checked against the platform's registry in `tests/infra/test_app_roles.py`), and a static test pins that
 the migration creates, alters or sets no role. Tests now: unit 1,069 · property 37 · integration 58 (20 of them PostgreSQL, 7 static
 tests of the migration's text) · contract 34 = 1,198; the tests marked as evidence: SAF-I1 17, SAF-I2 62, SAF-I3 20, SAF-P1 32.
-Curated mutants: @@SAF_MUTANTS@@ (`SAF-P1/mu-1` rewritten for the new signature, `mu-4` added: a refusal that is not looked at).
+Curated mutants (`tools/run_mutants.py`, re-run on 2026-11-29 on the tree of this change): **14 of 14 KILLED** (SAF-I1 3, SAF-I2 4, SAF-I3 3, SAF-P1 4; `SAF-P1/mu-1` rewritten for the new signature, `mu-4` added: a refusal that is not looked at).
 mutmut (the same command, in a working copy started again from nothing on 2026-11-29 and measured against the code and tests
 of this change): **domain 1,932 of 1,932 mutants detected (100.0 %), application 768 of 768 (100.0 %)**, no survivor (the tool
 counts a timeout as detected; the application has three mutants more than on 2026-11-28 b, from the new branch of

@@ -32,14 +32,6 @@ class SyntheticDataOnly:
         return True
 
 
-@dataclass(frozen=True)
-class DenyAll:
-    """A permit that refuses every processor, as a revoked or narrower consent would."""
-
-    def permits(self, entry: ProcessorEntry) -> bool:
-        return False
-
-
 class ScriptedTransport:
     """An httpx mock transport that records every request and answers with a scripted response."""
 

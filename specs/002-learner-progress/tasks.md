@@ -25,13 +25,21 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
 - [ ] T038 `001`'s code for the amendment of its contract (LRN-Q3; `specs/001-tutoring/contracts/session-events.md`, amended
   2026-11-28): the learner id on every outbox row and an additive optional `active_s` on `SessionClosed@v1`; until `001` emits
   them lessons and minutes are not reported · `001-tutoring` (the contract is amended; the emitting code is `001`'s build)
-- [ ] T041 The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7): they call
-  `GuardianReports.view` and `text` with the `GuardianScope` that `004` resolves; the guardian-only endpoint test of LRN-I4
-  runs against that route · blocked on `004` (portal), `web/`
 - [ ] T042 The report wording of LRN-Q2 reviewed by the owner and Ark Academy's lead educator, in Korean first · owner
 
 ## Done
 
+- [x] T041 The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7; `004` FAM-2026-11-29 b):
+  `GET /api/children/{id}/progress?lang=ko|en` (`family/adapters/http_portal_routes.py`) calls `GuardianReports.view` and `text` with the
+  `GuardianScope` that `004` resolved from the session, never with an id that the request names for who the guardian is; a child of
+  another household is a 404 before the report service is asked (and the service raises `ScopeError` as well); the words are named by
+  `WordLabels`, a word without a name is left out and no text is made for it, and the answer holds the report's own fields and nothing
+  else (no score, comparison, streak, feeling or model text). The screen is `web/src/portal/ui/ProgressScreen.tsx` (words met, recalled
+  and mastered with their days, lessons and minutes, in Korean or English). The guardian-only endpoint test of LRN-I4:
+  `tests/unit/family/test_portal_routes.py` (the closed set of fields, the report service asked under the guardian's scope for one child,
+  an unlabelled word), `test_portal_isolation.py` (another household's child by every route: the same answer as for an unknown child, and
+  the report service not even called), `tests/e2e/test_portal.py` (the screen in a browser, in both languages); the wording of the report
+  is still LRN-Q2 (T042)
 - [x] T036a `004`'s real gate under the stores (LRN-2026-11-29, LRN-D11, LRN-D13): the stand-in `GateToken`, `ConsentStatus` and
   `ChildGate` are gone, the tokens are `family.contracts.GateToken`s and `drop_reason(token)` reads their `consent_status`;
   `adapters/family.py`'s `FamilyGate` is `GateAccess` over `ChildGate.token` (a family transaction held around the store's own,

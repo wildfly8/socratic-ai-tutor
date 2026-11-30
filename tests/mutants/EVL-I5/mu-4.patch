@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/review.py
++++ b/src/arkacademy/evaluation/domain/review.py
+@@ -299,7 +299,7 @@
+             for qid in item.question_ids:
+                 readings = [next(q for q in r.questions if q.qid == qid) for r in reviews]
+                 levels = [q.level for q in readings]
+-                union = frozenset(mark for q in readings for mark in q.marks)
++                union = frozenset(mark for q in readings for mark in q.marks if all(mark in other.marks for other in readings))
+                 if len(levels) == 1 and item.item_id not in self.overlap:
+                     found[(item.item_id, qid)] = QuestionLabel(levels[0], union)
+                 elif len(levels) >= 2 and max(levels) - min(levels) <= 1:

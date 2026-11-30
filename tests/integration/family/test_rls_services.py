@@ -12,7 +12,7 @@ that reads and no other.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from asyncpg import exceptions as pg
@@ -30,7 +30,7 @@ from tests.fixtures.family.world import World
 pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
                                 reason="mutation runs use the in-memory implementation")
 
-NOW = datetime(2027, 1, 18, 3, 0, tzinfo=timezone.utc)
+NOW = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
 
 
 @pytest.fixture()
@@ -106,13 +106,13 @@ def test_a_scope_is_local_to_its_transaction_and_is_gone_when_the_connection_goe
     held: list[str] = []
 
     class ProbingPool:
-        def __init__(self, pool) -> None:  # noqa: ANN001
+        def __init__(self, pool) -> None:
             self._pool = pool
 
-        def __getattr__(self, name: str):  # noqa: ANN204
+        def __getattr__(self, name: str):
             return getattr(self._pool, name)
 
-        async def release(self, connection, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN201
+        async def release(self, connection, *args, **kwargs):
             held.append(await connection.fetchval("SELECT coalesce(current_setting('app.child_id', true), '') || "
                                                   "coalesce(current_setting('app.guardian_id', true), '')"))
             return await self._pool.release(connection, *args, **kwargs)
@@ -154,9 +154,8 @@ def test_a_write_naming_another_child_is_refused_by_the_database_in_every_reposi
         lambda tx: world.purges.put(tx, PurgeJob(b, NOW, NOW.replace(day=25))),
     ]
     for write in writes:
-        with pytest.raises(pg.InsufficientPrivilegeError):
-            with world.begin(child_id=a) as tx:
-                write(tx)
+        with pytest.raises(pg.InsufficientPrivilegeError), world.begin(child_id=a) as tx:
+            write(tx)
     assert world.records(b) == world.records(b) and len(world.records(b)) == 1  # only the grant of `b`
     assert world.entitlement(b) is None and world.reconsent_request(b) is None and world.purge_job(b) is None
     assert world.gate(b).epoch == 1 and not world.gate_rows.__class__.__name__.startswith("Memory")
@@ -200,12 +199,10 @@ def test_a_guardian_cannot_change_another_household_even_by_putting_it_back_with
     two, (c,) = world.family()
     second = household_of(world, two)
     larger = second.add_guardian(Guardian("guardian-intruder", "sms", GuardianContact("intruder@synthetic.example")))
-    with pytest.raises(pg.InsufficientPrivilegeError):
-        with world.db.begin(scope=one) as tx:
-            world.households.put(tx, larger)
-    with pytest.raises(pg.InsufficientPrivilegeError):  # nor can a guardian bring a stranger's child into their own household
-        with world.db.begin(scope=one) as tx:
-            world.households.put(tx, household_of(world, one).add_child(second.children[0], frozenset({"animals"})))
+    with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=one) as tx:
+        world.households.put(tx, larger)
+    with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=one) as tx:  # nor can a guardian bring a stranger's child in
+        world.households.put(tx, household_of(world, one).add_child(second.children[0], frozenset({"animals"})))
     assert household_of(world, two) == second and world.household.child(two, c) == second.children[0]
 
 

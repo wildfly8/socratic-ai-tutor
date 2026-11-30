@@ -1,0 +1,135 @@
+"""The edges of `PgOutcomesStore` against a real PostgreSQL 16: the register's projection of a withdrawal and of a whole lifecycle onto `enrollment_state`,
+the locks a transaction takes more than once, the refusal to upgrade a shared lock, and a snapshot that is not there (specs/008-outcomes OUT-I3, OUT-P1 S1;
+plan.md OUT-D25). Skipped where PostgreSQL 16 is not installed; the mutation runs use the in-memory store. Synthetic data only."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+from arkacademy.outcomes.adapters.pg_outcomes import PgOutcomesStore, scope_of
+from arkacademy.outcomes.application.held_out import HeldOutService
+from arkacademy.outcomes.domain import enrollment as E
+from arkacademy.outcomes.domain.schedule import AssessmentKind
+from tests.integration.outcomes.harness import PRE_DAY, World, child, ready, run, sit
+from tests.integration.outcomes.pilot import B_IDS, WINDOW_DAY, ids
+from tests.integration.outcomes.test_postgres_store import migrated_store, query
+
+pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
+                                reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")
+
+
+@pytest.mark.invariant("OUT-I3", "integration")
+def test_a_withdrawal_and_a_completion_reach_the_read_model_with_their_times_and_reasons_and_the_numbers_stay(pg_database) -> None:
+    async def scenario() -> None:
+        world = World(store=await migrated_store(pg_database))
+        await ready(world, 3)
+        await world.enrollment.withdraw(child(3), "guardian")
+        assert (await world.enroll(4)).seq == 4  # the withdrawn child's number is not reused
+        world.go_to(WINDOW_DAY)
+        assert (await world.window.run_for(child(1))).status.value == "opened"
+        await world.enrollment.complete(child(1))
+        rows = await query(pg_database, "SELECT child_id, seq, arm, status, withdrawn_reason, ended_at, window_opened_at FROM outcomes.enrollment_state ORDER BY seq")
+        assert [(r["child_id"], r["seq"], r["status"], r["withdrawn_reason"]) for r in rows] == [
+            (child(1), 1, "Completed", None), (child(2), 2, "Active", None), (child(3), 3, "Withdrawn", "guardian"), (child(4), 4, "Active", None)]
+        assert rows[0]["window_opened_at"] is not None and rows[0]["ended_at"] is not None and rows[1]["ended_at"] is None
+        assert rows[2]["ended_at"] is not None and rows[2]["window_opened_at"] is None  # a family that left never had a window
+        register = await world.register()
+        assert [(e.seq, e.status) for e in register.enrollments] == [(e.seq, E.EnrollmentStatus(r["status"])) for e, r in zip(register.enrollments, rows, strict=True)]
+        async with world.store.begin() as tx:  # the model that a lesson's start reads agrees with the log, status and times included
+            for enrolled in register.enrollments:
+                assert await tx.enrollment_of(enrolled.child_id) == enrolled
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-P1", "integration")
+def test_a_transaction_may_ask_for_a_lock_it_already_holds_and_never_upgrades_a_shared_one(pg_database) -> None:
+    async def scenario() -> None:
+        store = await migrated_store(pg_database)
+        async with store.begin() as tx:
+            await tx.lock_register()
+            await tx.lock_register()  # the same lock again: nothing waits for itself
+            await tx.lock_child(child(1), exclusive=True)
+            await tx.lock_child(child(1), exclusive=True)
+            await tx.lock_child(child(1), exclusive=False)  # an exclusive hold is at least as strong as a shared one
+            await tx.lock_child(child(2), exclusive=False)
+            await tx.lock_child(child(2), exclusive=False)
+            with pytest.raises(RuntimeError, match="^a transaction does not upgrade a shared lock of a child$"):  # two such transactions would deadlock
+                await tx.lock_child(child(2), exclusive=True)
+            with pytest.raises(ValueError, match="^a child id is a short identifier$"):
+                await tx.lock_child("not an id", exclusive=False)
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-I5", "integration")
+def test_a_snapshot_that_was_never_stored_is_not_there(pg_database) -> None:
+    async def scenario() -> None:
+        store = await migrated_store(pg_database)
+        async with store.begin() as tx:
+            assert await tx.snapshot("0" * 64) is None
+            assert await tx.read("decisions:" + "0" * 64) == []
+            assert await tx.streams("assessment:") == []
+
+    run(scenario())
+
+
+def test_a_store_scoped_to_a_child_needs_a_well_formed_id_and_the_streams_name_their_scope(pg_database) -> None:
+    store = PgOutcomesStore(lambda: pg_database.connect())
+    with pytest.raises(ValueError, match="^a child id is a short identifier$"):
+        store.for_child("not an id")
+    assert scope_of("protocol:pilot-2027") == scope_of("decisions:abc") == "cohort"
+    assert scope_of("register:register-2027") == "ops"
+    assert [scope_of(name) for name in ("assessment:c:s", "offer:c", "survey:c")] == ["child"] * 3
+
+
+@pytest.mark.invariant("OUT-I4", "integration")
+def test_the_streams_of_a_child_whose_id_extends_anothers_are_told_apart_against_postgres(pg_database) -> None:
+    """The colon hazard of `test_child_ids.py` on the real store: `assessment:kid-a:` is a prefix of `assessment:kid-a:b:<session>`."""
+    async def scenario() -> None:
+        from arkacademy.outcomes.domain.owner import OwnerAction
+        from tests.property.outcomes.strategies import owner
+
+        world = World(store=await migrated_store(pg_database))
+        await world.lock()
+        for who in ("kid-a", "kid-a:b"):
+            assert isinstance(await world.enrollment.enroll(who, age_months=60, placement_ok=True, stratum="typical", assent_at=world.clock.now(),
+                                                            word=owner(OwnerAction.ENROLL)), E.Enrollment)
+        world.go_to(PRE_DAY)
+        await sit(world, "kid-a:b", AssessmentKind.PRE)
+        began = await world.assessment.begin("kid-a", AssessmentKind.PRE)
+        assert began.child_id == "kid-a"  # not `already_assessed`: that session is the other child's
+        rows = await query(pg_database, "SELECT DISTINCT child_id FROM outcomes.event_log WHERE stream LIKE 'assessment:kid-a:%' ORDER BY child_id")
+        assert [r["child_id"] for r in rows] == ["kid-a", "kid-a:b"]
+
+    run(scenario())
+
+
+@pytest.mark.invariant("OUT-P1", "integration")
+def test_the_held_out_service_reads_through_the_stores_transaction_and_a_second_read_in_it_sees_the_same_enrollment(pg_database) -> None:
+    async def scenario() -> None:
+        world = World(store=await migrated_store(pg_database))
+        await ready(world, 1)
+        service = HeldOutService(world.store)
+        async with world.store.begin() as tx:
+            first = await service.held_out_in(tx, child(1))
+            second = await service.held_out_in(tx, child(1))  # the shared lock is taken once and kept
+        assert ids(first) == ids(second) == B_IDS
+
+    run(scenario())
+
+
+def test_the_postgres_store_refuses_a_stream_without_its_child_or_a_child_on_another_stream_before_it_writes_anything(pg_database) -> None:
+    async def scenario() -> None:
+        store = await migrated_store(pg_database)
+        message = "^a child's stream names its child and no other stream does$"
+        async with store.begin() as tx:
+            with pytest.raises(ValueError, match=message):
+                await tx.append("offer:child-synthetic-1", ["x"])
+            with pytest.raises(ValueError, match=message):
+                await tx.append("register:register-2027", ["x"], child_id=child(1))
+        assert await query(pg_database, "SELECT 1 FROM outcomes.event_log") == []
+
+    run(scenario())

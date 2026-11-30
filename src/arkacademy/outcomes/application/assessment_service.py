@@ -48,6 +48,17 @@ ASSESSMENT_USAGE = "assessment"
 INVALID = Rejection("invalid_request", "the request is malformed")
 
 
+async def sessions_of(tx: OutcomesTransaction, child_id: str) -> list[A.AssessmentSession]:
+    """The assessment sessions of one child, from their streams. A child id may hold a colon (`shared.ids`), so the streams that begin with
+    `assessment:<child>:` can be another child's (`kid-a` and `kid-a:b`): a session counts only for the child it names."""
+    found = []
+    for stream in await tx.streams(f"assessment:{child_id}:"):
+        session = A.fold(await tx.read(stream))
+        if session is not None and session.child_id == child_id:
+            found.append(session)
+    return found
+
+
 def build_items(content: ProtocolContent, entries: Sequence[AssessmentAssets],
                 published: Mapping[str, PublishedItem]) -> tuple[A.Item, ...] | Rejection:
     """The probes of one test from the protocol's locked words and `003`'s assets: for each assessed word, `receptive_sets_per_word`
@@ -55,12 +66,16 @@ def build_items(content: ProtocolContent, entries: Sequence[AssessmentAssets],
     items: list[A.Item] = []
     for set_name, words in (("A", content.word_sets.a), ("B", content.word_sets.b)):
         for word in words:
-            mine = [e for e in entries if e.item_ref.item_id == word.item_id]
+            # `003` gives an entry for every published version of an item: the test is made of the version the protocol pinned, and only it
+            named = [e for e in entries if e.item_ref.item_id == word.item_id]
+            mine = [e for e in named if e.item_ref.version == word.version]
             known = published.get(word.item_id)
-            if known is None or len(mine) < content.receptive_sets_per_word:
+            if known is None or not named:
                 return Rejection("assets_incomplete", "an assessed word lacks its published item or its picture sets")
-            if any(e.item_ref.version != word.version for e in mine) or known.ref.version != word.version:
+            if not mine or known.ref.version != word.version:
                 return Rejection("assets_version_mismatch", "the assets are not those of the version the protocol pinned")
+            if len(mine) < content.receptive_sets_per_word:
+                return Rejection("assets_incomplete", "an assessed word lacks its published item or its picture sets")
             if any(e.word_set != set_name for e in mine):
                 return Rejection("assets_wrong_set", "an asset belongs to another word set than the protocol's")
             if any(picture.usage != ASSESSMENT_USAGE for e in mine for picture in e.choices):
@@ -104,9 +119,8 @@ class AssessmentService:
                 return Rejection("outside_schedule", "this test is not given today")
             if kind is AssessmentKind.DELAYED and enrollment.window_opened_at is None:
                 return Rejection("window_not_open", "the delayed test is given in the delay window")
-            for stream in await tx.streams(f"assessment:{child_id}:"):
-                earlier = A.fold(await tx.read(stream))
-                if earlier is not None and earlier.kind is kind and earlier.status is not A.Status.WITHDRAWN:
+            for earlier in await sessions_of(tx, child_id):
+                if earlier.kind is kind and earlier.status is not A.Status.WITHDRAWN:
                     ended = earlier.status is A.Status.ENDED
                     return Rejection("already_assessed" if ended else "session_running",
                                      "the child has this test already" if ended else "a session of this test is open")
@@ -120,6 +134,8 @@ class AssessmentService:
             if isinstance(built, Rejection):
                 return built
             session_id = self._ids.new()
+            if ":" in session_id:  # a stream is `assessment:<child>:<session>`: a session id with a colon could name another child's stream
+                return INVALID
             command = A.Begin(session_id, child_id, kind, A.order_items(built, protocol.locked_hash, enrollment.seq, kind), now)
             outcome = A.decide(None, command)
             if isinstance(outcome, Rejection):

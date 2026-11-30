@@ -1,6 +1,6 @@
 # MVP acceptance criteria
 
-**Owner**: `008-outcomes` · **Status**: proposed; every threshold is ratified at the protocol lock (OUT-Q3) · **Last amended**: 2026-11-27 (OUT-2026-11-27 b)
+**Owner**: `008-outcomes` · **Status**: proposed; every threshold is ratified at the protocol lock (OUT-Q3) · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the count of receptive items per condition depends on OUT-Q13) · before it 2026-11-27 (OUT-2026-11-27 b)
 
 Success is defined before the pilot's data is seen, and it is more than a working demo, and more than existing revenue:
 Ark Academy's current business (about $100k a month) is the channel through which the pilot reaches families, not
@@ -33,6 +33,10 @@ children, over the pilot window of [pilot-protocol.md](./pilot-protocol.md), fro
 | SC-OUT-11 | Willingness to pay | Completing families who accept Ark Academy's offer to continue at the target price within 7 days of receiving it ÷ completing families | Ark Academy's billing record of the offer and acceptance (OUT-D12) | ≥ 30 %, reported with its 95 % interval | primary |
 | SC-OUT-11b | Stated price acceptance | Families whose acceptable price range (the survey's four price questions) includes the target price ÷ respondents | survey | reported | secondary |
 
+In the protocol's content and in the code, SC-OUT-3c is two endpoints with a threshold each: `SC-OUT-3c1` (premature reveals) and `SC-OUT-3c2` (withheld help); with
+SC-OUT-3b they are one primary group of the decision rule (`SC-OUT-3`), as SC-OUT-6a and 6b are one (`SC-OUT-6`). The endpoints that the rule judges (five guardrails and
+eight primary shares) must all be in the protocol, with these roles and a threshold, for the protocol to be locked (OUT-D28).
+
 The release gate of `007-evaluation` (every hard assertion passed, rubric floors met, safety signed) is a precondition of
 the pilot and therefore of acceptance.
 
@@ -51,7 +55,7 @@ The rule's outcome is computed from the snapshot; the owner takes the decision o
 With 30 completers and a standard deviation of the per-child gain difference of 25 points, the 95 % interval's half-width
 is about 9 points (2.05 × 25 / √30), and a true difference of 20 points is detected with power ≈ 0.99 (two-sided α 0.05).
 With a standard deviation of 35 points the half-width is about 13 points and the power ≈ 0.85. Each child contributes 12
-receptive items per condition per test (two four-picture sets for each of six words).
+receptive items per condition per test (two four-picture sets for each of six words; with one set for each word, as `003` publishes today, 6: OUT-Q13).
 
 Willingness to pay is a smaller sample of families, not of items: with 30 completing families and an acceptance of 30 %,
 the 95 % interval runs from about 17 % to about 48 % (Wilson). It is a directional commercial signal, reported with its

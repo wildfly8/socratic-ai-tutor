@@ -69,9 +69,25 @@ def j1(protocol: ProtocolState, register: EnrollmentRegister | None = None) -> b
     return locked and notes and bound
 
 
+# The endpoints that the decision rule of acceptance-criteria.md judges, by role: five guardrails and the primary groups (SC-OUT-4 is the learning
+# endpoint, which `rule.learning_endpoint` names). Written again here from that text.
+GUARDRAILS = ("SC-OUT-2a", "SC-OUT-3a", "SC-OUT-7", "SC-OUT-8", "SC-OUT-9")
+PRIMARIES = ("SC-OUT-1", "SC-OUT-3b", "SC-OUT-3c1", "SC-OUT-3c2", "SC-OUT-5", "SC-OUT-6a", "SC-OUT-6b", "SC-OUT-11")
+
+
+def judged(content) -> bool:
+    """Every endpoint the rule judges is in the content, with the role the rule gives it and a threshold (a reported endpoint judges nothing)."""
+    def present(endpoint_id: str, role: str) -> bool:
+        found = next((e for e in content.endpoints if e.endpoint_id == endpoint_id), None)
+        return found is not None and found.role.value == role and found.op.value != "reported"
+
+    return all(present(i, "guardrail") for i in GUARDRAILS) and all(present(i, "primary") for i in PRIMARIES)
+
+
 def lockable(content) -> bool:
-    """When a protocol may be locked, from FR-OUT-1, OUT-Q3 and FR-OUT-3: a ratified primary endpoint and thresholds, a blocked list of
-    at least the target size, two sets of one size with no word twice, a calendar that can keep the seven days, a usable analysis."""
+    """When a protocol may be locked, from FR-OUT-1, OUT-Q3 and FR-OUT-3: a ratified primary endpoint and thresholds, every endpoint the rule
+    judges, a blocked list of at least the target size, two sets of one size with no word twice, a calendar that can keep the seven days with a
+    teaching window of fourteen days, a usable analysis, assessment, price, eligibility and rule."""
     primary = next((e for e in content.endpoints if e.endpoint_id == content.rule.learning_endpoint), None)
     primary_ok = primary is not None and primary.role.value == "primary" and primary.mandatory
     ratified = all(e.op.value == "reported" or e.ratified for e in content.endpoints)
@@ -83,9 +99,13 @@ def lockable(content) -> bool:
     words_ok = bool(sets.a) and bool(sets.b) and len(sets.a) == len(sets.b) and len(set(ids)) == len(ids)
     s = content.schedule
     schedule_ok = (s.enrollment.end < s.teaching.start and s.teaching.end < s.immediate_post.start and s.teaching.end < s.delay_window_start
-                   and s.delayed_post.start >= s.delay_window_start + SEVEN_DAYS)
+                   and s.delayed_post.start >= s.delay_window_start + SEVEN_DAYS and (s.teaching.end - s.teaching.start).days == 13)
     analysis_ok = content.analysis.draws >= 1 and 0 < content.analysis.interval_percent < 100
-    return primary_ok and ratified and blocks_ok and words_ok and schedule_ok and analysis_ok
+    assessment_ok = content.receptive_sets_per_word >= 1 and 0 <= content.blind_review_percent <= 100
+    eligibility_ok = 0 <= content.eligibility.min_age_months <= content.eligibility.max_age_months
+    rule_ok = 0 <= content.rule.tolerance <= 1 and content.rule.max_missed_groups >= 0
+    return (primary_ok and ratified and judged(content) and blocks_ok and words_ok and schedule_ok and analysis_ok and assessment_ok
+            and eligibility_ok and content.target_monthly_price_cents >= 1 and rule_ok)
 
 
 def accepts_protocol(old: ProtocolState, command) -> bool:

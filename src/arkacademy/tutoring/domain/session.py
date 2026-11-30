@@ -67,10 +67,10 @@ from .values import (
 _ZERO = timedelta(0)
 T = TypeVar("T")
 
-def _elapsed(s: LessonSession, at: datetime, resuming: bool) -> timedelta:
-    """§5 rule 5: the active time a command received at `at` adds: none for a `ResumeSession` (the time across a resume gap
-    is not the lesson's) and none while the lesson is paused."""
-    return _ZERO if resuming or s.status is Status.PAUSED else at - s.last_now
+
+def _elapsed(s: LessonSession, at: datetime) -> timedelta:
+    """§5 rule 5: the active time a command received at `at` adds: none while the lesson is paused."""
+    return _ZERO if s.status is Status.PAUSED else at - s.last_now
 
 
 # --- decide ---------------------------------------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ def _move(s: LessonSession, cmd: CommitMove) -> tuple[Event, ...] | Rejection:
     if any(leaks(cmd.text, spec) for spec in forbidden(s, cmd.move)):
         return Rejection("leak", "the text says a word that must not be said yet")
     chosen = choose(s, moves, rule)
-    reason = chosen.reason if chosen is not None and chosen.move is cmd.move else "override"
+    reason = chosen.reason if chosen.move is cmd.move else "override"
     shown = tuple(sorted(moves))  # a `StrEnum` is ordered by its wire word
     return _committed(s, cmd, verdict, shown, reason)
 
@@ -169,8 +169,8 @@ def _committed(s: LessonSession, cmd: CommitMove, verdict: VerdictRef, shown: tu
             return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
         if move is MoveType.CONFIRM:
             grade = s.last_response.grade if s.last_response is not None else None
-            return (made(qid=q.qid), _resolved(q, c, cmd, OutcomeKind.CORRECT, grade))
-        return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, c, cmd, OutcomeKind.REVEALED, None))
+            return (made(qid=q.qid), _resolved(q, q.frus, cmd, OutcomeKind.CORRECT, grade))  # a correct answer weighs nothing
+        return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, _frus(q, c), cmd, OutcomeKind.REVEALED, None))
     if move is MoveType.RE_ENGAGE and s.phase.awaiting:  # the welcome re-asks what the lesson was waiting for
         return (made(pid=cmd.cmd_id, qid=s.last_prompt.qid if s.last_prompt is not None else None),)
     if move in (MoveType.WRAP_UP, MoveType.SAFE_RESPONSE):
@@ -186,10 +186,9 @@ def _frus(q: Question, classification: Classification | None) -> int:
     return q.frus + weight(classification)
 
 
-def _resolved(q: Question, classification: Classification | None, cmd: CommitMove, outcome: OutcomeKind,
-              grade: Grade | None) -> QuestionResolved:
+def _resolved(q: Question, frus: int, cmd: CommitMove, outcome: OutcomeKind, grade: Grade | None) -> QuestionResolved:
     """`QuestionResolved` of the open question; `frus` includes the weight of the answer that ended it (§4)."""
-    return QuestionResolved(cmd.cmd_id, cmd.now, q.qid, q.o, q.kind, q.step, outcome, q.hint, _frus(q, classification), grade)
+    return QuestionResolved(cmd.cmd_id, cmd.now, q.qid, q.o, q.kind, q.step, outcome, q.hint, frus, grade)
 
 
 def _closed(s: LessonSession, cmd: CommitMove, move: MoveCommitted) -> tuple[Event, ...]:
@@ -209,7 +208,7 @@ def _closed(s: LessonSession, cmd: CommitMove, move: MoveCommitted) -> tuple[Eve
 
 
 def _active_s(s: LessonSession, now: datetime) -> int:
-    return int((s.active + _elapsed(s, now, False)).total_seconds())
+    return int((s.active + _elapsed(s, now)).total_seconds())
 
 
 def _pause(s: LessonSession, cmd: PauseSession) -> tuple[Event, ...] | Rejection:
@@ -270,7 +269,8 @@ def _accounted(s: LessonSession, e: Event) -> LessonSession:
     change none of that."""
     if e.cmd_id in s.applied:
         return replace(s, version=s.version + 1)
-    active = s.active + _elapsed(s, e.at, isinstance(e, SessionResumed))
+    # a resume adds no time (the gap across it is not the lesson's); any other command adds the time since the last one
+    active = s.active if isinstance(e, SessionResumed) else s.active + _elapsed(s, e.at)
     return replace(s, version=s.version + 1, applied=s.applied | {e.cmd_id}, seq=s.seq + 1, last_now=e.at, active=active)
 
 

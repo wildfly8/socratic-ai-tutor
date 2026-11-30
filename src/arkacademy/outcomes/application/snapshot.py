@@ -9,7 +9,6 @@ and so cannot show the learning endpoint or willingness to pay before the snapsh
 
 from __future__ import annotations
 
-from arkacademy.outcomes.domain import assessment as A
 from arkacademy.outcomes.domain import enrollment as E
 from arkacademy.outcomes.domain import offer as O
 from arkacademy.outcomes.domain import protocol as P
@@ -20,6 +19,7 @@ from arkacademy.outcomes.domain.snapshot import Snapshot
 from arkacademy.shared.clock import Clock
 from arkacademy.shared.result import Rejection
 
+from .assessment_service import sessions_of
 from .ports import (
     PILOT_PROTOCOL_ID,
     PILOT_REGISTER_ID,
@@ -39,10 +39,7 @@ NOT_LOCKED = Rejection("protocol_not_locked", "a snapshot is taken under the loc
 async def _assessment_rows(tx: OutcomesTransaction, enrollment: E.Enrollment, content: P.ProtocolContent) -> list[AssessmentRow]:
     taught = {word.item_id for word in content.word_sets.taught(enrollment.arm)}
     rows: list[AssessmentRow] = []
-    for stream in await tx.streams(f"assessment:{enrollment.child_id}:"):
-        session = A.fold(await tx.read(stream))
-        if session is None:
-            continue
+    for session in await sessions_of(tx, enrollment.child_id):
         rows.extend(AssessmentRow(enrollment.participant_key, session.kind.value, "taught" if score.word.item_id in taught else "held_out",
                                   score.item_type.value, score.word.item_id, score.index, score.correct) for score in session.scores())
     return rows
@@ -90,7 +87,7 @@ class SnapshotExporter:
         """Freeze the data: build the snapshot from the live tables and store it under its hash (storing it again changes nothing)."""
         async with self._uow.begin() as tx:
             protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
-            if protocol is None or protocol.status is P.Status.DRAFT or protocol.locked_hash is None:
+            if protocol is None or protocol.locked_hash is None:
                 return NOT_LOCKED
             snapshot = Snapshot.build(protocol.locked_hash, self._clock.now(), await self.tables(tx, protocol))
             await tx.put_snapshot(snapshot)

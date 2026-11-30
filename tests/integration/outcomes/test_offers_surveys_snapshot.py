@@ -114,14 +114,16 @@ def test_a_survey_is_taken_from_a_family_of_the_pilot_with_research_consent_once
         assert (await world.surveys.submit(child(1), "end", {**END, "satisfaction": 4})).code == "already_submitted"
         assert (await world.surveys.submit(child(1), "midway", END)).code == "unknown_instrument"
         assert (await world.surveys.submit(child(2), "end", {"satisfaction": 9})).code == "answers_invalid"
-        assert (await world.surveys.submit("child-stranger", "end", END)).code == "not_enrolled"
+        assert await world.surveys.submit("child-stranger", "end", END) == Rejection(
+            "not_enrolled", "only a family of the pilot answers its surveys")
         assert (await world.surveys.submit("not an id", "end", END)).code == "invalid_request"
         world.gate.set(child(2), scopes=frozenset({"core"}))
         assert await world.surveys.submit(child(2), "end", END) == Rejection(
             "research_consent_missing", "consent with the core and research scopes is required")
         world.gate.set(child(2))
         await world.enrollment.withdraw(child(2), "guardian")
-        assert (await world.surveys.submit(child(2), "end", END)).code == "not_enrolled"  # a family that left answers nothing more
+        assert await world.surveys.submit(child(2), "end", END) == Rejection(
+            "not_enrolled", "only a family of the pilot answers its surveys")  # a family that left answers nothing more
 
     run(scenario())
 

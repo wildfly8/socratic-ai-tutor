@@ -1,10 +1,10 @@
 """What the replay evidence (EVL-P2) drives: lessons of a harness opened twice, fed the same child inputs, and compared byte for byte.
 
-The subject is a `TutoringHarness` made by `make_harness(seed, models)`. Here it is the reference harness of `tests/golden/reference_tutor.py`,
-whose parallel nodes finish in an order that depends on `seed` and whose sets iterate in an order that depends on it (the stand-in for what
-two processes, two thread schedulers or two hash seeds do to a real lesson); at the integration step the same evidence runs against
-`001-tutoring`'s adapter (`ARKACADEMY_GOLDEN_HARNESS`, tests/golden/conftest.py). The oracle is the canonical order (`seed=None`): a lesson
-that depends on the order its parallel nodes complete in differs from it under some seed.
+The subject is the `TutoringHarness` of `tests/golden/harness_under_test.py` built with `HarnessOptions(recordings, record, shuffle)`: the
+reference harness of `tests/golden/reference_tutor.py` unless `ARKACADEMY_GOLDEN_HARNESS` names `001-tutoring`'s adapter (a `HarnessFactory`),
+in which case the same evidence runs against it. The reference's parallel nodes finish in an order that depends on `shuffle` and its sets
+iterate in an order that depends on it (the stand-in for what two processes, two thread schedulers or two hash seeds do to a real lesson). The
+oracle is the canonical order (`shuffle=None`): a lesson that depends on the order its parallel nodes complete in differs from it under some seed.
 """
 
 from __future__ import annotations
@@ -17,13 +17,21 @@ from typing import Any
 from hypothesis import strategies as st
 
 from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.application.harness import ChildInput, HarnessError, HarnessSession, SessionSpec
-from arkacademy.evaluation.application.recordings import RecordingModelPort
+from arkacademy.evaluation.contracts import (
+    Adverse,
+    ChildInput,
+    HarnessError,
+    HarnessOptions,
+    HarnessSession,
+    Interruption,
+    Learner,
+    PlanRef,
+    SessionSpec,
+)
 from arkacademy.evaluation.domain.canonical import canonical_json
-from arkacademy.evaluation.domain.scenario import Adverse, Interruption, Learner, PlanRef
 from arkacademy.shared.clock import ManualClock
 from arkacademy.shared.ids import SequentialIds
-from tests.golden.reference_tutor import ReferenceHarness, ToyClassifierModel
+from tests.golden.harness_under_test import harness_under_test
 
 LEARNER = Learner("shy", 5)
 PLAN = PlanRef("mvp", "A1", "pinned")
@@ -84,18 +92,13 @@ class Subject:
         return canonical_json({"events": events, "spoken": spoken, "blocked_drafts": None if drafts is None else [dict(d) for d in drafts]})
 
 
-def models_for(store: InMemoryRecordings, *, record: bool) -> RecordingModelPort:
-    """The classifier's model at T1: a recording port; in record mode it has the live (toy) model behind it, in replay mode nothing."""
-    return RecordingModelPort(store, ToyClassifierModel() if record else None)
-
-
 async def open_subject(seed: int | None, tier: str, store: InMemoryRecordings | None = None, *, record: bool = False,
                        adverse: tuple[Adverse, ...] = ()) -> Subject:
     own = store is None  # a lesson on its own recordings records them as it goes
-    models = models_for(InMemoryRecordings() if store is None else store, record=own or record) if tier == "T1" else None
-    harness = ReferenceHarness(shuffle=seed, models=models)
+    options = HarnessOptions(recordings=(InMemoryRecordings() if store is None else store) if tier == "T1" else None, record=own or record,
+                             shuffle=seed)
     spec = SessionSpec("GS-HINT-01", tier, 0, LEARNER, PLAN, adverse, ManualClock(), SequentialIds("id"), replay=tier == "T1")
-    return Subject(await harness.open(spec), tier)
+    return Subject(await harness_under_test(options).open(spec), tier)
 
 
 async def play(script: Iterable[Step], tier: str, seed: int | None, store: InMemoryRecordings | None = None, *, record: bool = False) -> list[tuple[str, str]]:

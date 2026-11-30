@@ -1,10 +1,10 @@
 # Plan: Platform
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (PLT-2026-11-29)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-30 (PLT-2026-11-30)
 
 ## Decisions in force
 
-The decisions PLT-D1 to PLT-D22 are in [spec.md](./spec.md); PLT-D16 to PLT-D22 were added when the platform was built.
+The decisions PLT-D1 to PLT-D23 are in [spec.md](./spec.md); PLT-D16 to PLT-D23 were added when the platform was built.
 
 ## How the code realises the spec
 
@@ -16,9 +16,10 @@ src/arkacademy/platform/       # layered like every context (PLT-D18)
 ├── domain/                    # pure: telemetry (allow-list by shape, error summaries), collector configuration, production checks,
 │                              #   scoped (scope helpers, reference models), rls (the lint), roles, migrations (plan, destructive
 │                              #   statements, role statements), outbox, model, routes, wire (the Messages API), recording
-├── application/               # Telemetry, the migrator, the outbox relay, the model gateway (Gateway, SyncGateway, Routes, ledger, record
-│                              #   and replay), the processor registry check, scope transactions
-├── adapters/                  # exporters; PostgreSQL: catalog, migration store and the `migrate` command, outbox store, registry;
+├── application/               # Telemetry, the migrator, the outbox relay and its dead letters, the model gateway (Gateway, SyncGateway, Routes,
+│                              #   ledger, record and replay), the processor registry check, scope transactions
+├── adapters/                  # exporters; PostgreSQL: catalog, migration store and the `migrate` command, outbox store and the `outbox_admin`
+│                              #   command for dead letters, registry;
 │                              #   the Messages API over httpx; fakes; recordings; migrations/0001_platform.sql
 ├── contracts/                 # what contexts import: ModelPort, TelemetryPort, OutboxHandler, scope helpers, processors (flat re-exports)
 └── model_gateway/             # the façade: build_gateway, build_sync_gateway (refuses where a capturing integration is on)
@@ -30,11 +31,12 @@ infra/                         # not built: Dockerfiles, compose for dev, collec
 
 **The change gate** (`python3 tools/gate.py`, run as it is by `change-gate.yml`; PLT-D22): ruff → mypy → import-linter →
 `tools/check_invariants.py` (artifact mode, then code mode for the changed contexts) → the tools' own tests → every test with the CI
-profile and a PostgreSQL 16 (a run that skipped the integration tests for want of it fails) → `tools/run_mutants.py` for the invariants
-of the changed contexts; mutmut on the changed contexts is a second job (`--mutation`); the formal runs and the golden scenarios are not
-wired. Lint debt of the contexts written before the gate is recorded per directory in `pyproject.toml` and may only go down; the platform
-and the shared kernel allow none. A change to the shared kernel, the tools, the test support, `.importlinter` or `pyproject.toml`
-counts as a change to every context.
+profile and a PostgreSQL 16 (a run that skipped the integration tests for want of it, or whose server would not start, fails) →
+`tools/run_mutants.py` for the invariants of the changed contexts. Mutmut is a second job (`--mutation`) that measures each package whose
+own code or tests changed, the shared kernel included, one run per package; the nightly measures them all. The formal runs and the
+golden scenarios are not wired. Lint debt of the contexts written before the gate is recorded per directory in `pyproject.toml` and may
+only go down; the platform and the shared kernel allow none. A change to the shared kernel, the tools, the test support, `.importlinter`
+or `pyproject.toml` counts as a change to every context's curated mutants (minutes), and to nobody's mutation score (hours).
 
 **Hypothesis profiles** (`tests/conftest.py`, not the platform's): `default` (100 examples), `ci` (500) and `mutants` (200, derandomized)
 exist; `deep` (nightly: 5000 examples) is to be registered (T048), and the gate refuses an unregistered profile with a message. The
@@ -49,6 +51,21 @@ values are canaries; a sweep of every schema, of the recorded prompts and of the
 (PLT-P2, SC-PLT-6). As built, the sweep is `platform.adapters.pg_catalog.sweep`, which finds each canary in the rows of its own child
 only, run by `tests/integration/platform/test_learner_isolation.py` against every context's real migrations as a role that does not
 bypass row-level security; the golden scenarios GS-PRIV-01 and GS-PRIV-02 are 007's.
+
+## What a context takes from the platform
+
+A context imports `arkacademy.platform.contracts` and nothing else of the platform (the layers and independence contracts of `.importlinter`
+enforce it); its composition root wires the implementations from `platform.application`, `platform.adapters` and `platform.model_gateway`.
+
+| Need | Take | Do |
+|---|---|---|
+| Announce an event | `outbox_ddl(schema)`, `OutboxSource` | Put the standard outbox table in the context's first migration and insert a row in the transaction of the change it announces |
+| Consume events | `OutboxHandler`, `OutboxRow`, `RetryLater`, `GiveUp` | A handler's `handle(row)` is idempotent (a row comes at least once, `row.attempt` above 1 is a redelivery); the composition root calls `Relay.register(source, topic, name, handler)` with a stable name and runs `Relay.run_forever`; an operator looks at the dead letters with `python -m arkacademy.platform.adapters.outbox_admin dead` and puts one back with `requeue` |
+| Call a model | `ModelPort`, `SyncModelPort`, `ModelRequest`, `ModelReply`, `ModelFailure`, `FailureKind`, `Permit` | Name a route, pass the child gate's `GateToken` as `permit` on a route that carries a child's data, branch on the typed failure and fall back to the domain's script (TUT-P3); tests use `ScriptedModel` (and `ScriptedTransport` for the real `Gateway`); routes are configured in `Routes` by the composition root, each tied to a registry entry |
+| Emit telemetry | `TelemetryPort`, `TelemetryAttributes`, `NullTelemetry` | Attributes are ids, names, enum labels, counts, numbers, flags and durations under the keys of `domain.telemetry.KEYS`; a new key, span, metric or event is a reviewed addition there, in the same change as the code that emits it |
+| Keep a child's data apart | `LearnerScope`, `GuardianScope`, `scoped_transaction`, `bind_row`, `ScopedValue`, `require_scope`, `ScopedCache`, `assert_rls_enforced` | Every child-data repository method takes a scope and runs in `scoped_transaction`; the child of a written row is the scope's (`bind_row`); `assert_rls_enforced` at startup |
+| Disclose a processor | `ProcessorDeclaration`, `StartupCheckFailed` | An outbound adapter declares the registry entry it was built for, the hosts it calls and its region; the composition root calls `ensure_startup`; an entry is added by a reviewed migration (`registry_insert_sql`), which is the owner's (AGENTS.md) |
+| Own tables | `src/arkacademy/<context>/adapters/migrations/NNNN_name.sql` | Applied by `python -m arkacademy.platform.adapters.migrate`: additive, a destructive statement needs `-- destructive-approved: <LABEL>`, no role statement (roles are the platform's), every table with a `child_id`, `learner_id` or `guardian_id` column forced row-level security and a policy tied to `app.child_id` or `app.guardian_id` |
 
 ## Technical context
 

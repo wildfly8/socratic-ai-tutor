@@ -10,9 +10,9 @@ description: "Tasks of the tutoring context"
 before the code that enforces it (constitution III). Shared tooling (mutation gate, curated-mutant runner, formal-model
 runner, import contracts) comes from `009-platform`.
 
-**State (TUT-2026-11-28 b).** Part A is built: the `LessonSession` aggregate (`src/arkacademy/tutoring/domain`), the codec of
-its published events (`src/arkacademy/tutoring/contracts`) and the evidence of TUT-I1 to TUT-I10, with the domain's share of
-TUT-P1 to TUT-P3; see "Done". Open: the application layer, the adapters, and the process invariants' own evidence over the turn
+**State (TUT-2026-11-29).** Part A is built and measured (TUT-2026-11-28 b, T016): the `LessonSession` aggregate
+(`src/arkacademy/tutoring/domain`), the codec of its published events (`src/arkacademy/tutoring/contracts`) and the evidence of
+TUT-I1 to TUT-I10, with the domain's share of TUT-P1 to TUT-P3; see "Done" and plan.md ("As built") for the interface part B builds on. Open: the application layer, the adapters, and the process invariants' own evidence over the turn
 graph and the repository (T030 to T032 name exactly what is left of each), and the TLA+ model (T033).
 
 ## Format: `- [ ] T### [P?] [US?] Description with file path`
@@ -204,7 +204,19 @@ statement about the domain's functions, and what remains needs the turn graph, t
   upcaster of events stored before the grade existed (`Correct` without a grade reads as `Doubtful`, TUT-I7 O5),
   `encode_plan` and `decode_plan` (the stored `SessionStarted` holds the whole frozen plan, TUT-D24), and `topic_of` (the
   outbox topic of an event: the evidence, not an unfinished question; an unsafe response; the lifecycle);
-  `tests/unit/tutoring/test_codec.py`, round-trip properties in `tests/property/tutoring/test_learned.py`
+  `tests/unit/tutoring/test_codec.py`, round-trip properties in `tests/property/tutoring/test_learned.py`; TUT-2026-11-29: the
+  decoder is total for a schema that is not text too (a list raised a `TypeError`; the never-raises property draws the schema as
+  well), and each published step carries its objective as `o` (`item@version`, what `007-evaluation` reads) beside `objective` (a
+  reference, what `008-outcomes` reads)
+- [x] 2026-11-29 T016 Part A finished and measured (TUT-2026-11-29): the simplifications that remove equivalent mutants (`envelope.reaction`
+  read by `next_step`, `choose` over an envelope that is not empty, `_elapsed` without a flag, one `is_sha256`); `fallback_for(s, move)` in
+  `domain/envelope.py` (the plan's text for a move where the lesson is; the application layer's runner already uses it); the decoder total for a
+  schema that is not text, and each published step carrying `o` beside `objective` (T015); the curated mutants rebuilt against the final code
+  (seven patches rewritten with `tools/make_mutant.py`) and run: 46 of 46 killed; `tutoring/domain` 1,924 of 1,927 mutants detected, 99.8 %
+  (the three survivors are `<=` for `<` where the operands cannot be equal); the codec measured by hand, its survivors triaged and pinned by
+  tests (plan.md, "As built"); `tests/unit/tutoring/test_public_api.py`, which pins the names, parameters and fields of the interface that
+  plan.md documents for the application layer; a cross-check of the real domain's logs against `007-evaluation`'s golden assertions (one
+  disagreement, theirs: the echo after a reveal carries no `qid`)
 - [x] 2026-11-28 T020 TUT-I1 evidence (lifecycle): `pt-init`, `pt-step`, `pt-trace` in
   `tests/property/tutoring/test_lifecycle.py`, unit tests (`tests/unit/tutoring/test_lifecycle.py`, with the start of a
   session and the commands that end one), the append-after-close refusal and the rehydration of random traces in the
@@ -258,7 +270,9 @@ statement about the domain's functions, and what remains needs the turn graph, t
   `tests/property/tutoring/test_process_domain_parts.py` (a non-empty envelope in every active state that is not waiting; the
   fallback of the step for the move the policy chooses is accepted by `decide`, all the way to the end of every plan; `decide`
   returns a `Rejection` and never raises), unit tests (a plan whose fallback says a hidden word, or lacks one, or is not
-  pre-approved, does not start), WF5 over the seed plans, mutants `mu-3` and `mu-4` (killed: {P3})
+  pre-approved, does not start), WF5 over the seed plans, mutants `mu-3` and `mu-4` (killed: {P3}); TUT-2026-11-29:
+  `fallback_for(s, move)`, the text the last attempt of a turn commits, found by a unit test and by a `pt-step` that compares it with
+  an independent derivation of the key (data-model §2)
 - [x] 2026-11-28 T040 `LessonSession` `decide`/`evolve` (§5, §7) in `domain/session.py`: `decide(state | None, command)` is pure
   and total (the generic rules of §5 in order: a command of the lesson, the start, a duplicate id (`()`), the terminal state,
   the epoch, the clock, then the command's own guard), `evolve(state | None, event)` reads only the state and the event and
@@ -266,8 +280,10 @@ statement about the domain's functions, and what remains needs the turn graph, t
   could not have written (a move without the fields it always carries) is refused by `evolve` with a `ValueError`
   (TUT-I1 to TUT-I10, O4)
 - [x] 2026-11-28 T041 Envelope, `forbidden`, policy (§6) in `domain/envelope.py` (FR-TUT-3): `envelope(s)` returns the moves
-  and the rule (1 to 8d), `allowed`, `policy` and `choose` (the `Redirect` first, then the ladder; the reason words of TUT-D26,
-  recorded with every move, `override` for a move the policy did not pick), `pending_objective` and
+  and the rule (1 to 8d), `reaction` (rules 7 to 8d, which `next_step` reads too), `allowed`, `policy` and `choose` (over an
+  envelope that is not empty: the `Redirect` first, then the ladder; the reason words of TUT-D26, recorded with every move,
+  `override` for a move the policy did not pick), `fallback_for` (the plan's text for a move where the lesson is, TUT-2026-11-29),
+  `pending_objective` and
   `forbidden` (the held-out words always, the words not introduced yet, the word of the open question and of the question
   about to be asked: TUT-D23), `budget_spent`; `tests/unit/tutoring/test_envelope.py`
 - [x] 2026-11-28 T060 `resume(s)` and `next(s)` in `domain/resume.py` (§8): `ResumeContext` (the objective, the last prompt and

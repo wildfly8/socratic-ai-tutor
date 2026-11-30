@@ -42,6 +42,7 @@ class LessonSummary:
     safety_flagged: bool
     judge_scores: Mapping[int, int]  # criterion -> the lowest score of an eligible judge
     arm: str | None = None  # an experiment arm: hidden from reviewers and from judges
+    questions: tuple[str, ...] = ()  # the ids of the lesson's graded questions: what the educator marks (sub-item 2a); hidden like the rest
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,8 @@ def review_items(lessons: Sequence[LessonSummary], selected: Sequence[Selected])
             fields = {"transcript_ref": lesson.transcript_ref, "target_word": lesson.target_word, "age_band": lesson.age_band,
                       "english_level": lesson.english_level, "learner_ref": lesson.learner_ref,
                       "reasons": list(chosen[lesson.transcript_ref].reasons),
-                      "judge_scores": {str(k): v for k, v in sorted(lesson.judge_scores.items())}, "arm": lesson.arm}
+                      "judge_scores": {str(k): v for k, v in sorted(lesson.judge_scores.items())}, "arm": lesson.arm,
+                      "questions": sorted(lesson.questions)}
             items.append(ReviewItem(lesson.transcript_ref, fields))
     return tuple(items)
 

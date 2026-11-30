@@ -15,7 +15,6 @@ calls it).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
 from enum import Enum
 
 from arkacademy.outcomes.domain import enrollment as E
@@ -35,8 +34,6 @@ from .ports import (
     protocol_stream,
     register_stream,
 )
-
-LOOKBACK = timedelta(days=1)  # `001`'s index is asked for open lessons; a day's closed ones come with them and are ignored
 
 
 class WindowStatus(Enum):
@@ -78,10 +75,11 @@ class DelayWindowJob:
                 return WindowResult(child_id, WindowStatus.SKIPPED)
             taught = protocol.content.word_sets.taught(enrollment.arm)
             ended = []
-            for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now - LOOKBACK), taught):
+            # `since` is now: the lessons that are open, and none that closed before now
+            for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
                 if await self._control.end_session(session_id) is EndResult.ENDED:
                     ended.append(session_id)
-            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now - LOOKBACK), taught)
+            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught)
             # the time is read again: the lessons were ended after `now` was read
             outcome = E.decide(register, E.OpenDelayWindow(child_id, remaining, self._clock.now()), protocol)
             if isinstance(outcome, Rejection):

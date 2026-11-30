@@ -5,6 +5,11 @@ makes every input an atomic step of the aggregate, even though performing its ef
 
 The ordering rule of VOX-I1 lives in `_step`: a stream is stopped before the state that lets captured audio through is
 installed, so that the tutor's own voice never reaches recognition.
+
+Every call to a speech vendor takes its permit from the child's gate for the length of that call and no longer (VOX-D20, 004 FAM-P2):
+one block of `PermitSource.permit()` around each recognition and around each synthesis stream. The permit is the gate's token, bound to
+a transaction that holds the child's gate row shared, so a revocation waits for the call and the call after it is refused; a gate that
+cannot be read is a failed call and nothing is sent.
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from ..domain.speech import ENGLISH, SpeakMessage, VerifiedSpeech
 from .ports import (
     AudioNotPermitted,
     AudioSink,
-    ProcessorPermit,
+    PermitSource,
     Recognizer,
     SpeechError,
     Synthesizer,
@@ -51,7 +56,7 @@ class ConnectionRunner:
         channel: TutoringChannel,
         recognizer: Recognizer,
         synthesizer: Synthesizer,
-        permit: ProcessorPermit,
+        permits: PermitSource,
         audio: AudioSink,
         new_utterance_id: Callable[[], str],
         redact: Callable[[str], str],
@@ -60,7 +65,7 @@ class ConnectionRunner:
     ) -> None:
         self._conn = connection
         self._tablet, self._channel = tablet, channel
-        self._recognizer, self._synthesizer, self._permit = recognizer, synthesizer, permit
+        self._recognizer, self._synthesizer, self._permits = recognizer, synthesizer, permits
         self._audio: AudioSink | None = audio
         self._new_utterance_id, self._redact, self._clock = new_utterance_id, redact, clock
         self._language = language
@@ -114,10 +119,11 @@ class ConnectionRunner:
             return
         await self._keep_audio(index, pcm)
         try:
-            recognition = await self._recognizer.recognize(
-                pcm, sample_rate=SAMPLE_RATE, language=self._language, permit=self._permit, keyterms=self._keyterms
-            )
-        except SpeechError:
+            async with self._permits.permit() as permit:  # one permit for this one call (VOX-D20)
+                recognition = await self._recognizer.recognize(
+                    pcm, sample_rate=SAMPLE_RATE, language=self._language, permit=permit, keyterms=self._keyterms
+                )
+        except SpeechError:  # a refusal, a gate that could not be read and a vendor's failure alike: nothing is recognized
             self.recognition_failures += 1
             return
         transcript = self._transcript_of(recognition)
@@ -189,8 +195,9 @@ class ConnectionRunner:
 
     async def _play(self, speech: VerifiedSpeech) -> None:
         try:
-            async for chunk in self._synthesizer.stream(speech, permit=self._permit):
-                await self._tablet.send_audio(chunk)
+            async with self._permits.permit() as permit:  # held for the length of the stream, and no longer (VOX-D20)
+                async for chunk in self._synthesizer.stream(speech, permit=permit):
+                    await self._tablet.send_audio(chunk)
         except Exception:  # a failing vendor must not leave the connection speaking for ever
             self.speech_failures += 1
         async with self._lock:

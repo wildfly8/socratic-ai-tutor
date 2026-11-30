@@ -72,7 +72,8 @@ shown to guardians (FR-LRN-6); the domain is pure and synchronous, the applicati
   built with the gate and an optional audit connection, and both stores ask the token again before they write; `ReportService` takes
   `curriculum.contracts.WordLabels`; `progress.contracts.ProgressView.for_curriculum` is the conversion (LRN-D12). **545 tests** in
   `tests/{unit,property,integration,contract}/progress` (324, 60, 119 and 42; 483 before) and 16 in `tests/integration/cross`
-  (revocation, deletion, re-consent, the curriculum), the PostgreSQL ones on `004`'s real gate and its forced row-level security;
+  (revocation, deletion, re-consent, the curriculum; 20 since the voice gateway joined them, VOX-2026-11-29), the PostgreSQL ones on
+  `004`'s real gate and its forced row-level security (re-run on 2026-11-29 after the voice swap: the 21 curated mutants are still all KILLED);
   the tests marked as evidence: LRN-I1 16, LRN-I2 19, LRN-I3 27, LRN-I4 41, LRN-P1 98. `tools/run_mutants.py`: the 21 curated mutants
   (the 18 of before, `LRN-P1/mu-1` and `mu-2` rewritten for the new reading of the token, and `mu-4` to `mu-6` added) are all KILLED.
   `mutmut` on `progress/domain` and `progress/application` after the swap: **domain 480 of 481 (99.8 %), application 538 of 539

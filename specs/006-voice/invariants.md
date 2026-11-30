@@ -1,6 +1,6 @@
 # Invariants: Voice
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (VOX-2026-11-28 d)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (VOX-2026-11-29: the evidence of VOX-I3 against `004`'s real gate; no invariant changed)
 
 ## The model
 
@@ -135,10 +135,16 @@ with a new `connectionId`, and `001` resumes the lesson (TUT-P2). O4 is therefor
   - *Property*: `VOX-I3/pt-init`; `VOX-I3/pt-step` (connections with and without the scope; scope changes between writes);
     `VOX-I3/pt-trace`
   - *Mutants*: `VOX-I3/mu-1` the scope snapshot from connect used for every write; `VOX-I3/mu-2` the null store bypassed
-    when a debug flag is set
+    when a debug flag is set; `VOX-I3/mu-3` the object written after the gate's transaction has ended, so that the check and
+    the write are no longer one step (added VOX-2026-11-29, with the evidence against the real gate)
   - *Unit*: a connection without the scope never constructs the real store
   - *Integration*: a scope revocation racing audio writes, in process, against a fake gate with the share and exclusive
-    lock semantics of `004` FAM-P1 and an object-store stub, and the runner's own use of the store; the PostgreSQL
-    variant waits for `004`'s gate (T022b)
+    lock semantics of `004` FAM-P1 and an object-store stub, and the runner's own use of the store; and, since VOX-2026-11-29
+    (T022b), against `004`'s real gate (`GateService.audio_gate`) in memory and on a throwaway PostgreSQL 16, with an object
+    store that records what the gate said at the moment of each write: the write is made inside the gate's transaction (a
+    change of consent that may not wait is refused for the lock), every write asks again and gets its own token, a revocation, a
+    deletion and a consent without the scope refuse every write, and threads writing while a revocation commits leave no write
+    ordered after it (`tests/integration/voice/test_audio_scope_real_gate.py`); and through the voice gateway beside the other
+    contexts (`tests/integration/cross`: revocation, re-consent, a scope taken away and given back, deletion)
   - *Golden*: n/a
   - *Formal*: n/a

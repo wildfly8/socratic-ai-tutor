@@ -1,6 +1,6 @@
 # Invariants: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: as built; clarifications only, no invariant weakened)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: EVL-I5 extended with the marks of a review, S4 and two curated mutants; no invariant weakened)
 
 ## The model
 
@@ -35,6 +35,17 @@
   a recorded seed at creation), `assignments`, `reviews` (append-only), `adjudications`, `labels`. A reviewer's view is
   `project(item) = {transcript (redacted), target word, age band, English level}` (an allow-list; the English level is
   needed to judge level appropriateness and reveals nothing about arm, variant or build).
+  *(2026-11-29 b, as built, EVL-D21)* **The marks of a review.** An item may name the graded questions of its lesson (the hidden field
+  `questions`, a list of ids; the reviewer sees them in the transcript, the allow-list is unchanged). A review, and an adjudication,
+  holds besides its five levels one **mark** per graded question: the level (1 to 4) of the rubric's sub-item 2a, and the marks
+  `too_early` ("answer given too early") and `help_withheld` ("frustration ignored"); and the flag `critical` (a critical failure
+  found: `008` SC-OUT-7). The **label of a question** follows rule (c) like a criterion's: the one review of an item outside `overlap`;
+  the lower of two levels within one of each other, with the union of the two reviewers' marks (the cautious reading of a guardrail);
+  the adjudicator's level and marks where the reviewers differ by more than one (and an adjudication is called for by a question's
+  levels as by a criterion's). A critical finding stands whoever raised it and is never held back for agreement. `summary` turns
+  a batch into the counts `008` reads (`ReviewSummary`: the items reviewed, the labelled questions, those at level 3 or above, those
+  marked `too_early` and `help_withheld`, the items with a critical finding), and a closed batch hands them out only when its labels
+  are usable (alpha of the criteria and of the questions measured and at least 0.67).
 
 - **`CapabilityBenchmark`** (the PoC level of evidence, EVL-D11): `definition = {capability, metrics, thresholds}`
   (frozen), `dataset` (a manifest of consented or synthetic items with its hash; the items stay outside the repository),
@@ -184,28 +195,38 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 - **Enforced by**: `project` (an allow-list); `overlap` drawn at creation; the guards of `CloseBatch` and `Label`
 - **P**: (a) a reviewer's view never contains the arm, variant, build, judge scores or another reviewer's score before the
   reviewer submits; (b) a batch closes only when every item of `overlap` (≥ 20 % of items) has two independent reviews; (c)
-  an item's label exists only if it is single-coded outside `overlap`, or double-coded with levels within one, or
-  adjudicated.
+  an item's label, for a criterion or (EVL-D21) for a graded question, exists only if it is single-coded outside `overlap`, or
+  double-coded with levels within one, or adjudicated.
 - **CTI**: a view built by removing a list of hidden fields (a deny-list). With today's fields P holds; a new hidden field
   (say, `experiment_arm`) is added to items, and the view shows it, violating (a).
-- **S**: **S1** `project` is an allow-list of the three fields of the model; **S2** `overlap` is fixed at creation from a
-  recorded seed; **S3** reviews are append-only and a reviewer's second view of an item is refused after submission.
-- **J**: P ∧ S1 ∧ S2 ∧ S3
+- **S**: **S1** `project` is an allow-list of the four fields of the model; **S2** `overlap` is fixed at creation from a
+  recorded seed; **S3** reviews are append-only and a reviewer's second view of an item is refused after submission; **S4**
+  (EVL-D21) a review and an adjudication mark exactly the graded questions their item names, once each, with a level of 1 to 4 and
+  marks of the list, so that the label of a question is defined wherever the rule of (c) gives one.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
 - **Proof**:
   - *Init (O1)*: an empty batch with its `overlap` drawn.
   - *Consecution (O2)*: every view is `project(item)`, which by S1 can contain only the allowed fields, whatever fields
     items gain (a). `CloseBatch` checks two reviews for every item of the fixed `overlap` (S2, b). `Label` follows the
-    rule of (c), and reviews are never edited (S3).
+    rule of (c), and reviews are never edited (S3). `Submit` and `Adjudicate` accept marks only for exactly the questions of the item
+    (S4), so every label of a question the rule gives is computed from one mark of each reviewer; a question's label, like a
+    criterion's, is read by the rule of (c) and nothing else, and a critical finding is read from the log of reviews and adjudications.
   - *Implication (O3)*: J ⇒ P.
-  - *Rehydration and upcasting (O4, O5)*: standard.
+  - *Rehydration and upcasting (O4, O5)*: standard; an event written before EVL-D21 has no `questions` and no `critical` and reads as no
+    marks and no finding, which is a J-state because an item of that time names no questions (S4); `decide` never produces such an
+    event for an item that names some.
 - **Evidence**:
-  - *Property*: `EVL-I5/pt-init`; `EVL-I5/pt-step` (batches with random items, extra hidden fields, partial reviews);
-    `EVL-I5/pt-trace`
+  - *Property*: `EVL-I5/pt-init`; `EVL-I5/pt-step` (batches with random items, extra hidden fields, graded questions, partial reviews,
+    adjudications; reviews with the right marks and with marks that miss, add or borrow a question); `EVL-I5/pt-trace`
   - *Mutants*: `EVL-I5/mu-1` `project` as a deny-list; `EVL-I5/mu-2` `overlap` drawn at closing from completed items;
-    `EVL-I5/mu-3` a label from a double-coded item with levels two apart
-  - *Unit*: the view of an item with an `arm` field omits it
+    `EVL-I5/mu-3` a label from a double-coded item with levels two apart; `EVL-I5/mu-4` the marks of a double-coded question
+    combined by intersection (a mark only one educator raised disappears); `EVL-I5/mu-5` a review accepted whose marks miss a
+    question of its item (S4 loosened to a subset)
+  - *Unit*: the view of an item with an `arm` field omits it; a review that misses, repeats or invents a question is refused; the
+    summary's counts
   - *Integration*: the view the review page is served (`serve_view`) against PostgreSQL returns only the allowed fields (the page itself,
-    a minimal authenticated form, is not built here)
+    a minimal authenticated form, is not built here); the marks and the critical findings of a batch round-trip through PostgreSQL and the
+    summary `008` reads is computed from what the database holds; a review stored before the marks existed still reads
   - *Golden*: n/a
   - *Formal*: n/a
 

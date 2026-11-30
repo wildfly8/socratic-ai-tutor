@@ -84,7 +84,7 @@ def test_review_items_hold_the_four_visible_fields_and_keep_the_hidden_ones_with
     (item,) = review_items(lessons, selected)
     assert item == ReviewItem("s-02", {
         "transcript_ref": "s-02", "target_word": "brave", "age_band": 5, "english_level": "emerging", "learner_ref": "child-b",
-        "reasons": ["low_score", "safety"], "judge_scores": {"1": 4, "3": 2}, "arm": "arm-x"})
+        "reasons": ["low_score", "safety"], "judge_scores": {"1": 4, "3": 2}, "arm": "arm-x", "questions": []})
     assert dict(project(item).fields) == {"transcript_ref": "s-02", "target_word": "brave", "age_band": 5, "english_level": "emerging"}
     assert tuple(project(item).fields) == ALLOWED_VIEW
 

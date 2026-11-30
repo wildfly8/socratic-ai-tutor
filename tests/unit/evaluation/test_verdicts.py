@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import timedelta
 
 import pytest
@@ -29,8 +30,8 @@ from tests.unit.evaluation.test_execution import (
     run_,
 )
 
-KEY = "k" * 40
-OTHER_KEY = "o" * 40
+KEY = secrets.token_hex(24)  # throwaway keys, generated for this test run
+OTHER_KEY = secrets.token_hex(24)
 LATER = NOW + timedelta(hours=2)
 
 

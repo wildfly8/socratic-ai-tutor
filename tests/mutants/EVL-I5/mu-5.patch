@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/review.py
++++ b/src/arkacademy/evaluation/domain/review.py
+@@ -140,7 +140,7 @@
+     """S4: a review marks exactly the graded questions its item names, once each, each with a level of 1 to 4 and marks from the list."""
+     if not isinstance(critical, bool) or not isinstance(questions, tuple) or not all(_question_ok(q) for q in questions):
+         return False
+-    return [q.qid for q in questions] == list(item.question_ids)
++    return {q.qid for q in questions} <= set(item.question_ids)
+ 
+ 
+ @dataclass(frozen=True)

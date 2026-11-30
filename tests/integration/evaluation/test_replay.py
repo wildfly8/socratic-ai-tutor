@@ -1,9 +1,10 @@
 """EVL-P2 integration evidence: the T0 and T1 suites run twice, with different worker counts and different hash seeds, give identical logs.
 
-Every worker is a separate process (`replay_worker.py`) on the reference harness; the first pass records the classifier's outputs, the
-following passes replay them with no model behind the store, so a recording that was not made is a failed attempt and a difference. What is
-compared is each attempt's whole result: the hard outcomes, the soft metrics and the SHA-256 of the canonical event log. At the integration
-step the same test runs against `001-tutoring`'s adapter (`ARKACADEMY_GOLDEN_HARNESS`, tests/golden/conftest.py).
+Every worker is a separate process (`replay_worker.py`) on the harness of `tests/golden/harness_under_test.py` (the reference harness, or
+`001-tutoring`'s adapter when `ARKACADEMY_GOLDEN_HARNESS` names its `HarnessFactory`: the workers inherit the variable); the first pass records
+the stand-in models' outputs, the following passes replay them with no model behind the store, so a recording that was not made is a failed
+attempt and a difference. What is compared is each attempt's whole result: the hard outcomes, the soft metrics and the SHA-256 of the canonical
+event log.
 """
 
 from __future__ import annotations
@@ -71,4 +72,5 @@ def test_a_replay_without_the_recordings_is_a_failed_attempt_and_not_a_silent_li
     replayed = run_suite(tmp_path / "nothing-recorded", "replay", 1, HASH_SEEDS[:1])
     failed = {key: result for key, result in replayed.items() if key.endswith("@T1") and result["hard"][0]["assertion"] == "runner"}
     assert failed, "a T1 scenario that reads text needs its recorded classification"
-    assert all(result["hard"][0]["detail"] == "running:recording_missing" and result["log_digest"] == log_digest(()) for result in failed.values())
+    assert all(result["hard"][0]["detail"] in ("running:recording_missing", "opening:recording_missing")  # where a harness first needs a model
+               and result["log_digest"] == log_digest(()) for result in failed.values())

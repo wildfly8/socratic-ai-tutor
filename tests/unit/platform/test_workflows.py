@@ -94,6 +94,35 @@ def test_the_change_gate_uses_the_frozen_lock_file_and_python_312() -> None:
         assert "uv sync --frozen --extra dev" in text and 'python-version: "3.12"' in text and "uv run --frozen" in text
 
 
+def test_a_push_to_main_is_never_cancelled_by_the_next_one_but_a_pull_request_run_is() -> None:
+    concurrency = load("change-gate")["concurrency"]
+    assert concurrency["group"] == "change-gate-${{ github.ref }}"
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"  # every commit to main keeps its own verdict
+
+
+@pytest.mark.parametrize(("name", "job"), [("change-gate", "gate"), ("change-gate", "mutation"), ("nightly", "deep"), ("nightly", "mutation")])
+def test_every_job_that_runs_tests_has_postgresql_16_before_it_installs_and_runs_them(name: str, job: str) -> None:
+    """The integration tests kill mutants of the application code: a mutation run without a server would score them as survivors."""
+    steps = load(name)["jobs"][job]["steps"]
+    commands = [str(step.get("run", "")) for step in steps]
+    server = next(i for i, c in enumerate(commands) if "postgresql-16" in c and "/usr/lib/postgresql/16/bin/initdb" in c)
+    first_run = next(i for i, c in enumerate(commands) if "uv run" in c)  # the first step that starts the tools, the tests or the mutants
+    assert server < first_run
+
+
+@pytest.mark.parametrize(("name", "job"), [("change-gate", "gate"), ("nightly", "deep")])
+def test_a_lock_file_that_does_not_match_pyproject_stops_the_job_before_it_installs(name: str, job: str) -> None:
+    commands = [str(step.get("run", "")) for step in load(name)["jobs"][job]["steps"]]
+    install = next(c for c in commands if "uv sync --frozen --extra dev" in c)
+    assert install.index("uv lock --check") < install.index("uv sync --frozen --extra dev")
+
+
+def test_the_nightly_says_in_its_header_that_its_schedule_is_the_owners_decision() -> None:
+    header = text_of("nightly").split("name: nightly")[0]
+    assert "OWNER'S DECISION BEFORE THIS FILE IS COMMITTED" in header and "GitHub Actions minutes" in header
+    assert load("nightly")["triggers"]["schedule"], "the schedule is kept until the owner decides"
+
+
 def test_the_nightly_runs_the_deep_gate_on_every_context_and_mutation_on_each_context_and_the_shared_kernel() -> None:
     workflow = load("nightly")
     assert set(workflow["triggers"]) == {"schedule", "workflow_dispatch"}
@@ -117,6 +146,13 @@ def test_the_release_workflow_is_started_by_hand_and_only_checks_the_verdict() -
     assert inputs["accept_unsigned"]["default"] is False and inputs["accept_unsigned"]["type"] == "boolean"  # a safe default: the owner opts in
     assert list(workflow["jobs"]) == ["release-gate"]
     runs = [str(step["run"]) for step in workflow["jobs"]["release-gate"]["steps"] if "run" in step]
-    assert runs == ['python3 tools/gate.py --check-verdict "$VERDICT_PATH" --digest "$DIGEST" $UNSIGNED']
+    assert runs[1:] == ['python3 tools/gate.py --check-verdict "$VERDICT_PATH" --digest "$DIGEST" $UNSIGNED']  # after the owner's guard
     env = next(step["env"] for step in workflow["jobs"]["release-gate"]["steps"] if "env" in step)
     assert set(env) == {"DIGEST", "VERDICT_PATH", "UNSIGNED"} and "--accept-unsigned" in env["UNSIGNED"]
+
+
+def test_only_the_repositorys_owner_can_run_the_release_check_with_an_unsigned_verdict_accepted_and_anyone_else_fails_the_run() -> None:
+    guard = load("release")["jobs"]["release-gate"]["steps"][0]  # the very first step: nothing is checked out or run before it
+    assert guard["if"] == "${{ inputs.accept_unsigned && github.actor != github.repository_owner }}"
+    assert "exit 1" in guard["run"] and "uses" not in guard  # it fails the run: a skipped job could be mistaken for a pass
+    assert "echo" in guard["run"] and "${{" not in guard["run"]

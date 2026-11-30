@@ -1,6 +1,6 @@
 # Plan: Voice
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-28 (VOX-2026-11-28 d)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (VOX-2026-11-29: `004`'s real gate and types)
 
 ## Decisions in force
 
@@ -13,6 +13,8 @@ Domain decisions VOX-D1 to VOX-D7, VOX-D10 to VOX-D14, VOX-D16 and VOX-D17 are i
 | VOX-D9 | `VoiceConnection` is a pure state machine in `voice/domain`, driven by Pipecat frame processors in `voice/application` | The invariants are proved and tested on the state machine; Pipecat stays an adapter |
 | VOX-D18 | The talk screen's connection, credential and serving. One WebSocket, to `/voice` of the origin that served the page (the address is derived from the page's location and from nothing else); `hello` first, and a new UUIDv7 connection id for every connection; a lost connection is retried after half to all of `min(10 s, 500 ms × 2ⁿ⁻¹)`, ten attempts counted since the last open, then a grown-up is asked; `fenced` and `ended` are final; the credential is read once from the address fragment, removed from the address at once and kept in memory only. The page makes no other request, keeps nothing (no storage, cache or cookie) and writes nothing to a console. The gateway serves the build (`create_app(hub, static_dir)`) with `Content-Security-Policy` (`default-src 'none'`; `script-src`, `style-src`, `img-src`, `connect-src` and `worker-src` all `'self'`: no inline script or style, no eval, no other origin), `Permissions-Policy: microphone=(self), camera=()`, `Cache-Control: no-store` for the index (`immutable` for the build's hashed assets), `nosniff` and `no-referrer` | The child's audio must not be sendable anywhere else by a link, a script or a mistake: the policy says so to the browser, the address says so to the code, and tests say so to both (`web/tests/ui/hygiene.test.ts`, `tests/integration/voice/test_static_client.py`, the end-to-end request log). The backoff's numbers and the credential's delivery are settings of the client until VOX-Q8 is answered |
 | VOX-D19 | Audio on the tablet. The microphone is requested as audio only, `{ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }`, a literal in one module (`web/src/audio/microphone.ts`; the camera is never asked for, and the vision gate's tripwire scans `web/`). An AudioWorklet (a file of the page) resamples the context's rate (44 100 or 48 000 Hz on most tablets) to 16 kHz with a Kaiser-windowed sinc filter (speech to 7 kHz passes; nothing above 9 kHz folds back at better than 46 dB, measured) and cuts frames of 20 ms. The tutor's audio is joined (a half sample carried to the next frame), made one Web Audio buffer per chunk and scheduled back to back on the audio clock after a 60 ms lead, in one queue that a flush stops at once and that says when it has played out | The gateway accepts only whole 10 ms frames of 16 kHz PCM16; a tablet's audio context runs at the device's rate; a worklet keeps capture off the page's thread; one scheduled queue is the only way to stop a sentence at once and to know when it has really ended (VOX-D17) |
+| VOX-D20 | A call to a speech vendor takes its permit from the gate, for the length of that call. The runner asks a `PermitSource` (`permit()`, an async context manager) around each recognition and around each synthesis stream and passes the token to the adapter; `GatePermits` (`adapters/family_gate.py`) gives the gate's own `GateToken` of `AudioGate.transaction()` for the block: the transaction stays open, holding the child's gate row shared, until the block ends, in a thread of its own so that the event loop never waits for a lock and a block that is cancelled (the tutor is stopped in the middle of a sentence) lets the row go. It gives up after `acquire_timeout_s` (5 s; `GateUnavailable`, nothing is sent), a permit that is never given back is let go after `max_hold_s` (15 s), and the end of a block waits at most `release_wait_s` (1 s) for the gate's transaction to end (the barge-in stops the tutor through this block, while the connection's lock is held: a database that is slow to commit must not hold the child's voice on). A refusal (`ProcessorNotPermitted`) and a gate that cannot be read (`GateUnavailable`) are `SpeechError`s: the runner counts a failed recognition or synthesis and sends nothing. The Azure adapters are built for one registry entry through a `ProcessorGuard` (the configured host and region must be the entry's: `EndpointMismatch`) and ask the token for the purpose `lesson` before any request is made (FAM-P2 S3 to S5) | A `GateToken` is bound to the transaction that read it and permits nothing once it has ended (FAM-P1 S2), so the stand-in's permit, one object for a connection, cannot be the gate's token; holding the share lock from one call to the next, or for a connection, would keep every `FOR UPDATE` writer of the gate (the lesson's close, an unsafe response) waiting for a tablet; a check followed by a request outside the transaction leaves a call in flight after the revocation (the reasoning of `010-vision` VIS-D11). The hold is the call's: a recognition is bounded by the vendor's timeouts (2 s to connect, 6 s to read) and a stream by `max_hold_s`, so a revocation waits for the calls in flight and for no longer |
+| VOX-D21 | A child's retained audio lies under the child's own prefix of the object store (`children/<child id>/audio/<session>/<connection>/<n>`: `ChildObjectStore`; the id obeys the rule of every id, which has no `/`, so no prefix begins another), and the audio's entry in `004`'s deletion manifest (`AudioPurgeTarget`, the schema `audio`, FAM-D10) removes that prefix: idempotent (`delete_prefix` says how many objects it removed, zero the second time) and refused unless the child's gate says `Deleted`, as `002`'s purge target is (a purge on the word of a message alone would destroy a child's audio; a revocation purges nothing). `AudioStore` and VOX-I3 are unchanged | FAM-D10 lists `006` audio in the manifest and SC-FAM-2 asks for every schema within seven days; the keys named a session and a connection and no child, and voice cannot find a child's sessions (they are `001`'s). The 30-day expiry of VOX-D6 is not the week. The object store itself, with its `delete_prefix`, is `009`'s and does not exist yet (`ObjectDeleter` is the port) |
 
 ## How the code realises the spec
 
@@ -22,17 +24,18 @@ src/arkacademy/voice/
 ├── domain/endpointer.py     # Endpointer: child-tuned end of speech, barge-in start, tap-to-talk (VOX-D14)
 ├── domain/recognition.py    # Recognition, Hypothesis: vendor-neutral results with the vendor's confidences (built)
 ├── domain/speech.py         # SpeakMessage, VerifiedSpeech: the only input a synthesizer accepts (built; TUT-P1)
-├── application/ports.py     # Recognizer, Synthesizer, ProcessorPermit, Vad, TabletTransport, TutoringLink, typed failures (built; PLT-D15)
+├── application/ports.py     # Recognizer, Synthesizer, PermitSource, Vad, TabletTransport, TutoringLink, ObjectStore, ObjectDeleter, typed failures; the processor and gate types are family.contracts' (built; PLT-D15, VOX-D20)
 ├── application/protocol.py  # total codecs of contracts/voice-protocol.md (tablet and tutoring messages)
 ├── application/gateway.py   # GatewayHub and TabletConnection: hello, audio, endpointing, routing, retries (VOX-D15)
 ├── application/pipeline.py  # Pipecat: transport → VAD → ASR (keyterms) → redaction (005 rules) → turn delivery; speak → TTS → transport
 ├── application/channel.py   # internal channel to 001 (voice-protocol.md)
-├── adapters/azure_speech.py # Azure AI Speech: REST short-audio recognition, REST synthesis (built; VOX-D13)
+├── adapters/azure_speech.py # Azure AI Speech: REST short-audio recognition, REST synthesis, each built for one registry entry through a ProcessorGuard (built; VOX-D13, VOX-D20)
+├── adapters/family_gate.py  # GatePermits: the PermitSource over family.contracts.AudioGate, a permit for each call (built; VOX-D20)
 ├── adapters/energy_vad.py   # an energy-based detector for development and tests (Silero comes through Pipecat or its own package)
 ├── adapters/fastapi_gateway.py  # create_app(hub, static_dir): /voice, /healthz and the talk screen's build with its policy (built; VOX-D8, VOX-D15, VOX-D18)
 ├── adapters/asr_*.py, tts_*.py   # vendor anti-corruption layers (two each until the bake-off, VOX-Q1), each with its processor entry (FAM-P2)
 ├── adapters/group_audio_kr.py    # the Korean research partner's group-audio service (PoC harness only, VOX-D11)
-└── adapters/audio_store.py  # AudioStore with GateToken (VOX-I3)
+└── adapters/audio_store.py  # AudioStore with the gate's token (VOX-I3); ChildObjectStore and AudioPurgeTarget, the audio's deletion manifest (built; VOX-D21)
 web/                         # the talk screen (T035): React and TypeScript, built with Vite, tested with Vitest
 ├── src/protocol/            # the tablet's side of voice-protocol.md: total decoders, hello and talk_button, PCM16 and frame codecs, UUIDv7, the gateway's address
 ├── src/client/              # GatewaySession: hello, reconnection and backoff, fencing, audio and button sends; the browser's environment
@@ -73,7 +76,7 @@ of FR-VOX-8; no audio or transcript in telemetry
 |---|---|---|---|---|---|
 | VOX-I1 | `connection.py` (`Speak`, `BargeIn`, `TtsDone`) | every mode × stream × queue | `mu-1`…`mu-3` | pipeline with fake synthesizer and scripted VAD | — |
 | VOX-I2 | `connection.py` (`Finalize`, `Deliver`, `Fence`) | pending queues, lost acks, fences | `mu-1`…`mu-3` | gateway + tutoring in process, two connections | — |
-| VOX-I3 | `audio_store.py` | scope changes between writes | `mu-1`…`mu-2` | revocation racing an audio write | — |
+| VOX-I3 | `audio_store.py` | scope changes between writes | `mu-1`…`mu-3` | revocation racing an audio write: a fake gate, `004`'s real gate in memory and on PostgreSQL (T022b), and through the voice gateway (`tests/integration/cross`) | — |
 
 ## Constitution check
 
@@ -88,6 +91,31 @@ of FR-VOX-8; no audio or transcript in telemetry
 
 ## As built and measurements (newest first)
 
+- **2026-11-29** (VOX-2026-11-29), `004`'s real gate and types (INTEGRATION 1, T037a, T022b, T048): `application/ports.py` has no stand-in
+  left (`ProcessorEntry`, `ProcessorPermit`, `GateToken` and `AudioGate` are `family.contracts`' own and stay importable from it; new: `PermitSource`,
+  `GateUnavailable`, `ObjectDeleter`); `adapters/family_gate.py` (new: `GatePermits`, the permit source over `AudioGate.transaction()`: a thread holds
+  the gate's transaction, and so the child's gate row shared, for the length of one call; it gives up after 5 s of waiting for the row, lets a
+  permit that is never given back go after 15 s, and the end of a block waits at most 1 s for the transaction to end); `adapters/azure_speech.py` (`AzureRecognizer` and `AzureSynthesizer` are built for one registry
+  entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request; a refusal is voice's own `ProcessorNotPermitted`
+  with the family's as its cause); `adapters/audio_store.py` (`ChildObjectStore`, `AudioPurgeTarget`, `PurgeRefused`: the audio's entry in
+  the deletion manifest); `application/runner.py` and `gateway.py` (a permit for each recognition and each synthesis stream). **571 tests** in
+  `tests/{unit,property,integration,contract}/voice` (305, 57, 166 and 43; 504 before), 20 in `tests/integration/cross` (the voice gateway
+  joined the revocation, re-consent, scope and deletion scenarios, and a vendor that moves) and the 25 end-to-end tests, which stay green on the
+  same server and rig with a permit source in place of a permit; the tests that meet the real gate run in memory and on a throwaway PostgreSQL 16
+  (skipped where it is not installed and in mutation runs); the tests marked as evidence: VOX-I1 20, VOX-I2 33, VOX-I3 26 (voice and cross).
+  `tools/run_mutants.py`: the 9 curated mutants of VOX-I1 to VOX-I3 (`VOX-I3/mu-3` added) are all KILLED, `mu-3` by the real-gate tests alone as
+  well. `mutmut` on `voice/domain` and `voice/application` (the working copy kept since the first run, resumed after a restart of the machine; the
+  26 earlier survivors were tested again): **domain 530 of 534 (99.3 %), application 965 of 987 (97.8 %)**; the survivors are those of
+  2026-11-28 b (equivalent mutants: defaults, unused values) and of the cancel-safe close of 2026-11-28 c, and none lies in this change: every mutant of
+  the two functions that take a permit (`on_end_of_speech` 33, `_play` 12) and of `_keep_audio` (19) is detected. `ruff` and `mypy` keep voice at
+  its recorded debt (9 and 30). **Measured** (a throwaway script, 60 permits, the machine busy with other work): a permit costs 0.1 ms to take in memory and 1.0 ms on a local PostgreSQL over a Unix socket (p50; p95 6.0 and 4.1 ms), 1.6 ms with its release (p95 8.4 ms), against the 250 ms of the recognition stage (FR-VOX-8); the round trips over a network to the deployment's database are to be measured with the stages' spans (T091). *Defects found by the swap, fixed, each with a test*: see the History entry of the same date (a permit that cannot be
+  one object for a connection, the contract's one-argument `ProcessorPermit`, a refusal that was not a `SpeechError`, a gate row waited for
+  without a limit, the audio's keys with no child). *Not built, and why*: the composition root's gate parts (T047, with T001: it needs `009`'s
+  container, the object store with its `delete_prefix` and the child of a session from `001` and `004`), the registry entry, the disclosure and the
+  paid tier (T037: the owner's word), and, as before, the Pipecat and Silero adapters, the internal channel's transport and the tablet tests.
+  *Reported, not changed*: `family.contracts.ProcessorPermit` declares `permits(entry)` and `ProcessorGuard.call` asks `permits(entry, purpose)`
+  (found by `010-vision`, still open in `004`); `tests/contract/family/test_voice_stand_ins.py`, which pinned the stand-ins, was rewritten to pin
+  the family's types and the audio store on the family gate (on the coordinator's word, the file being `004`'s).
 - **2026-11-28 d** (VOX-2026-11-28 d), the talk screen: `web/` (React 19.3.1, TypeScript 6.0.3, Vite 8.4.0, Vitest 5.1.2, jsdom,
   Testing Library, fast-check 4.11.0: 12 declared dependencies, 89 installed packages, every licence on the list of
   `web/tools/check-licences.mjs`), `voice/adapters/fastapi_gateway.py` (`create_app(hub, static_dir)`: the build and the page's

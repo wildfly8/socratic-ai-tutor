@@ -207,3 +207,15 @@ def test_the_draft_calendar_keeps_the_seven_days_and_the_order_of_its_steps() ->
     assert replace(rules, enrollment=DateWindow(date(2027, 1, 11), date(2027, 1, 18))).problems() == ("schedule_out_of_order",)
     assert replace(rules, immediate_post=DateWindow(date(2027, 1, 31), date(2027, 2, 2))).problems() == ("schedule_out_of_order",)
     assert replace(rules, delay_window_start=date(2027, 1, 31)).problems() == ("schedule_out_of_order",)  # the window opens after teaching
+
+
+def test_the_teaching_window_is_the_fourteen_days_that_the_return_metric_counts() -> None:
+    from dataclasses import replace
+
+    from arkacademy.outcomes.domain.schedule import TEACHING_DAYS
+
+    rules = draft_schedule()
+    assert TEACHING_DAYS == 14 and (rules.teaching.end - rules.teaching.start).days + 1 == TEACHING_DAYS
+    assert replace(rules, teaching=DateWindow(date(2027, 1, 18), date(2027, 1, 30))).problems() == ("teaching_window_length",)  # thirteen days
+    assert replace(rules, teaching=DateWindow(date(2027, 1, 17), date(2027, 1, 31))).problems() == ("teaching_window_length",)  # fifteen days
+    assert replace(rules, teaching=DateWindow(date(2027, 1, 16), date(2027, 1, 29))).problems() == ()  # fourteen days, moved

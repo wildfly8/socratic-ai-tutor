@@ -21,10 +21,11 @@ from .cost import unit_cost
 from .decision import Observation
 from .protocol import ProtocolContent
 from .rows import EndKind, EnrollmentRow, IncidentRow, LessonRow, OfferRow, ReviewRow, SnapshotTables, SurveyRow
+from .schedule import TEACHING_DAYS
 from .snapshot import Snapshot
 
 RETURN_DAYS = 3  # SC-OUT-5: lessons on at least three distinct days
-RETURN_WINDOW_DAYS = 14  # SC-OUT-5: within the first 14 days (the teaching window)
+RETURN_WINDOW_DAYS = TEACHING_DAYS  # SC-OUT-5: within the first 14 days, the teaching window (OUT-D18); the lock keeps the window that long
 RESUME_WITHIN = 7  # SC-OUT-2b (days; the rows carry the flag)
 COUNTED_AGAINST_COMPLETION = (EndKind.CHILD_STOPPED, EndKind.TIME_BUDGET, EndKind.ABANDONED)
 

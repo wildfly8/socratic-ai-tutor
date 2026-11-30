@@ -17,8 +17,14 @@ description: "Tasks of the family and consent context"
   purposes, data categories and retention (FR-FAM-8, FR-FAM-9); blocked on FAM-Q3 (counsel confirms FAM-D5's method and the
   disclosure of FAM-Q4) and on FAM-Q6; the flow, the offer, the notice-version check and the port with its fake are built
   (T031a)
-- [ ] T036 Parent-portal screens in `web/` (account, consent, child profile, limits, start and stop, safety acknowledgement,
-  deletion) and the guardians' authentication that issues the id the services take
+- [ ] T036d What the parent portal still needs from outside it (T036a to T036c are built, in Done): the real guardian
+  authentication behind `GuardianAuthenticator` (FAM-Q9), the owner's wording of the consent texts and the AI notice in place of the
+  drafts in `PortalTextCatalog` (FAM-Q3, FAM-Q6: until then a production profile refuses to start, FAM-D22), the retention of each
+  processor entry on the consent screen (FR-FAM-8: the registry has no such field yet, FAM-D8, FAM-Q3), `001`'s `LessonStarter` and
+  the tablet's link to the lesson that a guardian started (FAM-Q10), a native reader's review of the screens' Korean (FAM-Q11), the
+  three service methods that `http_portal_services.py` holds as Protocols (FAM-D23) moved into `family.application` if the context's
+  owner wants them there, and a key for the CSRF tokens from the platform's secrets when the service runs in more than one process
+  (FAM-D21)
 
 ### Phase 5: Beyond this environment
 
@@ -40,6 +46,13 @@ description: "Tasks of the family and consent context"
 
 - [ ] T048 The relay's and the audits' roles (FAM-Q8): ask `009-platform` whether the registry (`domain/roles.py`) gets a role for the
   outbox relay and one for the nightly audits, so that `family.outbox` can be scoped and T090's readers need no broader role · `009-platform`
+- [ ] T049 Narrow what the notifier reads of `children` (FAM-D18): `HouseholdService.contacts_for` loads the household through
+  `HouseholdRows.get`, which reads the children's profiles (nickname, age band, interests) that a guardian's contact needs none of, so
+  the notifier's grant on `children` is table-wide and it keeps one on `households`; a `HouseholdRows.guardians_of_child` read (one join of
+  `children` to `guardians`) would let the grants be `children (child_id, household_id)` and `guardians`, and `households` go. The
+  platform's `tests/integration/platform/test_learner_isolation.py` asserts that the notifier reads `family.households` and
+  `family.children`, so that test changes with it; application code, so the mutation run of `family` goes with it · `004-family`, with
+  `009-platform` for that test
 
 ### Final phase
 
@@ -50,9 +63,29 @@ description: "Tasks of the family and consent context"
 
 ## Done
 
+- [x] T036a The parent portal's API (FAM-2026-11-29 b, FAM-D19 to FAM-D26): `adapters/http_portal.py` (`create_portal_app`, the
+  configuration check that refuses a production profile), `http_portal_auth.py` (`GuardianAuthenticator` and its fake),
+  `http_portal_models.py` (closed bodies, the nickname rules), `http_portal_routes.py` (children, consent, limit, lesson, safety
+  acknowledgement, deletion, progress), `http_portal_security.py` (the guards), `http_portal_services.py` (the three Protocols the
+  services lack, and the plain states), `http_portal_texts.py` (the legal texts, every one a draft); tests first, 476 unit tests
+  (`tests/unit/family/test_portal_*.py`) and 44 integration tests on memory and PostgreSQL (`tests/integration/family/test_portal_flows.py`)
+- [x] T036b The parent portal's screens in `web/` (`portal.html`, `src/portal/`; a second Vite entry of the talk screen's package, React and
+  plain CSS): sign-in, household, child profile (create and edit), consent with the disclosure, the childs assent and the draft markers,
+  daily limit, start and stop, safety acknowledgement, deletion with a typed confirmation, progress (words met, recalled and mastered with
+  their days, lessons, minutes); Korean first and English second from one typed message catalog, no string in a component; a phone first
+  stylesheet; `tests/e2e/portal_server.py` serves it with synthetic data for trying it by hand
+- [ ] T036c The parent portal's evidence: API tests (T036a), vitest (`web/tests/portal/`), the Playwright end-to-end test
+  (`tests/e2e/test_portal.py`), hand-made mutants of the web logic and of the guards (in progress: the counts and the mutant results are
+  added to plan.md when the work ends)
+
 - [x] T047 Row-level security on the ten child-data tables the platform's lint listed as known gaps, and on `households`
-  (FAM-D18, FAM-2026-11-29): the policies and grants in `0001_family.sql` (amended in place: it had been applied to no database but throwaway ones), tests for what could be (`tests/integration/family/test_postgres_rls.py`:
-  probes as a login that is no superuser, twelve mutants of the migration; `test_rls_services.py`: the services and repositories under
+  (FAM-D18, FAM-2026-11-29, completed by FAM-2026-11-29 c): the policies and grants in `0001_family.sql` (amended in place, twice: it had been
+  applied to no database but throwaway ones), tests for what could be (`tests/integration/family/test_postgres_rls.py`: ten probes as a
+  login that is no superuser (the lint, what each scope sees, a session that never served a scope, a setting that was reset, membership,
+  writes, the gate's lock modes, every privilege and column grant against a written contract, the cross-child roles, the owner under
+  `FORCE`), twenty-one hand-written mutants of the migration and the migration under database defaults that open every table to PUBLIC;
+  `test_postgres_rls_sweep.py` with `rls_sweep.py`: the 255 mutants that the migration's own text offers, all caught
+  (`FAMILY_RLS_SWEEP=all`; one of each kind, 20, by default); `test_rls_services.py`: the services and repositories under
   the real role; `tests/unit/family/test_identity.py`: the scope and the role of every transaction), `application/identity.py`,
   `Database.begin(…, scope, role)`, reads inside the transaction, `has_child`, `remove_child`, `consent_of`, the re-consent scan and the
   purge split into a cross-child read and per-child writes, and the PostgreSQL integration suite run as the application's login; the

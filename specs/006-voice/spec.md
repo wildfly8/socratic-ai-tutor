@@ -1,6 +1,6 @@
 # Context: Voice
 
-**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-28 (VOX-2026-11-28 d: the talk screen; c: a close that can be cancelled; b: the gateway core; Azure AI Speech wired first)
+**Spec**: `specs/006-voice` · **Code**: VOX · **Kind**: bounded context (generic) · **Status**: Draft · **Last amended**: 2026-11-29 (VOX-2026-11-29: `004`'s real gate and types, a permit for each call, the audio in the deletion manifest; 2026-11-28 d: the talk screen; c: a close that can be cancelled; b: the gateway core; Azure AI Speech wired first)
 
 ## 1. Boundary
 
@@ -42,16 +42,16 @@
 | Other context | Relation | Through |
 |---|---|---|
 | `001-tutoring` | Partnership on the turn protocol: this context supplies final transcripts and connection events, `001` supplies speak messages and fencing | [contracts/voice-protocol.md](./contracts/voice-protocol.md) |
-| `004-family` | Customer of the `audio` scope check for every audio write | `family.contracts.ChildGate` |
+| `004-family` | Customer of the `audio` scope check for every audio write, and of the child gate's token for every call to a speech vendor (a permit for each call, VOX-D20; each adapter built for one registry entry, FAM-P2); supplier of the audio's entry in the deletion manifest (FAM-D10, FR-VOX-12) | `family.contracts` (`AudioGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `PurgeTarget`) |
 | `005-safety` | Customer of the deterministic redaction rules | `safety.contracts.Redaction` |
 | `007-evaluation` | Upstream: the voice tier T3 drives the gateway with synthetic child voices | [contracts/voice-protocol.md](./contracts/voice-protocol.md) |
 | `009-platform` | Customer of deploy, secrets (speech credentials live only here), telemetry | `platform.telemetry` |
 | Speech vendors (outside) | Anti-corruption layers for recognition and synthesis; each a processor of the registry (FAM-P2); Azure AI Speech in Korea Central wired first (VOX-D13) | `voice.adapters.azure_speech`, `voice.adapters.asr_*`, `voice.adapters.tts_*` |
 | Korean research partner (outside) | Anti-corruption layer for group-audio processing, used only by the PoC harness on consented recordings (VOX-D11); a candidate in the single-child recognition bake-off if it offers one; no partner with a published API identified yet (VOX-Q5) | `voice.adapters.group_audio_kr` (PoC), `voice.adapters.asr_kr` (candidate) |
 
-## 3. Current model (as of 2026-11-28)
+## 3. Current model (as of 2026-11-29)
 
-Proposed. Built (VOX-2026-11-28): the `VoiceConnection` aggregate with the evidence of VOX-I1 to VOX-I3, the connection
+Proposed. Since VOX-2026-11-29 (INTEGRATION 1) the processor and gate types are `004`'s own (`family.contracts`: `ProcessorEntry`, `ProcessorPermit`, `GateToken`, `AudioGate`; the stand-ins of `application/ports.py` are gone): every call to a speech vendor takes a permit from the child's gate for the length of that call (`PermitSource`, `adapters/family_gate.py`'s `GatePermits`; VOX-D20), the Azure adapters are built for one registry entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request is made, VOX-I3 is tested against the real gate on PostgreSQL (T022b), and a child's retained audio lies under the child's own prefix and is removed by the audio's entry in the deletion manifest (FR-VOX-12, VOX-D21; the gateway's composition root, which registers it, is T047). Built (VOX-2026-11-28): the `VoiceConnection` aggregate with the evidence of VOX-I1 to VOX-I3, the connection
 runner that performs its effects, the audio store, the Azure AI Speech adapters (VOX-D13), and the gateway core without a
 framework (VOX-D15): the endpointer (VOX-D14), the wire codecs, the hub that authenticates, opens, routes, retries and
 fences, a development detector, and the FastAPI WebSocket endpoint. Built (VOX-2026-11-28 d): the talk screen in `web/`
@@ -127,6 +127,10 @@ and checked for every sequence of events by a model of its effects (plan, "As bu
   part of the pilot build, and a classroom mode would be a new amendment with its own invariants (VOX-D11).
 - **FR-VOX-11**: audio and transcripts go only to recognition and synthesis processors disclosed in the guardian's consent
   (`004` FAM-P2); a vendor processing in Korea is preferred at equal measured quality (VOX-D3).
+- **FR-VOX-12**: a deleted child's retained audio is removed with the rest of the child's data: every object is written under the
+  child's own prefix, and the audio's entry in the deletion manifest of `004`'s purge job removes that prefix, idempotently and
+  only when the child's gate says `Deleted` (`004` FR-FAM-7, FAM-D10; SC-FAM-2); a deleted child's audio is not kept again, because
+  the gate refuses the write (VOX-I3) (VOX-D21).
 
 ### Aggregates and invariants
 
@@ -157,7 +161,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | VOX-D16 | The talk screen has nine phases (idle, connecting, listening, thinking, speaking, offline, blocked, fenced, ended). The microphone is acquired only when the gateway has answered (its first `state`) and is open exactly in the three live phases: never before the child's tap and the gateway's answer, while offline, after a fence or the end, when the microphone is refused, or while the page is in the background (the lesson stops, and the child taps to come back). The indicator shows exactly this. Tap to talk is a hold-to-talk button: `talk_button` down on the press, up on the release, and up again if the pointer is cancelled or lost or the focus goes; it is there in the live phases. A fenced or ended screen is final | The microphone is the child's most sensitive input (constitution I): it opens when the lesson is live and for no longer, and what the screen says about it is what the browser does. The screen is reduced to states that a five-year-old and a grown-up can read from pictures. A fenced tablet that came back would fence the other in turn |
 | VOX-D17 | Turn-taking on the tablet. The gateway decides the turns (VOX-D14); the tablet decides what its speaker and microphone do. It streams the microphone continuously while live, so that the gateway can hear a barge-in. The gateway says `listening` both when it has stopped the tutor because the child spoke and when it has finished sending the sentence, and a streaming vendor sends faster than real time, so the tablet may still hold seconds of audio: it tells the two apart by hearing the child itself (loudness and a minimum stretch, `web/src/audio/voice.ts`) and by the button. `listening` or `thinking` with audio queued, and the child's voice heard since the sentence began and within a second of the gateway's word, or the button held, is a barge-in: the queue is stopped on the spot. Otherwise it is the natural end: the sentence is played out, the screen keeps speaking, and the microphone's frames are replaced by silence of the same length until the audio has played out, so that the tutor's own voice cannot reach recognition (VOX-I1 at the tablet's edge); a child who speaks over that tail stops it. The button is immediate and explicit: it stops the audio, tells the gateway, and drops the audio already on its way. The tablet never stops the tutor on its own detection alone while the gateway says the tutor is speaking | Flushing at every `listening` would cut every sentence that a fast vendor sends (Azure streams faster than real time); playing out always would leave the tutor talking after the child interrupts (scenario 2); stopping on the tablet's own detection would let a cough or an echo cut a sentence that the gateway believes is being heard, and the two would disagree; the one signal that is certain, a press, is used at once. The latency of a barge-in by voice is the gateway's (VOX-D14: 300 ms of speech); a faster stop needs a message that the contract does not have (T041) |
 
-Technical decisions VOX-D8, VOX-D9, VOX-D15, VOX-D18 and VOX-D19 are in [plan.md](./plan.md).
+Technical decisions VOX-D8, VOX-D9, VOX-D15, VOX-D18, VOX-D19, VOX-D20 and VOX-D21 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
@@ -173,6 +177,11 @@ Technical decisions VOX-D8, VOX-D9, VOX-D15, VOX-D18 and VOX-D19 are in [plan.md
 
 ## 4. Open questions and pending owner decisions
 
+- **VOX-Q10**: the object store of the retained audio (`009`, with PLT-Q1's hosting): the provider and region, encryption at rest, the
+  30-day expiry of VOX-D6, and deletion by prefix within the week that SC-FAM-2 asks for (VOX-D21: `ObjectDeleter.delete_prefix`) · owner,
+  with `009` · blocks audio retention in the pilot (T047), not the build. Safe default, which needs no store: the `audio` scope is off
+  unless a guardian grants it (`004`), a connection without it gets the null store, and no store exists to write to until `009`
+  builds one.
 - **VOX-Q8**: how the talk screen gets its session credential and renews it: the API's start or resume (`001`, `004`) mints it,
   and the tablet must be handed it without a request to another origin (its policy allows none) · owner, with `001` and `004` ·
   blocks the launch of the screen, not its build. Safe default, a setting of the client: the credential arrives once in the
@@ -210,6 +219,32 @@ Technical decisions VOX-D8, VOX-D9, VOX-D15, VOX-D18 and VOX-D19 are in [plan.md
 
 ## 5. History (newest first)
 
+- **2026-11-29** · VOX-2026-11-29 `004`'s real gate and types · INTEGRATION 1, the coordinating session's brief (no new owner decision; no
+  invariant weakened; `specs/004-family/contracts/gate-port.md`, "Replacing the stand-ins") · the stand-ins `ProcessorEntry`,
+  `ProcessorPermit`, `GateToken` and `AudioGate` of `application/ports.py` are replaced by `family.contracts`' own (the names stay
+  importable from the ports); voice keeps its typed failures (`ProcessorNotPermitted` and the new `GateUnavailable` are `SpeechError`s,
+  which the runner handles like any failure of the vendor); VOX-D20 (a permit for each call, held for the length of that call: the
+  token is the gate's, bound to a transaction that holds the child's gate row shared, so a revocation waits for the call and the call
+  after it is refused; `PermitSource` replaces the per-connection `permit_for` permit) and the Azure adapters built for one registry
+  entry through a `ProcessorGuard` (`EndpointMismatch` when the configuration is not the entry's, the purpose `lesson` asked of the
+  token before any request, FAM-P2 S3 to S5); VOX-D21 and FR-VOX-12 (the audio under the child's prefix and its entry in the deletion
+  manifest: FAM-D10 lists `006` audio and voice had no manifest); T022b done (VOX-I3 against the real gate in memory and on
+  PostgreSQL) and a third curated mutant of VOX-I3 (the object written after the gate's transaction); the cross-context scenarios
+  (revocation, re-consent, deletion: `tests/integration/cross`) run the real hub, the real Azure adapters over a recording vendor and the
+  real gate; T037 split (the gate token and the guard are T037a, done; the registry entry, the disclosure and the paid tier stay), T047 added;
+  VOX-Q10 (the object store of the retained audio, with `009`); `tests/contract/family/test_voice_stand_ins.py`, which pinned the stand-ins, now pins the
+  family's types and the audio store on the family gate (rewritten on the coordinating session's word: the file is `004`'s).
+  *Defects found by the swap, fixed, each with a test*: (1) a permit that the hub took once for a connection (`permit_for`) cannot be
+  the gate's token, which is bound to its transaction and permits nothing once it has ended (FAM-P1 S2): a connection-long permit would
+  have refused every call, or held the gate row for the whole lesson (VOX-D20); (2) `ProcessorGuard.call` asks `token.permits(entry,
+  purpose)` with two arguments, which the family's one-argument `ProcessorPermit` protocol does not declare (found by `010-vision`,
+  still open in `004`'s contract): the fakes of the Azure contract tests became real tokens; (3) the family's refusal
+  (`ProcessorNotPermitted`) is an `Exception`, not a `SpeechError`: the adapters translate it, so that a refused call is one more
+  failure of the vendor to the runner; (4) `AudioGate.transaction()` waits for the gate row without a limit, so a permit would wait
+  for ever for a gate that a guardian's change holds: `GatePermits` gives up after `acquire_timeout_s` (`GateUnavailable`, nothing is
+  sent) and the thread that went on waiting lets the row go the moment it gets it; (5) the audio's keys named a session and a
+  connection and no child, so a deletion could not have found a child's audio (FR-VOX-12), found by writing the deletion scenario ·
+  implemented (the swap, the real-gate evidence and the manifest's entry; the composition root that wires them is T047)
 - **2026-11-28** · VOX-2026-11-28 d the talk screen · owner's brief for T035 (the web client that a five-year-old uses on a
   tablet browser, in TypeScript and React) · `web/`: the protocol layer (total decoders and the frame codec, tested against the
   bytes that the Python codecs generate), the reconnecting session with fencing, the audio chain (capture with the browser's echo

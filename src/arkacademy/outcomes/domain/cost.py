@@ -31,7 +31,7 @@ class UnitCost:
     active_learner_months: int
     completed_lessons: int
     per_learner_month_micro_usd: Fraction
-    per_completed_lesson_micro_usd: Fraction | None
+    per_completed_lesson_micro_usd: Fraction  # there is one whenever there is an active learner-month: that is a completed lesson
     share_of_price: Fraction  # the cost per active learner-month as a share of the target monthly price
 
 
@@ -55,5 +55,5 @@ def unit_cost(
     completed = sum(1 for row in rows if row.end_kind is EndKind.COMPLETED)
     per_month = Fraction(attributable, months)
     return UnitCost(attributable, everything - attributable, months, completed, per_month,
-                    Fraction(attributable, completed) if completed else None,
+                    Fraction(attributable, completed),
                     per_month / (target_monthly_price_cents * MICRO_USD_PER_CENT))

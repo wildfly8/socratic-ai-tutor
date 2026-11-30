@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
+from arkacademy.platform.application.deadletters import DeadLetter
 from arkacademy.platform.application.relay import HandlerState
 from arkacademy.platform.application.telemetry import Record
 from arkacademy.platform.contracts.outbox import OutboxRow
@@ -220,3 +221,34 @@ class MemoryRelayStore:
                 row.done = True
         finally:
             self._locked.discard((name, row.id))
+
+
+class MemoryDeadLetters:
+    """The dead letters over the relay's in-memory store, reading and putting back as PostgreSQL's do (`adapters.pg_deadletters`): what is
+    dead now is a delivery whose state is `dead`, shown with its latest burial; putting it back makes it pending and due with one attempt,
+    and opens the context's row again."""
+
+    BURIED_AT = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
+
+    def __init__(self, relay: MemoryRelayStore) -> None:
+        self._relay = relay
+        self.requeued: list[tuple[int, datetime]] = []
+
+    async def dead(self, source: str | None) -> list[DeadLetter]:
+        latest: dict[tuple[str, str, str], DeadLetter] = {}
+        for number, (src, row_id, handler, topic, attempts, code) in enumerate(self._relay.dead_letters, 1):
+            state = self._relay.states.get((src, row_id, handler))
+            if state is not None and state.status == "dead" and (source is None or src == source):
+                latest[(src, row_id, handler)] = DeadLetter(number, src, row_id, handler, topic, attempts, code or "unknown", self.BURIED_AT)
+        return sorted(latest.values(), key=lambda letter: letter.id)
+
+    async def requeue(self, letter: DeadLetter, now: datetime) -> bool:
+        key = (letter.source, letter.row_id, letter.handler)
+        row = next((r for r in self._relay.tables.get(letter.source, []) if str(r.id) == letter.row_id), None)
+        state = self._relay.states.get(key)
+        if row is None or state is None or state.status != "dead":
+            return False
+        self._relay.states[key] = HandlerState("pending", 1, now)
+        row.done = False
+        self.requeued.append((letter.id, now))
+        return True

@@ -4,7 +4,8 @@ The lesson aggregate of specs/001-tutoring (data-model.md): `LessonSession` is e
 
 - `decide(state, command) -> events | Rejection` and `evolve(state, event) -> state` (`session`), `rehydrate(events)`.
 - The commands (`commands`) and events (`events`); the state (`state`); the frozen plan and WF1 to WF5 (`plan`).
-- The envelope `allowed(s)`, `forbidden(s, move)` and the policy (`envelope`); `resume(s)` and `next_step(s)` (`resume`).
+- The envelope `allowed(s)`, `forbidden(s, move)`, the policy and the plan's `fallback_for(s, move)` (`envelope`); `resume(s)` and
+  `next_step(s)` (`resume`).
 
 Nothing here reads a clock, draws an id or does I/O: time, ids, verdicts, revoked policies and the gap of a resume arrive as
 fields of the commands, and the repository and the turn graph live in `application` and `adapters`.
@@ -20,7 +21,7 @@ from .commands import (
     ResumeSession,
     StartSession,
 )
-from .envelope import Choice, allowed, forbidden, policy
+from .envelope import Choice, allowed, fallback_for, forbidden, policy
 from .events import (
     EVENT_TYPES,
     Event,
@@ -104,6 +105,7 @@ __all__ = [
     "allowed",
     "decide",
     "evolve",
+    "fallback_for",
     "forbidden",
     "next_step",
     "policy",

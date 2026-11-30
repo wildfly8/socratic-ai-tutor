@@ -9,14 +9,14 @@ resumes from them, and what the turn graph used must equal `resume(rehydrate(sto
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import StrEnum
 
-from .envelope import budget_spent, choose, envelope
+from .envelope import budget_spent, choose, reaction
 from .events import QuestionResolved
 from .plan import STEP_MOVE
 from .state import LessonSession, Prompt, Response
-from .values import MoveType, ObjectiveId, PhaseKind, Status
+from .values import MoveType, ObjectiveId, PhaseKind
 
 
 class NextKind(StrEnum):
@@ -66,9 +66,7 @@ def next_step(s: LessonSession) -> Next | None:
     if s.phase.awaiting:
         return Next(NextKind.REASK, prompt=s.last_prompt)
     if s.phase.kind is PhaseKind.RESPONDED:
-        probe = replace(s, status=Status.ACTIVE, reengage=False)
-        choice = choose(probe, *envelope(probe))
-        return Next(NextKind.REACT, choice.move) if choice is not None else None
+        return Next(NextKind.REACT, choose(s, *reaction(s)).move)
     if s.cursor == s.m:
         return Next(NextKind.WRAP_UP, MoveType.WRAP_UP)
     return Next(NextKind.PRESENT, STEP_MOVE[s.plan.steps[s.cursor].kind], s.cursor)

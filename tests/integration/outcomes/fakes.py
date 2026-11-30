@@ -81,6 +81,7 @@ class FakeTutoring:
 
     # the session index (LessonIndex)
     async def sessions(self, tx: OutcomesTransaction, child_id: str, since: datetime) -> Sequence[SessionFact]:
+        assert tx is not None and hasattr(tx, "read"), "`001`'s session index is read in the caller's transaction (OUT-I4 S3)"
         return tuple(lesson.fact for lesson in self.lessons.values() if lesson.child_id == child_id
                      and (lesson.fact.closed_at is None or lesson.fact.closed_at >= since))
 
@@ -157,14 +158,18 @@ class FakeAssets:
         self.usage = "assessment"
         self.describe = True
         self.version_shift = 0
+        self.newer_versions = 0  # how many later published versions of every item `003` also returns (its reader gives one entry per item version)
 
     def assessment_assets(self, word_set: str) -> list[AssessmentAssets]:
         entries = []
         for item_id, version in self.by_set[word_set]:
-            for n in range(self.sets_per_word):
-                choices = tuple(picture(f"{item_id}-s{n}-p{k}", self.usage) for k in range(4))
-                prompt = f"What do we call it when someone shows the quality of {item_id}? Describe {n}." if self.describe and n == 0 else None
-                entries.append(AssessmentAssets(ItemRef(item_id, version + self.version_shift), word_set, choices, choices[1].asset_id, prompt))
+            for later in range(self.newer_versions + 1):  # the pinned version first, then the versions published after it
+                shown = version + self.version_shift + later
+                for n in range(self.sets_per_word):
+                    stem = f"{item_id}-s{n}" if later == 0 else f"{item_id}-v{shown}-s{n}"
+                    choices = tuple(picture(f"{stem}-p{k}", self.usage) for k in range(4))
+                    prompt = f"What do we call it when someone shows the quality of {item_id}? Describe {n}." if self.describe and n == 0 else None
+                    entries.append(AssessmentAssets(ItemRef(item_id, shown), word_set, choices, choices[1].asset_id, prompt))
         return entries
 
     def items(self, refs: Sequence[ItemRef]) -> list[PublishedItem]:

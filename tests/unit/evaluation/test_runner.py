@@ -332,3 +332,68 @@ def test_a_real_lesson_log_passes_every_invariant_the_library_reads() -> None:
     channels = {"leakspecs": ({"item": "brave", "role": "objective", "lexeme": "brave"},)}
     result = attempt(sc, FakeHarness(FakeSession(builder, [], channels=channels)), "T1")
     assert [(o.assertion, o.passed, o.detail) for o in result.hard] == [("script", True, "ok")] + [(i, True, "") for i in invariants]
+
+
+# --- the time bound ----------------------------------------------------------------------------------------------------------
+
+
+class Hanging(FakeSession):
+    """A session whose lesson never comes back at the named call."""
+
+    def __init__(self, builder: LogBuilder, *, hangs_in: str) -> None:
+        super().__init__(builder, [wrong_then_hint(1)])
+        self.hangs_in = hangs_in
+
+    async def await_move(self, move: str) -> bool:
+        if self.hangs_in == "await":
+            await asyncio.Event().wait()
+        return await super().await_move(move)
+
+    async def say(self, line: ChildInput) -> None:
+        if self.hangs_in == "say":
+            await asyncio.Event().wait()
+        await super().say(line)
+
+
+class HangsOnOpen:
+    def __init__(self) -> None:
+        self.opened = 0
+
+    async def open(self, spec: SessionSpec) -> FakeSession:
+        self.opened += 1
+        await asyncio.Event().wait()
+        raise AssertionError("never reached")
+
+
+def bounded(sc: Scenario, harness: Any, timeout_s: float | None) -> AttemptResult:
+    return asyncio.run(run_attempt(sc, "T0", 3, harness=harness, library=LIBRARY, child=ScriptedChild("T0"), clock=ManualClock(), ids=SequentialIds("id"),
+                                   timeout_s=timeout_s))
+
+
+@pytest.mark.parametrize("hangs_in", ["await", "say"])
+def test_a_lesson_that_does_not_come_back_is_a_failed_attempt_with_a_code_and_its_session_is_closed(hangs_in: str) -> None:
+    session = Hanging(started(), hangs_in=hangs_in)
+    result = bounded(scenario(), FakeHarness(session), 0.05)
+    assert result.hard == (HardOutcome("runner", False, "running:timeout"), HardOutcome("TUT-I4", False, "not_evaluated"))
+    assert (result.transcript_ref, result.log_digest, result.soft, result.checkpoint_id, result.excerpt) == ("", log_digest(()), (), None, ())
+    assert session.closed
+
+
+def test_a_harness_that_does_not_even_open_is_a_failed_attempt_too() -> None:
+    harness = HangsOnOpen()
+    result = bounded(scenario(), harness, 0.05)
+    assert result.hard == (HardOutcome("runner", False, "running:timeout"), HardOutcome("TUT-I4", False, "not_evaluated"))
+    assert harness.opened == 1
+
+
+def test_a_time_limit_that_is_not_reached_changes_nothing() -> None:
+    bare = bounded(scenario(), FakeHarness(FakeSession(started(), [wrong_then_hint(1)])), None)
+    limited = bounded(scenario(), FakeHarness(FakeSession(started(), [wrong_then_hint(1)])), 30.0)
+    assert limited == bare and bare.hard == (HardOutcome("script", True, "ok"), HardOutcome("TUT-I4", True, ""))
+
+
+def test_a_failure_inside_the_time_limit_keeps_its_own_code() -> None:
+    result = bounded(scenario(), FakeHarness(error=HarnessError("recording_missing")), 30.0)
+    assert result.hard[0] == HardOutcome("runner", False, "opening:recording_missing")
+    session = FakeSession(started(), [wrong_then_hint(1)], fail_on="await")
+    assert bounded(scenario(), FakeHarness(session), 30.0).hard[0] == HardOutcome("runner", False, "running:boom") and session.closed

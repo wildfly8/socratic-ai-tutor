@@ -44,13 +44,16 @@ async def migrated(database: Any) -> asyncpg.Connection:
     return connection
 
 
-async def migrated_with(database: Any, family_sql: dict[int, str]) -> asyncpg.Connection:
+async def migrated_with(database: Any, family_sql: dict[int, str], *, before: str = "") -> asyncpg.Connection:
     """The same, but with the text of some family migrations replaced (`family_sql`: version -> SQL) and applied as plain scripts,
     which is how the mutants of the schema are made: the migrator would refuse most of them, and what is under test is the
-    tests' own verdict on the schema they leave."""
+    tests' own verdict on the schema they leave. `before` is a script run after the roles exist and before any migration: the state
+    of a database that the migration did not make (default privileges that open every new table to PUBLIC, say)."""
     connection = await database.connect()
     store = PgMigrationStore(connection)
     await ensure_roles(store)
+    if before:
+        await connection.execute(before)
     for file in family_files():
         sql = family_sql.get(file.version, file.sql) if file.context == "family" else file.sql
         await connection.execute(sql)

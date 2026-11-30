@@ -9,6 +9,7 @@ from fractions import Fraction as F
 
 from arkacademy.outcomes.domain import cost as C
 from arkacademy.outcomes.domain import metrics as M
+from arkacademy.outcomes.domain import protocol as P
 from arkacademy.outcomes.domain.decision import Observation
 from arkacademy.outcomes.domain.rows import (
     CostRow,
@@ -170,6 +171,7 @@ def test_compute_gives_every_endpoint_but_the_learning_ones_from_the_snapshot() 
     numbers = M.compute(snapshot, CONTENT)
     assert set(numbers) == {"SC-OUT-1", "SC-OUT-2a", "SC-OUT-2b", "SC-OUT-3a", "SC-OUT-3b", "SC-OUT-3c1", "SC-OUT-3c2", "SC-OUT-5", "SC-OUT-5b", "SC-OUT-6a",
                             "SC-OUT-6b", "SC-OUT-6c", "SC-OUT-7", "SC-OUT-8", "SC-OUT-9", "SC-OUT-10", "SC-OUT-11", "SC-OUT-11b"}
+    assert set(P.RULE_ENDPOINTS) <= set(numbers)  # the metrics measure every endpoint that the rule judges (and the analysis the learning one)
     value = {key: found.value for key, found in numbers.items()}
     assert (value["SC-OUT-1"], value["SC-OUT-3a"], value["SC-OUT-3b"], value["SC-OUT-3c1"], value["SC-OUT-3c2"]) == (F(4, 5), F(1), F(9, 10), F(1, 20), F(0))
     assert (value["SC-OUT-5"], value["SC-OUT-5b"], value["SC-OUT-6a"], value["SC-OUT-6b"], value["SC-OUT-6c"]) == (F(1, 2), F(1), F(5), F(1), F(100))
@@ -229,3 +231,9 @@ def test_the_ceiling_of_fifteen_percent_of_the_target_price_is_about_nineteen_do
     assert C.MICRO_USD_PER_CENT == 10_000 and C.MONTH_DAYS == 30
     ceiling = F(3, 20) * 12_500 * C.MICRO_USD_PER_CENT  # micro-dollars a learner-month at the draft's thresholds
     assert ceiling == 18_750_000  # $18.75, "about $19" (OUT-D13)
+
+
+def test_the_return_window_is_the_teaching_window_that_the_lock_keeps_at_fourteen_days() -> None:
+    from arkacademy.outcomes.domain.schedule import TEACHING_DAYS
+
+    assert M.RETURN_WINDOW_DAYS == TEACHING_DAYS == 14 and M.RETURN_DAYS == 3

@@ -97,10 +97,32 @@ def test_the_invariants_of_a_context_are_the_directories_of_its_curated_mutants(
     assert gate.invariants_of({"family"}, tmp_path) == [] and gate.invariants_of({"platform"}, tmp_path / "nowhere") == []
 
 
-def test_mutation_is_measured_on_contexts_that_have_a_domain_package(tmp_path: Path) -> None:
+def test_mutation_is_measured_on_contexts_that_have_a_domain_package_and_on_the_shared_kernel(tmp_path: Path) -> None:
     (tmp_path / "src" / "arkacademy" / "platform" / "domain").mkdir(parents=True)
     (tmp_path / "src" / "arkacademy" / "vision").mkdir(parents=True)
     assert gate.built({"platform", "vision", "voice"}, tmp_path) == ["platform"]
+    assert gate.built({"platform", "shared"}, tmp_path) == ["platform"]  # the kernel is not there
+    (tmp_path / "src" / "arkacademy" / "shared").mkdir(parents=True)
+    assert gate.built({"platform", "shared", "vision"}, tmp_path) == ["platform", "shared"]  # a kernel has no layers: it is itself the package
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (["src/arkacademy/platform/domain/telemetry.py", "src/arkacademy/family/application/gate_service.py"], {"platform", "family"}),
+        (["tests/unit/platform/test_x.py", "tests/property/voice/y.py", "tests/contract/family/z.py", "tests/integration/safety/w.py"],
+         {"platform", "voice", "family", "safety"}),
+        (["src/arkacademy/shared/clock.py", "tests/unit/shared/test_kernel.py"], {"shared"}),
+        # what no mutant of a package is judged by: specs, curated mutants, fixtures, golden scenarios, the tools and the shared settings
+        (["specs/009-platform/spec.md", "tests/mutants/PLT-P1/mu-1.patch", "tests/fixtures/family/pg.py", "tests/golden/logs.py",
+          "tests/architecture/test_import_contracts.py", "tests/conftest.py", "tools/gate.py", "pyproject.toml", ".importlinter",
+          ".github/workflows/nightly.yml", "web/src/app.tsx", "README.md"], set()),
+        (["src/arkacademy/shiny/x.py", "tests/unit/shiny/test_x.py", "tests/unit/test_loose.py", "src/arkacademy/__init__.py"], set()),
+        ([], set()),
+    ],
+)
+def test_mutation_is_measured_on_the_packages_whose_own_code_or_tests_changed(files: list[str], expected: set[str]) -> None:
+    assert gate.mutation_targets(files) == expected
 
 
 def test_changes_are_read_from_git_against_the_merge_base_and_include_untracked_files(tmp_path: Path) -> None:
@@ -239,6 +261,9 @@ def test_the_tests_step_fails_when_integration_tests_were_skipped_for_want_of_po
     assert make_gate(Fake({"pytest": done(0, text)}), allow_skips=True).tests().ok
     other = f"SKIPPED [2] tests/contract/platform/test_anthropic_live.py:23: live Anthropic test: set ANTHROPIC_LIVE=1\n{skipped}"
     assert make_gate(Fake({"pytest": done(0, other)})).tests().ok  # other skips are fine
+    for reason in ("initdb failed: could not create the shared memory", "pg_ctl start failed: port in use", "asyncpg is not installed"):
+        broken = f"SKIPPED [7] tests/integration/platform/test_x.py:3: {reason}\n{skipped}"  # a server that would not start is no server
+        assert "7 integration test(s) skipped" in make_gate(Fake({"pytest": done(0, broken)})).tests().detail
     failed = make_gate(Fake({"pytest": done(1, "1 failed, 6399 passed in 80s")})).tests()
     assert not failed.ok and failed.detail == "1 failed, 6399 passed in 80s"
 
@@ -282,6 +307,27 @@ def test_mutation_runs_only_when_asked_and_on_built_changed_contexts() -> None:
     fake = Fake({"run_mutmut": done(0, "domain 93.1 %, application 82.0 %")})
     outcome = make_gate(fake, contexts={"platform"}).mutation()
     assert outcome.ok and fake.commands[0][:3] == ["python", "tools/run_mutmut.py", "platform"]
+    assert outcome.detail == "platform: domain 93.1 %, application 82.0 %"
+
+
+def test_mutation_is_one_run_per_package_so_that_a_good_package_cannot_hide_a_bad_one() -> None:
+    fake = Fake({"run_mutmut.py platform": done(0, "domain 95.0 %"), "run_mutmut.py shared": done(1, "domain 71.2 %  BELOW 90 %")})
+    outcome = make_gate(fake, contexts={"platform", "family"}, mutation_targets={"platform", "shared"}).mutation()
+    assert [c[2] for c in fake.commands] == ["platform", "shared"]  # the targets, not the contexts (family changed no code or test of its own)
+    assert not outcome.ok and outcome.detail == "platform: domain 95.0 %; shared: domain 71.2 %  BELOW 90 %"
+    assert "== shared" in outcome.log and "BELOW 90" in outcome.log
+    assert [c[3] for c in fake.commands] == ["--python"] * 2 and fake.commands[0].count("2") == 1  # --max-children 2, once
+
+
+def test_mutation_follows_the_changed_contexts_unless_targets_are_given_and_measures_everything_when_nothing_is_known() -> None:
+    nothing = Fake()
+    assert make_gate(nothing, contexts={"family"}, mutation_targets=set()).mutation().detail == "no built context changed"
+    assert nothing.commands == []  # a change to the tools or pyproject.toml touches every context's curated mutants, not their mutation
+    every = Fake({"run_mutmut": done(0, "ok")})
+    make_gate(every, contexts=None).mutation()
+    ran = [c[2] for c in every.commands]
+    assert "shared" in ran and "platform" in ran and ran == sorted(ran) and len(ran) == len(set(ran))
+    assert make_gate(Fake(), contexts=set()).mutation().ok  # nothing changed
 
 
 def test_the_tools_own_tests_are_a_step() -> None:
@@ -330,6 +376,25 @@ def test_the_mutation_flag_adds_the_step_at_the_end(monkeypatch: pytest.MonkeyPa
     plain = Fake()
     gate.main(["--mutation", "--skip", "ruff,mypy,imports,invariants,tools,tests,mutants", "--python", "python"], plain)
     assert [c[1] for c in plain.commands] == ["tools/run_mutmut.py"] and "platform" in plain.commands[0]
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    ("files", "measured"),
+    [
+        (["src/arkacademy/platform/domain/x.py", "tests/unit/family/test_y.py"], ["family", "platform"]),
+        (["src/arkacademy/shared/clock.py"], ["shared"]),  # the kernel's curated mutants are every context's, its mutation score is its own
+        (["tools/gate.py", "pyproject.toml", "tests/conftest.py"], []),  # they touch every context's curated mutants and no package's code
+        (["specs/009-platform/spec.md"], []),
+    ],
+)
+def test_mutation_in_the_gate_is_measured_where_the_code_or_the_tests_changed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], files: list[str], measured: list[str]
+) -> None:
+    monkeypatch.setattr(gate, "changed_files", lambda base: files)
+    fake = Fake()
+    code = gate.main(["--only", "mutation", "--python", "python"], fake)
+    assert code == 0 and sorted(c[2] for c in fake.commands) == measured
     capsys.readouterr()
 
 

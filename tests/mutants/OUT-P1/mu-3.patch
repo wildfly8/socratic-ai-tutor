@@ -1,10 +1,10 @@
 --- a/src/arkacademy/outcomes/application/window_job.py
 +++ b/src/arkacademy/outcomes/application/window_job.py
-@@ -81,7 +81,7 @@
-             for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now - LOOKBACK), taught):
+@@ -79,7 +79,7 @@
+             for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
                  if await self._control.end_session(session_id) is EndResult.ENDED:
                      ended.append(session_id)
--            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now - LOOKBACK), taught)
+-            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught)
 +            remaining: tuple[str, ...] = ()
              # the time is read again: the lessons were ended after `now` was read
              outcome = E.decide(register, E.OpenDelayWindow(child_id, remaining, self._clock.now()), protocol)

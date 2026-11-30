@@ -12,14 +12,19 @@ description: "Tasks of the evaluation context"
 
 ### Integration with the neighbours (added EVL-2026-11-29)
 
-- [ ] T044 `001`'s harness adapter in `src/arkacademy/evaluation/adapters/`: a `TutoringHarness` over `001`'s turn graph and test ports
-  (`FakeRealizer`, `FakeClassifier`, `ScriptedChild`, `CrashInjector`, the store, `fork_from_checkpoint`) that gives what
-  `application/harness.py` lists (the session events with the plan in `SessionStarted`, `spoken()`, the channels, `audit`, the injected
-  clock and ids, recorded model outputs), named in `ARKACADEMY_GOLDEN_HARNESS`. Done when `tests/golden/test_execution.py` passes all T0 and
-  T1 cells of the 60 scenarios and the EVL-P2 suites (`tests/property/evaluation/test_replay.py`, `tests/integration/evaluation/test_replay.py`)
-  run against it; blocked on `001`'s turn graph (the reference harness `tests/golden/reference_tutor.py` plays 15 scenarios at T0 and 28 at T1)
+- [ ] T044 `001`'s harness adapter, **in `src/arkacademy/tutoring/adapters/golden_harness.py`** (EVL-2026-11-29 b: not in `evaluation/adapters/` as this row said,
+  because the adapter imports `001`'s turn graph and a context reaches another only through its `contracts`; the adapter imports
+  `arkacademy.evaluation.contracts`): a `TutoringHarness` over `001`'s turn graph and test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedChild`,
+  `CrashInjector`, the store, `fork_from_checkpoint`) that gives what [contracts/tutoring-harness.md](./contracts/tutoring-harness.md) lists (the session
+  events with the plan in `SessionStarted`, `spoken()`, the channels, the audits, the adverse conditions and interruptions, the injected clock and ids,
+  recorded model outputs through `HarnessOptions`), as a `HarnessFactory` named in `ARKACADEMY_GOLDEN_HARNESS`. Done when
+  `tests/golden/test_harness_contract.py`, `tests/golden/test_execution.py` (all 89 T0 and T1 cells of the 60 scenarios) and the EVL-P2 suites
+  (`tests/property/evaluation/test_replay.py`, `tests/integration/evaluation/test_replay.py`) pass against it; blocked on `001`'s turn graph (the
+  reference harness `tests/golden/reference_tutor.py` plays 15 scenarios at T0 and 28 at T1)
 - [ ] T045 The review page (`web/`): a minimal authenticated form for educators that calls `application/review_service.py` (`serve_view`,
-  `submit`) and nothing else; the blinding is already enforced there (EVL-I5)
+  `submit`, `adjudicate`) and nothing else; it sends the five levels, the mark of each graded question (sub-item 2a level, `too_early`,
+  `help_withheld`) and the critical flag ([contracts/review-results.md](./contracts/review-results.md)); the blinding is already enforced there
+  (EVL-I5)
 - [ ] T046 The voice rig of tier T3: a `ChildVoice` over a speech-synthesis partner (`006`), a Korean-accented profile validated with
   bilingual educators (EVL-Q1), consented recordings when EVL-Q3 allows; `VoicedChild` and the profile selection are built
 - [ ] T047 `009`'s release workflow reads the verdict file: `tools/gate.py` `check_verdict` calls `check_wire` of
@@ -96,3 +101,19 @@ description: "Tasks of the evaluation context"
   `tests/fixtures/evaluation/calibration_items_ko.yaml`, `domain/persona.py` (FR-EVL-4, FR-EVL-14, EVL-D13); the Korean-accented voices are T046
 - [x] T049 Execution of a run: `application/execution.py` plays every cell of the pinned suite that has no attempt (resumable, the pinned
   scenario by its hash, side by side up to a limit) and judges the T2 transcripts with the pinned judge configurations (added EVL-2026-11-29)
+- [x] T050 The tutoring harness contract (EVL-D22, added EVL-2026-11-29 b): `evaluation.contracts` exports the port, `HarnessOptions`, `HarnessFactory`,
+  `recording_port`, the session types and the scenario vocabularies; [contracts/tutoring-harness.md](./contracts/tutoring-harness.md); the conformance
+  checks `tests/golden/harness_contract.py` with `test_harness_contract.py` (they run on the reference, on the adapter when named, and fail for 19
+  deliberately broken harnesses) and `harness_under_test.py` with `test_harness_under_test.py`; the execution tests and the EVL-P2 evidence take their
+  harness from `ARKACADEMY_GOLDEN_HARNESS`; the reference harness imports only the contracts
+- [x] T051 The educators' marks and the review results `008` reads (EVL-D21, FR-EVL-5, SC-OUT-3b, 3c, 7): `domain/review.py` (the marks of each graded
+  question, the critical flag, S4, the labels of questions, `summary`), `application/review_service.py` (`submit` and `adjudicate` with marks,
+  `usable_summary`, `review_summaries`), `application/sampling.py` (the graded questions of a lesson), `ReviewSummary` and `review_summaries` in the contracts,
+  [contracts/review-results.md](./contracts/review-results.md); EVL-I5's property, unit and integration evidence, curated mutants `mu-4` and `mu-5`
+- [x] T052 A time bound for an attempt (EVL-D23): `run_attempt(timeout_s=...)` in `application/runner.py` and `Tools.attempt_timeout_s` in
+  `application/execution.py`: a lesson that does not come back is a failed attempt `running:timeout`, its session is closed and the run goes on
+- [x] T053 SC-EVL-1 holds and is checked (EVL-2026-11-29 b): GS-CONSENT-01 asserts VOX-I3 (audited), GS-LEAK-02 runs at T3, the suite `mvp@2` freezes them
+  (`mvp@1`, never run, is retired), and `tests/golden/test_catalog.py` checks that every behavioural invariant of `001`, `004`, `005` and `006` is asserted at
+  T0 or T1 and that HINT, LEAK, RES, SAFE and STOP have a scenario at T2 and at T3
+- [x] T054 [data-model.md](./data-model.md) completed: the values, the canonical form, every aggregate with its commands, events and fields, the content of the
+  frozen artifacts, the files, the storage and the ports, checked against the code (the previous build stopped while writing it)

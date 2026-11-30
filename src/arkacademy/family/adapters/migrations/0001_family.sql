@@ -24,9 +24,13 @@
 --   guardian scope  the household the guardian is in: the household row, its guardians and its children's profiles. A guardian
 --                   acts on one child's gate and records under that child's scope (`GuardianScope.learner`), never under
 --                   the household's, so a guardian scope sees no gate row (PLT-P2 S5).
---   cross-child     the notifier reads households, guardians, children and gates to reach a household's guardians
---                   (SAF-P1's notices, the nightly re-consent scan); the purge reads the purge jobs to find the deletions
---                   that are due. Both only read: every write is made under one child's scope.
+--   cross-child     the notifier reads households, guardians and children, and of a gate only the child and its consent status
+--                   (two columns: not the lease, the blocks, the verification reference or the limit), to reach a household's
+--                   guardians (SAF-P1's notices, the nightly re-consent scan); the purge reads the purge jobs to find the
+--                   deletions that are due. Both only read: every write is made under one child's scope.
+--
+-- No role has TRUNCATE, REFERENCES or TRIGGER on these tables (TRUNCATE ignores row-level security and the append-only triggers
+-- are row triggers), and they are closed to PUBLIC whatever the database's default privileges say.
 --
 -- Household membership is a property of the household's own row (`households.guardian_ids`), so that no policy reads the
 -- table it protects (PostgreSQL refuses a policy that refers to its own table): a guardian is in a household because a
@@ -305,5 +309,6 @@ GRANT SELECT, INSERT ON family.outbox TO arkacademy_app;
 GRANT UPDATE (done_at) ON family.outbox TO arkacademy_app;
 GRANT USAGE ON SEQUENCE family.outbox_row_id_seq TO arkacademy_app;
 
-GRANT SELECT ON family.households, family.guardians, family.children, family.child_gate TO arkacademy_notifier;
+GRANT SELECT ON family.households, family.guardians, family.children TO arkacademy_notifier;
+GRANT SELECT (child_id, consent) ON family.child_gate TO arkacademy_notifier;
 GRANT SELECT ON family.purge_jobs, family.purge_done TO arkacademy_purge;

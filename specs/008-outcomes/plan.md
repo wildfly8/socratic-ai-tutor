@@ -1,10 +1,10 @@
 # Plan: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29: built; before it OUT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
 
 ## Decisions in force
 
-Domain decisions OUT-D1 to OUT-D8, OUT-D11 to OUT-D14 and OUT-D16 to OUT-D23 are in [spec.md](./spec.md).
+Domain decisions OUT-D1 to OUT-D8, OUT-D11 to OUT-D14, OUT-D16 to OUT-D23, OUT-D28 and OUT-D29 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -44,10 +44,13 @@ src/arkacademy/outcomes/
 │   ├── memory.py           # InMemoryOutcomesStore (transactions, locks) and InMemoryHeldOut, the synchronous HeldOutPort
 │   ├── codec.py            # the typed JSON codec of events and snapshot tables (total decoder)
 │   ├── pg_outcomes.py, migrations/0001_outcomes.sql   # the PostgreSQL store and schema `outcomes` (OUT-D25)
-│   └── pinned_analysis.py  # AnalysisPort over analysis/
+│   ├── family.py           # OutcomesPurgeTarget: this context's entry in 004's deletion manifest (purges only when the gate says Deleted)
+│   ├── pinned_analysis.py  # AnalysisPort over analysis/
+│   └── evaluation.py       # 007's RunReport, CapabilityRow and ReviewSummary as the verdict, capability report, review rows and critical failures
 └── contracts/     # HeldOutPort (alias HeldOut), re-exports curriculum ItemRef
 analysis/          # the pinned analysis (OUT-D15): prng.py (SplitMix64), intervals.py (bootstrap, Wilson, t), endpoints.py, run()
-tests/{unit,property,integration,contract}/outcomes/, tests/fixtures/outcomes/lifecycle/, tests/mutants/OUT-*/
+tests/{unit,property,integration,contract}/outcomes/, tests/fixtures/outcomes/lifecycle/ (12 rows from the document, 6 recorded with `001`'s encoder and 7 derived
+                   # from them), tests/mutants/OUT-*/ (17 curated mutants)
 web/               # the assessment and survey screens: NOT BUILT
 ```
 
@@ -67,12 +70,12 @@ the `research` scope; no real child data anywhere (synthetic learners, cohorts a
 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
-| OUT-I1 | `protocol.py`, `enrollment.py` guard | protocols in every status (`test_protocol_lock.py`) | `mu-1`…`mu-2` | the locked hash survives the store and the analysis reads the locked content; PostgreSQL | — |
+| OUT-I1 | `protocol.py`, `enrollment.py` guard | protocols in every status, lockable and not (`test_protocol_lock.py`; the oracle `lockable` restates OUT-D28) | `mu-1`…`mu-2` | the locked hash survives the store and the analysis reads the locked content; PostgreSQL | — |
 | OUT-I2 | `assessment.py`, `assessment_service.py` | sessions at every cursor (`test_assessment.py`) | `mu-1`…`mu-3` | a whole assessment through the service records every item; the same words to a child who is right, wrong or silent | — |
-| OUT-I3 | `enrollment.py`, `enrollment_state` constraints | cohorts with withdrawals (`test_assignment.py`) | `mu-1`…`mu-3` | concurrent enrollments never share a number, in memory and on PostgreSQL | — |
-| OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` | a lesson the ledger does not know still postpones the item; an administration and a lesson start do not interleave | — |
+| OUT-I3 | `enrollment.py`, `enrollment_state` constraints | cohorts with withdrawals (`test_assignment.py`) | `mu-1`…`mu-3` | concurrent enrollments never share a number, in memory and on PostgreSQL; the register is locked before a child, in every use case (`test_lock_protocol.py`) | — |
+| OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` | a lesson the ledger does not know still postpones the item, and one that only the ledger knows does too; an administration and a lesson start do not interleave; an administration locks the child exclusively | — |
 | OUT-I5 | `decision.py`, `decision_service.py`, `analysis/` | snapshots and later writes (`test_decision.py`) | `mu-1`…`mu-3` | the analysis twice, in and out of process; a pilot to a decision that recomputes | — |
-| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract | — |
+| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a lesson's start locks the child shared and the job exclusively | — |
 
 ## Constitution check
 

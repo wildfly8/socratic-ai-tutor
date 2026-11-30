@@ -17,7 +17,7 @@ from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactStatus
 from arkacademy.evaluation.domain.capability import BenchmarkVerdict, CapabilityBenchmark, Metric
 from arkacademy.evaluation.domain.judge import Calibration, EligibilityPolicy, JudgeConfigSpec
 from arkacademy.evaluation.domain.release import CurrentVersions, SignedVerdict
-from arkacademy.evaluation.domain.review import ALLOWED_VIEW, CRITERIA, ReviewBatch, ReviewItem, ReviewView
+from arkacademy.evaluation.domain.review import ALLOWED_VIEW, CRITERIA, MARKS, ReviewBatch, ReviewItem, ReviewView
 from arkacademy.evaluation.domain.run import EvaluationRun
 from arkacademy.evaluation.domain.suite import Cell, SuiteSpec
 
@@ -252,18 +252,60 @@ def i5_labels(batch: ReviewBatch) -> dict[tuple[str, int], int]:
     return found
 
 
+def i5_question_labels(batch: ReviewBatch) -> dict[tuple[str, str], tuple[int, frozenset[str]]]:
+    """The labels of the graded questions that may exist (EVL-D21), restated: the one review of an item outside the overlap; the lower of two
+    levels at most one apart with the marks of both; the adjudicator's level and marks where the reviewers differ by more than one."""
+    found: dict[tuple[str, str], tuple[int, frozenset[str]]] = {}
+    for item in batch.items:
+        mine = [r for r in batch.reviews if r.item_id == item.item_id]
+        adjudication = next((a for a in batch.adjudications if a.item_id == item.item_id), None)
+        for qid in sorted(item.fields.get("questions", [])):
+            readings = [next(q for q in r.questions if q.qid == qid) for r in mine]
+            levels = [q.level for q in readings]
+            marks = frozenset(m for q in readings for m in q.marks)
+            if len(levels) == 1 and item.item_id not in batch.overlap:
+                found[(item.item_id, qid)] = (levels[0], marks)
+            elif len(levels) >= 2:
+                if max(levels) - min(levels) <= 1:
+                    found[(item.item_id, qid)] = (min(levels), marks)
+                elif adjudication is not None:
+                    decided = next(q for q in adjudication.questions if q.qid == qid)
+                    found[(item.item_id, qid)] = (decided.level, frozenset(decided.marks))
+    return found
+
+
+def i5_critical(batch: ReviewBatch) -> frozenset[str]:
+    """The items an educator found a critical failure in: whoever raised it, whenever."""
+    return frozenset(r.item_id for r in batch.reviews if r.critical) | frozenset(a.item_id for a in batch.adjudications if a.critical)
+
+
+def i5_marks_name_the_items_questions(batch: ReviewBatch) -> bool:
+    """S4: every review and every adjudication marks exactly the graded questions of its item, once each, with a level of 1 to 4 and marks of the list."""
+    named = {i.item_id: sorted(i.fields.get("questions", [])) for i in batch.items}
+    for record in (*batch.reviews, *batch.adjudications):
+        if [q.qid for q in record.questions] != named[record.item_id] or not isinstance(record.critical, bool):
+            return False
+        if any(not 1 <= q.level <= 4 or isinstance(q.level, bool) or list(q.marks) != sorted(set(q.marks)) or not set(q.marks) <= set(MARKS)
+               for q in record.questions):
+            return False
+    return True
+
+
 def i5_p(batch: ReviewBatch) -> bool:
-    """(b) closed only when every overlap item has two independent reviews; (c) every label is one the rule allows."""
+    """(b) closed only when every overlap item has two independent reviews; (c) every label, of a criterion or of a graded question, is one
+    the rule allows."""
     if batch.closed and not all(len({r.reviewer for r in batch.reviews if r.item_id == i}) >= 2 for i in batch.overlap):
         return False
-    return batch.labels() == i5_labels(batch)
+    return (batch.labels() == i5_labels(batch) and {k: (v.level, v.marks) for k, v in batch.question_labels().items()} == i5_question_labels(batch)
+            and batch.critical_items() == i5_critical(batch))
 
 
 def i5_s(batch: ReviewBatch) -> bool:
-    """S2 and S3: the overlap is a fifth of the items at least; no reviewer reviews an item twice."""
+    """S2 to S4: the overlap is a fifth of the items at least; no reviewer reviews an item twice; the marks name the items' questions."""
     n = len(batch.items)
     pairs = [(r.reviewer, r.item_id) for r in batch.reviews]
-    return len(batch.overlap) * 5 >= n and len(pairs) == len(set(pairs)) and batch.overlap <= {i.item_id for i in batch.items}
+    return (len(batch.overlap) * 5 >= n and len(pairs) == len(set(pairs)) and batch.overlap <= {i.item_id for i in batch.items}
+            and i5_marks_name_the_items_questions(batch))
 
 
 # --- EVL-I6 -----------------------------------------------------------------------------------------------------------

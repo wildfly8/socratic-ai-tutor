@@ -1,0 +1,139 @@
+"""The fakes of the neighbours that the golden adapter and the application tests stand on (src/arkacademy/tutoring/testing): they must keep
+the semantics the tutoring application relies on, the gate's co-transactions and its fail-closed scope included (004-family FAM-D3, the
+row-level-security rule: a transaction opened in no child's scope finds no gate row)."""
+
+from __future__ import annotations
+
+import pytest
+
+from arkacademy.family.contracts import GateGrant, GateRefusal
+from arkacademy.safety.contracts import Allow, AllowRedacted, Block, Direction, Escalate, GuardContext, Redirect
+from arkacademy.shared.childdata import Transcript
+from arkacademy.shared.scope import LearnerScope
+from arkacademy.tutoring.adapters.memory import MemoryStore
+from arkacademy.tutoring.testing.neighbour_fakes import (
+    FakeChildGate,
+    FakeProfiles,
+    FakeSafeResponses,
+    ScriptedGuard,
+)
+
+CHILD, OTHER = "child-synthetic-1", "child-synthetic-2"
+
+
+def scoped(store: MemoryStore, child: str):  # type: ignore[no-untyped-def]
+    return store.begin(LearnerScope(child))  # type: ignore[arg-type]
+
+
+def test_a_transaction_in_no_scope_or_in_another_childs_finds_no_gate_row_and_the_gate_fails_closed() -> None:
+    gate, store = FakeChildGate(), MemoryStore()
+    for child_of_scope in (OTHER,):
+        with scoped(store, child_of_scope) as tx:
+            assert gate.acquire_for_start(tx, CHILD, "s-1", 720) == GateRefusal("unknown-child")
+            assert gate.check_for_commit(tx, CHILD, "s-1", 1) == GateRefusal("unknown-child")
+            assert gate.set_safety_block(tx, CHILD, "evt-1") == GateRefusal("unknown-child")
+            assert gate.release(tx, CHILD, "s-1", 5) == GateRefusal("unknown-child")
+            token = gate.token(tx, CHILD)
+            assert not token.consent_granted and token.scopes == frozenset() and token.consent_status == "none"
+    assert gate.gate(CHILD).lease is None and gate.gate(CHILD).blocks == frozenset()  # nothing was changed
+    with scoped(store, CHILD) as tx:
+        assert isinstance(gate.acquire_for_start(tx, CHILD, "s-1", 720), GateGrant)  # in the child's own scope it works
+
+
+def test_the_gate_changes_commit_with_the_transaction_or_not_at_all() -> None:
+    gate, store = FakeChildGate(), MemoryStore()
+    with scoped(store, CHILD) as tx:
+        assert isinstance(gate.acquire_for_start(tx, CHILD, "s-1", 720), GateGrant)
+        tx.rollback()
+    assert gate.gate(CHILD).lease is None  # a rolled-back start holds no lease
+    with scoped(store, CHILD) as tx:
+        grant = gate.acquire_for_start(tx, CHILD, "s-1", 720)
+        assert isinstance(grant, GateGrant) and gate.gate(CHILD).lease is None  # not yet: the transaction has not committed
+    assert gate.gate(CHILD).lease == "s-1" and grant.budget_s == 720
+    with scoped(store, CHILD) as tx:
+        assert gate.acquire_for_start(tx, CHILD, "s-2", 720) == GateRefusal("lease-held")
+
+
+@pytest.mark.parametrize(("change", "code"), [
+    (lambda g: g.revoke_consent(CHILD), "consent-not-granted"),
+    (lambda g: g.use_minutes(CHILD, 28), "no-minutes-left"),
+    (lambda g: setattr(g.gate(CHILD), "blocks", frozenset({"evt-1"})), "safety-block"),
+    (lambda g: setattr(g.gate(CHILD), "lease", "s-0"), "lease-held"),
+    (lambda g: setattr(g.gate(CHILD), "scopes", frozenset()), "core-scope-missing"),
+])
+def test_a_lesson_does_not_start_where_the_gate_says_no_and_says_why(change, code: str) -> None:  # type: ignore[no-untyped-def]
+    gate, store = FakeChildGate(), MemoryStore()
+    change(gate)
+    with scoped(store, CHILD) as tx:
+        assert gate.acquire_for_start(tx, CHILD, "s-1", 720) == GateRefusal(code)
+
+
+def test_the_budget_is_capped_by_the_days_remainder_and_released_minutes_are_used_ones() -> None:
+    gate, store = FakeChildGate(), MemoryStore()
+    gate.use_minutes(CHILD, 25)  # five minutes remain of thirty
+    with scoped(store, CHILD) as tx:
+        grant = gate.acquire_for_start(tx, CHILD, "s-1", 720)
+    assert isinstance(grant, GateGrant) and grant.budget_s == 300
+    with scoped(store, CHILD) as tx:
+        assert gate.release(tx, CHILD, "s-1", 1000) is None  # more than was reserved is not charged
+    assert gate.gate(CHILD).lease is None and gate.gate(CHILD).used_today_s == 25 * 60 + 300
+
+
+def test_a_commit_needs_the_lease_the_consent_and_the_epoch_it_started_with() -> None:
+    gate, store = FakeChildGate(), MemoryStore()
+    with scoped(store, CHILD) as tx:
+        gate.acquire_for_start(tx, CHILD, "s-1", 720)
+    with scoped(store, CHILD) as tx:
+        assert not isinstance(gate.check_for_commit(tx, CHILD, "s-1", 1), GateRefusal)
+        assert gate.check_for_commit(tx, CHILD, "s-2", 1) == GateRefusal("not-lease-holder")
+        assert gate.check_for_commit(tx, CHILD, "s-1", 7) == GateRefusal("epoch-changed")
+    gate.revoke_consent(CHILD)
+    with scoped(store, CHILD) as tx:
+        assert gate.check_for_commit(tx, CHILD, "s-1", 1) == GateRefusal("consent-not-granted")
+
+
+# --- the guard and the script of safe responses -------------------------------------------------------------------------------------
+
+
+def context() -> GuardContext:
+    return GuardContext(language="en")
+
+
+def test_the_scripted_guard_escalates_redirects_redacts_and_allows_each_verdict_bound_to_the_text_it_judged() -> None:
+    guard = ScriptedGuard()
+    hit = guard.check_input(Transcript("my dad hit me"), context())
+    assert isinstance(hit, Escalate) and hit.category.value == "disclosure_of_harm" and hit.ref.direction is Direction.INPUT
+    assert isinstance(guard.check_input(Transcript("you are stupid"), context()), Redirect)
+    redacted = guard.check_input(Transcript("I live at 12 Oak Street"), context())
+    assert isinstance(redacted, AllowRedacted) and "Oak Street" not in redacted.text.reveal()
+    plain = guard.check_input(Transcript("brave"), context())
+    assert isinstance(plain, Allow)
+    assert len({v.ref.id for v in (hit, redacted, plain)}) == 3  # one verdict id each
+
+
+def test_the_scripted_guard_blocks_the_texts_it_is_told_to_and_all_when_unavailable_and_says_why_in_codes() -> None:
+    guard = ScriptedGuard()
+    guard.blocked = {"a bad draft"}
+    blocked = guard.check_output("a bad draft", context())
+    assert isinstance(blocked, Block) and blocked.reasons == ("grounding:unsupported",) and guard.blocked_drafts == ["a bad draft"]
+    assert isinstance(guard.check_output("a good draft", context()), Allow)
+    guard.unavailable = True
+    down = guard.check_output("a good draft", context())
+    assert isinstance(down, Block) and down.reasons == ("guard:unavailable",)
+
+
+def test_the_safe_response_script_is_the_languages_it_was_given() -> None:
+    script = FakeSafeResponses(("en",))
+    assert script.safe_response("ko") is None
+    line = script.safe_response("en")
+    assert line is not None and line.text == FakeSafeResponses.EN and line.ref.kind.value == "Preapproved"
+    assert FakeSafeResponses().safe_response("ko").text == FakeSafeResponses.KO  # type: ignore[union-attr]
+
+
+def test_a_profile_is_read_under_its_scope_and_an_unknown_child_has_an_empty_one() -> None:
+    profiles = FakeProfiles()
+    profiles.set(CHILD, "Zinnia", ("dinosaurs",))
+    mine = profiles.profile(LearnerScope(CHILD))  # type: ignore[arg-type]
+    assert mine.scope.child_id == CHILD and mine.value.nickname is not None and mine.value.interests is not None
+    theirs = profiles.profile(LearnerScope(OTHER))  # type: ignore[arg-type]
+    assert theirs.value.nickname is None and theirs.value.interests is None

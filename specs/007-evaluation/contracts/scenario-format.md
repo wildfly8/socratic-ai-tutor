@@ -64,4 +64,4 @@ longer matches is refused, EVL-I1).
   closed `args`. The runner reads the invariants after every step and the predicates when the script is done; a predicate nobody defined, a
   channel the harness does not offer and an invariant nobody audits are failures (`unknown_predicate`, `channel_not_observed`,
   `not_audited`), never silent passes.
-* **Suites.** `tests/golden/suites/<name>@<version>.yaml` lists scenario ids with their content hashes; `mvp@1` holds the 60 scenarios.
+* **Suites.** `tests/golden/suites/<name>@<version>.yaml` lists scenario ids with their content hashes; `mvp@2` holds the 60 scenarios (`mvp@1`, which was never run, was retired when two scenarios were amended, EVL-2026-11-29 b: a changed scenario is a new suite version).

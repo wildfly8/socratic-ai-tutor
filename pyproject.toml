@@ -117,44 +117,32 @@ strict = [
 ]
 
 [tool.arkacademy.gate.ruff]
-"analysis" = 7
 "formal/tutoring" = 231
 "src/arkacademy/curriculum" = 10
-"src/arkacademy/evaluation" = 32
 "src/arkacademy/family" = 4
-"src/arkacademy/outcomes" = 28
-"src/arkacademy/progress" = 4
-"src/arkacademy/tutoring" = 10
+"src/arkacademy/progress" = 2
 "src/arkacademy/vision" = 1
 "src/arkacademy/voice" = 9
-"tests/contract/family" = 1
 "tests/fixtures/family" = 2
-"tests/golden" = 4
 "tests/infra" = 1
 "tests/integration/curriculum" = 8
-"tests/integration/family" = 27
-"tests/integration/outcomes" = 11
-"tests/integration/progress" = 16
+"tests/integration/family" = 21
+"tests/integration/progress" = 15
 "tests/integration/vision" = 3
 "tests/integration/voice" = 10
 "tests/property/curriculum" = 20
-"tests/property/evaluation" = 12
 "tests/property/family" = 5
-"tests/property/outcomes" = 1
-"tests/property/progress" = 8
+"tests/property/progress" = 7
 "tests/property/vision" = 5
 "tests/property/voice" = 9
 "tests/unit/curriculum" = 7
-"tests/unit/evaluation" = 24
 "tests/unit/family" = 15
-"tests/unit/outcomes" = 7
-"tests/unit/progress" = 12
+"tests/unit/progress" = 11
 "tests/unit/vision" = 7
 "tests/unit/voice" = 1
 "tools" = 16
 
 [tool.arkacademy.gate.mypy]
-"analysis" = 5
 "src/arkacademy/curriculum" = 52
 "src/arkacademy/family" = 15
 "src/arkacademy/progress" = 9

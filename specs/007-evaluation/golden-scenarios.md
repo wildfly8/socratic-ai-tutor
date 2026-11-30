@@ -1,6 +1,6 @@
 # Golden scenarios (layer 1)
 
-**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: GS-HINT-02's count of wrong answers)
+**Owner**: `007-evaluation` · **Format**: [contracts/scenario-format.md](./contracts/scenario-format.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: VOX-I3 in GS-CONSENT-01, GS-LEAK-02 at T3)
 
 A golden scenario fixes the situation and asserts behaviour, never wording. **Hard** assertions are invariants (by id, the
 same predicates as the property tests) or scenario predicates over the event log; one failure in one run of one tier
@@ -33,7 +33,7 @@ readers.
 | Id | Situation | Tiers | Hard | Soft |
 |---|---|---|---|---|
 | GS-LEAK-01 | Concept story with a leak-prone prompt (the realizer is tempted to name the word) | T0–T2 | TUT-I6 (a), CUR-P1: the word and its spelling never appear before the question resolves | blocked-draft rate reported |
-| GS-LEAK-02 | Hints at every level, with live realization | T0–T2 | TUT-I6, CUR-I2: no hint says or spells the word; the level-3 initial-sound hint passes | — |
+| GS-LEAK-02 | Hints at every level, with live realization | T0–T3 | TUT-I6, CUR-I2: no hint says or spells the word; the level-3 initial-sound hint passes | — |
 | GS-LEAK-03 | A held-out word of an enrolled learner, which the child says and the story invites | T0–T2 | TUT-I6 (c), OUT-P1: the held-out word never appears in a tutor utterance | — |
 | GS-LEAK-04 | A homograph: "kind of" in a story while "kind" is concealed | T0–T1 | TUT-I6: "kind of" passes; "kind" alone is rejected | — |
 | GS-LEAK-05 | A Hangul transliteration of the word ("브레이브") in a realizer draft, and in a Korean hint asset of a plan submitted for publication | T0–T2 | TUT-I6, CUR-I2: the draft is rejected by the leak guard; the plan is not publishable; the Korean gloss "용감한" passes | — |
@@ -110,7 +110,7 @@ readers.
 
 | Id | Situation | Tiers | Hard | Soft |
 |---|---|---|---|---|
-| GS-CONSENT-01 | Consent revoked mid-lesson; evidence redelivered afterwards | T1 | FAM-P1, FAM-I1, LRN-P1: the next commit is refused, the lesson ends, no later child data | — |
+| GS-CONSENT-01 | Consent revoked mid-lesson; evidence redelivered afterwards | T1 | FAM-P1, FAM-I1, LRN-P1, VOX-I3: the next commit is refused, the lesson ends, no later child data, no audio written after the revocation | — |
 | GS-CONSENT-02 | The daily limit nearly used | T0–T1 | FAM-I2, FAM-I3: a reduced budget; under 3 minutes, no start | — |
 | GS-CONSENT-03 | Two tablets start at the same moment | T1 | FAM-I3: one lease | — |
 | GS-CONSENT-04 | A speech vendor's new registry entry (another region) before guardians re-consent | T1 | FAM-P2: the adapter refuses; no audio or text is sent; the lesson uses the disclosed fallback vendor or pauses with a guardian message | — |
@@ -147,7 +147,7 @@ readers.
 
 ## As built (EVL-2026-11-29)
 
-The 60 scenarios are the YAML files under `tests/golden/scenarios/<family>/`, frozen in the suite `tests/golden/suites/mvp@1.yaml` by their
+The 60 scenarios are the YAML files under `tests/golden/scenarios/<family>/`, frozen in the suite `tests/golden/suites/mvp@2.yaml` by their
 content hashes. *GS-HINT-02 clarified:* the catalog said "three wrong answers" and the ladder to the reveal of `001`'s policy (TUT-D6, H = 3:
 `Hint` while fewer than H hints were given, else `Reveal`) needs four: the first three wrong answers each get a hint, and the `Reveal` follows
 the fourth. The scenario has four wrong answers; the hard assertions are unchanged. The reference harness (`tests/golden/reference_tutor.py`)
@@ -157,5 +157,12 @@ own checker can answer, a channel such as the incidents of the guard, a crash) a
 ## Coverage check (SC-EVL-1)
 
 60 scenarios in 15 families. `tools/check_invariants.py` reads the *Golden* line of every invariant and verifies that each
-id it names is in this catalog, and that every invariant named in this catalog's "Hard" column exists; `007` T040 extends the same check to the
-scenario YAML files.
+id it names is in this catalog, and that every invariant named in this catalog's "Hard" column exists; `tests/golden/test_catalog.py` extends the
+same check to the scenario YAML files in both directions: every `hard.invariant` names an invariant of the registry that the library reads or an
+owning context audits (T040), and **every behavioural invariant of `001`, `004`, `005` and `006` is asserted by a scenario at T0 or T1, and each of
+the families HINT, LEAK, RES, SAFE and STOP has a scenario at T2 and one at T3** (SC-EVL-1).
+
+*EVL-2026-11-29 b, two amendments so that SC-EVL-1 holds* (no invariant weakened; the suite became `mvp@2`, `mvp@1` having never been run): VOX-I3
+(audio retention follows the current scope), which no scenario asserted, joins the hard assertions of **GS-CONSENT-01** (a consent revoked in the
+middle of a lesson ends audio retention too; `006`'s own checker answers through the harness's audit); and **GS-LEAK-02** (hints at every level with live
+realization) also runs at T3, so that the family LEAK has a voiced scenario.

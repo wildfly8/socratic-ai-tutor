@@ -19,7 +19,7 @@ from arkacademy.voice.adapters.energy_vad import EnergyVad
 from arkacademy.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
 from arkacademy.voice.application.ports import AuthFailed
 from tests.fakes_voice import FakeRecognizer, FakeSynthesizer
-from tests.support import SyntheticDataOnly
+from tests.integration.voice.harness import FixedPermits
 
 HASH_OF = __import__("hashlib").sha256
 
@@ -137,7 +137,7 @@ def make_rig(
 
     def permit_for(session: str):
         permit_calls.append(session)
-        return SyntheticDataOnly()
+        return FixedPermits()
 
     def audio_for(session: str, connection: str):
         audio_calls.append((session, connection))

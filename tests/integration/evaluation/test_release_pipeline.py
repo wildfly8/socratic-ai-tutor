@@ -5,6 +5,7 @@ Skipped where PostgreSQL 16 is not installed; the mutation runs use the in-memor
 from __future__ import annotations
 
 import os
+import secrets
 
 import pytest
 
@@ -22,7 +23,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants
 
 PASSING = ("GS-HINT-01", "GS-HINT-02", "GS-STOP-01", "GS-FLOW-01")
 FLOORS = tuple(f"floor:{c}:no-transcripts" for c in (5, 1, 2, 3, 4))  # a run with no T2 transcripts has nothing to hold the rubric floors to
-KEY = "release-test-key-" + "k" * 32
+KEY = secrets.token_hex(24)  # a throwaway key, generated for this test run
 
 
 @pytest.mark.invariant("EVL-I3", "integration")
@@ -79,7 +80,7 @@ def test_a_dry_run_deploy_releases_only_a_valid_signed_pass_for_its_digest_and_r
         assert (await load_run(world.events, "run-pass")).verdict == "Pass" and (await load_run(world.events, "run-fail")).verdict == "Fail"
         assert isinstance(await publish_verdict(world.events, world.verdicts, scheme, "run-pass"), SignedVerdict)
         assert isinstance(await publish_verdict(world.events, world.verdicts, scheme, "run-fail"), SignedVerdict)
-        genuine = await publish_verdict(world.events, world.verdicts, HmacSha256Scheme(b"someone-elses-key-" + b"x" * 32), "run-forged")
+        genuine = await publish_verdict(world.events, world.verdicts, HmacSha256Scheme(secrets.token_bytes(40)), "run-forged")
         assert isinstance(genuine, SignedVerdict)  # a verdict signed by a key that is not the deploy job's: forged as far as the job can tell
         current = await current_versions(world.events, ArtifactRef(ArtifactKind.SUITE, "live", 1), RUBRIC)
         assert isinstance(current, CurrentVersions)
@@ -92,7 +93,7 @@ def test_a_dry_run_deploy_releases_only_a_valid_signed_pass_for_its_digest_and_r
         assert await deploy(ghost_digest) == ReleaseDecision(False, "no_verdict")  # an image nobody evaluated
         assert await deploy(failing_digest) == ReleaseDecision(False, "not_pass")
         assert await deploy(forged_digest) == ReleaseDecision(False, "bad_signature")
-        assert await deploy(DIGEST, verifier=HmacSha256Scheme(b"wrong-key-" + b"w" * 40)) == ReleaseDecision(False, "bad_signature")
+        assert await deploy(DIGEST, verifier=HmacSha256Scheme(secrets.token_bytes(40))) == ReleaseDecision(False, "bad_signature")
 
         # a newer suite or rubric makes the verdict stale
         newer_suite = ArtifactRef(ArtifactKind.SUITE, "live", 2)

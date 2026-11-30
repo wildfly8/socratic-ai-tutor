@@ -28,9 +28,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 
+from arkacademy.family.contracts import ProcessorPermit
 from arkacademy.voice.adapters.fastapi_gateway import create_app
 from arkacademy.voice.application.gateway import GatewayConfig
-from arkacademy.voice.application.ports import ProcessorPermit
 from arkacademy.voice.domain.endpointer import EndpointerConfig
 from arkacademy.voice.domain.speech import VerifiedSpeech
 from tests.e2e.synthetic_audio import irregular_chunks, tone_pcm

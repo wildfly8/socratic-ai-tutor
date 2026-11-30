@@ -1,6 +1,6 @@
 --- a/src/arkacademy/evaluation/domain/review.py
 +++ b/src/arkacademy/evaluation/domain/review.py
-@@ -185,7 +185,7 @@
+@@ -276,7 +276,7 @@
                  levels = [dict(r.scores)[criterion] for r in reviews]
                  if len(levels) == 1 and item.item_id not in self.overlap:
                      found[(item.item_id, criterion)] = levels[0]

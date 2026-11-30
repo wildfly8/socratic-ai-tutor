@@ -109,7 +109,7 @@ def build_wire(route: Route, request: ModelRequest, *, base_url: str = BASE_URL)
         body["fallbacks"] = "default"
         headers.append(("anthropic-beta", BETA_FALLBACKS))
     timeout = min(request.timeout_s or route.timeout_s, route.timeout_s)
-    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
     return WireRequest(base_url.rstrip("/") + MESSAGES_PATH, tuple(headers), encoded, timeout, min(route.connect_timeout_s, timeout))
 
 
@@ -136,7 +136,7 @@ def _error_type(body: bytes) -> str | None:
 
 
 def _count(value: object) -> int:
-    return value if type(value) is int and value >= 0 else 0
+    return max(value, 0) if type(value) is int else 0
 
 
 def _retry_after(seconds: float | None) -> float | None:
@@ -169,7 +169,7 @@ def interpret(route: Route, outcome: WireResponse | TransportError, config: str)
         kind = FailureKind.TIMEOUT
     elif status >= 500:
         kind = FailureKind.UNAVAILABLE
-    elif 400 <= status < 500:
+    elif status >= 400:  # a 4xx: the 5xx were taken above
         kind = FailureKind.REJECTED
     else:
         kind = FailureKind.BAD_REPLY
@@ -196,7 +196,7 @@ def _answer(route: Route, outcome: WireResponse, config: str) -> ModelReply | Mo
     )
     if not text.strip():
         return bad
-    if route.structured and _json(text.encode("utf-8")) is None:
+    if route.structured and _json(text.encode()) is None:
         return bad
     model = body.get("model")
     if not (isinstance(model, str) and re.fullmatch(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+", model)):

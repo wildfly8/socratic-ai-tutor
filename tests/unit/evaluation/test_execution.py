@@ -80,6 +80,20 @@ def test_every_cell_of_the_pinned_suite_is_played_and_recorded_with_the_scenario
     assert all(h.passed for _, r in run.attempts for h in r.hard if h.assertion == "script")
 
 
+def test_an_attempt_that_does_not_come_back_is_recorded_as_a_failure_and_the_run_goes_on() -> None:
+    class NeverOpens:
+        async def open(self, spec: Any) -> Any:
+            await asyncio.Event().wait()
+
+    store = prepared()
+    expected = cells_of(suite_content())
+    done = execute(store, tool=Tools(NeverOpens(), LIBRARY, ScriptedChild, ManualClock, lambda: SequentialIds("id"), 0.05))  # type: ignore[arg-type]
+    assert isinstance(done, Execution) and list(done.executed) == expected and done.refused == ()  # every cell has its attempt: the run can be decided
+    run = run_(load_run(store, "run-1"))
+    assert all(r.hard[0].assertion == "runner" and r.hard[0].detail == "running:timeout" and not any(h.passed for h in r.hard) for _, r in run.attempts)
+    assert tools().attempt_timeout_s is None  # no bound unless the caller sets one
+
+
 def test_a_job_that_died_resumes_where_it_stopped_and_plays_nothing_twice() -> None:
     store = prepared()
     first = execute(store, tiers=("T0",))

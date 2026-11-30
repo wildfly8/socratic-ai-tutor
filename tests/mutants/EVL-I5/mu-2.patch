@@ -1,6 +1,6 @@
 --- a/src/arkacademy/evaluation/domain/review.py
 +++ b/src/arkacademy/evaluation/domain/review.py
-@@ -209,7 +209,8 @@
+@@ -345,7 +345,8 @@
          if self.closed:
              return Rejection("closed", "a closed batch takes no further assignment, review or closing")
          if isinstance(command, Close):

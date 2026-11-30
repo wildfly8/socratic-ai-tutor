@@ -92,8 +92,11 @@ def _verdict(v: VerdictRef) -> dict[str, Any]:
 
 
 def _step(step: Step) -> dict[str, Any]:
+    """A step as published: its objective twice, as the data model names it (`o`, `item@version`: what `007-evaluation`'s assertions
+    read) and as a reference (`objective`, what `008-outcomes` reads); the decoder reads `objective`."""
     l1 = step.l1 and {"instruction": step.l1.instruction, "meaning_cue": step.l1.meaning_cue, "reexplain": step.l1.reexplain}
-    return {"kind": step.kind.value, "objective": step.o and _objective(step.o), "conceals": step.conceals, "l1": l1}
+    ref = step.o and _objective(step.o)
+    return {"kind": step.kind.value, "o": step.o and str(step.o), "objective": ref, "conceals": step.conceals, "l1": l1}
 
 
 def encode_plan(plan: SessionPlan) -> dict[str, Any]:
@@ -183,11 +186,11 @@ def encode_event(event: Event) -> Encoded:
     return Encoded(event.type_ref, event.cmd_id, event.at, payload)
 
 
-def _grade(raw: dict[str, Any], classification: str) -> Grade | None:
-    """The grade of a `Correct` answer; one stored before grades existed is read as `Doubtful` (the upcaster of TUT-I7, O5)."""
+def _grade(raw: dict[str, Any], correct: bool) -> Grade | None:
+    """The grade of an answer that was `Correct`; one stored before grades existed is read as `Doubtful` (the upcaster of TUT-I7, O5)."""
     value = raw.get("grade")
     if value is None:
-        return Grade.DOUBTFUL if classification == Classification.CORRECT.value else None
+        return Grade.DOUBTFUL if correct else None
     return Grade(value)
 
 
@@ -202,7 +205,7 @@ def _decode(type_ref: object, cmd_id: Any, at: Any, p: dict[str, Any]) -> Event:
                              p.get("stop_floor"), p.get("input_verdict_ref"), p.get("category"))
         text = None if p["text"] is None else RedactedText(p["text"])
         return ResponseRecorded(cmd_id, at, p["pid"], p.get("qid"), text, Classification(p["classification"]),
-                                _grade(p, p["classification"]), heard)
+                                _grade(p, p["classification"] == Classification.CORRECT.value), heard)
     if type_ref == MoveCommitted.type_ref:
         spoken = MoveMeta(p["realizer"], p["attempts"], p["latency_ms"])
         return MoveCommitted(cmd_id, at, MoveType(p["move"]), p["text"], _read_verdict(p["verdict"]),
@@ -210,7 +213,7 @@ def _decode(type_ref: object, cmd_id: Any, at: Any, p: dict[str, Any]) -> Event:
                              p.get("hint_after"), p.get("redirects_after"), p.get("frus_after"), spoken)
     if type_ref == QuestionResolved.type_ref:
         return QuestionResolved(cmd_id, at, p["qid"], _read_objective(p["objective"]), StepKind(p["kind"]), p["step"],
-                                OutcomeKind(p["outcome"]), p["hint"], p["frus"], _grade(p, "Correct" if p["outcome"] == "Correct" else ""))
+                                OutcomeKind(p["outcome"]), p["hint"], p["frus"], _grade(p, p["outcome"] == OutcomeKind.CORRECT.value))
     if type_ref == SessionPaused.type_ref:
         return SessionPaused(cmd_id, at, PauseReason(p["reason"]))
     if type_ref == SessionResumed.type_ref:
@@ -225,7 +228,7 @@ _TYPES = {SessionStarted.type_ref, ResponseRecorded.type_ref, MoveCommitted.type
 
 def decode_event(type_ref: object, cmd_id: object, at: object, payload: object) -> Event | Undecodable:
     """The event a row stands for, or why it is none. Total: it never raises and never quotes the row."""
-    if type_ref not in _TYPES:
+    if not isinstance(type_ref, str) or type_ref not in _TYPES:
         return Undecodable(UNKNOWN_TYPE)
     if not isinstance(payload, dict):
         return Undecodable(MALFORMED)

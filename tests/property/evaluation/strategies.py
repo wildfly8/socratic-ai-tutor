@@ -35,7 +35,16 @@ from arkacademy.evaluation.domain.results import (
     Pins,
     Score,
 )
-from arkacademy.evaluation.domain.review import CRITERIA, Review, ReviewBatch, ReviewItem, draw_overlap
+from arkacademy.evaluation.domain.review import (
+    CRITERIA,
+    MARKS,
+    Adjudication,
+    QuestionMark,
+    Review,
+    ReviewBatch,
+    ReviewItem,
+    draw_overlap,
+)
 from arkacademy.evaluation.domain.run import EvaluationRun
 from arkacademy.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell, parse_floors, parse_suite
 
@@ -315,7 +324,31 @@ def review_items(draw, index: int) -> ReviewItem:
                                  st.one_of(st.text(max_size=6), st.integers(), st.lists(st.integers(1, 4), max_size=3)), max_size=4))
     fields = {**extra, "transcript_ref": f"sess-{index}", "target_word": draw(st.sampled_from(["brave", "kind", "gentle"])),
               "age_band": draw(st.integers(3, 8)), "english_level": draw(st.sampled_from(["none", "emerging", "developing"]))}
+    if draw(st.booleans()):  # the graded questions of the lesson (a hidden field): some items name none
+        fields["questions"] = sorted(draw(st.lists(st.sampled_from(["q-1", "q-2", "q-3", "q-4"]), unique=True, max_size=3)))
     return ReviewItem(f"item-{index}", fields)
+
+
+@st.composite
+def question_vectors(draw, item: ReviewItem) -> tuple[QuestionMark, ...]:
+    """The marks of exactly the graded questions of `item`: a level each, and any subset of the marks (sorted, as the aggregate takes them)."""
+    return tuple(QuestionMark(qid, draw(st.integers(1, 4)), tuple(sorted(draw(st.sets(st.sampled_from(MARKS)))))) for qid in item.question_ids)
+
+
+@st.composite
+def question_choices(draw, item: ReviewItem, others: tuple[ReviewItem, ...] = ()) -> tuple[QuestionMark, ...]:
+    """What a reviewer might send: usually the marks of the item's questions, sometimes marks that are missing, extra, another item's or none."""
+    good = draw(question_vectors(item))
+    kind = draw(st.sampled_from(["good", "good", "good", "good", "missing", "extra", "empty", "another"]))
+    if kind == "missing" and good:
+        return good[:-1]
+    if kind == "extra":
+        return (*good, QuestionMark("q-9", 3))
+    if kind == "empty":
+        return ()
+    if kind == "another" and others:
+        return draw(question_vectors(draw(st.sampled_from(others))))
+    return good
 
 
 def score_vectors() -> st.SearchStrategy[tuple[tuple[int, int], ...]]:
@@ -332,14 +365,21 @@ def review_states(draw, *, max_items: int = 8) -> ReviewBatch:
     seed = draw(st.sampled_from(["seed-a", "seed-b", "seed-c"]))
     overlap = frozenset(draw_overlap([i.item_id for i in items], seed))
     reviewers = ("rev-1", "rev-2", "rev-3")
-    assignments, reviews = set(), []
+    assignments, reviews, adjudications = set(), [], []
     for item in items:
         chosen = draw(st.lists(st.sampled_from(reviewers), unique=True, max_size=3))
         for reviewer in chosen:
             assignments.add((reviewer, item.item_id))
-        for reviewer in chosen[: draw(st.integers(0, len(chosen)))]:
-            reviews.append(Review(reviewer, item.item_id, draw(score_vectors())))
-    batch = ReviewBatch("batch-1", items, seed, overlap, frozenset(assignments), tuple(reviews), (), False)
+        mine = [Review(reviewer, item.item_id, draw(score_vectors()), draw(question_vectors(item)), draw(st.booleans()))
+                for reviewer in chosen[: draw(st.integers(0, len(chosen)))]]
+        reviews += mine
+        if len(mine) >= 2 and draw(st.booleans()):  # an adjudication: two reviews, a third educator, and a difference to resolve
+            criteria_apart = any(max(dict(r.scores)[c] for r in mine) - min(dict(r.scores)[c] for r in mine) > 1 for c in CRITERIA)
+            questions_apart = any(max(next(q.level for q in r.questions if q.qid == qid) for r in mine)
+                                  - min(next(q.level for q in r.questions if q.qid == qid) for r in mine) > 1 for qid in item.question_ids)
+            if criteria_apart or questions_apart:
+                adjudications.append(Adjudication("lead-1", item.item_id, draw(score_vectors()), draw(question_vectors(item)), draw(st.booleans())))
+    batch = ReviewBatch("batch-1", items, seed, overlap, frozenset(assignments), tuple(reviews), tuple(adjudications), False)
     if draw(st.booleans()) and all(len(batch.reviewers_of(i)) >= 2 for i in overlap):
         batch = ReviewBatch(**{**batch.__dict__, "closed": True})
     return batch

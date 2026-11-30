@@ -1,6 +1,6 @@
 --- a/src/arkacademy/platform/domain/scoped.py
 +++ b/src/arkacademy/platform/domain/scoped.py
-@@ -132,7 +132,8 @@
+@@ -131,7 +131,8 @@
  
      def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:
          """What a guardian's report or portal view reads: one child of theirs, refused for any other (S5)."""

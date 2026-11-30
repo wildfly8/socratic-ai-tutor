@@ -8,6 +8,14 @@ identification through the Speech SDK is the next step for the live gateway (`00
 The subscription key never appears in code, fixtures, logs, error messages or the configuration hash. In production it
 comes from the platform's secret manager (`009` PLT-D7); in a cloud development session the session proxy injects it
 into requests to the two Azure hosts, and `AZURE_SPEECH_KEY` may hold any placeholder there.
+
+What leaves the service leaves under the child's consent (004 FAM-P2; INTEGRATION 1, 2026-11-29, VOX-D20). Each adapter is built for
+exactly one registry entry, through a `ProcessorGuard`: it refuses to be built (`EndpointMismatch`) when its configured host or
+region is not the entry's, so that a process that would send a child's audio somewhere the guardian was not shown does not start,
+and it asks the gate token it is given for the purpose `lesson` before any byte leaves (`ProcessorGuard.call`: the request is only made
+when the token permits this entry). The default entry is the one `AzureSpeechConfig.processor_entry` declares; the composition root
+passes the registry's own. A refusal is this context's `ProcessorNotPermitted`, a `SpeechError` that the gateway handles like any
+other failure of the vendor, with the family's own exception as its cause.
 """
 
 from __future__ import annotations
@@ -20,17 +28,18 @@ import math
 import os
 import re
 import wave
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
 import httpx
 
+from arkacademy.family.contracts import LESSON, ProcessorEntry, ProcessorGuard, ProcessorPermit
+from arkacademy.family.contracts import ProcessorNotPermitted as FamilyNotPermitted
+
 from ..application.ports import (
-    ProcessorEntry,
     ProcessorNotPermitted,
-    ProcessorPermit,
     SpeechAuthFailed,
     SpeechContractViolation,
     SpeechRequestRejected,
@@ -248,15 +257,24 @@ def pcm16_to_wav(pcm: bytes, *, sample_rate: int = SAMPLE_RATE) -> bytes:
 class AzureRecognizer:
     """`Recognizer` over the REST API for short audio."""
 
-    def __init__(self, config: AzureSpeechConfig, key: str, *, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self, config: AzureSpeechConfig, key: str, *, client: httpx.AsyncClient | None = None, entry: ProcessorEntry | None = None
+    ) -> None:
         if not key:
             raise ValueError("an Azure Speech key (or, in a cloud session, a placeholder) is required")
         self._config = config
         self._key = key
         self._client = client
+        entry = config.processor_entry() if entry is None else entry
+        self._guard = ProcessorGuard(entry, endpoints=(config.stt_host,), region=config.region)  # EndpointMismatch if it is not its
 
     def __repr__(self) -> str:  # never the key
         return f"AzureRecognizer(region={self._config.region!r})"
+
+    @property
+    def entry(self) -> ProcessorEntry:
+        """The registry entry this adapter was built for: what the guardian was shown and accepted."""
+        return self._guard.entry
 
     async def recognize(
         self,
@@ -269,8 +287,13 @@ class AzureRecognizer:
     ) -> Recognition:
         if not _LANGUAGE.fullmatch(language):
             raise ValueError("malformed language tag")
-        if not permit.permits(self._config.processor_entry()):
-            raise ProcessorNotPermitted("recognition: the consent in force does not permit Azure AI Speech")
+        try:
+            request = self._guard.call(permit, LESSON, lambda: self._request(pcm16, sample_rate, language))  # built only when permitted
+        except FamilyNotPermitted as refusal:
+            raise ProcessorNotPermitted("recognition: the consent in force does not permit Azure AI Speech") from refusal
+        return await request
+
+    async def _request(self, pcm16: bytes, sample_rate: int, language: str) -> Recognition:
         body = pcm16_to_wav(pcm16, sample_rate=sample_rate)
         headers = {
             KEY_HEADER: self._key,
@@ -299,21 +322,37 @@ class AzureRecognizer:
 class AzureSynthesizer:
     """`Synthesizer` over the REST text-to-speech API. Accepts only `VerifiedSpeech` (TUT-P1)."""
 
-    def __init__(self, config: AzureSpeechConfig, key: str, *, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self, config: AzureSpeechConfig, key: str, *, client: httpx.AsyncClient | None = None, entry: ProcessorEntry | None = None
+    ) -> None:
         if not key:
             raise ValueError("an Azure Speech key (or, in a cloud session, a placeholder) is required")
         self._config = config
         self._key = key
         self._client = client
+        entry = config.processor_entry() if entry is None else entry
+        self._guard = ProcessorGuard(entry, endpoints=(config.tts_host,), region=config.region)  # EndpointMismatch if it is not its
 
     def __repr__(self) -> str:  # never the key
         return f"AzureSynthesizer(region={self._config.region!r})"
 
+    @property
+    def entry(self) -> ProcessorEntry:
+        """The registry entry this adapter was built for: what the guardian was shown and accepted."""
+        return self._guard.entry
+
     async def stream(self, speech: VerifiedSpeech, *, permit: ProcessorPermit) -> AsyncIterator[bytes]:
         if not isinstance(speech, VerifiedSpeech):
             raise TypeError("the synthesizer accepts only VerifiedSpeech")
-        if not permit.permits(self._config.processor_entry()):
-            raise ProcessorNotPermitted("synthesis: the consent in force does not permit Azure AI Speech")
+        try:
+            request = self._guard.call(permit, LESSON, lambda: self._request(speech))  # a generator: nothing is sent until it is read
+        except FamilyNotPermitted as refusal:
+            raise ProcessorNotPermitted("synthesis: the consent in force does not permit Azure AI Speech") from refusal
+        async with contextlib.aclosing(request) as chunks:  # a stream that is stopped closes the vendor's stream with it
+            async for chunk in chunks:
+                yield chunk
+
+    async def _request(self, speech: VerifiedSpeech) -> AsyncGenerator[bytes, None]:
         ssml = build_ssml(speech.text, voice=self._config.voice_for(speech.language), language=speech.language)
         headers = {
             KEY_HEADER: self._key,

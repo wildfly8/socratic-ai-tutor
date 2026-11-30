@@ -25,10 +25,15 @@ def is_int(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def is_sha256(value: object) -> bool:
+    """64 lower-case hexadecimal digits: a SHA-256 digest as `005-safety` and `006-voice` write it."""
+    return isinstance(value, str) and _SHA256.fullmatch(value) is not None
+
+
 def text_hash(text: str) -> str | None:
     """SHA-256 of the UTF-8 text, as `005-safety` and `006-voice` compute it; `None` for a text that is not Unicode."""
     try:
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        return hashlib.sha256(text.encode()).hexdigest()
     except UnicodeEncodeError:
         return None
 
@@ -202,7 +207,7 @@ class VerdictRef:
 
     def __post_init__(self) -> None:
         require_id(self.id, "a verdict id")
-        if not isinstance(self.text_hash, str) or _SHA256.fullmatch(self.text_hash) is None:
+        if not is_sha256(self.text_hash):
             raise ValueError("a verdict is bound to a SHA-256 text hash")
         if not isinstance(self.policy_version, str) or not self.policy_version:
             raise ValueError("a verdict names its policy version")

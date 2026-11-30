@@ -91,7 +91,7 @@ class ModelRequest:
             raise ValueError("the user turn is a non-empty text")
         if self.schema is not None:
             try:
-                text = json.dumps(self.schema, sort_keys=True, allow_nan=False)
+                text = json.dumps(self.schema, allow_nan=False)
             except (TypeError, ValueError) as error:
                 raise ValueError("a schema is a JSON object") from error
             if not isinstance(self.schema, Mapping) or len(text) > MAX_SCHEMA_CHARS:
@@ -166,7 +166,7 @@ def request_hash(request: ModelRequest) -> str:
         "route": request.route,
         "system": [[block.text, block.cache] for block in request.system_blocks],
         "user": request.user,
-        "schema": None if request.schema is None else json.loads(json.dumps(request.schema, sort_keys=True)),
+        "schema": json.loads(json.dumps(request.schema)),  # a plain copy (None stays None); the dump below sorts the keys
         "max_tokens": request.max_tokens,
     }
-    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()

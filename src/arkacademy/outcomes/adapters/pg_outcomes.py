@@ -26,6 +26,7 @@ from typing import Any
 
 import asyncpg
 
+from arkacademy.outcomes.application.ports import check_scope, scope_of
 from arkacademy.outcomes.domain import enrollment as E
 from arkacademy.outcomes.domain.canonical import canonical
 from arkacademy.outcomes.domain.exposure import ExposureLedger, SessionFact
@@ -36,12 +37,6 @@ from arkacademy.shared.ids import require_id
 from .codec import decode, decode_event, encode_event
 
 Connect = Callable[[], Awaitable[asyncpg.Connection]]
-
-
-def scope_of(stream: str) -> str:
-    if stream.startswith(("protocol:", "decisions:")):
-        return "cohort"
-    return "ops" if stream.startswith("register:") else "child"
 
 
 class ConcurrencyError(RuntimeError):
@@ -64,6 +59,7 @@ class _Transaction:
     async def append(self, stream: str, events: Sequence[object], *, child_id: str | None = None) -> None:
         if child_id is not None:
             require_id(child_id, "a child id")
+        check_scope(stream, child_id)
         base = self._read_length.get(stream)
         if base is None:
             base = await self.connection.fetchval("SELECT coalesce(max(seq), 0) FROM outcomes.event_log WHERE stream = $1", stream)
@@ -71,7 +67,7 @@ class _Transaction:
             tag, data = encode_event(event)
             await self.connection.execute(
                 "INSERT INTO outcomes.event_log (stream, seq, scope, child_id, type, payload) VALUES ($1, $2, $3, $4, $5, $6::jsonb)",
-                stream, number, scope_of(stream), child_id if scope_of(stream) == "child" else None, tag, json.dumps(data, sort_keys=True))
+                stream, number, scope_of(stream), child_id, tag, json.dumps(data, sort_keys=True))
             if stream.startswith("register:"):
                 await self._project(event)
         self._read_length[stream] = base + len(events)

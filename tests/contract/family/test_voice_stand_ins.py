@@ -1,17 +1,21 @@
-"""The family contract against the stand-ins that `006-voice` carries until it imports it (voice `application/ports.py`).
+"""The family contract against what `006-voice` takes from it (voice `application/ports.py`).
 
-`GateToken`, `ProcessorEntry`, `ProcessorPermit` and `AudioGate` keep their names and field names, in order, so that voice
-switches to the family types by changing imports only; the family token adds fields (all with defaults) and `permits`.
+Until INTEGRATION 1 (2026-11-29) voice carried stand-ins for `GateToken`, `ProcessorEntry`, `ProcessorPermit` and `AudioGate`, and these
+tests pinned that they kept the family's names and fields, in order, so that voice could switch to the family types by changing imports
+only. Voice now imports the family's own types (the table of `specs/004-family/contracts/gate-port.md`): what is pinned here is that, that
+the family token keeps the three leading fields that voice's test gate builds it with (consent, scopes, epoch: every other field has a
+default), and that the family gate serves voice's audio store. What voice owes the family beyond this is tested in
+`tests/contract/voice/test_family_types.py`, `tests/integration/voice/` and `tests/integration/cross/`.
 """
 
 from __future__ import annotations
 
 import typing
-from dataclasses import MISSING, asdict, fields
+from dataclasses import MISSING, fields
 
 import pytest
 
-from arkacademy.family.contracts import AudioGate, GateToken, ProcessorEntry, ProcessorPermit, entry_hash
+from arkacademy.family.contracts import AudioGate, GateToken, ProcessorEntry, ProcessorPermit
 from arkacademy.voice.adapters.audio_store import audio_store_for
 from arkacademy.voice.application import ports as voice_ports
 from arkacademy.voice.application.ports import AudioNotPermitted
@@ -19,31 +23,15 @@ from arkacademy.voice.domain.audio import AudioSegment
 from tests.fixtures.family.world import AZURE, CHILD, World
 
 
-def names(cls: type) -> list[str]:
-    return [f.name for f in fields(cls)]
+def test_voices_ports_are_the_family_types_and_no_longer_stand_ins() -> None:
+    assert voice_ports.GateToken is GateToken and voice_ports.ProcessorEntry is ProcessorEntry
+    assert voice_ports.AudioGate is AudioGate and voice_ports.ProcessorPermit is ProcessorPermit
 
 
-def test_the_family_processor_entry_has_the_voice_entrys_fields_in_the_same_order() -> None:
-    assert names(ProcessorEntry)[: len(names(voice_ports.ProcessorEntry))] == names(voice_ports.ProcessorEntry)
-    assert names(ProcessorEntry) == ["processor", "legal_entity", "region", "endpoints", "purpose", "data_categories"]
-    voice_entry = voice_ports.ProcessorEntry("Azure AI Speech", "Microsoft", "koreacentral", ("a",), "p", ("c",))
-    assert ProcessorEntry(**asdict(voice_entry)) == ProcessorEntry("Azure AI Speech", "Microsoft", "koreacentral", ("a",), "p", ("c",))
-
-
-def test_the_family_token_permits_voices_own_entry_objects_until_voice_imports_the_family_class() -> None:
-    voice_entry = voice_ports.ProcessorEntry("Azure AI Speech", "Microsoft", "koreacentral", ("a.example",), "p", ("c",))
-    family_entry = ProcessorEntry("Azure AI Speech", "Microsoft", "koreacentral", ("a.example",), "p", ("c",))
-    assert entry_hash(voice_entry) == family_entry.hash
-    token = GateToken(True, frozenset({"core"}), 1, frozenset({family_entry.hash}))
-    assert token.permits(voice_entry) is True  # the gateway passes the family token with voice's own entry for now
-    moved = voice_ports.ProcessorEntry("Azure AI Speech", "Microsoft", "japaneast", ("a.example",), "p", ("c",))
-    assert token.permits(moved) is False
-
-
-def test_the_family_token_starts_with_the_voice_tokens_fields_and_adds_only_fields_with_defaults() -> None:
-    mine, theirs = fields(GateToken), fields(voice_ports.GateToken)
-    assert [f.name for f in mine[: len(theirs)]] == [f.name for f in theirs]
-    extras = mine[len(theirs):]
+def test_the_family_token_keeps_the_three_fields_voices_test_gate_builds_it_with_and_gives_every_other_field_a_default() -> None:
+    declared = fields(GateToken)
+    assert [f.name for f in declared[:3]] == ["consent_granted", "scopes", "consent_epoch"]
+    extras = declared[3:]
     assert [f.name for f in extras] == ["disclosure", "child_id", "tx", "consent_status"]
     assert all(f.default is not MISSING or f.default_factory is not MISSING for f in extras)
     assert GateToken(True, frozenset({"audio"}), 7) == GateToken(consent_granted=True, scopes=frozenset({"audio"}), consent_epoch=7)
@@ -63,7 +51,8 @@ def test_the_family_gate_serves_voices_audio_store_unchanged() -> None:
     world.granted_child(scopes=frozenset({"core", "audio"}))
 
     class Objects:
-        puts: list = []
+        def __init__(self) -> None:
+            self.puts: list = []
 
         def put(self, key: str, data: bytes, *, expires_in_days: int) -> None:
             self.puts.append((key, expires_in_days))

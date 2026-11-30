@@ -10,16 +10,13 @@ onto this shape. Texts (fallbacks) are hidden from `repr`: a tutor line may gree
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from functools import cached_property
 
 from arkacademy.shared.ids import require_id
 from arkacademy.shared.lexicon import LeakSpec, leaks, normalize
 
-from .values import GRADED, RESOLVING_MOVES, MoveType, ObjectiveId, StepKind, VerdictRef, is_int, text_hash
-
-_SHA256 = re.compile(r"[0-9a-f]{64}")
+from .values import GRADED, RESOLVING_MOVES, MoveType, ObjectiveId, StepKind, VerdictRef, is_int, is_sha256, text_hash
 
 # the move that presents a step (data-model §6, rule 6)
 STEP_MOVE = {
@@ -50,7 +47,7 @@ class PlanRef:
         require_id(self.plan_id, "a plan id")
         if not is_int(self.version) or self.version < 1:
             raise ValueError("a plan version is a positive integer")
-        if not isinstance(self.content_hash, str) or _SHA256.fullmatch(self.content_hash) is None:
+        if not is_sha256(self.content_hash):
             raise ValueError("a content hash is 64 lower-case hexadecimal digits")
 
 

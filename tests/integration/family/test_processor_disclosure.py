@@ -4,6 +4,7 @@ recording processor, and the rule that child data reaches an adapter only with a
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -135,7 +136,11 @@ def test_the_check_finds_an_adapter_method_that_takes_child_data_without_a_token
 
 # A context whose adapter takes child data without a token is listed here with its reason until it is fixed. `010-vision`'s partner
 # client took a frame and left the permit check to its route; the scan found it on 2026-11-28 and INTEGRATION 1 (2026-11-29) cleared it:
-# `NuanceClient.post_frame` now takes the token and checks it through a `ProcessorGuard` before any byte leaves. Empty on purpose.
+# `NuanceClient.post_frame` now takes the token and checks it through a `ProcessorGuard` before any byte leaves. `006-voice` followed the
+# same day (its stand-ins for the token, the permit and the entry became `family.contracts`' own; `AzureRecognizer` and `AzureSynthesizer`
+# are built for one registry entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request is made:
+# `tests/contract/voice/test_azure_speech_contract.py`). The scan is strict for every context now: empty on purpose, and a new entry
+# here is a defect that has a date to be fixed by.
 PENDING: dict[str, str] = {}
 CONTEXTS = sorted(path.name for path in SRC.iterdir() if (path / "adapters").is_dir())
 
@@ -154,6 +159,49 @@ def test_no_adapter_takes_child_data_without_a_token(context: str) -> None:
 
 def test_the_scan_sees_the_voice_adapters() -> None:
     assert "voice" in CONTEXTS and list(SRC.glob("voice/adapters/azure_speech.py"))
+
+
+# --- audio is bytes, and the scan above knows child data by the name of its type: for the speech adapters the rule is checked on what
+# --- they take (`006-voice`, the module that reaches the vendor): a public method that takes audio or a sentence to speak takes a permit too
+
+SPEECH_DATA = re.compile(r"\b(bytes|VerifiedSpeech)\b")
+
+
+def untokened_speech_methods(source: str) -> list[str]:
+    """Public methods of a module that calls a vendor over `httpx` that take audio (`bytes`) or a `VerifiedSpeech` but no token or permit."""
+    tree = ast.parse(source)
+    imports_httpx = any(
+        (isinstance(node, ast.Import) and any(alias.name.split(".")[0] == "httpx" for alias in node.names))
+        or (isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "httpx")
+        for node in ast.walk(tree)
+    )
+    offences = []
+    for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
+        for method in cls.body:
+            if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)) or method.name.startswith("_") or not imports_httpx:
+                continue
+            texts = [ast.unparse(a.annotation) for a in (*method.args.args, *method.args.kwonlyargs) if a.annotation]
+            if any(SPEECH_DATA.search(text) for text in texts) and not any(token in text for text in texts for token in TOKEN_TYPES):
+                offences.append(f"{cls.name}.{method.name}")
+    return offences
+
+
+def test_the_speech_check_finds_a_vendor_method_that_takes_audio_or_speech_without_a_permit() -> None:
+    bad = "import httpx\nclass R:\n    async def recognize(self, pcm16: bytes, *, language: str): ...\n    async def stream(self, speech: VerifiedSpeech): ...\n"
+    good = (
+        "import httpx\nclass R:\n    async def recognize(self, pcm16: bytes, *, permit: ProcessorPermit): ...\n"
+        "    async def _request(self, pcm16: bytes): ...\n    def configuration_hash(self) -> str: ...\n"
+    )
+    local = "class Store:\n    def put(self, key: str, data: bytes): ...\n"  # no vendor client: not an outbound adapter
+    assert untokened_speech_methods(bad) == ["R.recognize", "R.stream"]
+    assert untokened_speech_methods(good) == [] and untokened_speech_methods(local) == []
+
+
+@pytest.mark.invariant("FAM-P2", "integration")
+def test_every_public_method_of_the_speech_adapters_that_takes_audio_or_speech_takes_a_permit() -> None:
+    source = (SRC / "voice" / "adapters" / "azure_speech.py").read_text(encoding="utf-8")
+    assert untokened_speech_methods(source) == []
+    assert "def recognize(" in source and "def stream(" in source  # the scan has something to look at
 
 
 @pytest.mark.invariant("FAM-P2", "integration")

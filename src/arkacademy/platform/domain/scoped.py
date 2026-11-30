@@ -127,8 +127,7 @@ class ScopedRows:
 
     def read(self, scope: LearnerScope, kind: str) -> list[tuple[str, object]]:
         """`(key, value)` of every row of `kind` that belongs to `scope`'s child, by key."""
-        return sorted(((k, value) for (child, row_kind, k), value in self._rows.items() if child == scope.child_id and row_kind == kind),
-                      key=lambda pair: pair[0])
+        return sorted((k, value) for (child, row_kind, k), value in self._rows.items() if child == scope.child_id and row_kind == kind)
 
     def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:
         """What a guardian's report or portal view reads: one child of theirs, refused for any other (S5)."""

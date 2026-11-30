@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+from dataclasses import replace
 
 import pytest
 from hypothesis import given
@@ -28,16 +29,30 @@ from arkacademy.tutoring.contracts import (
 )
 from arkacademy.tutoring.domain import (
     Classification,
+    CommitMove,
     EndReason,
     Grade,
     L1Lines,
+    MoveMeta,
     MoveType,
     OutcomeKind,
     ResponseMeta,
     Step,
     StepKind,
 )
-from tests.property.tutoring.factories import BRAVE, CALM, HELD, Lesson, at, narrate, plan_of, two_words_plan
+from tests.property.tutoring.factories import (
+    BRAVE,
+    CALM,
+    HEARD,
+    HELD,
+    SPOKEN,
+    Lesson,
+    at,
+    narrate,
+    plan_of,
+    two_words_plan,
+    verdict,
+)
 
 C, M = Classification, MoveType
 
@@ -66,6 +81,37 @@ def test_every_event_of_a_lesson_survives_a_trip_through_json() -> None:
     assert {type(e).__name__ for e in log} == {"SessionStarted", "ResponseRecorded", "MoveCommitted", "QuestionResolved",
                                                "SessionPaused", "SessionResumed", "SessionClosed"}
     assert [roundtrip(e) for e in log] == log
+
+
+def test_what_the_matcher_the_classifier_and_the_guard_said_of_a_response_survives_the_trip_whole() -> None:
+    """FR-TUT-15: the scores, the band, the model, the stop floor's hit (either way), the input verdict's reference and an escalation's
+    category: a decoder that dropped one would still give a lesson that rehydrates, and a log that no longer explains itself."""
+    for meta in (HEARD, replace(HEARD, stop_floor=True), ResponseMeta()):
+        L = Lesson(step_s=1).to_question()
+        L.hear(C.INCORRECT, text="a word", meta=meta)
+        answer = L.log[-1]
+        assert answer.meta == meta
+        back = roundtrip(answer)
+        assert back == answer and back.meta == meta
+        payload = encode_event(answer).payload
+        assert (payload["asr_confidence"], payload["matcher_score"], payload["matcher_band"], payload["classifier_model"],
+                payload["stop_floor"], payload["input_verdict_ref"], payload["category"]) == (
+            meta.asr_confidence, meta.matcher_score, meta.matcher_band, meta.classifier_model, meta.stop_floor, meta.input_verdict_ref,
+            meta.category)
+
+
+def test_how_the_words_of_a_move_were_made_survives_the_trip_whole() -> None:
+    """FR-TUT-15: the realizer's model id (or `fallback`), the attempts and the latency."""
+    text = "A little bird sat on a tall branch."
+    for meta in (SPOKEN, MoveMeta("fallback", 3, 0), MoveMeta()):
+        L = Lesson(step_s=1)
+        events = L.run(CommitMove(f"m{meta.attempts}", L.state.epoch, at(1), M.NARRATE, text, verdict(text), frozenset(), meta))
+        moved = events[0]
+        assert moved.meta == meta
+        back = roundtrip(moved)
+        assert back == moved and back.meta == meta
+        payload = encode_event(moved).payload
+        assert (payload["realizer"], payload["attempts"], payload["latency_ms"]) == (meta.realizer, meta.attempts, meta.latency_ms)
 
 
 def test_the_envelope_of_a_row_is_the_schema_the_command_and_the_time() -> None:
@@ -115,8 +161,10 @@ def test_the_started_event_holds_the_whole_frozen_plan() -> None:
                                                         "transliterations": ["브레이브"]}
     assert payload["plan"]["params"] == {"hint_levels": 3, "redirects": 2, "frustration_threshold": 3, "budget_s": 720,
                                          "wrap_up_reserve_s": 60, "discard_gap_s": 30, "l1_support": "none"}
-    assert payload["plan"]["steps"][0] == {"kind": "Narrate", "objective": {"item_id": "w-brave", "version": 1}, "conceals": True, "l1": None}
-    assert payload["plan"]["steps"][2]["objective"] is None and len(payload["plan"]["fallbacks"]) == len(plan.fallbacks)
+    assert payload["plan"]["steps"][0] == {"kind": "Narrate", "o": "w-brave@1", "objective": {"item_id": "w-brave", "version": 1}, "conceals": True,
+                                           "l1": None}
+    assert payload["plan"]["steps"][2]["objective"] is None and payload["plan"]["steps"][2]["o"] is None
+    assert len(payload["plan"]["fallbacks"]) == len(plan.fallbacks)
     assert payload["plan"]["fallbacks"][0]["verdict"]["kind"] == "Preapproved" and payload["plan"]["held_out"][0]["leak"]["lexeme"] == "gentle"
 
 
@@ -125,6 +173,17 @@ def test_a_plan_round_trips_with_its_first_language_lines_and_levels() -> None:
     plan = plan_of(steps, [BRAVE, CALM], held_out=[HELD])
     back = decode_plan(json.loads(json.dumps(encode_plan(plan))))
     assert back == plan and back.steps[1].l1 == L1Lines("지시", "의미", None) and back.fallback(1, M.HINT, 2) == plan.fallback(1, M.HINT, 2)
+
+
+@pytest.mark.parametrize("lines", [L1Lines("지시", None, None), L1Lines(None, "의미", None), L1Lines(None, None, "다시 말해볼까?"),
+                                   L1Lines("지시", "의미", "다시 말해볼까?")])
+def test_each_first_language_line_of_a_step_survives_the_trip(lines: L1Lines) -> None:
+    """The line quoted after a "what?" (`reexplain`, which `007-evaluation` reads) is as much the plan's as the other two."""
+    plan = plan_of([narrate(BRAVE), Step(StepKind.ELICIT, BRAVE.o, l1=lines), Step(StepKind.CHECK, CALM.o)], [BRAVE, CALM])
+    published = json.loads(json.dumps(encode_plan(plan)))
+    assert published["steps"][1]["l1"] == {"instruction": lines.instruction, "meaning_cue": lines.meaning_cue, "reexplain": lines.reexplain}
+    back = decode_plan(published)
+    assert back.steps[1].l1 == lines and back == plan
 
 
 def test_no_word_of_the_lesson_shows_in_a_repr_of_a_row_or_an_error() -> None:
@@ -139,7 +198,7 @@ def test_no_word_of_the_lesson_shows_in_a_repr_of_a_row_or_an_error() -> None:
 
 def test_a_schema_that_is_not_ours_is_unknown() -> None:
     row = encode_event(lesson_log()[1])
-    for ref in ("MoveCommitted@v2", "Nope@v1", "MoveCommitted", "", None, 3):
+    for ref in ("MoveCommitted@v2", "Nope@v1", "MoveCommitted", "", None, 3, [], {}, ["MoveCommitted@v1"], {"MoveCommitted@v1": 1}, b"MoveCommitted@v1"):
         assert decode_event(ref, row.cmd_id, row.at, row.payload) == Undecodable(UNKNOWN_TYPE)
 
 
@@ -177,10 +236,15 @@ def test_a_close_without_active_time_is_unknown_never_zero() -> None:
     assert decode_event(row.type_ref, row.cmd_id, row.at, {**without, "active_s": 0}).active_s == 0
 
 
-@given(st.recursive(st.none() | st.booleans() | st.integers() | st.text(max_size=8), lambda c: st.lists(c, max_size=3) | st.dictionaries(st.text(max_size=8), c, max_size=4), max_leaves=12),
-       st.sampled_from(["SessionStarted@v1", "ResponseRecorded@v1", "MoveCommitted@v1", "QuestionResolved@v1", "SessionPaused@v1",
-                        "SessionResumed@v1", "SessionClosed@v1"]))
-def test_the_decoder_never_raises(payload: object, type_ref: str) -> None:
+JSON = st.recursive(st.none() | st.booleans() | st.integers() | st.text(max_size=8),
+                    lambda c: st.lists(c, max_size=3) | st.dictionaries(st.text(max_size=8), c, max_size=4), max_leaves=12)
+TYPES = st.sampled_from(["SessionStarted@v1", "ResponseRecorded@v1", "MoveCommitted@v1", "QuestionResolved@v1", "SessionPaused@v1",
+                         "SessionResumed@v1", "SessionClosed@v1"])
+
+
+@given(JSON, TYPES | JSON)
+def test_the_decoder_never_raises(payload: object, type_ref: object) -> None:
+    """Whatever the schema and the payload are: a list or an object as the schema raised a `TypeError` before TUT-2026-11-29."""
     got = decode_event(type_ref, "c1", at(1), payload)
     assert isinstance(got, Undecodable) or got.cmd_id == "c1"
 

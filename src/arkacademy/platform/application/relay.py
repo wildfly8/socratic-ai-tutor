@@ -66,8 +66,8 @@ class RelayStore(Protocol):
 
 @dataclass(frozen=True)
 class Registration:
-    source: OutboxSource
-    topic: str
+    """A handler and the name its delivery state is remembered by; the table and the topic it serves are the key it is kept under."""
+
     name: str
     handler: OutboxHandler
 
@@ -122,7 +122,7 @@ class Relay:
         group = self._registrations.setdefault((source.name, topic), [])
         if any(existing.name == name for existing in group):
             raise ValueError("a topic has one handler of each name")
-        group.append(Registration(source, topic, name, handler))
+        group.append(Registration(name, handler))
 
     # -- running -----------------------------------------------------------------------------------------------------------
 
@@ -208,7 +208,7 @@ class Relay:
         except RetryLater as later:
             return later.code, decide(self._policy, attempts, requested_delay_s=later.delay_s)
         except GiveUp as giveup:
-            return giveup.code, decide(self._policy, attempts, permanent=True)
+            return giveup.code, Dead()
         except TimeoutError:
             return "timeout", decide(self._policy, attempts)
         except Exception as error:  # noqa: BLE001  (any failure of a handler is a failure of that delivery; only its type is kept)

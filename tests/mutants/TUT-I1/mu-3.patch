@@ -1,8 +1,8 @@
 --- a/src/arkacademy/tutoring/domain/envelope.py
 +++ b/src/arkacademy/tutoring/domain/envelope.py
-@@ -57,7 +57,7 @@
-             return frozenset({STEP_MOVE[s.plan.steps[s.cursor].kind]}), "6"
-         return EMPTY, "none"
+@@ -63,7 +63,7 @@
+     resume context reads them with a pending `ReEngage` taken as done (§8)."""
+     params = s.plan.params
      q, classification = s.q, s.phase.classification
 -    if q is None:
 +    if True:

@@ -1,6 +1,6 @@
 # Data model: Outcomes
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29: built)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the lock's codes, the streams of a child whose id holds a colon, how a lesson ended) · before it OUT-2026-11-29: built
 
 This is the formal model the proofs in [invariants.md](./invariants.md) are about, as built. The code in
 `src/arkacademy/outcomes/domain/` implements it one to one: every aggregate is event-sourced, `decide(state, command)` returns
@@ -41,7 +41,7 @@ tag is `<aggregate>.<EventClass>`). The codec is total: what does not fit its ty
 |---|---|---|---|
 | `protocol:<protocol_id>` | `PilotProtocol` | `Draft`, `Edit`, `Lock(word, at)`, `Amend(on, reason, affects_primary)`, `Close(at)` | `ProtocolDrafted(protocol_id, content)`, `ProtocolEdited(content)`, `ProtocolLocked(content_hash, owner_ref, at)`, `ProtocolAmended(on, reason, affects_primary)`, `ProtocolClosed(at)` |
 | `register:<register_id>` | `EnrollmentRegister` (all `Enrollment`s) | `OpenRegister`, `Enroll(child_id, participant_key, consent, assent_at, age_months, placement_ok, stratum, word, at)`, `Withdraw(child_id, reason, at)`, `OpenDelayWindow(child_id, still_open, at)`, `Complete(child_id, at)` | `RegisterOpened(register_id, protocol_hash)`, `Enrolled(seq, child_id, participant_key, arm, stratum, consent_epoch, assent_at, owner_ref, at)`, `Withdrawn(child_id, reason, at)`, `DelayWindowOpened(child_id, at)`, `EnrollmentCompleted(child_id, at)` |
-| `assessment:<child_id>:<session_id>` | `AssessmentSession` | `Begin`, `Prompt(index, at, exposure)`, `Repeat(index, at)`, `RecordResponse(response, at)`, `Acknowledge(index, at)`, `End(at)`, `Withdraw(reason, at)` | `Begun(session_id, child_id, kind, items, at)`, `Prompted(index, text, at)`, `Repeated(index, text, at)`, `ResponseRecorded(response, at)`, `Acknowledged(index, text, at)`, `Ended(at)`, `Withdrawn(reason, at)` |
+| `assessment:<child_id>:<session_id>` (a child id may hold a colon, so the sessions of a child are read by the prefix and kept only if they name the child; the service's session ids hold none) | `AssessmentSession` | `Begin`, `Prompt(index, at, exposure)`, `Repeat(index, at)`, `RecordResponse(response, at)`, `Acknowledge(index, at)`, `End(at)`, `Withdraw(reason, at)` | `Begun(session_id, child_id, kind, items, at)`, `Prompted(index, text, at)`, `Repeated(index, text, at)`, `ResponseRecorded(response, at)`, `Acknowledged(index, text, at)`, `Ended(at)`, `Withdrawn(reason, at)` |
 | `decisions:<protocol_hash>` | `AcceptanceDecisions` | `Issue(protocol, snapshot, analysis, word, at)` | `DecisionIssued(decision)` |
 | `offer:<child_id>` | `Offer` | `RecordOffer(child_id, terms_ref, at, word)`, `ImportAcceptance(billing_ref, at, word)`, `ImportDecline(at, word)`, `Expire(at)` | `OfferRecorded(child_id, terms_ref, made_at, closes_at, owner_ref)`, `AcceptanceImported(billing_ref, at)`, `DeclineImported(at)`, `OfferExpired(at)` |
 | `survey:<child_id>` | `SurveyLog` | `Submit(instrument_id, answers, at)` | `SurveySubmitted(instrument_id, answers, at)` |
@@ -51,11 +51,7 @@ teaching, immediate post-test, delay-window start and delayed-test windows, blac
 `word_sets (a, b, c)` of `WordRef`s, the `randomization` list (one arm per sequence number, blocks of four, two of each arm) and its
 seed, the `endpoints (endpoint_id, role, op, threshold, group, ratified, mandatory, interval_floor)`, the decision `rule
 (learning_endpoint, tolerance, max_missed_groups, no_go_ceiling)`, the `analysis` plan `(estimator, seed, draws, interval_percent)`,
-`target_enrolled`, `target_monthly_price_cents`, `receptive_sets_per_word` and `blind_review_percent`. `Lock` refuses content
-(`lock_problems`) with no mandatory primary endpoint, a threshold that is not ratified, a randomization list that is shorter than the
-target or is not made of blocks of four with two of each arm, word sets that are empty, unequal or overlapping, an invalid schedule or
-an invalid analysis plan (codes `no_primary_endpoint`, `threshold_not_ratified`, `randomization_invalid`, `word_sets_invalid`,
-`schedule_invalid`, `analysis_invalid`); the draft of [pilot-protocol.md](./pilot-protocol.md) is such content and stays a draft.
+`target_enrolled`, `target_monthly_price_cents`, `receptive_sets_per_word` and `blind_review_percent`. `Lock` refuses content (`lock_problems`) with no mandatory primary endpoint, a threshold that is not ratified, a randomization list that is shorter than the target or is not made of blocks of four with two of each arm, word sets that are empty, unequal or overlapping, an invalid schedule (steps out of order, a delayed test before its seven days, a teaching window that is not fourteen days) or an invalid analysis plan, and (OUT-D28) an endpoint that the decision rule judges that is missing, has another role or is only reported (`RULE_ENDPOINTS`: five guardrails and eight primary shares), an eligibility range that admits nobody, no receptive set for a word or a blind-review share outside 0 to 100, no target monthly price, and a rule with a negative or too large tolerance or a negative number of tolerated groups (codes `no_primary_endpoint`, `threshold_not_ratified`, `randomization_invalid`, `word_sets_invalid`, `schedule_invalid`, `analysis_invalid`, `rule_endpoints_missing`, `eligibility_invalid`, `assessment_invalid`, `price_invalid`, `rule_invalid`); the draft of [pilot-protocol.md](./pilot-protocol.md) is such content and stays a draft.
 
 **`Enrollment`**: `seq`, `child_id`, `participant_key`, `arm ∈ {A, B}` (the set taught; the other is held out), `stratum ∈ {typical,
 speech_language_difference}`, `consent_epoch`, `assent_at`, `enrolled_at`, `status ∈ {Active, Withdrawn, Completed}`,
@@ -86,7 +82,7 @@ transcript: counts, flags, scores and days.
 | Table | Row |
 |---|---|
 | `enrollments` | `participant_key, arm, stratum, status` |
-| `lessons` | `participant_key, local_day, end_kind, child_initiated, paused, resumed_within_7_days, resumes, resume_mismatches, guardian_help, invariants_ok` (`end_kind`: completed, child_stopped, time_budget, abandoned, consent, safety, guardian, protocol, open) |
+| `lessons` | `participant_key, local_day, end_kind, child_initiated, paused, resumed_within_7_days, resumes, resume_mismatches, guardian_help, invariants_ok` (`end_kind`: completed, child_stopped, time_budget, abandoned, consent, safety, guardian, protocol, open; `EndKind.of_lifecycle(status, reason)` makes it from `001`'s `SessionClosed@v1`, none for a reason it does not know) |
 | `latencies_ms` | the pilot's `MoveCommitted.latency_ms` values |
 | `incidents` | `critical` |
 | `reviews` | `graded, rubric_2a_at_least_3, premature_reveals, withheld_help` (one educator-reviewed batch) |

@@ -6,6 +6,6 @@
          if move is MoveType.CONFIRM:
 -            grade = s.last_response.grade if s.last_response is not None else None
 +            grade = Grade.CONFIDENT
-             return (made(qid=q.qid), _resolved(q, c, cmd, OutcomeKind.CORRECT, grade))
-         return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, c, cmd, OutcomeKind.REVEALED, None))
+             return (made(qid=q.qid), _resolved(q, q.frus, cmd, OutcomeKind.CORRECT, grade))  # a correct answer weighs nothing
+         return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, _frus(q, c), cmd, OutcomeKind.REVEALED, None))
      if move is MoveType.RE_ENGAGE and s.phase.awaiting:  # the welcome re-asks what the lesson was waiting for

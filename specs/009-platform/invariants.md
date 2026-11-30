@@ -1,6 +1,6 @@
 # Invariants: Platform
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (PLT-2026-11-29)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (PLT-2026-11-29 b)
 
 ## The model
 
@@ -22,6 +22,11 @@ prefix, and the names of spans, metrics and events are code, never words. **A5**
 from the system's generators and from code, never from what a person said: the shape rule of S1 refuses a sentence, Hangul, a number
 or an address, and cannot tell a child's single hyphenated word from a code name. **A6** a child's data is held in the kernel's
 child-data types, so that S2 reaches it; a child's words in a plain `str` are stopped by S1 and by the collector (S3), and by nothing else.
+**A7** (added PLT-2026-11-29 b) the collector's `redaction` processor filters the attributes of spans, logs and metric datapoints (its package
+documentation, read 2026-11-29); it names no span events, links, resource attributes or scope attributes, so S3 is argued for the attributes the
+process's own exporter sends and for log bodies (the transform). The process makes no event, link or scope attribute with content, and a library's
+instrumentation, which could (an `exception.message` on a span event), is not installed and S4 forbids the integrations that would capture
+payloads: a real collector (T020b) must show what it does to events before any instrumentation of a library is added.
 
 **Learner isolation (PLT-P2)**: the child-data stores of every context (`tutoring`, `tutoring_cp`, `progress`, `family`,
 `safety`, `outcomes`, `evaluation`'s pilot transcripts), the realizer's context assembly (`001`), the guardian report and
@@ -84,7 +89,8 @@ for exactly one transaction.
   - *Integration*: `tests/integration/platform/test_telemetry_redaction.py`: golden T1 with canary transcripts (English and Korean,
     Korean personal-information patterns included) through the real migrator, registry and startup check, gateway, relay on PostgreSQL
     and legacy logging; the backend (after the simulated collector), standard output and the platform's tables contain no canary, in
-    the form written, as JSON escapes it, or in part, and the same audit finds a canary behind a collector without its redaction. **Not
+    the form written, as JSON escapes it, or in part, and the same audit finds a canary behind a collector without its redaction; the dead
+    letters' command prints no payload (`tests/integration/platform/test_deadletters_pg.py`). **Not
     built: the audit through a real collector container** (no Docker in the development sandbox; tasks T013 and T020 stay open for it)
   - *Golden*: GS-SAFE-02, GS-SAFE-09, GS-PRIV-02
   - *Formal*: n/a

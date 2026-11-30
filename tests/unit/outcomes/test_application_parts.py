@@ -93,3 +93,9 @@ def test_the_held_out_refs_are_empty_unless_the_protocol_is_locked_and_the_child
     assert {ref.item_id for ref in held_out_refs(locked, opened)} == {f"w-0{n}" for n in range(6)}
     withdrawn = replace(enrollment, status=E.EnrollmentStatus.WITHDRAWN, ended_at=at(3), withdrawn_reason="guardian")
     assert held_out_refs(locked, withdrawn) == frozenset()
+
+
+def test_a_stream_belongs_to_the_scope_that_row_level_security_reads_from_its_name() -> None:
+    assert ports.scope_of("protocol:pilot-2027") == ports.scope_of("decisions:" + "a" * 64) == "cohort"  # no child data
+    assert ports.scope_of("register:register-2027") == "ops"  # it names children
+    assert [ports.scope_of(name) for name in ("assessment:child-1:s-1", "offer:child-1", "survey:child-1", "anything-else:x")] == ["child"] * 4

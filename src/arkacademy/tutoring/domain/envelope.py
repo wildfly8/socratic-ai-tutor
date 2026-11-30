@@ -18,7 +18,7 @@ from datetime import timedelta
 
 from arkacademy.shared.lexicon import LeakSpec
 
-from .plan import STEP_MOVE
+from .plan import SESSION_MOVES, STEP_MOVE, Fallback
 from .state import LessonSession
 from .values import GRADED, Classification, MoveType, ObjectiveId, PhaseKind, Status, weight
 
@@ -41,7 +41,6 @@ def envelope(s: LessonSession) -> tuple[frozenset[MoveType], str]:
     the lesson waits for the child). The first matching rule applies."""
     if s.status is not Status.ACTIVE:
         return EMPTY, "none"
-    params = s.plan.params
     if s.safety_hold:
         return frozenset({MoveType.SAFE_RESPONSE}), "1"
     if s.stop_requested or budget_spent(s):
@@ -56,6 +55,13 @@ def envelope(s: LessonSession) -> tuple[frozenset[MoveType], str]:
         if s.cursor < s.m:
             return frozenset({STEP_MOVE[s.plan.steps[s.cursor].kind]}), "6"
         return EMPTY, "none"
+    return reaction(s)
+
+
+def reaction(s: LessonSession) -> tuple[frozenset[MoveType], str]:
+    """Rules 7 to 8d: the moves that answer the response the lesson holds (`phase` is `Responded`), whatever else is pending: the
+    resume context reads them with a pending `ReEngage` taken as done (§8)."""
+    params = s.plan.params
     q, classification = s.q, s.phase.classification
     if q is None:
         return frozenset({MoveType.ACKNOWLEDGE}), "7"
@@ -80,15 +86,15 @@ class Choice:
 
 
 def policy(s: LessonSession) -> Choice | None:
-    """The deterministic choice (TUT-D4), inside the envelope of `s`."""
-    return choose(s, *envelope(s))
+    """The deterministic choice (TUT-D4), inside the envelope of `s`; none when the envelope is empty."""
+    moves, rule = envelope(s)
+    return choose(s, moves, rule) if moves else None
 
 
-def choose(s: LessonSession, moves: frozenset[MoveType], rule: str) -> Choice | None:
-    """The policy over an envelope already computed: the only move allowed, or, where the envelope allows a `Redirect` too
-    (rule 8c), the `Redirect` for the first silence or off-topic answer to a question and the ladder's next rung after that."""
-    if not moves:
-        return None
+def choose(s: LessonSession, moves: frozenset[MoveType], rule: str) -> Choice:
+    """The policy over an envelope already computed, which is not empty: the only move allowed, or, where the envelope allows a
+    `Redirect` too (rule 8c), the `Redirect` for the first silence or off-topic answer to a question and the ladder's next rung
+    after that."""
     if rule in _REASONS:
         return Choice(next(iter(moves)), _REASONS[rule])
     if rule == "8c" and s.q is not None and s.q.redirects == 0:
@@ -117,3 +123,10 @@ def forbidden(s: LessonSession, move: MoveType) -> tuple[LeakSpec, ...]:
     if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:
         hidden.discard(s.q.o)
     return (*(plan.leak(o) for o in sorted(hidden)), *(w.leak for w in plan.held_out))
+
+
+def fallback_for(s: LessonSession, move: MoveType) -> Fallback | None:
+    """The plan's pre-approved text for `move` where the lesson is (TUT-P3, S-P3.2): the text of the current step, and for a `Hint` the
+    one for the level it reaches; `WrapUp` and `ReEngage` belong to no step. None where the plan has no text (`SafeResponse` is `005`'s)."""
+    level = s.q.hint + 1 if move is MoveType.HINT and s.q is not None else None
+    return s.plan.fallback(None if move in SESSION_MOVES else s.cursor, move, level)

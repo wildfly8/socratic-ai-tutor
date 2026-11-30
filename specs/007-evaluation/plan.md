@@ -1,10 +1,10 @@
 # Plan: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29: as built)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: the harness contract, the review marks, the time bound)
 
 ## Decisions in force
 
-Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16 and EVL-D19 are in [spec.md](./spec.md).
+Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16, EVL-D19 and EVL-D21 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -12,6 +12,8 @@ Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16 and EVL-D19 are in [spec.m
 | EVL-D17 | A scenario's hard assertions are pure functions of a `LogView` (`tests/golden/predicates.py`): the history reading of the behavioural invariants of `001` and `005` computed from the session events of the published language, independently of the aggregate's state; what the log cannot show (consent, the child gate, telemetry, the vision gate) is answered by the owning context's own checker through the harness's `audit`, and an invariant nobody audits fails (`not_audited`). The runner reads the invariants after every step and the scenario's predicates when the script is done (added EVL-2026-11-29) | The same function means the same thing in a golden failure and a property failure (EVL-D9); a check that cannot run must not pass (constitution X); predicates that describe the whole run would fail every early step |
 | EVL-D18 | T1 replays recorded outputs: a `RecordingModelPort` serves the recording keyed by the SHA-256 of the request (route, model, prompts, schema, effort: everything that changes the answer); in replay mode there is no live model, so a miss is a failed attempt (`recording_missing`) and never a silent live call; a live failure is never recorded. The recordings of a lesson are files named by their hash and hold only replies to synthetic scenarios (added EVL-2026-11-29) | EVL-P2 S1: nothing else may vary between two runs; a replay that quietly called a model would be a different run |
 | EVL-D20 | The child's side at every tier is a `ChildSource` (`ScriptedChild` at T0 and T1, `SimulatedChild` at T2, `VoicedChild` over either at T3) and a counterfactual is a forked lesson played as a `TutoringHarness` of a derived scenario (the injected line, the base scenario's invariants): one runner, no new service (added EVL-2026-11-29) | Constitution IX: one runner for CI and releases; a failure at one tier is read the same way at another |
+| EVL-D22 | The tutoring harness contract is published through `evaluation.contracts` and checked: the port and its factory form (`TutoringHarness`, `HarnessFactory`, `HarnessOptions`: the recordings store, the record switch, the shuffle seed), `recording_port` (how a lesson reaches its models at T1), the session types and the closed vocabularies of a scenario. `ARKACADEMY_GOLDEN_HARNESS` names a harness object, a function that returns one, a class, or a factory of options; the execution tests, the conformance suite and the EVL-P2 evidence all take the harness from it (the reference harness when it is not named). The conformance checks (`tests/golden/harness_contract.py`) run on the reference always, on the adapter when it is named, and against deliberately broken harnesses; the reference imports only the contracts (added EVL-2026-11-29 b) | Contexts reach each other only through contracts, and the port sat in `application`, out of `001`'s reach; EVL-P2's evidence needs a seed and recordings, which only a factory can take; a check that nobody has seen fail can pass vacuously (constitution X); the reference written against the contracts alone shows the adapter's author that they suffice |
+| EVL-D23 | An attempt can be bounded in time: `run_attempt(timeout_s=...)` and `Tools.attempt_timeout_s` (none by default: a configuration value for the release job to set). A lesson that does not come back is a failed attempt `running:timeout`, its session is closed, and the run goes on (added EVL-2026-11-29 b) | A live model or a voice that never answers must not hold a release's evaluation (20 runs of 29 scenarios at T2) for ever; typed failures at every boundary (docs/implementing-a-context.md) |
 | EVL-D10 | Judging and calibration run as offline jobs over stored transcripts through the model gateway (Message Batches when EVL-Q4 allows, synchronous otherwise); the review page is a minimal authenticated web page for educators | Judging is not latency-sensitive; educators need a simple blinded form, not a product |
 
 ## How the code realises the spec
@@ -27,8 +29,9 @@ src/arkacademy/evaluation/
 ├── adapters/      # pg_evaluation.py + migrations/0001_evaluation.sql, memory.py, scenario_files.py, persona_files.py, rubric_files.py,
 │                  # recordings_files.py, gateway_model.py (the ModelPort over 009's gateway)
 └── contracts/     # the verdict and the release check, the run report, the capability benchmark ports
-tests/golden/      # scenarios/<family>/<id>.yaml (60), suites/mvp@1.yaml, personas/, rubric/rubric@1.1.yaml, predicates.py, logs.py, reference_tutor.py, conftest.py,
-                   # test_catalog.py, test_execution.py (against the harness named in ARKACADEMY_GOLDEN_HARNESS)
+tests/golden/      # scenarios/<family>/<id>.yaml (60), suites/mvp@2.yaml, personas/, rubric/rubric@1.1.yaml, predicates.py, logs.py, reference_tutor.py, conftest.py,
+                   # test_catalog.py, test_execution.py (against the harness named in ARKACADEMY_GOLDEN_HARNESS), harness_under_test.py (which harness),
+                   # harness_contract.py + test_harness_contract.py (the conformance checks and the broken harnesses they must fail)
 ```
 
 **The release pipeline**: build → T0, T1 (CI) → T2 and T3 on the candidate digest → judging of T2 transcripts by eligible
@@ -57,7 +60,7 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 | EVL-I2 | `run.py` | runs with partial attempts | `mu-1`…`mu-3` | concurrent verdicts | — |
 | EVL-I3 | `run.py` (`gate`) | attempt histories with flaky failures; missing or stale capability validations | `mu-1`…`mu-5` | full T0/T1 run | — |
 | EVL-I4 | `judge.py` (`eligible`) | configurations, calibrations, scores | `mu-1`…`mu-3` | calibration job | — |
-| EVL-I5 | `review.py` | batches with hidden fields | `mu-1`…`mu-3` | review page fields | — |
+| EVL-I5 | `review.py` | batches with hidden fields, graded questions, marks and adjudications | `mu-1`…`mu-5` | review page fields; the marks and the summary through PostgreSQL | — |
 | EVL-I6 | `capability.py` | benchmarks with partial runs, foreign configurations, expiry edges | `mu-1`…`mu-4` | adapter reports its configuration hash; release pins validations | — |
 | EVL-P1 | `verdict.py`, `009` deploy job | builds, runs, verdicts, suite versions | `mu-1`…`mu-3` | staging dry-run deploys | — |
 | EVL-P2 | runner, turn-graph state keys | shuffled parallel completions | `mu-1`…`mu-3` | T1 suite twice | — |
@@ -75,7 +78,31 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 
 ## As built and measurements (newest first)
 
-Nothing is built yet.
+### 2026-11-29 b: the build continued and verified (EVL-2026-11-29 b)
+
+**Tests** (collected, `PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/evaluation tests/property/evaluation
+tests/integration/evaluation tests/contract/evaluation tests/golden`): unit 790, property 44 (all pass under the CI profile of 500 examples too),
+integration 37 (PostgreSQL 16), contract 8, golden 153 (55 run, 98 skip until `ARKACADEMY_GOLDEN_HARNESS` names `001`'s adapter: 89 execution cells
+of the 60 scenarios and 9 conformance checks), 1032 in all.
+
+**Evidence of the invariants**: the 28 curated mutants (EVL-I1 2, EVL-I2 3, EVL-I3 5, EVL-I4 3, EVL-I5 5, EVL-I6 4, EVL-P1 3, EVL-P2 3): the 26 of the
+build before this amendment were all killed by their own invariants' tests when it was verified (`python3 tools/run_mutants.py --python .venv/bin/python
+--only EVL-I1 ...`), and EVL-I5's five (the three old and `mu-4`, `mu-5`) are killed after the marks were added; the full run over the 28 is recorded
+below when the last edit is in. `python3 tools/check_invariants.py` and `--code --only EVL` pass; `lint-imports` keeps its five contracts; `ruff` and
+`mypy` (strict on domain, application and contracts) report nothing on `src/arkacademy/evaluation`, `tests/{unit,property,integration,contract}/evaluation`
+and `tests/golden`.
+
+**Mutation (mutmut, `python3 tools/run_mutmut.py evaluation`)**: 10,124 mutants (domain 6,975, application 3,149). The scores are recorded below when
+the run is complete (the run resumes where it stopped: a kept copy under `~/.cache/arkacademy-mutmut/evaluation`).
+
+**Defects and gaps found and amended** (spec.md, History, EVL-2026-11-29 b): the harness port was out of `001`'s reach (EVL-D22); the educators' review lacked
+the marks `008` reads (EVL-D21, EVL-Q10); SC-EVL-1 was not met by the catalog (VOX-I3, LEAK at T3; suite `mvp@2`); a lesson that never comes back held a
+run for ever (EVL-D23); the proof's S1 of EVL-I5 said three fields; the adapter was to live in the wrong context (T044).
+
+**Not built, and why**: `001`'s harness adapter (T044: `001`'s turn graph is being wired; its part B writes `src/arkacademy/tutoring/adapters/golden_harness.py`
+against the contract); the review page (T045); the voice rig and Korean-accented voices (T046); `009`'s release workflow reading the signed verdict (T047:
+the owner's answer to EVL-Q9); the judge of the `judge.<metric>` sub-scores (T048, EVL-Q6); the educators' sessions, the realism study, the rubric ratification
+and the fundraising report (T039, T090, T043); Message Batches for judging (EVL-Q4: the synchronous gateway call is the fallback).
 
 ## Complexity tracking
 

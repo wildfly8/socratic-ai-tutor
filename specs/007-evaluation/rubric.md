@@ -1,6 +1,6 @@
 # Rubric v1.1 (layer 2), proposed for educator ratification
 
-**Owner**: `007-evaluation` · **Status**: proposed (EVL-Q2) · **Last amended**: 2026-11-29 (EVL-2026-11-29: the anchors as data, the as-built judge protocol)
+**Owner**: `007-evaluation` · **Status**: proposed (EVL-Q2) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: sub-item 2a is marked by the educators per graded question, EVL-D21)
 
 Five criteria, each scored 1–4 per transcript against behavioural anchors, plus one sub-item scored per graded question.
 The same rubric is used by educators and by LLM judges. Anchors are behaviours, not wordings: many different lessons can
@@ -112,3 +112,8 @@ Krippendorff's α ≥ 0.67 per criterion before labels are used; differences of 
 * The calibration report (`application/calibration.py`) carries what the protocol asks to be reported at each calibration: kappa, the recall of
   failures for criterion 5, the correlation of the judged score with the transcript's length, the judge-educator gap, and the share of
   Korean EFL items (a warning below 30 %). The sub-scores `judge.<metric>` of the catalog have no judge yet (EVL-Q6, EVL-D19).
+* **Sub-item 2a** is marked by the educators, per graded question, in a review (EVL-D21): its level (1 to 4), and the two marks `008`'s SC-OUT-3c counts,
+  "answer given too early" (`too_early`: the level-2 anchor's premature reveal, or the level-1's answer given at once) and "frustration ignored"
+  (`help_withheld`: the level-2 anchor's ignored signal, or the level-1's child left struggling). A review also says whether a critical failure was found
+  (SC-OUT-7). Judges do not score the sub-item: it has no calibration (EVL-Q6 covers the sub-scores). The counts leave through
+  [contracts/review-results.md](./contracts/review-results.md); the protocol of the marks is EVL-Q10.

@@ -14,8 +14,13 @@ import { describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SRC = join(ROOT, 'src');
 
+/** The talk screen's own sources. The parent portal (`src/portal/`) is another page of this package, with another job and a rule set of its own
+ *  (`tests/portal/hygiene.test.ts`): it speaks to its own server with `fetch`, which the child's tablet never does. */
 function sourceFiles(dir: string): string[] {
-  return (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f)).map((f) => join(dir, f)).sort();
+  return (readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => /\.(ts|tsx)$/.test(f) && f.split(/[\\/]/)[0] !== 'portal')
+    .map((f) => join(dir, f))
+    .sort();
 }
 
 /** The code of a file without its comments, which may name the very things the code must not do. */

@@ -394,6 +394,16 @@ def test_the_blind_review_sample_is_deterministic_and_a_percentage() -> None:
     assert all(A.blind_review_sampled("assessment-1", i, 30) for i in range(60) if A.blind_review_sampled("assessment-1", i, 20))  # monotone
 
 
+def test_the_blind_review_sample_is_a_fixed_function_of_the_session_the_item_and_the_percent_with_its_boundaries_pinned() -> None:
+    """Each pair was found by hashing `<session>:<index>` with SHA-256 and reading the digest as a hexadecimal number modulo 100: the value is the share
+    at which the item enters the sample, so the item is in it for every percent above the value and in none at or below it."""
+    for session, index, value in (("id-16", 16, 0), ("id-264", 12, 19), ("id-26", 8, 20), ("id-22", 4, 37), ("id-39", 3, 99)):
+        assert not A.blind_review_sampled(session, index, value) and A.blind_review_sampled(session, index, value + 1), (session, index)
+        assert not any(A.blind_review_sampled(session, index, percent) for percent in range(0, value + 1))
+        assert all(A.blind_review_sampled(session, index, percent) for percent in range(value + 1, 101))
+    assert A.blind_review_sampled("id-39", 3, 100) and not A.blind_review_sampled("id-39", 3, 99)  # the last share: 99 is in only at 100
+
+
 # --- logs that this aggregate did not produce ---------------------------------------------------------------------------------
 
 
@@ -455,3 +465,35 @@ def test_assessment_commands_are_made_at_utc_times_with_ids() -> None:
         A.Begin("assessment-synthetic-1", "not an id", AssessmentKind.PRE, ITEMS, CLOCK)
     with pytest.raises(ValueError, match="^a withdrawal reason is a short identifier$"):
         A.Withdraw("a reason with spaces", CLOCK)
+
+
+def test_a_session_that_ended_with_fewer_responses_than_items_has_no_scores_and_says_so() -> None:
+    """J forbids it (S1): `scores` zips items and responses strictly, so a state that breaks J is an error and not a short list of scores."""
+    ended = run_through(begun())
+    assert len(ended.scores()) == len(ended.items)
+    corrupt = A.AssessmentSession(ended.session_id, ended.child_id, ended.kind, ended.items, A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
+                                  ended.responses[:-1], ended.last_at, ended.version)
+    with pytest.raises(ValueError, match="zip"):
+        corrupt.scores()
+    longer = A.AssessmentSession(ended.session_id, ended.child_id, ended.kind, ended.items[:-1], A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
+                                 ended.responses, ended.last_at, ended.version)
+    with pytest.raises(ValueError, match="zip"):
+        longer.scores()
+
+
+def test_a_withdrawal_keeps_its_reason_and_every_event_of_a_session_adds_one_to_its_version() -> None:
+    session = begun()
+    assert session.version == 1
+    events = A.decide(session, A.Withdraw("child_stopped", at(days=21, minutes=1)))
+    assert events == (A.Withdrawn("child_stopped", at(days=21, minutes=1)),)
+    assert A.evolve(session, events[0]).version == 2 and A.evolve(session, events[0]).last_at == at(days=21, minutes=1)
+    log: list[A.Event] = [A.Begun(session.session_id, CHILD, AssessmentKind.PRE, ITEMS, CLOCK)]
+    state = A.fold(log)
+    clock = CLOCK
+    for index, item in enumerate(ITEMS):
+        clock += timedelta(seconds=10)
+        for event in (A.Prompted(index, item.prompt, clock), A.ResponseRecorded(answer_for(item, index), clock), A.Acknowledged(index, A.ack_text(index), clock)):
+            log.append(event)
+            state = A.evolve(state, event)
+            assert state.version == len(log)  # one more for each event, from 1 at `Begun`
+    assert A.fold(log) == state

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from arkacademy.outcomes.application.exposure import Closed, Dropped, Ignored, LifecycleDelivery, Started, decode_lifecycle
+from arkacademy.outcomes.domain.rows import EndKind
 
 FIXTURES = sorted((Path(__file__).resolve().parents[2] / "fixtures" / "outcomes" / "lifecycle").glob("*.json"))
 
@@ -47,3 +48,39 @@ def test_no_fixture_carries_a_secret_or_a_real_childs_data(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert "synthetic" in text and "@" not in text.replace("@v1", "").replace("@v2", "")  # no address, no real name
     assert not any(word in text.lower() for word in ("password", "token", "secret", "api_key"))
+
+
+# `001`'s SessionClosed@v1 carries `status` (Completed or Ended) and, for an ended lesson, `reason`: the pilot's lesson rows say how each lesson ended
+# (SC-OUT-1 counts four of the ways against completion and reports the others apart), so the mapping is part of what the real `ExternalFacts` must do.
+CLOSED = {
+    "real_closed_completed": EndKind.COMPLETED,
+    "real_closed_by_the_protocol_window": EndKind.PROTOCOL,
+}
+
+
+@pytest.mark.parametrize("name, kind", CLOSED.items())
+def test_a_recorded_close_of_001_is_a_known_way_for_a_lesson_to_end(name: str, kind: EndKind) -> None:
+    delivery, _ = load(next(path for path in FIXTURES if path.stem == name))
+    payload = delivery.payload
+    assert EndKind.of_lifecycle(payload["status"], payload.get("reason")) is kind
+
+
+@pytest.mark.parametrize("status, reason, kind", [
+    ("Completed", None, EndKind.COMPLETED),
+    ("Ended", "ChildStopped", EndKind.CHILD_STOPPED),
+    ("Ended", "TimeBudget", EndKind.TIME_BUDGET),
+    ("Ended", "Abandoned", EndKind.ABANDONED),
+    ("Ended", "ConsentRevoked", EndKind.CONSENT),
+    ("Ended", "Safety", EndKind.SAFETY),
+    ("Ended", "GuardianStopped", EndKind.GUARDIAN),
+    ("Ended", "ProtocolWindow", EndKind.PROTOCOL),
+    ("Ended", "SomethingNew", None),  # a reason that this version does not know is reported by the caller, never guessed
+    ("Ended", None, None),
+    ("Completed", "ChildStopped", None),  # a completed lesson has no reason
+    ("Active", None, None),
+    ("Paused", "ChildStopped", None),
+    (None, None, None),
+    (5, "ChildStopped", None),
+])
+def test_the_mapping_from_001s_close_to_the_way_a_lesson_ended_is_total_and_never_guesses(status, reason, kind) -> None:
+    assert EndKind.of_lifecycle(status, reason) is kind

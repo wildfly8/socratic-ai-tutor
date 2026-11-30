@@ -12,6 +12,7 @@ import pytest
 from arkacademy.outcomes.domain import protocol as P
 from arkacademy.outcomes.domain.draft_protocol import draft_content, draft_endpoints
 from arkacademy.outcomes.domain.owner import OwnerAction
+from arkacademy.outcomes.domain.schedule import DateWindow
 from arkacademy.outcomes.domain.words import WordSets
 from arkacademy.shared.result import Rejection
 from tests.property.outcomes import oracles
@@ -195,6 +196,61 @@ def test_complete_ratified_content_has_no_problem() -> None:
 ])
 def test_each_flaw_of_the_content_is_a_problem_of_its_own(change, problem: str) -> None:
     assert change(synthetic_content()).lock_problems() == (problem,)
+
+
+@pytest.mark.parametrize("judged", sorted(P.RULE_ENDPOINTS))
+def test_an_endpoint_that_the_decision_rule_judges_cannot_be_left_out_given_another_role_or_only_reported(judged: str) -> None:
+    """acceptance-criteria.md: five guardrails and the primary groups. A protocol without the safety guardrail would lock, and a decision on it would
+    ignore safety, so the lock refuses it (the rule judges what is in the content, and what is not there is judged by nobody)."""
+    content = synthetic_content()
+    role = P.RULE_ENDPOINTS[judged]
+    left_out = tuple(e for e in content.endpoints if e.endpoint_id != judged)
+    assert dataclasses.replace(content, endpoints=left_out).lock_problems() == ("rule_endpoints_missing",)
+    other = P.Role.SECONDARY if role is not P.Role.SECONDARY else P.Role.PRIMARY
+    regraded = tuple(dataclasses.replace(e, role=other) if e.endpoint_id == judged else e for e in content.endpoints)
+    assert dataclasses.replace(content, endpoints=regraded).lock_problems() == ("rule_endpoints_missing",)
+    reported = tuple(dataclasses.replace(e, op=P.Op.REPORTED, threshold=None) if e.endpoint_id == judged else e for e in content.endpoints)
+    assert dataclasses.replace(content, endpoints=reported).lock_problems() == ("rule_endpoints_missing",)
+
+
+def test_the_endpoints_the_rule_judges_are_the_five_guardrails_and_the_eight_primary_shares_of_its_groups() -> None:
+    guardrails = {i for i, role in P.RULE_ENDPOINTS.items() if role is P.Role.GUARDRAIL}
+    primaries = {i for i, role in P.RULE_ENDPOINTS.items() if role is P.Role.PRIMARY}
+    assert guardrails == {"SC-OUT-2a", "SC-OUT-3a", "SC-OUT-7", "SC-OUT-8", "SC-OUT-9"}
+    assert primaries == {"SC-OUT-1", "SC-OUT-3b", "SC-OUT-3c1", "SC-OUT-3c2", "SC-OUT-5", "SC-OUT-6a", "SC-OUT-6b", "SC-OUT-11"}
+    assert set(P.RULE_ENDPOINTS) == {e.endpoint_id for e in draft_endpoints() if e.role is not P.Role.SECONDARY and not e.mandatory}
+    for endpoint in draft_endpoints():  # the draft of pilot-protocol.md names every one of them, with the role the rule gives it
+        if endpoint.endpoint_id in P.RULE_ENDPOINTS:
+            assert endpoint.role is P.RULE_ENDPOINTS[endpoint.endpoint_id] and endpoint.op is not P.Op.REPORTED
+
+
+@pytest.mark.parametrize("change, problem", [
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(73, 54)), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(-1, 72)), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, receptive_sets_per_word=0), "assessment_invalid"),
+    (lambda c: dataclasses.replace(c, blind_review_percent=101), "assessment_invalid"),
+    (lambda c: dataclasses.replace(c, blind_review_percent=-1), "assessment_invalid"),
+    (lambda c: dataclasses.replace(c, target_monthly_price_cents=0), "price_invalid"),
+    (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, tolerance=Fraction(-1, 10))), "rule_invalid"),
+    (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, tolerance=Fraction(11, 10))), "rule_invalid"),
+    (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, max_missed_groups=-1)), "rule_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DateWindow(date(2027, 1, 18), date(2027, 1, 30)))), "schedule_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DateWindow(date(2027, 1, 18), date(2027, 2, 1)))), "schedule_invalid"),
+])
+def test_content_that_could_never_be_used_is_not_lockable(change, problem: str) -> None:
+    """A locked protocol is never edited (OUT-I1), so what cannot work must be caught before the lock: nobody eligible, no receptive item, no price for
+    SC-OUT-9's ceiling, a rule that can never say go, a teaching window that is not the fourteen days that SC-OUT-5 counts (OUT-D18)."""
+    assert change(synthetic_content()).lock_problems() == (problem,)
+
+
+def test_the_edges_of_what_is_usable_are_usable() -> None:
+    content = synthetic_content()
+    edges = [dataclasses.replace(content, eligibility=P.Eligibility(0, 0)), dataclasses.replace(content, receptive_sets_per_word=1),
+             dataclasses.replace(content, blind_review_percent=0), dataclasses.replace(content, blind_review_percent=100),
+             dataclasses.replace(content, target_monthly_price_cents=1),
+             dataclasses.replace(content, rule=dataclasses.replace(content.rule, tolerance=Fraction(0), max_missed_groups=0)),
+             dataclasses.replace(content, rule=dataclasses.replace(content.rule, tolerance=Fraction(1)))]
+    assert [c.lock_problems() for c in edges] == [()] * len(edges)
 
 
 def test_reported_endpoints_need_no_ratification_and_every_other_one_does() -> None:

@@ -1,0 +1,165 @@
+{
+  "expect": {
+    "dropped": "malformed"
+  },
+  "note": "synthetic row: the real encoder's SessionStarted whose objectives hold a text where an objective should be",
+  "row": {
+    "at": "2027-01-19T01:00:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "child-synthetic-1",
+    "payload": {
+      "consent_epoch_at_start": 1,
+      "epoch": 1,
+      "held_out_refs": [
+        {
+          "item_id": "w-03",
+          "version": 1
+        },
+        {
+          "item_id": "w-04",
+          "version": 1
+        }
+      ],
+      "learner_id": "child-synthetic-1",
+      "plan": {
+        "fallbacks": [],
+        "held_out": [
+          {
+            "item_ref": {
+              "item_id": "w-03",
+              "version": 1
+            },
+            "leak": {
+              "allow_patterns": [],
+              "lexeme": "lexemeddd",
+              "transliterations": [],
+              "variants": []
+            }
+          },
+          {
+            "item_ref": {
+              "item_id": "w-04",
+              "version": 1
+            },
+            "leak": {
+              "allow_patterns": [],
+              "lexeme": "lexemeeee",
+              "transliterations": [],
+              "variants": []
+            }
+          }
+        ],
+        "objectives": [
+          {
+            "item_ref": {
+              "item_id": "w-00",
+              "version": 1
+            },
+            "kind": "new",
+            "leak": {
+              "allow_patterns": [],
+              "lexeme": "lexemeaaa",
+              "transliterations": [],
+              "variants": []
+            }
+          },
+          {
+            "item_ref": {
+              "item_id": "w-01",
+              "version": 1
+            },
+            "kind": "review",
+            "leak": {
+              "allow_patterns": [],
+              "lexeme": "lexemebbb",
+              "transliterations": [],
+              "variants": []
+            }
+          },
+          {
+            "item_ref": {
+              "item_id": "w-06",
+              "version": 1
+            },
+            "kind": "new",
+            "leak": {
+              "allow_patterns": [],
+              "lexeme": "lexemeccc",
+              "transliterations": [],
+              "variants": []
+            }
+          },
+          "w-00"
+        ],
+        "params": {
+          "budget_s": 720,
+          "discard_gap_s": 30,
+          "frustration_threshold": 3,
+          "hint_levels": 3,
+          "l1_support": "none",
+          "redirects": 2,
+          "wrap_up_reserve_s": 60
+        },
+        "steps": [
+          {
+            "conceals": false,
+            "kind": "Narrate",
+            "l1": null,
+            "objective": null
+          },
+          {
+            "conceals": false,
+            "kind": "Elicit",
+            "l1": null,
+            "objective": {
+              "item_id": "w-00",
+              "version": 1
+            }
+          },
+          {
+            "conceals": false,
+            "kind": "Check",
+            "l1": null,
+            "objective": {
+              "item_id": "w-01",
+              "version": 1
+            }
+          },
+          {
+            "conceals": true,
+            "kind": "Narrate",
+            "l1": null,
+            "objective": {
+              "item_id": "w-06",
+              "version": 1
+            }
+          },
+          {
+            "conceals": false,
+            "kind": "Elicit",
+            "l1": null,
+            "objective": {
+              "item_id": "w-06",
+              "version": 1
+            }
+          },
+          {
+            "conceals": false,
+            "kind": "Recap",
+            "l1": null,
+            "objective": null
+          }
+        ]
+      },
+      "plan_ref": {
+        "content_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "plan_id": "plan-synthetic-1",
+        "version": 1
+      },
+      "session_id": "session-synthetic-1"
+    },
+    "schema": "SessionStarted@v1",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

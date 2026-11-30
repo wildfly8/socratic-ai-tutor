@@ -28,7 +28,7 @@ from arkacademy.shared.result import Rejection
 
 from .canonical import sha256_hex
 from .owner import OwnerAction, OwnerWord, reference_for
-from .protocol import Endpoint, Op, ProtocolContent, ProtocolState, Role, Status
+from .protocol import Endpoint, Op, ProtocolContent, ProtocolState, Role
 from .snapshot import Snapshot
 
 
@@ -210,7 +210,7 @@ def decide(state: AcceptanceDecisions, command: Issue) -> tuple[DecisionIssued, 
     if reference is None:
         return Rejection("owner_word_required", "an acceptance decision is the owner's")
     protocol, snapshot = command.protocol, command.snapshot
-    if protocol.status is Status.DRAFT or protocol.locked_hash is None:
+    if protocol.locked_hash is None:  # a draft has none (OUT-I1)
         return Rejection("protocol_not_locked", "a decision rests on the locked protocol")
     if snapshot.protocol_hash != protocol.locked_hash:
         return Rejection("snapshot_for_other_protocol", "the snapshot belongs to another protocol")

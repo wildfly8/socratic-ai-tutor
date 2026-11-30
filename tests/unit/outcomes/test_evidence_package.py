@@ -98,3 +98,31 @@ def test_the_package_is_deterministic_data_with_a_hash_and_a_plain_text_form() -
 
 def test_a_value_formats_as_an_integer_or_a_decimal_with_its_fraction() -> None:
     assert EP._fraction(None) == "no value" and EP._fraction(F(5)) == "5" and EP._fraction(F(7, 10)) == "0.7 (7/10)" and EP._fraction(F(1, 3)) == "0.3333 (1/3)"
+
+
+def test_the_plain_text_form_is_exactly_the_labelled_parts_the_caveats_and_what_is_not_evidence_each_after_a_blank_line() -> None:
+    package = EP.EvidencePackage(
+        "p" * 64, "s" * 64, "a" * 64, "go", at(),
+        (EP.Part("capability", "what C shows", False, ()), EP.Part("reliability", "what R shows", True, ("line r1", "line r2")),
+         EP.Part("value", "what V shows", True, ("line v1",))),
+        ("a caveat",), ("not this", "nor this"))
+    assert EP.render(package) == (
+        "Evidence package for the fundraising review (go)\n"
+        "protocol pppppppppppp, snapshot ssssssssssss, analysis aaaaaaaaaaaa\n"
+        "\n"
+        "[capability] shows what C shows\n"
+        "  not provided\n"
+        "\n"
+        "[reliability] shows what R shows\n"
+        "  line r1\n"
+        "  line r2\n"
+        "\n"
+        "[value] shows what V shows\n"
+        "  line v1\n"
+        "\n"
+        "Caveats\n"
+        "  a caveat\n"
+        "\n"
+        "Not used as evidence\n"
+        "  not this\n"
+        "  nor this\n")

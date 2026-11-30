@@ -14,22 +14,21 @@ description: "Tasks of the platform context"
 
 - [ ] T002 [P] `infra/compose.dev.yml`: PostgreSQL 16, collector, API, voice gateway (not built: there is no Docker in the development
   sandbox; the integration tests use the throwaway server of `tests/pg.py`)
-- [ ] T005 Import contracts in `pyproject.toml` (FR-PLT-4): domain purity, context independence, `tutoring-speech`, model
-  SDK confinement, child-data repositories with `GateToken` (the contracts that exist are in `.importlinter`, written before this
-  build and not owned by the platform: layers, independence of contexts through `contracts`, vendors only in adapters, no model on the
-  report path, the vision client; `tutoring-speech` and the `GateToken` contract are not there)
-
-### Phase 2: Foundational
-
-- [ ] T013b The OpenTelemetry SDK exporter adapter (`opentelemetry-api` is in the closure through `fastapi`; the SDK and the OTLP exporter
-  are to be added after Dependency Rule 4) and the collector's configuration as a file under `infra/`, rendered by
-  `platform.domain.collector` and checked against a real collector (FR-PLT-6, PLT-Q2)
-- [ ] T044 A tool to look at the dead letters and put a row back for delivery (the relay buries a delivery and keeps the payload in the
-  context's own outbox row; nothing re-drives it yet) (FR-PLT-10)
-- [ ] T045 Delete `ROLE_DDL_GAPS` (`platform/domain/migrations.py`) when `005-safety`'s migration no longer creates the roles; the
-  migrator says so (`stale-role-exemption`)
-- [ ] T046 Delete `KNOWN_GAPS` (`platform/domain/rls.py`): the migrator reports every one of the ten `family` tables as a
-  `stale-exemption` since `004-family`'s `0002_family_rls.sql`
+- [ ] T005 Import contracts of FR-PLT-4 (`.importlinter` is the coordinator's file, not the platform's). The contracts that exist: layers,
+  independence of contexts through `contracts`, vendors only in adapters, no model on the report path, the vision client. What FR-PLT-4 names
+  and is not there, as of 2026-11-30: `tutoring-speech` has no vendor module to forbid, because Azure's SDK is proprietary (Dependency Rule 4)
+  and `voice.adapters.azure_speech` speaks REST over `httpx`, which `vendors-only-in-adapters` already confines to adapters; the rule that
+  the speech port accepts only `SpeakableUtterance` is a type, checked by mypy on `tutoring.application.ports`; the `GateToken` rule is the
+  static scan of `004`'s T042 (`tests/integration/family/test_processor_disclosure.py`), because an import contract cannot see a
+  parameter. What is left is a decision: whether to add a `protected` contract that only `arkacademy.voice.adapters` imports
+  `arkacademy.voice.adapters.azure_speech` (the vision client has one), and to amend FR-PLT-4's wording to the above
+- [ ] T013b The OpenTelemetry SDK exporter adapter and the collector's configuration as a file under `infra/` (FR-PLT-6, PLT-Q2). Both wait:
+  the backend is the owner's (PLT-Q2); `SpanRecord` carries no trace, span or parent id, so a trace of a turn needs a small design (ids from a
+  port, nesting by the emitter) before an SDK is the batching worker behind `Exporter` (`opentelemetry-api` is in the lock; the SDK and the OTLP
+  exporter are to be added after Dependency Rule 4: Apache-2.0, BSD-3-Clause, MIT); and no collector could be run here (the session's egress
+  policy refuses `github.com` release downloads). What is known: the rendered configuration's options were checked against the processors'
+  package documentation on 2026-11-29 (`redaction`, `transform`, OTTL `set`, `IsString`, `IsMatch`, `memory_limiter`), never run; the documentation
+  names no span events, links, resource or scope attributes (A7 in `invariants.md`)
 - [ ] T047 Decide PLT-Q9 with `008-outcomes`: a policy opened by `app.role = 'ops'` is a notice (`setting-bypass`); a role would be
   refused by nothing, and the lint can refuse the setting by one constant
 - [ ] T048 Register the Hypothesis profile `deep` in `tests/conftest.py` (5000 examples; it is the coordinator's file): the nightly's
@@ -62,6 +61,24 @@ description: "Tasks of the platform context"
 
 ## Done
 
+- [x] 2026-11-30 T045 The role-exemption list is deleted: `005-safety`'s migration has no role statement any more (its `CREATE ROLE` block went
+  with the integration agent's step 3b) and `role_statements` finds none in any migration the repository holds; `migrate` has no `role_gaps`
+  argument and refuses any role statement of a context's migration (PLT-D16); a unit test scans every real migration
+- [x] 2026-11-30 T046 The known-gap list is empty: `004-family`'s `0001_family.sql` locks its ten tables and `family.households` (forced
+  row-level security, scoped policies) and the migrator accepted every context's real migrations with no exemption (run by the integration
+  agent, by the family follow-up and here); `KNOWN_GAPS` stays as an empty mapping only because `tests/integration/family/test_postgres_rls.py`
+  imports it (delete the name with that import); `family.outbox` has no policy by design (`004` FAM-Q8, T048: it names no child). The notifier's
+  and the purge's cross-child behaviour is tested on a table of the platform test's own, so that no context's grants are assumed
+  (`004`'s T049 may narrow the notifier without touching this test)
+- [x] 2026-11-30 T049 `tests/pg.py`'s ruff finding (SIM105) was fixed by the coordinator: no record for `tests` was ever added to the gate
+- [x] 2026-11-29 T044 The dead letters' command (`platform/application/deadletters.py`, `adapters/pg_deadletters.py`, `adapters/outbox_admin.py`:
+  `dead`, `requeue`): what is dead now with its latest burial, a delivery put back as pending and due with one attempt and its row opened
+  again under the relay's lock order, a request that names a row or says `--all`, no payload, times in Pacific time; tested in memory and on
+  PostgreSQL, with a differential between the two (PLT-D23)
+- [x] 2026-11-29 T003 and T004 finished (PLT-D22 amended): the gate measures mutation per package whose own code or tests changed, the shared kernel
+  included; a server that would not start fails the tests step; PostgreSQL 16 in both mutation jobs; `uv lock --check` before the install; a push
+  to `main` is not cancelled; the release check fails an unsigned verdict unless the owner started the run; the nightly's header says the schedule
+  is the owner's decision (PLT-Q10); the three files pass the GitHub workflow schema and `actionlint`
 - [x] 2026-11-29 T001 `pyproject.toml`: ruff (rules E, F, W, I, B, UP, SIM, RUF, BLE; line length 140, which tests may exceed), mypy with
   the flags of `--strict` on `*.domain`, `*.application`, `*.contracts`, `arkacademy.shared` and `arkacademy.platform`, the record of
   lint debt and the strict paths of the gate (`[tool.arkacademy.gate]`), the dependencies `asyncpg` (Apache-2.0) and `pyyaml` (MIT);

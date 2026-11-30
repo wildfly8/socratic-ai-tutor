@@ -107,11 +107,14 @@ def test_a_known_gap_is_let_through_and_a_stale_one_is_reported() -> None:
     assert report2.notices == (Notice("stale-exemption", "family.kids"),)
 
 
-def test_the_default_exemptions_are_the_reviewed_list_of_known_gaps() -> None:
-    store = MemoryMigrationStore(facts=facts_from)
-    run(migrate([mig("family", 1, "CREATE TABLE family.child_gate (child_id, consent);")], store))
-    with pytest.raises(MigrationRefused, match="rls:rls-not-enabled:progress.evidence"):
-        run(migrate([mig("family", 1, "CREATE TABLE family.child_gate (child_id, consent);"), mig("progress", 1, "CREATE TABLE progress.evidence (learner_id, x);")], MemoryMigrationStore(facts=facts_from)))
+def test_no_table_is_exempt_by_default_not_even_one_of_the_family_tables_that_once_were() -> None:
+    for context, table, column in (("family", "family.child_gate", "child_id"), ("progress", "progress.evidence", "learner_id")):
+        store = MemoryMigrationStore(facts=facts_from)
+        with pytest.raises(MigrationRefused) as raised:
+            run(migrate([mig(context, 1, f"CREATE TABLE {table} ({column}, x);")], store))
+        assert raised.value.codes == (f"rls:rls-not-enabled:{table}",) and store.executed == []
+        locked = MemoryMigrationStore(facts=facts_from)
+        assert run(migrate([mig(context, 1, f"-- locked\nCREATE TABLE {table} ({column}, x);")], locked)).notices == ()
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
@@ -197,12 +200,11 @@ def test_grants_on_tables_to_the_platforms_roles_are_what_a_migration_may_do() -
     assert len(store.history) == 1
 
 
-def test_a_migration_that_predates_the_rule_is_let_through_and_a_stale_entry_is_a_notice() -> None:
-    legacy = mig("safety", 1, "CREATE ROLE arkacademy_app NOLOGIN;")
-    store = MemoryMigrationStore()
-    assert run(migrate([legacy], store, role_gaps={("safety", 1): "predates the rule"})).applied[0].context == "safety"
-    clean = mig("safety", 1, "SELECT 1;")
-    report = run(migrate([clean], MemoryMigrationStore(), role_gaps={("safety", 1): "predates the rule"}))
-    assert report.notices == (Notice("stale-role-exemption", "safety:1"),)
-    with pytest.raises(MigrationRefused):
-        run(migrate([mig("family", 1, "CREATE ROLE x;")], MemoryMigrationStore(), role_gaps={("safety", 1): "another one"}))
+def test_no_migration_of_any_context_may_create_change_or_use_a_role_not_even_safetys_first_which_once_did() -> None:
+    for context in ("safety", "family", "progress"):
+        for sql, code in (("CREATE ROLE arkacademy_app NOLOGIN;", "create-role"), ("ALTER ROLE arkacademy_app BYPASSRLS;", "alter-role"),
+                          ("GRANT arkacademy_app TO somebody;", "grant-role")):
+            store = MemoryMigrationStore()
+            with pytest.raises(MigrationRefused) as raised:
+                run(migrate([mig(context, 1, sql)], store))
+            assert raised.value.codes == (f"roles:{code}:{context}:1",) and store.executed == [] and store.history == []

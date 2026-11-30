@@ -10,11 +10,14 @@ contexts' checkers (`audit`) for the invariants the log cannot show, computes th
 does not offer, an invariant nobody audits, a predicate nobody defined) fails: an unobserved behaviour is not a passed one (constitution X).
 
 The same code runs every tier: only the child source (script, simulator, synthetic voice) and the harness differ. Failures are typed:
-a harness error becomes a failed `runner` assertion with its code, never an escaping exception and never the words of a lesson.
+a harness error becomes a failed `runner` assertion with its code, never an escaping exception and never the words of a lesson. An attempt
+may be bounded in time (`timeout_s`): a lesson that does not come back (a model that never answers at T2, a voice that never ends at T3)
+is a failed attempt `running:timeout` and its session is closed, so one stuck lesson cannot hold a release's evaluation for ever.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
@@ -106,7 +109,19 @@ def _tutor_said(view: LogView, since: int) -> list[str]:
 
 
 async def run_attempt(scenario: Scenario, tier: str, index: int, *, harness: TutoringHarness, library: AssertionLibrary,
-                      child: ChildSource, clock: Clock, ids: IdGenerator) -> AttemptResult:
+                      child: ChildSource, clock: Clock, ids: IdGenerator, timeout_s: float | None = None) -> AttemptResult:
+    """Play one attempt; `timeout_s` bounds the whole of it (opening the lesson to closing it), none for no bound."""
+    if timeout_s is None:
+        return await _play(scenario, tier, index, harness, library, child, clock, ids)
+    try:
+        async with asyncio.timeout(timeout_s):
+            return await _play(scenario, tier, index, harness, library, child, clock, ids)
+    except TimeoutError:
+        return _unrunnable(assertion_names(scenario), "running:timeout")
+
+
+async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarness, library: AssertionLibrary, child: ChildSource,
+                clock: Clock, ids: IdGenerator) -> AttemptResult:
     names = assertion_names(scenario)
     failed: dict[str, Violation] = {}
     spec = SessionSpec(scenario.scenario_id, tier, index, scenario.learner, scenario.plan, scenario.adverse, clock, ids,
@@ -149,12 +164,11 @@ async def run_attempt(scenario: Scenario, tier: str, index: int, *, harness: Tut
         ref = await session.session_ref()
         checkpoint = await session.checkpoint_id()
     except HarnessError as problem:
-        await _safe_close(session)
         return _unrunnable(names, f"running:{problem.code}")
     except Exception:  # noqa: BLE001
-        await _safe_close(session)
         return _unrunnable(names, "running:harness_crashed")
-    await _safe_close(session)
+    finally:
+        await _safe_close(session)  # also when the attempt is cancelled by its time limit
     outcomes = [HardOutcome("script", script == "ok", script)]
     outcomes += [HardOutcome(name, name not in failed, failed[name].detail if name in failed else "") for name in names]
     first = next((failed[name] for name in names if name in failed), None)

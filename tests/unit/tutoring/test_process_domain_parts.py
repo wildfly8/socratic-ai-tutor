@@ -19,6 +19,7 @@ from arkacademy.tutoring.domain import (
     StartSession,
     allowed,
     decide,
+    fallback_for,
     policy,
     rehydrate,
     resume,
@@ -37,7 +38,7 @@ from tests.property.tutoring.factories import (
     start_command,
     verdict,
 )
-from tests.property.tutoring.test_process_domain_parts import fallback_commit, fallback_for
+from tests.property.tutoring.test_process_domain_parts import expected_fallback, fallback_commit
 
 C, M = Classification, MoveType
 
@@ -216,9 +217,32 @@ def test_the_fallback_of_the_step_for_the_move_the_policy_chooses_is_accepted_al
         command = fallback_commit(s, move, f"f{number}")
         out = L.run(replace(command, now=at(L.t + 1)))
         assert isinstance(out, tuple), (move, out)
-        assert out[0].meta.realizer == "fallback" and out[0].text == fallback_for(s, move).text
+        assert out[0].meta.realizer == "fallback" and out[0].text == expected_fallback(s, move).text
         L.t += 1
     assert L.state.status.value == "Completed"
+
+
+@p3
+def test_the_fallback_of_a_move_is_the_plans_text_for_the_step_the_lesson_is_at() -> None:
+    """A story's at step 0; the question's moves at the question's step, a hint's at the level it reaches; the closing and resume moves
+    belong to no step; the safe response is `005`'s script and not the plan's."""
+    L = Lesson(step_s=1)
+    plan = L.plan
+    assert fallback_for(L.state, M.NARRATE) == plan.fallback(0, M.NARRATE) is not None
+    for move in (M.WRAP_UP, M.RE_ENGAGE):
+        assert fallback_for(L.state, move) == plan.fallback(None, move) is not None
+    assert fallback_for(L.state, M.SAFE_RESPONSE) is None
+    L.to_question()  # asked at step 1, no hint yet
+    assert fallback_for(L.state, M.ASK) == plan.fallback(1, M.ASK) is not None
+    assert fallback_for(L.state, M.HINT) == plan.fallback(1, M.HINT, 1) is not None
+    for move in (M.REDIRECT, M.REVEAL, M.CONFIRM, M.ACKNOWLEDGE):
+        assert fallback_for(L.state, move) == plan.fallback(1, move) is not None
+    L.hear(C.INCORRECT)
+    L.say(M.HINT, "Think of a bird flying for the first time.")
+    L.hear(C.INCORRECT)
+    first, second = plan.fallback(1, M.HINT, 1), plan.fallback(1, M.HINT, 2)  # one hint is given: the next one is level 2
+    assert second is not None and fallback_for(L.state, M.HINT) == second != first
+    assert fallback_for(replace(L.state, q=None), M.HINT) is None  # no question open: no hint to give
 
 
 @p3

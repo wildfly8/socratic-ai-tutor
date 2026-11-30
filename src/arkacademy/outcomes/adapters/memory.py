@@ -18,7 +18,7 @@ from typing import Any
 from arkacademy.curriculum.contracts import ItemRef
 from arkacademy.family.contracts import Tx
 from arkacademy.outcomes.application.held_out import held_out_refs
-from arkacademy.outcomes.application.ports import PILOT_PROTOCOL_ID, protocol_stream
+from arkacademy.outcomes.application.ports import PILOT_PROTOCOL_ID, check_scope, protocol_stream
 from arkacademy.outcomes.domain import enrollment as E
 from arkacademy.outcomes.domain import protocol as P
 from arkacademy.outcomes.domain.exposure import ExposureLedger
@@ -68,6 +68,7 @@ class _Transaction:
     async def append(self, stream: str, events: Sequence[object], *, child_id: str | None = None) -> None:
         if child_id is not None:
             require_id(child_id, "a child id")
+        check_scope(stream, child_id)
         self._staged.setdefault(stream, []).extend(events)
         self._children.setdefault(stream, child_id)
 

@@ -14,8 +14,8 @@ no child's gate or progress row (one child is reached by narrowing the scope, S5
 delete of another child's row changes nothing; a scope ends with its transaction; the owner of a table does not bypass forced security;
 a sweep of every table of every schema finds each canary only in rows of its child, and finds a planted leak (the sweep is not vacuous);
 the prompts the realizer sends to the model gateway's test double, and the telemetry that a lesson exports, hold no other child's canary
-(and the telemetry none at all); the roles that cross children read and delete only. The last test applies the real SQL without the
-migrator, so that the isolation is checked on what the SQL does and not on what the lint saw.
+(and the telemetry none at all); the roles that cross children read and delete only, on a table of the test's own (so that no
+context's grants are assumed). The last test applies the real SQL without the migrator, so that the isolation is checked on what the SQL does and not on what the lint saw.
 
 `progress` and `outcomes` have no GRANT yet: the test grants the application role what a deployment's grants will (T040).
 """
@@ -42,7 +42,7 @@ from arkacademy.platform.application.migrator import ensure_roles, migrate
 from arkacademy.platform.application.scope import RlsNotEnforced, assert_rls_enforced, scoped_transaction
 from arkacademy.platform.application.telemetry import Telemetry
 from arkacademy.platform.contracts.model import ModelReply, ModelRequest
-from arkacademy.platform.domain.migrations import plan
+from arkacademy.platform.domain.migrations import MigrationFile, plan
 from arkacademy.platform.domain.rls import is_child_data
 from arkacademy.platform.domain.scoped import ScopedValue, require_scope
 from arkacademy.platform.domain.telemetry import Level, wire_form
@@ -437,29 +437,61 @@ async def text_of_a_household_read(app: asyncpg.Connection) -> str:
 # --- the roles that cross children ---------------------------------------------------------------------------------------------
 
 
-def test_the_roles_that_cross_children_read_and_delete_and_never_write_a_childs_profile_or_gate(pg_database) -> None:
+PROBE = """
+CREATE SCHEMA probe;
+CREATE TABLE probe.notes (child_id text NOT NULL, note text NOT NULL);
+ALTER TABLE probe.notes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE probe.notes FORCE ROW LEVEL SECURITY;
+CREATE POLICY by_child ON probe.notes TO arkacademy_app
+    USING (child_id = current_setting('app.child_id', true)) WITH CHECK (child_id = current_setting('app.child_id', true));
+CREATE POLICY across_children_read ON probe.notes FOR SELECT TO arkacademy_notifier USING (true);
+CREATE POLICY across_children_delete ON probe.notes FOR DELETE TO arkacademy_purge USING (true);
+GRANT USAGE ON SCHEMA probe TO arkacademy_app, arkacademy_notifier, arkacademy_purge, arkacademy_reviewer;
+GRANT SELECT, INSERT, UPDATE ON probe.notes TO arkacademy_app, arkacademy_notifier;
+GRANT SELECT, UPDATE, DELETE ON probe.notes TO arkacademy_purge;
+GRANT SELECT ON probe.notes TO arkacademy_reviewer;
+"""
+"""A table of this test's own, locked the way the lint lets a cross-child role into one: the application by scope, the notifier to read, the purge to
+delete, the reviewer by no policy at all. The roles are granted more than their policies allow, so that what is checked is the policies and
+not the privileges: no context's own grants are assumed here (`family`'s are its own to test, and may narrow)."""
+
+
+def test_the_roles_that_cross_children_read_or_delete_only_where_a_policy_says_so_and_never_write(pg_database) -> None:
     async def scenario() -> None:
-        async with deployment(pg_database) as d:
-            async with d.owner.transaction():  # a superuser acting as the role: row-level security applies to the role it became
-                await d.owner.execute("SET LOCAL ROLE arkacademy_notifier")
-                assert await d.owner.fetchval("SELECT count(*) FROM family.children") == 3  # it reaches every household's guardians
-                assert await d.owner.fetchval("SELECT count(*) FROM family.households") == 2
-            for statement in (
-                "INSERT INTO family.children (child_id, household_id, nickname, age_band) VALUES ('child-x', 'household-a', 'x', 5)",
-                "UPDATE family.child_gate SET consent = 'revoked'",
-                "SELECT count(*) FROM family.gate_ledger",  # no grant: the notifier does not read what it does not need
-            ):
-                with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
-                    async with d.owner.transaction():
-                        await d.owner.execute("SET LOCAL ROLE arkacademy_notifier")
-                        await d.owner.execute(statement)
-            async with d.owner.transaction():
-                await d.owner.execute("SET LOCAL ROLE arkacademy_purge")
-                assert await d.owner.fetchval("SELECT count(*) FROM family.purge_jobs") == 3  # the due deletions of every child
-                assert await d.owner.execute("DELETE FROM safety.incidents") == "DELETE 3"  # the purge deletes across children
-            with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
-                async with d.owner.transaction():
-                    await d.owner.execute("SET LOCAL ROLE arkacademy_purge")
-                    await d.owner.fetchval("SELECT count(*) FROM family.children")  # and reads nothing it does not need
+        owner = await pg_database.connect()
+        try:
+            platform = [f for f in discover()[0] if f.context == "platform"]
+            report = await migrate([*platform, MigrationFile.make("platform", "0002_probe.sql", PROBE)], PgMigrationStore(owner))
+            assert [(a.context, a.version) for a in report.applied] == [("platform", 1), ("platform", 2)] and report.notices == ()  # the lint lets it in
+            for child in CHILDREN:
+                await owner.execute("INSERT INTO probe.notes (child_id, note) VALUES ($1, $2)", child, f"note of {child}")
+
+            async def count_as(role: str, scope: str | None = None) -> int:
+                async with owner.transaction():  # a superuser acting as the role: row-level security applies to the role it became
+                    await owner.execute(f"SET LOCAL ROLE {role}")
+                    if scope is not None:
+                        await owner.execute("SELECT set_config('app.child_id', $1, true)", scope)
+                    return int(await owner.fetchval("SELECT count(*) FROM probe.notes"))
+
+            assert await count_as("arkacademy_app") == 0 and await count_as("arkacademy_app", A1) == 1  # by scope, and none without one
+            assert await count_as("arkacademy_notifier") == 3  # it reaches every child's row
+            assert await count_as("arkacademy_purge") == 0 and await count_as("arkacademy_reviewer") == 0  # a cross-child role has no standing by itself
+
+            with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):  # the notifier may insert as far as its privileges go; no policy lets it
+                async with owner.transaction():
+                    await owner.execute("SET LOCAL ROLE arkacademy_notifier")
+                    await owner.execute("INSERT INTO probe.notes (child_id, note) VALUES ('child-x', 'x')")
+            for role in ("arkacademy_notifier", "arkacademy_purge"):
+                async with owner.transaction():
+                    await owner.execute(f"SET LOCAL ROLE {role}")
+                    assert await owner.execute("UPDATE probe.notes SET note = 'changed'") == "UPDATE 0"  # no policy, no row to change
+            assert await owner.fetchval("SELECT count(*) FROM probe.notes WHERE note = 'changed' OR child_id = 'child-x'") == 0
+
+            async with owner.transaction():
+                await owner.execute("SET LOCAL ROLE arkacademy_purge")
+                assert await owner.execute("DELETE FROM probe.notes") == "DELETE 3"  # the purge deletes across children
+            assert await owner.fetchval("SELECT count(*) FROM probe.notes") == 0
+        finally:
+            await owner.close()
 
     run(scenario())

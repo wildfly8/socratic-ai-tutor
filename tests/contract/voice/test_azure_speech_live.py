@@ -11,10 +11,11 @@ import os
 
 import pytest
 
+from arkacademy.family.contracts import GateToken
 from arkacademy.voice.adapters.azure_speech import AzureRecognizer, AzureSpeechConfig, AzureSynthesizer, key_from_environment
 from arkacademy.voice.domain.recognition import RecognitionStatus
 from arkacademy.voice.domain.speech import VerifiedSpeech
-from tests.support import SyntheticDataOnly, run, speak_message
+from tests.support import run, speak_message
 
 pytestmark = [
     pytest.mark.live,
@@ -25,7 +26,7 @@ pytestmark = [
 def test_a_synthesized_word_is_recognized_back() -> None:
     config = AzureSpeechConfig(region=os.environ.get("AZURE_SPEECH_REGION", "koreacentral"))
     key = key_from_environment()
-    permit = SyntheticDataOnly()
+    permit = GateToken(True, frozenset({"core"}), 1, frozenset({config.processor_entry().hash}))  # a guardian who accepted this entry (a test's own)
 
     pcm = run(AzureSynthesizer(config, key).synthesize(VerifiedSpeech.verify(speak_message("Brave.")), permit=permit))
     assert len(pcm) >= 16_000  # at least half a second of 16 kHz, 16-bit mono audio

@@ -1,6 +1,6 @@
 --- a/src/arkacademy/platform/domain/telemetry.py
 +++ b/src/arkacademy/platform/domain/telemetry.py
-@@ -195,9 +195,7 @@
+@@ -199,9 +199,7 @@
              kind = KEYS.get(key) if isinstance(key, str) else None
              if kind is None:
                  raise TelemetryRefused("an attribute key is not in the allow-list")

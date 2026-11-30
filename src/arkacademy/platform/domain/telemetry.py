@@ -66,21 +66,25 @@ class Level(Enum):
     ERROR = "error"
 
 
-def _keys(kind: Kind, *names: str) -> dict[str, Kind]:
-    return dict.fromkeys(names, kind)
-
-
 KEYS: Mapping[str, Kind] = MappingProxyType({
-    **_keys(Kind.ID, "session_id", "learner_id", "guardian_id", "household_id", "event_id", "connection_id", "turn_id",
-            "request_id", "incident_id", "run_id", "plan_id", "utterance_id"),
-    **_keys(Kind.NAME, "route", "topic", "handler", "source", "model", "processor", "component"),
-    **_keys(Kind.LABEL, "node", "stage", "outcome", "kind", "failure", "status", "verdict", "move", "reason", "language", "scope",
-            "context", "phase"),
-    **_keys(Kind.COUNT, "attempt", "attempts", "count", "rows", "bytes", "input_tokens", "output_tokens", "cache_read_tokens",
-            "cache_write_tokens", "hint_level", "step", "applied", "pending", "cost_micro_usd"),
-    **_keys(Kind.NUMBER, "score", "confidence"),
-    **_keys(Kind.FLAG, "fallback", "cached", "degraded", "permitted", "ok", "retryable"),
-    **_keys(Kind.MILLIS, "latency_ms", "duration_ms", "timeout_ms", "delay_ms"),
+    **dict.fromkeys(
+        ("session_id", "learner_id", "guardian_id", "household_id", "event_id", "connection_id", "turn_id", "request_id", "incident_id",
+         "run_id", "plan_id", "utterance_id"),
+        Kind.ID,
+    ),
+    **dict.fromkeys(("route", "topic", "handler", "source", "model", "processor", "component"), Kind.NAME),
+    **dict.fromkeys(
+        ("node", "stage", "outcome", "kind", "failure", "status", "verdict", "move", "reason", "language", "scope", "context", "phase"),
+        Kind.LABEL,
+    ),
+    **dict.fromkeys(
+        ("attempt", "attempts", "count", "rows", "bytes", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+         "hint_level", "step", "applied", "pending", "cost_micro_usd"),
+        Kind.COUNT,
+    ),
+    **dict.fromkeys(("score", "confidence"), Kind.NUMBER),
+    **dict.fromkeys(("fallback", "cached", "degraded", "permitted", "ok", "retryable"), Kind.FLAG),
+    **dict.fromkeys(("latency_ms", "duration_ms", "timeout_ms", "delay_ms"), Kind.MILLIS),
 })
 """The attribute keys that may leave a process, and the kind of value each takes (PLT-P1 S1, S3). The collector's allow-list is
 rendered from these keys and `ERROR_KEYS`."""
@@ -137,7 +141,7 @@ def _exported(value: object) -> Scalar:
         return str(value.value)
     if isinstance(value, str | int | float | bool):
         return value
-    raise TelemetryRefused("an attribute value is a text, a number or a flag")  # pragma: no cover  (every held value is one)
+    raise TelemetryRefused("an attribute value is a text, a number or a flag")  # pragma: no cover, no mutate (every held value is one)
 
 
 def _finite(value: object) -> float | None:
@@ -202,7 +206,7 @@ class TelemetryAttributes:
         keys = [key for key, _ in checked]
         if len(set(keys)) != len(keys):
             raise TelemetryRefused("an attribute key is given twice")
-        object.__setattr__(self, "items", tuple(sorted(checked, key=lambda pair: pair[0])))
+        object.__setattr__(self, "items", tuple(sorted(checked)))  # the keys are all different: the values are never compared
 
     @classmethod
     def of(cls, **fields: object) -> TelemetryAttributes:

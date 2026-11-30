@@ -18,11 +18,15 @@ What the real adapter must provide, so that a scenario can pass (plan.md, "As bu
   nothing else that varies between two runs.
 
 Every method may raise `HarnessError` with a short code; the message never holds the words of a lesson.
+
+A harness is built for a run with `HarnessOptions` (the recordings store, the record switch and the shuffle seed of the EVL-P2 evidence);
+the adapter reaches its models at T1 through `recording_port`. Every name here is exported by `arkacademy.evaluation.contracts`, which is
+what `001`'s adapter imports; the contract is specs/007-evaluation contracts/tutoring-harness.md.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -31,7 +35,8 @@ from arkacademy.evaluation.domain.session_log import SessionEvent, SpokenUtteran
 from arkacademy.shared.clock import Clock
 from arkacademy.shared.ids import IdGenerator
 
-from .ports import Audit
+from .ports import Audit, ModelPort
+from .recordings import RecordingModelPort, RecordingStore
 
 
 class HarnessError(Exception):
@@ -79,8 +84,8 @@ class SessionSpec:
 
 class HarnessSession(Protocol):
     async def await_move(self, move: str) -> bool:
-        """Let the tutor proceed until it commits a move of this type (`Closed`: the lesson ends); false if the lesson awaits the
-        child or ends first."""
+        """Let the tutor proceed until it commits a move of this type (`Closed`: the lesson ends) and say whether it has done so since the
+        child's last input (since the start, before any input); false if the lesson awaits the child or ends first."""
 
     async def say(self, line: ChildInput) -> None: ...
 
@@ -107,6 +112,33 @@ class HarnessSession(Protocol):
 
 class TutoringHarness(Protocol):
     async def open(self, spec: SessionSpec) -> HarnessSession: ...
+
+
+@dataclass(frozen=True)
+class HarnessOptions:
+    """How a harness is built for one run of the evidence (specs/007-evaluation contracts/tutoring-harness.md).
+
+    `recordings` is where the lesson's model outputs are recorded and replayed at T1, keyed by the SHA-256 of the request. `record` says a
+    miss asks the harness's own stand-in model once and records the reply; without it a miss is `HarnessError("recording_missing")`, never a
+    silent live call. `shuffle` is a seed that perturbs the completion order of parallel nodes and the iteration order of sets, the way the
+    EVL-P2 evidence tries them (`None` is the canonical order; a harness that cannot perturb ignores it)."""
+
+    recordings: RecordingStore | None = None
+    record: bool = False
+    shuffle: int | None = None
+
+
+HarnessFactory = Callable[[HarnessOptions], TutoringHarness]
+"""A function that builds a harness for a run: the form that can be shuffled and given recordings, which the replay evidence needs."""
+
+
+def recording_port(options: HarnessOptions, stand_in: ModelPort) -> ModelPort:
+    """The port a harness's lesson reaches its models through at T1: the `stand_in` itself when there are no recordings (nothing is
+    recorded), the stand-in behind the recordings store when `record` is set (a hit is replayed, a miss asks the stand-in once and records
+    the reply), and the recordings alone otherwise (a miss is a typed `recording_missing`)."""
+    if options.recordings is None:
+        return stand_in
+    return RecordingModelPort(options.recordings, stand_in if options.record else None)
 
 
 class ChildSource(Protocol):

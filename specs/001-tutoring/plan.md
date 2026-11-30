@@ -1,6 +1,6 @@
 # Plan: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-28 (TUT-2026-11-28 b: the domain built)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (TUT-2026-11-29: part A finished and measured; before: TUT-2026-11-28 b, the domain built)
 
 The plan of a bounded context is amended, not replaced: a change adds a dated entry to "As built and measurements" and
 updates "Decisions in force".
@@ -28,7 +28,7 @@ src/arkacademy/tutoring/
 │   ├── commands.py, events.py  # the six commands and the seven events (every event carries its command's id and time)
 │   ├── state.py             # LessonSession, Question, Prompt, Response
 │   ├── session.py           # decide, evolve, rehydrate
-│   ├── envelope.py          # envelope(), allowed(), forbidden(), the policy
+│   ├── envelope.py          # envelope(), reaction() (rules 7 to 8d), allowed(), forbidden(), the policy, fallback_for()
 │   ├── resume.py            # resume(s), next_step(s)
 ├── application/
 │   ├── service.py           # start, pause, resume, end (child-gate co-transactions, FAM-D3)
@@ -132,6 +132,113 @@ model call to a processor disclosed in the guardian's consent (FAM-P2)
 
 ## As built and measurements (newest first)
 
+### 2026-11-29 · TUT-2026-11-29 (part A finished: measured on the final code, and the interface part B builds on)
+
+A second pass over part A of 2026-11-28 ([spec.md](./spec.md), History): a last round of simplifications, the curated mutants rebuilt against the
+final code and run, the mutation score measured again, the published language read against what its consumers read, and the interface of the domain and
+the contracts written down. No invariant changed and none was weakened.
+
+- **Code.** `src/arkacademy/tutoring/domain` (1,665 lines) and `src/arkacademy/tutoring/contracts` (290 lines). The domain imports the
+  standard library and `arkacademy.shared` only; mypy (strict), ruff and import-linter report nothing on either package (`tools/gate.py` finds no
+  ruff or mypy finding in `src/arkacademy/tutoring` or in its tests: the record of 10 for ruff in `pyproject.toml` can go).
+- **Evidence** (Hypothesis default profile, 100 examples a test; the CI profile, 500, passes too: the 63 property tests in 4 min 39 s on the shared
+  machine): 450 unit, 63 property and 16 integration tests of the domain and the contracts
+  (`tests/*/tutoring`, part B's `test_app_*.py` and `test_testing_fakes.py` left out); the same 529 pass under Python 3.12.3, the declared minimum. Per invariant, tests selected by `pytest --invariant`: TUT-I1 49, I2 29, I3 24, I4 20, I5 35, I6 45, I7 30, I8 16, I9 17, I10 15, P1 20, P2 12, P3 15 (a test may serve
+  several invariants). The new ones: `fallback_for` (a unit test, a `pt-step` against an independent derivation of the key), the decoder's totality
+  for a schema that is not text (a unit test and the never-raises property, which now draws the schema too), the step's `o`, `is_sha256`, the codec's round trips of what the
+  matcher, the classifier and the guard said of a response, of how a move's words were made and of each first-language line of a step (the
+  codec's mutation run found those unpinned), and `test_public_api.py`, which pins the names, parameters and fields of the interface below.
+- **Curated mutants.** All 46 are killed on the final code (`tools/run_mutants.py`, 46 of 46, each by a test of its own invariant's evidence). Seven patches had to be rewritten against the final code (`TUT-I1/mu-3`, `TUT-I6/mu-1`, `TUT-I7/mu-6`,
+  `TUT-I9/mu-1`, `TUT-I9/mu-4`, `TUT-I10/mu-1`, `TUT-P3/mu-3`): the same change each, with `tools/make_mutant.py`. None of the sources they patch has changed
+  since that run, and `check_invariants.py --code --only TUT`, which now applies each patch with `git apply` as the runner does, reports only the nine
+  patches of TUT-P1 to TUT-P3 that are part B's (`P1/mu-1`, `mu-3`, `mu-4`; `P2/mu-1`, `mu-2`, `mu-3`, `mu-5`; `P3/mu-1`, `mu-2`).
+- **Mutation score** (mutmut 3.8.1 through `tools/run_mutmut.py tutoring`, the Hypothesis `mutants` profile): `tutoring/domain` **1,924 of 1,927 mutants detected, 99.8 %**
+  (the gate asks 90 %), against 1,918 of 1,926 (99.6 %) before the simplifications. The simplifications removed five of the eight equivalent survivors
+  of 2026-11-28 (the probe state and the `else None` of `next_step`, the flag of `_elapsed`, the `"UTF-8"` of `text_hash`, `weight(None)` against
+  `weight(Correct)` in `_committed`); the three left are `<=` for `<` where the two operands cannot be equal: rule 6 of the envelope after rule 5
+  (`cursor < m` after `cursor == m`), and the two index comparisons of WF2 (the index of a `Check` or of a concealing story against the index of
+  the `Elicit` of its word: two different steps). `tools/run_mutmut.py` measures `domain` and `application` only (the survivors of the next bullet's codec are
+  not in its figure).
+- **The codec's mutation score** (by hand, on a copy, with the same profile and mutmut's `only_mutate` on `src/arkacademy/tutoring/contracts/*`; the tool
+  does not measure `contracts`): the first run detected 692 of 716 mutants (96.6 %). Its 24 survivors: 20 were what the matcher, the classifier and the guard said of a response (`asr_confidence`, `matcher_score`,
+  `matcher_band`, `classifier_model`, `stop_floor`), 1 was how a move's words were made and 2 were a step's `reexplain` line: each was dropped or misnamed by the
+  decoder with no test noticing, because no test compared those records whole after a trip through JSON; 1 was equivalent (the grade reader compared a
+  classification text where a boolean says it: now a boolean). The tests that pin those round trips were added and the reader was simplified; applied by
+  hand to a copy (the unmutated copy passing as the control), each of the 23 real survivors is now killed by `tests/unit/tutoring/test_codec.py`.
+- **What the second pass found** (none weakens an invariant; spec.md, History, TUT-2026-11-29): the decoder was not total for a schema that is not
+  text (a list raised a `TypeError`: fixed, found by fuzzing the decoder with mutated rows); the published step named its objective only as
+  `objective` while `007-evaluation`'s golden assertions read `o` (now both, additive: the assertions were blind to the plan's words on real logs);
+  a cross-check of 600 random lessons of the real domain, through the real codec, against `007-evaluation`'s hard assertions
+  (`tests/golden/predicates.py`) passes TUT-I1 to TUT-I10 and TUT-P1 and finds one disagreement, which is theirs to fix: TUT-I3's assertion
+  and its log builder expect the echo that answers a `Reveal` to carry the revealed question's `qid`, while TUT-I3 (b) and data-model §7 say it
+  carries none (the contract says so now). `fallback_for` is new, and a few equivalent mutants are gone.
+- **Measurements** (Pacific time, 2026-11-29; the machine was shared with other builds and loaded four to eleven times over its cores, so the
+  times are an upper bound): the 529 tests of the domain and the contracts take about 60 s of CPU in the default profile (77 s on the shared machine), the
+  46 curated mutants about 50 minutes, the resume of the domain's mutation run (the 17 new mutants and the three survivors tested again) 5 minutes.
+  The whole suite of the repository, all contexts (`pytest tests`), once: 8,378 passed, 101 skipped and 1 failed in 14 min 15 s; the failure was
+  not in this build's files (`tests/integration/family/test_processor_disclosure.py::test_no_adapter_takes_child_data_without_a_token[tutoring]`
+  read part B's then new `tutoring/adapters/doubles.py`, three methods of which took a child's words without a `GateToken`, FAM-P2) and that test
+  passes on the tree as it stands now.
+- **Not built by part A, and why.** The application layer and the adapters (part B's, under way: its own entry says what exists); the process
+  invariants' own evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL (T014);
+  the TLA+ model of TUT-P2 (T033: `formal/` is outside this build's write scope and the checker cannot run in the build environment). `formal/tutoring/lesson_model.py`
+  and its checker still lack the amendments S6.4 and S9.4 and the mutant `TUT-I6/mu-6` (the differential test patches the first in memory).
+- **The interface the application layer builds on.** Every name is importable from `arkacademy.tutoring.domain` (its `__all__`) or
+  `arkacademy.tutoring.contracts`; `Rejection(code, detail)` is `arkacademy.shared.result`'s, `LeakSpec` and `leaks(text, spec)` are
+  `arkacademy.shared.lexicon`'s, `RedactedText` is `arkacademy.shared.childdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
+  digits and `_ . : -`: a hex SHA-256 does); times are timezone-aware UTC. Nothing here reads a clock, draws an id or does I/O.
+
+  | Function | Signature | What it does |
+  |---|---|---|
+  | `decide` | `(state: LessonSession \| None, command: Command) -> tuple[Event, ...] \| Rejection` | Pure and total: it never raises for a `Command`. `state` is `None` until `StartSession`. It returns the events to append, in order (`state.version + 1`, ...); `()` when `command.cmd_id` was applied before (the repository returns the events first stored under it: `adopted`); or a `Rejection` whose `code` is one of `unknown_command`, `unknown_session`, `session_exists`, `terminal`, `stale_epoch`, `clock_regression`, `ill_formed_plan`, `not_active`, `not_awaiting`, `wrong_prompt`, `reengage_pending`, `grade_mismatch`, `move_not_allowed`, `no_verdict`, `verdict_hash`, `verdict_kind`, `policy_revoked`, `leak`, `end_reason` |
+  | `evolve` | `(state: LessonSession \| None, event: Event) -> LessonSession` | One event; a `ValueError` only for a log that `decide` could not have written |
+  | `rehydrate` | `(events: Iterable[Event], state: LessonSession \| None = None) -> LessonSession \| None` | `fold(evolve, state, events)`: what the repository does on load; from `None` it is the whole lesson |
+  | `allowed` | `(s: LessonSession) -> frozenset[MoveType]` | The envelope: empty unless the lesson is `Active` and not waiting for the child |
+  | `policy` | `(s: LessonSession) -> Choice \| None` | `Choice(move, reason)`, the move the deterministic policy picks inside the envelope and why (`reason` is recorded by `decide`); none when the envelope is empty |
+  | `fallback_for` | `(s: LessonSession, move: MoveType) -> Fallback \| None` | The plan's pre-approved text for `move` where the lesson is (a hint's at the level it reaches); the `(k + 1)`-th attempt of a turn commits its `text` and `verdict`. None for `SafeResponse` (`005`'s script) |
+  | `forbidden` | `(s: LessonSession, move: MoveType) -> tuple[LeakSpec, ...]` | The lexeme specs the text of `move` must not leak (`not any(leaks(text, spec) for spec in forbidden(s, move))` is the guard `decide` applies); the realizer's constraint |
+  | `resume` | `(s: LessonSession) -> ResumeContext` | The five recovery items: `objective`, `last_prompt`, `last_response`, `introduced`, `learned`, `outcomes`, `next` |
+  | `next_step` | `(s: LessonSession) -> Next \| None` | What the tutor does next (`Next(kind: NextKind, move, step, prompt)`; `NextKind` is `SafeResponse`, `WrapUp`, `ReAsk`, `React` or `Present`); none for a closed lesson |
+  | `problems` | `(plan: SessionPlan) -> tuple[Problem, ...]` | WF1 to WF5 by name and place, never a text (`Problem(wf, where)`); `decide(StartSession)` refuses a plan with any (`ill_formed_plan`) |
+
+  | Commands (frozen; each starts `cmd_id: str, epoch: int, now: datetime`) | Fields after those three |
+  |---|---|
+  | `StartSession` | `session_id`, `learner_id`, `plan_ref: PlanRef`, `plan: SessionPlan`, `consent_epoch_at_start: int` (the epoch of the child gate's grant); `epoch` is 1 |
+  | `RecordResponse` | `pid: str` (the prompt answered: `state.last_prompt.pid`), `text: RedactedText \| None`, `classification: Classification`, `grade: Grade \| None` (exactly for `Correct`), `meta: ResponseMeta` (the matcher's score and band, the model id, the stop floor's hit, the input verdict's reference, an escalation's `category`: copied into the event) |
+  | `CommitMove` | `move: MoveType`, `text: str`, `verdict: VerdictRef \| None` (`id`, `text_hash` = SHA-256 of the UTF-8 text, `policy_version`, `kind` of `Allow` or `Preapproved`), `revoked_policies: frozenset[str]` (what `005` has revoked, read at commit), `meta: MoveMeta` (`realizer`, `attempts`, `latency_ms`) |
+  | `PauseSession` | `reason: PauseReason` |
+  | `ResumeSession` | `connection_id: str`, `gap_s: int` (seconds since the child last took part: the application measures it); `epoch` is `state.epoch + 1` |
+  | `EndSession` | `reason: EndReason`, one of `GuardianStopped`, `ConsentRevoked`, `Abandoned`, `ProtocolWindow` (the others are decided by the aggregate) |
+
+  The events (`SessionStarted`, `ResponseRecorded`, `MoveCommitted`, `QuestionResolved`, `SessionPaused`, `SessionResumed`, `SessionClosed`; each starts
+  `cmd_id: str, at: datetime`, has the class attribute `type_ref`, e.g. `"MoveCommitted@v1"`, and shares `cmd_id` and `at` with the other events of its
+  command) carry the fields of [contracts/session-events.md](./contracts/session-events.md); `SessionClosed.active_s` is what the application passes
+  to `ChildGatePort.release` as `used_s`. `LessonSession` (frozen) holds `session_id`, `learner_id`, `plan_ref`, `plan`, `consent_epoch_at_start` (for
+  `ChildGatePort.check_for_commit`), `status`, `end_reason`, `epoch`, `applied`, `seq`, `version` (the repository's expected version), `last_now`,
+  `active`, `cursor`, `phase` (`.awaiting`, `.kind`, `.classification`), `q`, `introduced`, `learned`, `resolutions`, `last_prompt`,
+  `last_response`, `stop_requested`, `safety_hold`, `reengage`. The plan is `SessionPlan(steps, words, held_out=(), params=PlanParams(),
+  fallbacks=())` with `Step(kind, o=None, conceals=False, l1=None)`, `Word(o, leak)`, `PlanRef(plan_id, version, content_hash)`,
+  `PlanParams(hint_levels=3, redirects=2, frustration_threshold=3, budget_s=720, wrap_up_reserve_s=60, discard_gap_s=30, l1_support="none")`,
+  `Fallback(step, move, level, text, verdict)` and `L1Lines`; `plan.fallback(step, move, level=None)`, `plan.leak(o)` and `plan.steps[i]` read it.
+  Also importable from the submodules: `domain.plan.required_fallbacks(plan)` (the keys a plan must carry), `domain.envelope.budget_spent(s)` and
+  `domain.values.text_hash(text)` (SHA-256 of the UTF-8 text, none for a text that is not Unicode).
+
+  | Contracts | Signature |
+  |---|---|
+  | `encode_event` | `(event: Event) -> Encoded` (`type_ref`, `cmd_id`, `at`, JSON-safe `payload`); a `TypeError` for what is not an event of the lesson |
+  | `decode_event` | `(type_ref: object, cmd_id: object, at: object, payload: object) -> Event \| Undecodable` (`reason` is `unknown_type`, `malformed` or `missing_active_time`); total, and the upcaster of pre-grade streams |
+  | `topic_of` | `(event: Event) -> str \| None`: `TOPIC_EVIDENCE` (`tutoring.evidence`) for a `QuestionResolved` that is not `Unfinished`, `TOPIC_SAFETY` for an `Unsafe` response, `TOPIC_LIFECYCLE` for the lifecycle events |
+  | `encode_plan`, `decode_plan` | `(plan: SessionPlan) -> dict[str, Any]` and `(raw: Any) -> SessionPlan` (`decode_plan` raises `KeyError`, `TypeError` or `ValueError` for what is not a stored plan; `decode_event` catches them) |
+
+  What the application keeps for the domain's proofs: (1) each `decide` runs in the commit transaction on the state rehydrated at the store's
+  version, and the rows are appended at `expected_version = state.version` with the unique `(session_id, cmd_id)` (A1, A2); the in-memory
+  `tests/integration/tutoring/store.py` is the model of that repository; (2) `now = max(clock, state.last_now)`, and `epoch = state.epoch` for every
+  command but a resume (`state.epoch + 1`); (3) time reaches the aggregate only through the `now` of accepted commands: `active` is the sum of the intervals between them, so it lags
+  the clock by the time since the last command, and rule 2 (a spent budget) reads that `active`; the wrap-up therefore follows the next accepted
+  command that carries the clock past `B - Wr` (a response, or the `Silence` that the silence timer records every 8 s), and a `CommitMove` of
+  `WrapUp` before that is refused (`move_not_allowed`); (4) a refused text (`leak`, `verdict_*`, `policy_revoked`) is a draft to replace: after the last attempt the text is `fallback_for(s, move)`'s, which WF5 made
+  acceptable; (5) an `Unsafe` `ResponseRecorded` and the gate's safety block are written in one transaction (FAM-D3).
+
 ### 2026-11-28 · TUT-2026-11-28 b (the domain built: part A of the build)
 
 The `LessonSession` aggregate and its evidence, built tests first against [invariants.md](./invariants.md) and
@@ -148,7 +255,8 @@ and the adapters are part B's; nothing here reads a clock, draws an id or does I
   codec). Per invariant, tests selected by `pytest --invariant`: TUT-I1 49, I2 29, I3 24, I4 20, I5 35, I6 45, I7 30, I8 16, I9 17,
   I10 15, P1 20, P2 12, P3 13 (a test may serve several invariants).
 - **Curated mutants.** 46 patches (`tests/mutants/TUT-I1` to `I10`, and `P1/mu-2`, `P2/mu-4`, `P3/mu-3`, `P3/mu-4`, the domain's share of the
-  process invariants): @CURATED@ killed by `tools/run_mutants.py`, each by a test named in the run's output. Patches are unified diffs against the
+  process invariants): all killed by `tools/run_mutants.py` (the Done lines of tasks.md; run again on the final code in the entry above), each by a
+  test named in the run's output. Patches are unified diffs against the
   source as it stands: any change to the lines around one makes it fail to apply, so they are rewritten (`tools/make_mutant.py`) after
   every change to the code, and `check_invariants --code` and the runner say when one is stale. The nine mutants of TUT-P1 to TUT-P3 that
   need the turn graph or the repository are part B's (`check_invariants --code --only TUT` lists them).

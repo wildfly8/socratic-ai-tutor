@@ -15,6 +15,7 @@ minutes removing it), and a session starts by removing the clusters that dead se
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import signal
@@ -167,10 +168,8 @@ def pg_database(pg_server: PgServer):
     try:
         yield PgDatabase(pg_server.socket_dir, name)
     finally:
-        try:  # WITH (FORCE) disconnects what the test left open; a failure here must not replace the test's own outcome
+        with contextlib.suppress(RuntimeError):  # WITH (FORCE) disconnects what the test left open; a failure here must not replace the test's own outcome
             pg_server.sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        except RuntimeError:
-            pass
 
 
 # The roles the platform's migrator creates before any context's migration runs (`arkacademy.platform.domain.roles.ROLES`, 009 PLT-D16;

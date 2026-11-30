@@ -16,13 +16,14 @@ from arkacademy.evaluation.application.review_service import (
     close_batch,
     create_batch,
     load_batch,
+    review_summaries,
     serve_view,
     submit,
     usable_labels,
 )
 from arkacademy.evaluation.application.sampling import LessonSummary, SamplingPolicy, plan_assignments, plan_sample, review_items
 from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.review import ALLOWED_VIEW, ReviewBatch
+from arkacademy.evaluation.domain.review import ALLOWED_VIEW, QuestionMark, ReviewBatch, ReviewSummary
 from arkacademy.shared.result import Rejection
 from tests.integration.evaluation.pipeline_support import run
 from tests.integration.evaluation.test_pg_store import World
@@ -115,5 +116,50 @@ def test_a_reviewer_is_never_shown_an_item_again_after_submitting_and_the_databa
         payload = {"reviewer": "ann", "item_id": item, "scores": [list(s) for s in scores(4)]}
         with pytest.raises(asyncpg.CheckViolationError):  # a writer that bypasses the aggregate meets the trigger
             await world.events.append(StreamId("review_batch", "week-3"), version, [Event("ReviewSubmitted", payload)], NOW)
+
+    run(scenario())
+
+
+@pytest.mark.invariant("EVL-I5", "integration")
+def test_the_marks_of_each_question_and_the_critical_findings_survive_postgres_and_the_summary_008_reads_comes_from_what_it_holds(pg_database) -> None:
+    async def scenario() -> None:
+        world = await World(pg_database).migrate()
+        lessons = [LessonSummary(f"s-{n:02d}", f"child-{n % 4}", "brave", 5, "emerging", n % 9 == 0, {1: 3}, f"arm-{n % 2}", ("q-2", "q-1")) for n in range(25)]
+        items = review_items(lessons, plan_sample(lessons, "week-4"))
+        created = await create_batch(world.events, "week-4", items, "week-4", NOW)
+        assert isinstance(created, ReviewBatch)
+        plan = plan_assignments(items, created.overlap, ["ann", "bo"])
+        assert not isinstance(plan, Rejection)
+        for reviewer, item in plan:
+            await assign(world.events, "week-4", reviewer, item, NOW)
+        marked = [QuestionMark("q-2", 3), QuestionMark("q-1", 4, ("too_early",))]  # the page sends them in the transcript's order
+        for reviewer, item in plan:
+            done = await submit(world.events, "week-4", reviewer, item, scores(3), NOW, marked, critical=(reviewer, item) == plan[0])  # one educator finds one critical failure
+            assert isinstance(done, ReviewBatch), done
+        assert isinstance(await close_batch(world.events, "week-4", NOW), ReviewBatch)
+        stored = json.loads((await world.sql("SELECT payload::text AS p FROM evaluation.events WHERE stream_kind = 'review_batch' "
+                                              "AND event_type = 'ReviewSubmitted' ORDER BY version LIMIT 1"))[0]["p"])
+        assert stored["questions"] == [["q-1", 4, ["too_early"]], ["q-2", 3, []]] and stored["critical"] in (True, False)  # in order, as the aggregate takes them
+        n = len(items)
+        found = await review_summaries(World(pg_database).events)  # a new process: only what PostgreSQL holds
+        assert found == (ReviewSummary("week-4", n, 2 * n, 2 * n, n, 0, 1),)
+
+    run(scenario())
+
+
+@pytest.mark.invariant("EVL-I5", "integration")
+def test_a_review_stored_before_the_marks_existed_still_reads_and_marks_nothing(pg_database) -> None:
+    async def scenario() -> None:
+        world = await World(pg_database).migrate()
+        lessons = [LessonSummary(f"s-{n:02d}", "child-1", "brave", 5, "emerging", True, {1: 3}) for n in range(5)]  # no graded questions named
+        items = review_items(lessons, plan_sample(lessons, "week-5"))
+        assert isinstance(await create_batch(world.events, "week-5", items, "week-5", NOW), ReviewBatch)
+        assert isinstance(await assign(world.events, "week-5", "ann", items[0].item_id, NOW), ReviewBatch)
+        _, version = await world.events.load(StreamId("review_batch", "week-5"))
+        old = Event("ReviewSubmitted", {"reviewer": "ann", "item_id": items[0].item_id, "scores": [list(s) for s in scores(3)]})  # the shape before EVL-D21
+        await world.events.append(StreamId("review_batch", "week-5"), version, [old], NOW)
+        batch = await load_batch(World(pg_database).events, "week-5")
+        assert batch is not None and batch.reviews[0].questions == () and batch.reviews[0].critical is False
+        assert batch.question_labels() == {} and batch.critical_items() == frozenset()
 
     run(scenario())

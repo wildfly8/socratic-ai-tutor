@@ -76,7 +76,8 @@ failure:
 
 * `tools/gate.py`'s `check_verdict` reads this format: replace its fail-closed "the signature scheme is not defined" branch with
   `check_wire(text, digest, current, owner_go, signing_scheme(os.environ, "<VARIABLE>"))` from `arkacademy.evaluation.contracts`, with the
-  `current` versions read from the frozen suite and rubric in force. Until the owner accepts this scheme (PLT-Q6) the platform's fail-closed
-  default stands.
+  `current` versions read from the frozen suite and rubric in force: `current_versions(store, suite_ref, rubric_ref)` of the contracts reads them from the
+  evaluation store by the hashes they were frozen under (a draft is not in force: `not_frozen`); a deploy job without the store has to say where else the
+  versions in force come from (EVL-Q9). Until the owner accepts this scheme (PLT-Q6) the platform's fail-closed default stands.
 * The verdict store of the deploy job is `VerdictStore` (`publish`, `for_digest`); the PostgreSQL one (`evaluation.verdicts`) refuses a
   second, different verdict for a run and any change to a stored one, and the in-memory one has the same semantics for tests.

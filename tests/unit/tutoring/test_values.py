@@ -20,6 +20,7 @@ from arkacademy.tutoring.domain.values import (
     EndReason,
     StepKind,
     is_int,
+    is_sha256,
     responded,
     text_hash,
     weight,
@@ -66,6 +67,12 @@ def test_completed_and_ended_are_terminal(status: Status, terminal: bool) -> Non
 
 def test_is_int_is_not_fooled_by_a_bool() -> None:
     assert is_int(0) and is_int(-3) and not is_int(True) and not is_int(1.0) and not is_int("1") and not is_int(None)
+
+
+def test_a_sha256_digest_is_64_lower_case_hexadecimal_digits() -> None:
+    assert is_sha256(HASH) and is_sha256(hashlib.sha256(b"x").hexdigest())
+    for bad in ("", "0" * 63, "0" * 65, "A" * 64, "g" * 64, HASH + "\n", " " + HASH, None, 0, HASH.encode()):
+        assert not is_sha256(bad), bad
 
 
 def test_the_text_hash_is_sha256_of_the_utf8_text() -> None:

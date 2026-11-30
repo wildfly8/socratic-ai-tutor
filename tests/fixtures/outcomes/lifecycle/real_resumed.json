@@ -1,0 +1,20 @@
+{
+  "expect": {
+    "ignored": true
+  },
+  "note": "synthetic row recorded with the real encoder of arkacademy.tutoring.contracts (001) on 2026-11-29; synthetic learner and words only",
+  "row": {
+    "at": "2027-01-19T01:09:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "child-synthetic-1",
+    "payload": {
+      "connection_id": "connection-synthetic-2",
+      "discard": false,
+      "epoch": 2,
+      "gap_s": 240
+    },
+    "schema": "SessionResumed@v1",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

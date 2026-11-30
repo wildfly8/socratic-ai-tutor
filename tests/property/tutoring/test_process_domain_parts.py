@@ -27,6 +27,7 @@ from arkacademy.tutoring.domain import (
     SessionResumed,
     allowed,
     decide,
+    fallback_for,
     policy,
     rehydrate,
     resume,
@@ -45,14 +46,15 @@ def valid_speech(event: MoveCommitted, revoked=frozenset()) -> bool:
             and event.verdict.kind in ("Allow", "Preapproved") and event.verdict.policy_version not in revoked)
 
 
-def fallback_for(state, move: MoveType):
-    """The plan's pre-approved text for `move` where the lesson is (a hint's level is the one it reaches)."""
+def expected_fallback(state, move: MoveType):
+    """The plan's pre-approved text for `move` where the lesson is (a hint's level is the one it reaches), derived here from data-model §2
+    and not by `fallback_for` of the domain, which the tests below compare with it."""
     step = None if move in (M.WRAP_UP, M.RE_ENGAGE) else state.cursor
     return state.plan.fallback(step, move, state.q.hint + 1 if move is M.HINT else None)
 
 
 def fallback_commit(state, move: MoveType, cmd_id: str = "fb"):
-    fb = fallback_for(state, move)
+    fb = expected_fallback(state, move)
     assert fb is not None, move
     return CommitMove(cmd_id, state.epoch, state.last_now, move, fb.text, fb.verdict)
 
@@ -176,6 +178,16 @@ def test_every_active_state_that_is_not_waiting_has_a_move_and_its_fallback_is_a
     for move in sorted(allowed(s) - {M.SAFE_RESPONSE}, key=lambda m: m.value):  # the safe response is `005`'s own pre-approved script
         outcome = decide(s, fallback_commit(s, move))
         assert isinstance(outcome, tuple), (move, outcome)  # S-P3.2: WF5 at start keeps every fallback leak-free and pre-approved
+
+
+@pytest.mark.invariant("TUT-P3", "pt-step")
+@given(j_states(None))
+def test_the_fallback_the_domain_finds_is_the_plans_text_for_the_key_of_the_move(js) -> None:
+    """`fallback_for`, which the turn graph uses for the last attempt of a turn, finds what data-model §2 keys: the text of the lesson's
+    step, for a hint the level it reaches, and for `WrapUp` and `ReEngage` the one that belongs to no step."""
+    s = js.state
+    for move in sorted(allowed(s) - {M.SAFE_RESPONSE}, key=lambda m: m.value):
+        assert fallback_for(s, move) is not None and fallback_for(s, move) == expected_fallback(s, move), move
 
 
 @pytest.mark.invariant("TUT-P3", "pt-step")

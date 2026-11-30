@@ -27,6 +27,22 @@ class EndKind(Enum):
     PROTOCOL = "protocol"
     OPEN = "open"
 
+    @staticmethod
+    def of_lifecycle(status: object, reason: object) -> EndKind | None:
+        """How a lesson ended, from the `status` and the `reason` of `001`'s `SessionClosed@v1`; none for what this version does not know
+        (the caller reports it and never guesses: a lesson counted the wrong way moves SC-OUT-1)."""
+        if status == "Completed":
+            return EndKind.COMPLETED if reason is None else None
+        if status == "Ended" and isinstance(reason, str):
+            return _ENDED.get(reason)
+        return None
+
+
+_ENDED = {
+    "ChildStopped": EndKind.CHILD_STOPPED, "TimeBudget": EndKind.TIME_BUDGET, "Abandoned": EndKind.ABANDONED,
+    "ConsentRevoked": EndKind.CONSENT, "Safety": EndKind.SAFETY, "GuardianStopped": EndKind.GUARDIAN, "ProtocolWindow": EndKind.PROTOCOL,
+}
+
 
 @dataclass(frozen=True)
 class EnrollmentRow:

@@ -6,8 +6,9 @@ import asyncio
 
 import pytest
 
+from arkacademy.platform.adapters.pg_migrations import discover
 from arkacademy.platform.application.migrator import MigrationRefused, ensure_roles
-from arkacademy.platform.domain.migrations import ROLE_DDL_GAPS, role_statements
+from arkacademy.platform.domain.migrations import role_statements
 from arkacademy.platform.domain.roles import CROSS_CHILD, ROLES, RoleFacts, RoleSpec, create_role_sql, role_problems
 from tests.unit.platform.doubles import MemoryRoleStore
 
@@ -100,5 +101,8 @@ def test_grants_on_tables_and_policies_for_a_role_are_what_a_migration_may_do(sq
     assert role_statements(sql) == ()
 
 
-def test_the_one_migration_that_still_creates_roles_is_listed_with_its_reason() -> None:
-    assert set(ROLE_DDL_GAPS) == {("safety", 1)} and "bootstrap" in ROLE_DDL_GAPS[("safety", 1)]
+def test_no_migration_of_any_context_creates_changes_or_uses_a_role() -> None:
+    """The roles are the platform's bootstrap (PLT-D16): every migration the repository holds only grants on its own tables."""
+    files, problems = discover()
+    assert problems == [] and {"platform", "family", "progress", "safety", "evaluation", "outcomes"} <= {f.context for f in files}
+    assert {f"{f.context}:{f.version}": role_statements(f.sql) for f in files if role_statements(f.sql)} == {}

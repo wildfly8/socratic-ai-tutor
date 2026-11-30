@@ -46,9 +46,9 @@ class Route:
     name: str  # tutoring.realize
     model: str  # claude-opus-5-5
     entry_hash: str  # the processor-registry entry this route sends to (`family.contracts.entry_hash`)
-    effort: str | None = None
+    effort: str | None = None  # None sends none: the API's default is `medium` on Opus 5.5 and Haiku 5.5, so a lesson's route sets it
     thinking_off: bool = False  # only where the model allows it (not Opus 5.5)
-    max_tokens: int = 1024
+    max_tokens: int = 1024  # on Opus 5.5 thinking counts toward it though it is not returned: leave room, or the answer is `TRUNCATED`
     timeout_s: float = 4.0  # the longest the whole call may take
     connect_timeout_s: float = 2.0
     structured: bool = False  # the answer is JSON that follows a schema the request gives
@@ -73,7 +73,7 @@ class Route:
             raise ValueError("thinking can be switched off only at effort high or below")
         if not (type(self.max_tokens) is int and 1 <= self.max_tokens <= 128_000):
             raise ValueError("max_tokens is a positive integer")
-        if not (self.timeout_s > 0 and self.connect_timeout_s > 0 and self.connect_timeout_s <= self.timeout_s):
+        if not (0 < self.connect_timeout_s <= self.timeout_s):  # which also makes the call's timeout positive
             raise ValueError("timeouts are positive and the connection's is no longer than the call's")
         if self.fallbacks and self.model not in FALLBACK_MODELS:
             raise ValueError("this model has no server-side fallback")
@@ -93,7 +93,7 @@ class Route:
                 "fallbacks": self.fallbacks, "inference_geo": self.inference_geo, "child_data": self.child_data, "purpose": self.purpose,
             },
         }
-        return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 # --- what a call costs ---------------------------------------------------------------------------------------------------

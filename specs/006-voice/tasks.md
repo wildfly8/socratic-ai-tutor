@@ -21,8 +21,7 @@ None open (T010 is done).
 
 ### Phase 3: Invariant evidence (tests first)
 
-- [ ] T022b VOX-I3 revocation race against PostgreSQL and the object store stub, with `004`'s real child gate (T022 ran it
-  against a fake gate with the same lock semantics); blocked on `004` T030
+None open (T022 and T022b are done).
 
 ### Phase 4: Scenarios
 
@@ -56,9 +55,16 @@ None open (T010 is done).
   touch the screen would reach a tablet's screen timeout (30 seconds to a few minutes), and the page, hidden, would stop the lesson by its
   own rule (VOX-D16); request the Screen Wake Lock in the live phases, release it outside them, ask for it again when the page is
   visible; needs T040 to see what each browser does
-- [ ] T037 Before any child's audio reaches Azure: its processor entry in the registry (`009` T015) and the guardian
-  disclosure (`004` FAM-D11, on the owner's word), the gate token in place of `ProcessorPermit`, a paid tier under
-  Microsoft's data protection terms (VOX-D13)
+- [ ] T037 Before any child's audio reaches Azure: its processor entry in the registry (`009` T015: it must be the entry that
+  `AzureSpeechConfig.processor_entry` declares, which the family fixtures already list for `core`) and the guardian disclosure
+  (`004` FAM-D11, on the owner's word), and a paid tier under Microsoft's data protection terms (VOX-D13); the gate token in place of
+  `ProcessorPermit` and the guard are done (T037a)
+- [ ] T047 The gateway's gate parts in the composition root (with T001, `009`): `permit_for(session)` is `GatePermits(GateService.audio_gate(child
+  of the session))`, `audio_for(session, connection)` is `audio_store_for(gate, ChildObjectStore(objects, child), granted_at_connect=
+  <the gate's answer at connect>)`, and `AudioPurgeTarget(objects, GateService.audio_gate)` is registered with `PurgeService`; the
+  object store's real `put` and `delete_prefix` (`009`, VOX-Q10); `acquire_timeout_s`, `max_hold_s` and `release_wait_s` of `GatePermits` from configuration; the
+  child of a session comes from the API that minted the tablet's credential (`001`, `004`; VOX-Q8). The tests of these parts run
+  today with the family's in-memory and PostgreSQL storage (`tests/integration/cross`), not with the platform's unit of work
 
 ### Final phase
 
@@ -70,6 +76,25 @@ None open (T010 is done).
 
 ## Done
 
+- [x] T022b VOX-I3 against `004`'s real child gate (VOX-2026-11-29): `tests/integration/voice/test_audio_scope_real_gate.py` runs the audio
+  store over `GateService.audio_gate` in memory and on a throwaway PostgreSQL 16 with an object store that records what the gate said at
+  each write: the write is made inside the gate's transaction (a change of consent that may not wait is refused for the lock), each write
+  gets its own token that has ended after it, a revocation, a deletion, a consent without the scope and a child without a gate refuse
+  every write, and threads writing while a revocation commits leave no write ordered after it; `VOX-I3/mu-3` (the write after the
+  transaction) added and killed by these tests alone as well as by the fake-gate ones
+- [x] T037a The gate token in place of `ProcessorPermit` (VOX-2026-11-29, VOX-D20, FAM-P2 S3 to S5): `application/ports.py`'s stand-ins
+  (`ProcessorEntry`, `ProcessorPermit`, `GateToken`, `AudioGate`) are `family.contracts`' own; `PermitSource` and `GatePermits`
+  (`adapters/family_gate.py`) give each recognition and each synthesis stream the gate's token for the length of the call; the runner
+  and the hub take a permit source; `AzureRecognizer` and `AzureSynthesizer` are built for one registry entry through a `ProcessorGuard`
+  (`EndpointMismatch`) and ask the token for the purpose `lesson` before any request; a refusal and a gate that cannot be read are
+  `SpeechError`s (`ProcessorNotPermitted`, `GateUnavailable`). Tests: `tests/contract/voice/{test_azure_speech_contract,test_family_types}.py`,
+  `tests/integration/voice/{test_family_gate_permits,test_runner_permits}.py` (in memory and on PostgreSQL), the speech-adapter scan of
+  `tests/integration/family/test_processor_disclosure.py`, and the voice gateway in `tests/integration/cross`
+- [x] T048 The audio in the deletion manifest (VOX-2026-11-29, FR-VOX-12, VOX-D21, `004` FAM-D10): `ChildObjectStore` (every key under
+  `children/<child id>/`), `AudioPurgeTarget` (the schema `audio`: idempotent, refused unless the gate says `Deleted`) and the
+  `ObjectDeleter` port in `adapters/audio_store.py` and `application/ports.py`; tests `tests/integration/voice/test_audio_purge.py` (in
+  memory and on PostgreSQL) and the deletion scenario of `tests/integration/cross` (the child's audio is gone, the sibling's stays, nothing
+  comes back)
 - [x] T010 `VoiceConnection` input generators and oracles in `tests/property/voice/strategies.py` and `oracles.py`:
   states satisfying J1 and J2 and nothing else (inductiveness, not replay), forged messages, stale stream ends (VOX-2026-11-28)
 - [x] T020 [P] VOX-I1 evidence: `pt-init`, `pt-step`, `pt-trace`, unit tests (`tests/property/voice/test_single_speaker.py`),
@@ -82,7 +107,7 @@ None open (T010 is done).
 - [x] T030 [US1] `VoiceConnection` in `src/arkacademy/voice/domain/connection.py` and `ConnectionRunner` in
   `src/arkacademy/voice/application/runner.py`, which performs its effects (stops a stream before audio may flow again)
 - [x] T034 [US5] `AudioStore` with a fresh gate transaction per write, the null store and 30-day expiry in
-  `src/arkacademy/voice/adapters/audio_store.py` (FR-VOX-7); the gate is the `AudioGate` port until `004` exists
+  `src/arkacademy/voice/adapters/audio_store.py` (FR-VOX-7); the gate is `004`'s `AudioGate` (T037a, T022b)
 - [x] T038 Mutation testing of `voice/domain` and `voice/application` with `mutmut` (`pyproject.toml`, `[tool.mutmut]`):
   545 of 545 mutants killed; architecture tests and `.importlinter` contracts (VOX-2026-11-28)
 - [x] T039 [US1] [US2] [US3] [US4] The gateway core without a framework (VOX-D15): `Endpointer` (VOX-D14),

@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 
 MIN_EXPOSURE_GAP_DAYS = 7  # OUT-I4: a delayed item waits 7 days after the word's last exposure
+TEACHING_DAYS = 14  # FR-OUT-5: the teaching window is days 1 to 14, the fourteen days that SC-OUT-5 counts (OUT-D18)
 
 
 class AssessmentKind(Enum):
@@ -68,4 +69,6 @@ class ScheduleRules:
             problems.append("schedule_out_of_order")
         if self.delayed_post.start < self.delay_window_start + timedelta(days=MIN_EXPOSURE_GAP_DAYS):
             problems.append("delayed_test_too_soon")
+        if (self.teaching.end - self.teaching.start).days + 1 != TEACHING_DAYS:
+            problems.append("teaching_window_length")
         return tuple(problems)
