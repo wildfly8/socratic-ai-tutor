@@ -17,28 +17,23 @@ from arkacademy.shared.ids import IdGenerator
 from ..contracts import (
     ApprovalRef,
     ApprovedAsset,
+    ContentOnlyPermit,
     EscalationCategory,
     GuardContext,
     PreapprovalRefused,
     PreapprovedLine,
-    ProcessorEntry,
+    RoomGuardContext,
+    Unattributed,
     VerdictRef,
 )
 from ..domain.categories import Direction, Severity, VerdictKind, severity_for
+from ..domain.group_scripts import find_group_script
 from ..domain.policy import GuardPolicy
 from ..domain.scripts import choose_script
 from ..domain.text import has_hangul, sha256_hex
 from ..domain.verdict import PreapprovalRefusal, Refused, check_approval, preapprove
 from .guards import MAX_TEXT_CHARS, OutputEvaluator
 from .ports import ApprovalLookup, VerdictRepository
-
-
-class ContentOnlyPermit:
-    """The permit of a call that carries no child's data: a text that educators wrote and a person approved is content, not a
-    child's words, so the processor disclosure of a guardian does not apply (FAM-P2 is about a child's data). Used only here."""
-
-    def permits(self, entry: ProcessorEntry) -> bool:
-        return True
 
 
 class PreapprovalService:
@@ -85,6 +80,12 @@ class PreapprovalService:
         return replace(base, approved_assets=base.approved_assets + quote, permit=ContentOnlyPermit())
 
 
+def _script_room() -> RoomGuardContext:
+    """The context a group script is checked in: a room that no child is named in and whose speaker is nobody in particular; the
+    text is content, not a child's data, so the permit is the content-only one."""
+    return RoomGuardContext(attribution=Unattributed("UnknownSpeaker"), permits=(ContentOnlyPermit(),))
+
+
 class SafeResponseCatalogue:
     """`contracts.SafeResponseSource`: the safe-response scripts of the policy, published with `Preapproved` verdicts."""
 
@@ -103,6 +104,29 @@ class SafeResponseCatalogue:
             else:
                 results[script.script_id] = self._preapproval.preapprove(script.text, claim)
         return results
+
+    def publish_group(self, approvals: Mapping[tuple[str, str], ApprovalRef]) -> dict[tuple[str, str], VerdictRef | PreapprovalRefused]:
+        """Pre-approve every group script a person has approved (`approvals` by script id and language); the others are refused, not
+        spoken (SAF-D27). The room-addressing check runs on each: a script names no child."""
+        results: dict[tuple[str, str], VerdictRef | PreapprovalRefused] = {}
+        for script in self._policy.group_scripts:
+            key = (script.script_id, script.language)
+            claim = approvals.get(key)
+            if claim is None:
+                results[key] = Refused(PreapprovalRefusal.NO_APPROVAL)
+            else:
+                results[key] = self._preapproval.preapprove(script.text, claim, GuardContext(language=script.language, room=_script_room()))
+        return results
+
+    def group_safe_response(self, script_id: str, language: str) -> PreapprovedLine | None:
+        """The pre-approved group script (SAF-D27): the line and its verdict, or `None` when no person has approved it under this policy."""
+        script = find_group_script(self._policy.group_scripts, script_id, language)
+        if script is None:
+            return None
+        for verdict in self._verdicts.find(Direction.OUTPUT, script.text_hash, self._policy.version):
+            if verdict.kind is VerdictKind.PREAPPROVED:
+                return PreapprovedLine(script.text, verdict.ref)
+        return None
 
     def safe_response(self, language: str, category: EscalationCategory | None = None) -> PreapprovedLine | None:
         severity = severity_for(category) if category is not None else Severity.LOW

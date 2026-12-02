@@ -291,7 +291,7 @@ class TabletConnection:
         try:
             await hub._tutoring_for(session_id).send(encode_tutoring(ConnectionOpened(session_id, self.connection_id)))
             epoch = await asyncio.wait_for(self._opened, hub.config.open_timeout_s)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             hub.open_timeouts += 1
             await self._abort()
             return

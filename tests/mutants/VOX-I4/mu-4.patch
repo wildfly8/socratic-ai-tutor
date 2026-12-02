@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -620,7 +620,7 @@
+ 
+     def _anchor(self, track_id: str, segment: Segment) -> Invitation | None:
+         for invitation in self.invitations:
+-            if invitation.track_id == track_id and invitation.from_ms <= segment.start_ms < invitation.until_ms:
++            if invitation.track_id == track_id:
+                 return invitation
+         return None
+ 

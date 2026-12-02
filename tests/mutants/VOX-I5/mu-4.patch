@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -466,7 +466,7 @@
+             return self, (Refused("chunk", "stale stream"),)
+         out = self._played(self.out, at)
+         length = len(pcm) // BYTES_PER_MS
+-        if out.sent_ms - out.played_ms + length > self.config.lead_ms:
++        if False:
+             return replace(self, out=out), (Refused("chunk", "beyond the lead"),)
+         return replace(self, out=replace(out, sent_ms=out.sent_ms + length)), (SendChunk(stream_id, pcm),)
+ 

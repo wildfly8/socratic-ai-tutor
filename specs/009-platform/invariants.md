@@ -1,6 +1,6 @@
 # Invariants: Platform
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (PLT-2026-11-29 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-02 b (PLT-2026-12-02: PLT-P2 extended to group prompts, S6 to S8 and three curated mutants, built and killed, with the wording of mu-5 to mu-7 and of the group counterexample made precise by the build; PLT-P1's registries gain the room's, console's and timers' names; before: PLT-2026-11-29 b)
 
 ## The model
 
@@ -105,7 +105,10 @@ for exactly one transaction.
 - **P**: no value derived from child A's data (transcripts, nickname, interests, evidence, progress, reports, audio,
   observations) appears in a model prompt, a spoken utterance, a stored record or a cache entry of a session of another
   child B, or in a view or report served to a guardian who is not A's guardian; siblings in one household are different
-  children for this property (constitution I: "never expose one student's private information to another").
+  children for this property (constitution I: "never expose one student's private information to another"). **Group extension (PLT-2026-12-02)**: a *group prompt*, one that a class's facilitator
+  sends to a model, contains no child's record (transcripts kept for the child, nickname beyond the one invited, interests, evidence, errors, hesitation, progress, reports, audio, observations): only the plan
+  and activity content, the symbolic floor and plan state, the words said aloud to the room, and at most the invited child's nickname; and no entry of a class-level cache or row served to a class or operator
+  scope derives from a child's record.
 - **CTI**: an interests cache keyed by device rather than by child: on a shared tablet, child A's lesson fills it. The
   state satisfies P (only A's sessions have read it); sibling B starts a lesson on the same tablet and the realizer's
   context reads A's interests from the cache, so B's prompt contains A's data, violating P.
@@ -117,7 +120,20 @@ for exactly one transaction.
   read; **S4** the realizer's context is constructible only by `LearnerContext.from_scope(scope)` from reads made under
   that scope, and prompt examples come only from curriculum assets, never from transcripts; **S5** a report or portal view
   takes a `GuardianScope` resolved by `004-family` and renders one child of that guardian.
-- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
+  **S6** (PLT-2026-12-02, built) a group prompt is constructible only by `ClassPromptContext.from_class_scope(scope, invited)`, whose fields are the allow-list above and none of `LearnerContext`'s; a child-record
+  repository refuses a `ClassScope` or an `OperatorScope` (a type check and a runtime check); **S7** every cache of class data is keyed by `(class_id, participant)`, never by device or room alone, checks the scope on
+  read, and the provider's prompt cache holds only the stable prefix (plan and activity); **S8** class-level tables are keyed by `app.class_id` with row-level security forced, hold symbolic state and pseudonymous
+  ids only, and the child-keyed rows of the class store stay under `app.child_id` and `004`'s class token (FAM-P1); the migration lint (PLT-D17) refuses a class table with a `child_id` and no child policy.
+  *CTI of the group extension*: a room-level cache of the invitation context, keyed by the class only. Child A is invited and the cache is filled with A's invitation (A's nickname, the one child datum a group prompt may hold; had an
+  interest or an error of A's reached the context, it would be in it too); P holds (only A's invitation read it). Child B is invited next and the context is read from the cache, so B's prompt, heard and logged in the room, contains A's
+  nickname (and, in the careless variant, A's record), violating P (and FAC-I5: the room is an audience for A's record). Since S6 keeps every record out of the prompt, the evidence's counterexample is the nickname.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5 ∧ S6 ∧ S7 ∧ S8
+- **As built, group extension (PLT-2026-12-02 b)**: S6: `ClassPromptContext` (`platform/domain/class_prompt.py`) has the nine fields of `FIELDS` and no other, no public constructor, and `from_class_scope(scope, invited, plan=, state=, spoken=)`
+  takes only `ClassScopedValue`s read under the scope's own class (`require_class_scope`: another class's value, a child's `ScopedValue` and a bare value are refused); a child-record repository's guard is `child_of`
+  (`ScopedRows`, `ScopedCache`, `bind_row`, `scope_setting` refuse a `ClassScope` and an `OperatorScope` with `require_child_scope`'s message). S7: `ClassScopedCache` keys by (class, participant, name) and reads only under a
+  `ClassScope`. S8: `ClassRows` is the reference model of a class table; the lint's `is_class_data` (a `class_id` and no child column) needs forced row-level security and a policy on `app.class_id`, a class table that names a
+  child is child data (the child policy; a class-only policy on it is an open policy), and `public.class_timers` (platform 0005) is the first class table. The provider's prompt-cache prefix (S7's second half) is the route's `cache`
+  flag over the plan and the activity: no code of this context puts a child value in it, and `class_invitation_route` has `cache=True` for that prefix only.
 - **As built (PLT-2026-11-29)**: S1: `bind_row` sets the child of a write from the scope and *refuses* a payload that names the child
   column, whoever it names (stricter than the invariant, which asks that the scope win). S2: the migrator's lint reads the catalog after
   each migration: row-level security enabled and forced, a policy tied to `app.child_id` or `app.guardian_id` in every expression, no
@@ -142,12 +158,16 @@ for exactly one transaction.
     tablets, sessions, caches, the repository's reference model, the realizer's context, reports and portal views, the migration
     lint; oracles written from this text): `PLT-P2/pt-init`; `PLT-P2/pt-step` (any read, write, a command whose payload names another
     child, prompt assembly, a context that hands over another child's values, report for any child, cache operation, crash, or a
-    migration proposing any table); `PLT-P2/pt-trace` (a state machine of lessons, reports and portal views of both households, every
+    migration proposing any table; (PLT-2026-12-02) the world of `group_world.py` in `test_group_isolation.py`: a class of three children from two households and a guest and a second class, a group prompt for any invited child
+    (built or taken from the room cache), a room-cache put and get, a class scope reading any class table, an operator scope reading one, a class or operator scope asking the child-record repository, the console's view, a caller
+    that adds a roster child's records to a prompt, a migration proposing any class table, a restart); `PLT-P2/pt-trace` (a state machine of lessons, reports and portal views of both households, every
     child value a unique canary; no canary of one child appears in another child's prompts, utterances, records, cache reads or a
     foreign guardian's view). Negative controls build the counterexamples of this invariant and check that J fails in them
   - *Mutants*: `PLT-P2/mu-1` the RLS policy dropped from `progress.word_state`; `PLT-P2/mu-2` the interests cache keyed by
     device; `PLT-P2/mu-3` the report query filtered by household instead of child (siblings mixed); `PLT-P2/mu-4` the
-    repository takes the child id from the command payload instead of the scope
+    repository takes the child id from the command payload instead of the scope; `PLT-P2/mu-5` (PLT-2026-12-02) the check that a group prompt's inputs were read under the class's own scope removed, so that a roster
+    child's records (interests among them), read under that child's scope, are accepted into a group prompt; `PLT-P2/mu-6` the room-level cache keyed by the class only; `PLT-P2/mu-7` a child-record repository that accepts a
+    `ClassScope` (all three are patches, `tests/mutants/PLT-P2/mu-5.patch` to `mu-7.patch`, killed by `test_group_isolation.py`; `mu-2` and `mu-4` were re-made on the code the extension changed)
   - *Unit*: `LearnerContext.from_scope`'s check, `require_scope`, refuses a value read under another scope; a query without
     `app.child_id` returns no rows (`tests/unit/platform/test_scoped.py`, `test_rls_lint.py`, `test_scope_transactions.py`, and the integration test below with real policies)
   - *Integration*: `tests/integration/platform/test_learner_isolation.py` and `test_migrator_pg.py`, against PostgreSQL 16 with every
@@ -164,5 +184,8 @@ for exactly one transaction.
     bodies the same way; no canary of the other household is in a response. It fits the clause of P about a view served to a guardian who is
     not A's guardian, and S5. It runs on `004`'s in-memory reference, so enforcement by PostgreSQL stays the integration tests above; it carries
     no PLT-P2 marker, so it kills none of this invariant's mutants; the checks of log lines it makes are `004`'s and are not cited for PLT-P1
-  - *Golden*: GS-PRIV-01, GS-PRIV-02
+  - *Group extension, unit and integration* (PLT-2026-12-02, built: `tests/unit/platform/test_class_scope.py`, `test_class_rls.py`, `tests/integration/platform/test_class_isolation_pg.py`, `test_class_timers_pg.py`): `from_class_scope` has exactly the allow-listed fields and a child-record repository refuses a `ClassScope`; against PostgreSQL, a class scope
+    reads class-level rows of its class and none of another, and a statement with neither scope shows none; the canary sweep covers the class store's tables; the recorded prompts of the model gateway's test double
+    in a class of children with canary fields contain no canary but the invited child's nickname
+  - *Golden*: GS-PRIV-01, GS-PRIV-02, GS-GRP-13
   - *Formal*: n/a

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/application/runner.py
++++ b/src/arkacademy/facilitation/application/runner.py
+@@ -203,7 +203,7 @@
+         cause = f"{self.room}-v{state.version}"
+         prior = self._cps.read(self.class_id, self.room)
+         saved = cp.RoomTurnState.from_json(prior) if prior is not None else None
+-        attempts = saved.attempts if saved is not None and saved.cause == cause else 0
++        attempts = 0
+         self._save(cp.DECIDE, cause, attempts)
+         self._at("decide.after_store")
+         params = state.plan.params

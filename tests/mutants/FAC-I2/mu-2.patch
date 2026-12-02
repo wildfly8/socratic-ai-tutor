@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/state.py
++++ b/src/arkacademy/facilitation/domain/state.py
+@@ -192,7 +192,7 @@
+     """The first child in key order whose id is not `last_invitee`, or None (FAC-I2 S3)."""
+     last = s.rooms[room].last_invitee
+     for p in invitables(s, room):
+-        if p != last:
++        if True:
+             return p
+     return None
+ 

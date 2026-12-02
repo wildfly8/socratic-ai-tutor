@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -387,7 +387,7 @@
+         others = any(t.speaking_since is not None and not t.held for t in self.tracks)
+         if track.kind is TrackKind.TEACHER:
+             speaking = replace(track, speaking_since=at, announced=True)
+-            state, effects = self._with_track(speaking)._stop("teacher", at)
++            state, effects = self._with_track(speaking), ()
+             events: tuple[Effect, ...] = (FloorEvent(track_id, None, "teacher", "started", at),)
+             if others:
+                 events += (FloorEvent(track_id, None, "teacher", "overlap", at),)

@@ -40,6 +40,8 @@
 | `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2): the gate token is read for each batch and for each partner call (VIS-D11), and the partner's client is built through a `ProcessorGuard` | `family.contracts.ChildGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `ProcessorNotPermitted` |
 | `007-evaluation` | Supplier of the PoC runs that capability benchmarks are computed from, and of recorded partner payloads for the T1 scenarios GS-VIS | `evaluation.contracts.CapabilityBenchmark` |
 | `008-outcomes` | Downstream, conformist to the vision-gate decision of OUT-D6; supplier of the instrumented "show me" and check-in activities for that experiment, after MVP acceptance | `outcomes.contracts.VisionGate` (planned) |
+| `006-voice` | None, by design: the room adapter subscribes to audio tracks only (FAC-P3, VOX-D29) and this context's tripwire scans `voice/adapters` for a video subscription | `tests/unit/vision/test_gate_closed.py` |
+| `011-facilitation` | None, by design: no video track is subscribed in a class (FAC-P3); the tripwire is extended to the room code; VIS-P1 is unchanged | `tests/unit/vision/test_gate_closed.py` |
 | `009-platform` | Customer of deploy, configuration (the gate flag), the processor registry and telemetry | `platform.config`, `platform.processors` |
 | Nuance Lab (outside) | Anti-corruption layer: partner payloads are translated into observations of the taxonomy; everything else is dropped and counted | `vision.adapters.nuance` |
 

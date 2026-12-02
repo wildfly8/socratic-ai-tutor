@@ -7,7 +7,8 @@ service method named) instead of reaching into the context's storage from a rout
 - `GateView.state_of`: a guardian's read of one child's gate (consent status and scopes, the day's limit and minutes, whether a
   lesson holds the lease, the safety blocks awaiting an acknowledgement). A guardian's own scope sees no gate row (FAM-D18), so
   the read is made in the child's scope after the guardian's cover of the child is checked.
-- `DailyLimits.set_daily_limit`: the `SetDailyLimit` command exists in the gate and no use case issues it.
+- `DailyLimits.set_daily_limit`: the `SetDailyLimit` command exists in the gate and no use case issues it; since FAM-2026-12-02 the
+  same for `set_class_limit` (`SetClassLimit`, the class minutes of FAM-D28).
 - `LessonStarter.start`: `001-tutoring`'s start of a lesson, which acquires the gate in its own co-transaction (FAM-D3). Stopping
   one is `LessonCloser.end_session` of the family ports, with the reason `GuardianStopped` (`001`'s `EndReason`, FR-TUT-12). `001`
   implements both; the tests and the development server use a scripted stub.
@@ -35,7 +36,7 @@ from arkacademy.family.application.ports import Database, GateRows, LessonCloser
 from arkacademy.family.application.refusal import Refused
 from arkacademy.family.application.safety_ack import SafetyAckService
 from arkacademy.family.contracts import GateRefusal, ProcessorRegistry
-from arkacademy.family.domain.child_gate import Consent, SetDailyLimit
+from arkacademy.family.domain.child_gate import Consent, LeaseKind, SetClassLimit, SetDailyLimit
 from arkacademy.progress.contracts import GuardianReports
 from arkacademy.shared.clock import Clock
 from arkacademy.shared.result import Rejection
@@ -53,6 +54,9 @@ PLAIN_STATES: Mapping[str, str] = MappingProxyType({
     "lease-held": "lesson_running",
     "no-minutes-left": "daily_limit_reached",
     "not-lease-holder": "no_lesson_running",
+    # the class gate (FAM-2026-12-02): shown when a guardian's own action meets it, never a teacher's reason
+    "group-scope-missing": "class_consent_needed",
+    "no-class-minutes-left": "class_limit_reached",
     # the consent flow
     "scope-not-offered": "scope_not_offered",
     "ai-notice-not-shown": "notice_changed",
@@ -98,6 +102,12 @@ class ChildState:
     remaining_s: int
     lesson_session: str | None  # the lesson that holds the lease, active or paused: never shown, only used to stop it
     safety_causes: tuple[str, ...]  # blocks that wait for a guardian's acknowledgement
+    # the class extension (FAM-2026-12-02, FAM-D28): the class minutes beside the lesson minutes, and whether the child is in a class
+    class_limit_setting_s: int = 0
+    today_class_limit_s: int = 0
+    class_used_s: int = 0
+    class_remaining_s: int = 0
+    in_class: bool = False  # a class lease is held: shown as "in a class now", never which class
 
 
 class GateView(Protocol):
@@ -113,6 +123,8 @@ class LimitSet:
 
 class DailyLimits(Protocol):
     def set_daily_limit(self, scope: GuardianScope, child_id: str, limit_s: int) -> LimitSet | Refused: ...
+
+    def set_class_limit(self, scope: GuardianScope, child_id: str, limit_s: int) -> LimitSet | Refused: ...
 
 
 @dataclass(frozen=True)
@@ -169,16 +181,26 @@ class GuardianGateAccess:
         return ChildState(
             child_id, gate.consent.value, tuple(sorted(gate.scopes)), gate.epoch, missing, gate.limit_setting_s,
             gate.limit_s(day), gate.used_s(day), max(0, gate.remaining_s(day)),
-            None if gate.lease is None else gate.lease.session_id, tuple(sorted(gate.blocks)))
+            None if gate.lease is None or gate.lease.kind is not LeaseKind.LESSON else gate.lease.session_id,
+            tuple(sorted(gate.blocks)), gate.class_limit_setting_s, gate.class_limit_s(day), gate.class_used_s(day),
+            max(0, gate.class_remaining_s(day)), gate.lease is not None and gate.lease.kind is LeaseKind.CLASS)
 
     def set_daily_limit(self, scope: GuardianScope, child_id: str, limit_s: int) -> LimitSet | Refused:
+        return self._set_limit(scope, child_id, limit_s, SetDailyLimit)
+
+    def set_class_limit(self, scope: GuardianScope, child_id: str, limit_s: int) -> LimitSet | Refused:
+        """FAM-D28: the guardian's class minutes, from the next local day; a lesson's minutes are not touched."""
+        return self._set_limit(scope, child_id, limit_s, SetClassLimit)
+
+    def _set_limit(self, scope: GuardianScope, child_id: str, limit_s: int,
+                   command_type: type[SetDailyLimit] | type[SetClassLimit]) -> LimitSet | Refused:
         try:
             learner = scope.learner(child_id)
         except ScopeError:
             return Refused("not-your-child")
         day = local_day(self._clock.now(), self._utc_offset)
         try:
-            command = SetDailyLimit(scope, limit_s, day)
+            command = command_type(scope, limit_s, day)
         except ValueError:
             return Refused("invalid-request")
         with self._db.begin(scope=learner) as tx:
@@ -188,4 +210,5 @@ class GuardianGateAccess:
                 return Refused("unknown-child")
             if isinstance(outcome, Rejection):
                 return Refused(outcome.code)
-        return LimitSet(outcome.limit_setting_s, day + timedelta(days=1))
+        setting = outcome.limit_setting_s if command_type is SetDailyLimit else outcome.class_limit_setting_s
+        return LimitSet(setting, day + timedelta(days=1))

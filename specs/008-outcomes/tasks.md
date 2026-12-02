@@ -8,7 +8,7 @@ description: "Tasks of the outcomes context"
 
 **Tests**: required, written first and failing first (constitution III).
 
-*Last amended 2026-11-29 (OUT-2026-11-29 b). What is built and how it was measured is in [plan.md](./plan.md), "As built and measurements". Every transition that
+*Last amended 2026-12-02 (OUT-2026-12-02: the class pilot's records and rules built, T060 to T063; before: 2026-11-29, OUT-2026-11-29 b). What is built and how it was measured is in [plan.md](./plan.md), "As built and measurements". Every transition that
 reaches a child or a family runs only on the owner's word (AGENTS.md): the tasks below build the records, guards and state machines for them and nothing that performs
 them (OUT-D24); the open tasks name what is not built and why.*
 
@@ -35,12 +35,31 @@ them (OUT-D24); the open tasks name what is not built and why.*
 - [ ] T045 The pause of the pilot on a critical safety failure (FR-OUT-9, OUT-Q14): the mechanism is specified in no context
 - [ ] T046 The owner's console that makes the owner's word (`OwnerWord`, OUT-D24): the lock, an enrollment, the offer's record, the acceptance import and the decision each
   take it as an argument and nothing in this repository makes one
+### Phase 6: The facilitator-in-class pilot (OUT-2026-12-02, proposed; a design, owner-only to lock)
+
+- [ ] T065 What the class pilot still needs from its neighbours (OUT-2026-12-02, reported): `011` freezes no `heldOut` into `ClassOpened` and has not built the payload of `facilitation.session` (so the real `ClassSessions` and `ClassSummaries`
+  adapters read the stream through `adapters/facilitation.py` and conceal nothing until `011` records the held-out refs, which postpones a delayed item and never hastens it); `011` records no latency in its events (the floor-yield and
+  invitation latencies come from `009`'s measurements) and no resolution of alerts (`005`); the class form of the delay-window job (S3 for a running class activity: `LessonControl` for a class) and the synchronous PostgreSQL `HeldOutPort`
+  for the class assembler (T041); the child-level assessments of a class pilot (who is enrolled, OUT-Q16) and the class pilot's tables in the snapshot, with the lock of the design
+- [ ] T064 Open questions to the owner: OUT-Q15 (classes, dates, the design to prefer, power), OUT-Q16 (a child in both pilots), OUT-Q17 (the teachers in the study); the January schedule of
+  `docs/mvp-proposal.md` needs a rewrite once the dates are known (owner-only; nothing here sets a date)
+
 - [ ] T090 Protocol pre-registration document finalized and locked (Korean and English versions); recruitment through Ark Academy (OUT-Q1); ethics review if publishing
   (OUT-Q2); the thresholds ratified (OUT-Q3), the estimator (OUT-Q9), the age bound (OUT-Q10), the rule's gap (OUT-Q12) and the receptive sets (OUT-Q13) decided
 - [ ] T091 Vision-gate experiment protocol for after the MVP (OUT-D6), as a separate amendment
 
 ## Done
 
+- [x] T060 The class as the unit for OUT-I1 and OUT-I3 (OUT-D30): `ClassProtocol` (`domain/class_protocol.py`, `draft_class_protocol.py`: the pre-registration of the class experiment as data, with the `AdmissionRule` of OUT-D32; the lock only on
+  the owner's word for complete content) and `ClassRegister` (`domain/class_register.py`: classes in blocks of four, the arm of the never-reused number), their services (`application/class_pilot_service.py`) and codec entries; the
+  property suites for both (`tests/property/outcomes/test_class_pilot.py`), the home pilot's evidence unchanged. A separate aggregate rather than `PilotProtocol.kind`, so that the home content and its hash do not change
+- [x] T061 OUT-P1 evidence for the class extension (S5, OUT-D31): `HeldOutPort.held_out_for_class(roster, arm, tx)` in `outcomes.contracts`, `HeldOutService.held_out_for_class_in` (the roster's share locks in ascending order, read after
+  them, nothing cached) and `joiner_admitted_in`, `InMemoryHeldOut.held_out_for_class`, the pure rules of `domain/class_held_out.py`; the property suite, the golden check against `003`'s seed group plans through `words(plan)`, the curated
+  mutants `OUT-P1/mu-4` to `mu-6` (written and killed), the class assembler contract (`tests/contract/outcomes/test_class_assembler_contract.py`) and the port's class contract tests
+- [x] T062 Class sessions in the exposure index: `domain/class_exposure.py` (`ClassSessionFact`, `Presence`, `child_fact`), `application/class_exposure.py` (`ClassExposureConsumer`, the roster in ascending order under each child's lock and
+  the gate's share lock), `adapters/facilitation.py` (`011`'s class events, decoded by `011`'s codec, into the class session and the class row), the ports `ClassSessions` and `ClassSummaries` with fakes
+- [x] T063 The class-level measures as pure functions (`domain/class_metrics.py`: Gini of turns, on-plan ratio, time to re-anchor, teacher commands, hand-backs and alerts per class hour, the dashboard data) and the admission rule of OUT-D32
+  (`admit`: criterion by criterion, a missing number is not met), and the cluster-aware estimator of the pinned analysis (`analysis/`: the two-stage cluster bootstrap, `run_class`, estimator `two-stage-cluster-bootstrap-v1`)
 - [x] T001 Package skeleton `src/arkacademy/outcomes/{domain,application,adapters,contracts}/__init__.py` and `analysis/`
 - [x] T002 [P] Migration `src/arkacademy/outcomes/adapters/migrations/0001_outcomes.sql` (schema `outcomes`: append-only log, enrollment read model, ledger, locks, snapshot,
   forced row-level security, `purge_child`); its table and column names are what `009`'s isolation test seeds, and stay stable

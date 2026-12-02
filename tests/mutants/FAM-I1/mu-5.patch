@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -393,7 +393,7 @@
+         return Rejection("core-scope-required")
+     if not command.required <= command.disclosure:
+         return Rejection("disclosure-incomplete")
+-    return (ConsentUpdated(command.scopes, command.disclosure),)
++    return (ConsentUpdated(command.scopes | gate.scopes, command.disclosure),)
+ 
+ 
+ def _revoke(gate: ChildGate, command: RevokeConsent) -> tuple[Event, ...] | Rejection:

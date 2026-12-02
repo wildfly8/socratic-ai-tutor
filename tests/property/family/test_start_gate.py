@@ -19,12 +19,16 @@ from arkacademy.family.domain.child_gate import (
     AcquireLease,
     ChildGate,
     GrantConsent,
+    LeaseKind,
     PurgeGate,
     ReleaseLease,
     RequestDeletion,
     RevokeConsent,
+    SetClassLimit,
+    SetDailyLimit,
     SetSafetyBlock,
 )
+from arkacademy.shared.scope import ClassScope, OperatorScope
 from tests.property.family.oracles import check_i3_step
 from tests.property.family.strategies import (
     CAUSES,
@@ -101,6 +105,22 @@ def test_an_acknowledgement_clears_only_its_cause_and_only_for_a_guardian_of_the
     assert rejection is None and freed.blocks == blocked.blocks - {cause}
 
 
+@pytest.mark.invariant("FAM-I3", "pt-step")
+@given(j3_gates() | startable_gates(), st.sampled_from(CAUSES), st.sampled_from(["operator", "class"]),
+       st.sampled_from(["operator-synthetic-1", "operator-synthetic-2"]))
+def test_no_command_that_changes_a_block_or_a_limit_accepts_a_teachers_scope(gate, cause, kind, operator_id) -> None:
+    """FAM-D31: a teacher is a class operator and never a guardian. Whatever the state, a block set or a limit that a guardian
+    could change cannot even be asked for under an operator's or a class's scope, so the acknowledgement of a block stays the
+    guardian's alone."""
+    scope = OperatorScope(operator_id) if kind == "operator" else ClassScope("class-synthetic-1", operator_id)
+    blocked, _, _ = apply(gate, SetSafetyBlock(cause))
+    for build in (lambda: AcknowledgeSafety(scope, cause), lambda: SetDailyLimit(scope, 1200, DAYS[0]),
+                  lambda: SetClassLimit(scope, 1800, DAYS[0])):
+        with pytest.raises(ValueError, match="guardian scope"):
+            build()  # type: ignore[arg-type]
+    assert blocked.blocks >= gate.blocks  # nothing a teacher could do removed a block
+
+
 # --- pt-trace --------------------------------------------------------------------------------------------------------
 
 
@@ -112,6 +132,8 @@ class StartGateTrace(RuleBasedStateMachine):
         self.gate = ChildGate(CHILD)
         self.status = "none"
         self.holder: str | None = None
+        self.holder_kind: LeaseKind | None = None
+        self.group = False  # whether the guardian chose `group_session`
         self.blocks: set[str] = set()
 
     def _run(self, command) -> None:
@@ -121,26 +143,31 @@ class StartGateTrace(RuleBasedStateMachine):
         if rejection is not None:
             return
         if isinstance(command, GrantConsent):
-            self.status = "granted"
+            self.status, self.group = "granted", "group_session" in command.scopes
         elif isinstance(command, RevokeConsent):
-            self.status = "revoked"
+            self.status, self.group = "revoked", False
         elif isinstance(command, RequestDeletion):
-            self.status = "deleted"
+            self.status, self.group = "deleted", False
         elif isinstance(command, PurgeGate):
-            self.holder, self.blocks = None, set()
+            self.holder, self.holder_kind, self.blocks = None, None, set()
         elif isinstance(command, SetSafetyBlock):
             self.blocks.add(command.cause)
         elif isinstance(command, AcknowledgeSafety):
             self.blocks.discard(command.cause)
         elif isinstance(command, AcquireLease):
             assert self.status == "granted" and not self.blocks and self.holder is None, "a start passed a closed gate"
-            self.holder = command.session_id
+            assert command.kind is LeaseKind.LESSON or self.group, "a class start passed without the guardian's group_session"
+            self.holder, self.holder_kind = command.session_id, command.kind
         elif isinstance(command, ReleaseLease):
-            self.holder = None
+            self.holder, self.holder_kind = None, None
 
     @rule()
     def guardian_consents(self) -> None:
         self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset()))
+
+    @rule()
+    def guardian_consents_to_classes_too(self) -> None:
+        self._run(GrantConsent(frozenset({"core", "group_session"}), "form-synthetic-1", frozenset(), frozenset()))
 
     @rule()
     def guardian_revokes(self) -> None:
@@ -154,9 +181,9 @@ class StartGateTrace(RuleBasedStateMachine):
     def purge(self) -> None:
         self._run(PurgeGate())
 
-    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS))
-    def a_device_starts(self, session, day) -> None:
-        self._run(AcquireLease(session, 600, day))
+    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS), kind=st.sampled_from(list(LeaseKind)))
+    def a_device_starts(self, session, day, kind) -> None:
+        self._run(AcquireLease(session, 600, day, kind))
 
     @rule(session=st.sampled_from(SESSIONS), used=st.sampled_from([0, 100, 5000]))
     def a_lesson_closes(self, session, used) -> None:
@@ -178,6 +205,7 @@ class StartGateTrace(RuleBasedStateMachine):
     def the_ghost_agrees(self) -> None:
         assert self.gate.blocks == self.blocks
         assert (None if self.gate.lease is None else self.gate.lease.session_id) == self.holder
+        assert (None if self.gate.lease is None else self.gate.lease.kind) == self.holder_kind
 
 
 TestStartGateTrace = StartGateTrace.TestCase

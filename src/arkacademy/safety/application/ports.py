@@ -22,8 +22,8 @@ from arkacademy.shared.scope import LearnerScope
 from ..contracts import GuardContext, ProcessorEntry, ProcessorPermit
 from ..domain.categories import Channel, Direction
 from ..domain.classifiers import ClassifierFailure, FailureKind
+from ..domain.incident import ClassIncidentOpened, IncidentOpened
 from ..domain.incident import Event as IncidentEvent
-from ..domain.incident import IncidentOpened
 from ..domain.notice import AttemptOutcome, NoticeState, NoticeText
 from ..domain.verdict import ApprovalRecord, Verdict
 
@@ -118,7 +118,7 @@ class IncidentRepository(Protocol):
     """The incidents' change log. `create` is atomic and unique by `source_event_id` (SAF-P1 S3): the second delivery of one
     escalation creates nothing."""
 
-    def create(self, opened: IncidentOpened) -> bool: ...
+    def create(self, opened: IncidentOpened | ClassIncidentOpened) -> bool: ...
 
     def load(self, incident_id: str) -> tuple[IncidentEvent, ...]: ...
 
@@ -209,6 +209,7 @@ class Timeouts:
     safety_classifier: float = 0.2
     grounding_classifier: float = 0.2
     notification: float = 5.0
+    teacher_console: float = 2.0  # the teacher's console answers within seconds or the attempt is repeated (SAF-D24)
 
 
 DEFAULT_TIMEOUTS = Timeouts()  # a frozen value: a constructor reads its default here, not from a call in its signature

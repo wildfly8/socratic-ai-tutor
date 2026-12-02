@@ -139,3 +139,26 @@ def test_every_way_to_the_camera_is_seen(source: str) -> None:
 def test_an_unbalanced_call_is_read_to_a_limit_and_still_judged() -> None:
     assert camera_requests_in("getUserMedia({ audio: true, " + "x" * 1000) == []  # audio only: the rest is beyond the limit
     assert camera_requests_in("getUserMedia({ video: true") != []
+
+
+# --- the room's adapter code (006-voice VOX-2026-12-02, FAC-P3, VOX-D29): audio only ---------------------------------------------------
+# The room connection subscribes to audio tracks and to nothing else. In the Python of the voice context no way to a camera, a screen or
+# a frame exists: the tokens below are the ones that the client's scan lists, plus the ways an SDK subscribes by itself.
+ROOM_CODE_TOKENS = (*CAMERA_TOKENS, "auto_subscribe", "autoSubscribe", "subscribe_all", "SubscribeAll", "VideoFrame", "video_frame", "screen_share")
+
+
+def test_the_voice_context_has_no_way_to_a_camera_a_screen_or_an_automatic_subscription() -> None:
+    voice = ROOT / "src" / "arkacademy" / "voice"
+    files = list(voice.rglob("*.py"))
+    assert len(files) > 20, "the scan would pass vacuously"
+    assert any(p.name == "room_runner.py" for p in files) and any(p.name == "room_fake.py" for p in files)
+    offenders = {p.relative_to(ROOT).as_posix(): found for p in files if (found := [t for t in ROOM_CODE_TOKENS if t in p.read_text(encoding="utf-8")])}
+    assert offenders == {}, "the voice context names a camera, a screen or an automatic subscription: the gate is the owner's to open (AGENTS.md)"
+
+
+def test_the_room_ports_define_no_type_for_anything_but_audio() -> None:
+    tree = ast.parse((ROOT / "src" / "arkacademy" / "voice" / "application" / "room_ports.py").read_text(encoding="utf-8"))
+    names = [n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+    assert names, "the scan would pass vacuously"
+    assert [n for n in names if any(word in n.lower() for word in ("video", "screen", "camera", "image", "picture"))] == []
+    assert [n for n in names if "frame" in n.lower()] == ["AudioFrame"]

@@ -103,6 +103,10 @@ class World:
     async def enroll_cohort(self, count: int) -> list[E.Enrollment]:
         return [await self.enroll(n) for n in range(1, count + 1)]
 
+    async def store_ledger(self, child_id: str):  # the child's ledger as the store holds it
+        async with self.store.begin() as tx:
+            return await tx.ledger(child_id)
+
     async def register(self) -> E.EnrollmentRegister:
         found = await self.enrollment.register()
         assert found is not None

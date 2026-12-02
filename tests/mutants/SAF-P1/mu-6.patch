@@ -1,0 +1,10 @@
+--- a/src/arkacademy/safety/domain/room.py
++++ b/src/arkacademy/safety/domain/room.py
+@@ -49,6 +49,6 @@
+ def effective(attribution: Known | Unattributed, tau: float | None) -> Known | Unattributed:
+     """The attribution a flag may rest on: a `Known` below the class's threshold is `Unattributed(LowConfidence)`, never kept as a
+     credit (VOX-I4); with no threshold given the attribution is `006`'s own and is taken as it is."""
+-    if isinstance(attribution, Known) and tau is not None and attribution.confidence < tau:
++    if isinstance(attribution, Known) and tau is not None and attribution.confidence < 0:  # MUTANT: the threshold is not applied, a doubtful speaker is blamed
+         return Unattributed("LowConfidence")
+     return attribution

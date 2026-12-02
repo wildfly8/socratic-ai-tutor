@@ -66,15 +66,35 @@ None open (T022 and T022b are done).
   child of a session comes from the API that minted the tablet's credential (`001`, `004`; VOX-Q8). The tests of these parts run
   today with the family's in-memory and PostgreSQL storage (`tests/integration/cross`), not with the platform's unit of work
 
+### Phase 5: The room (VOX-2026-12-02 b: built over fakes; what is open needs 004, the owner or a vendor)
+
+- [x] T054b (done 2026-12-02 by 004's `GateService.class_audio_gate()` and tests/integration/voice/test_room_audio_real_gate.py, memory and PostgreSQL) VOX-I3 for room audio against `004`'s real class audio gate on PostgreSQL (the in-memory variant is built, T054): blocked on `004` T102 (`ClassAudioGate`, the multi-child variant of `AudioGate`: one transaction, every holder's share lock in ascending id order; `application/room_ports.py` defines the port this code uses)
+- [ ] T063 `011`'s side of the contract test that pins `Attribution`'s shape (`attribution_to_wire` in `application/room_protocol.py` is this side's pin); the wire shape of `speech_observed` is `011`'s to test (FAC-I6)
+- [ ] T061 The real conference adapter behind `RoomTransport`: blocked on VOX-Q13 and the owner's word, never with real children before `011` FAC-D18's gates
+- [ ] T062 The real diarizer adapters (the partner, Azure conversation transcription) and their benchmark: blocked on VOX-Q4, VOX-Q5, VOX-Q12
+
 ### Final phase
 
 - [ ] T090 Speech bake-off on Korean children's English and report, with calibration curves (VOX-D3, VOX-D10, SC-VOX-1,
   SC-VOX-5); blocked on VOX-Q4 (consented recordings)
-- [ ] T092 [P] Group-audio PoC harness and report (FR-VOX-10, VOX-D11, SC-VOX-6); blocked on VOX-Q4, VOX-Q5
+- [ ] T092 [P] The group-audio benchmark on consented recordings and the real diarization candidates, and its report (FR-VOX-10, VOX-D27, SC-VOX-6 to SC-VOX-9; VOX-D11 superseded); the harness, its synthetic fixtures and its thresholds are built (T092a); blocked on VOX-Q4 and VOX-Q5 and the owner (real recordings are owner-only)
 - [ ] T093 Korean synthesis voice for approved lines (FR-VOX-9, VOX-D12)
 - [ ] T091 Latency spans for the gateway's stages (FR-VOX-8, SC-VOX-2)
 
 ## Done
+
+- [x] T050 `RoomConnection` (`domain/room.py`, with `domain/attribution.py` and `domain/echo.py`) as a pure state machine, and VOX-I1's room clauses: generators and oracles in `tests/property/voice/room_strategies.py` and `room_oracles.py` (states that satisfy J and nothing else, forged owner tags, stale streams, unknown tracks), `test_room_one_speaker.py` (pt-init, pt-step, a burst, pt-trace with a ghost record of the streams, unit), the integration test of the runner over a fake conference sink; `VOX-I1/mu-4` killed (VOX-2026-12-02 b)
+- [x] T051 VOX-I4 evidence: `tests/property/voice/test_attribution.py` (pt-init, pt-step against an oracle that recomputes the attribution from the segment's evidence, pt-trace over random classes against a ghost record of who spoke, unit) and the integration test of a synthetic class with known speakers over the fake conference and a fake diarizer (`tests/integration/voice/test_room_runner.py`); `VOX-I4/mu-1`…`mu-6` killed. **Found by the trace test**: a binding and an invitation outlived the child's seat at the device (S7 added)
+- [x] T052 VOX-I5 evidence: `test_floor_yield.py` (the trace keeps its own clock and counts the audio that has played; no chunk after a stop or while a teacher speaks) and the floor chain through `RoomLink` over a fake sink with a measured delay (the time from a teacher's onset to the last audible sample is within the endpointer's 120 ms plus the lead plus the delay, over many runs); `VOX-I5/mu-1`…`mu-5` killed
+- [x] T053 VOX-I6 evidence: `test_echo_exclusion.py` (pt-trace: Lumi speaks, a shared microphone hears it again, the oracle knows what was echo) and the integration test with a fake room that returns Lumi's PCM at a gain and delay, with and without the reference signal: no echo is delivered, no echo is a barge-in, no echo makes a floor event; a child speaking over Lumi is heard and Lumi yields; `VOX-I6/mu-1`…`mu-5` killed
+- [x] T054 VOX-I3 for room audio, in memory: `RoomAudioSegment` (`domain/audio.py`), `RoomAudioStore` and the null store (`adapters/room_audio_store.py`, the January build's `retention_allowed=False`), the `ClassAudioGate` port and a fake with the lock semantics of `004` FAM-P1 (`tests/fakes_room.py`), `tests/property/voice/test_room_audio_scope.py`, `tests/integration/voice/test_room_audio_scope.py` (a revocation by one holder racing shared writes, no deadlock); `VOX-I3/mu-4` killed. The PostgreSQL variant is T054b
+- [x] T055 `RoomTransport` and the other ports (`application/room_ports.py`), `TrackSubscription` (only for a track the platform itself calls audio), the fake conference (`adapters/room_fake.py`: publishes tracks of any kind, records what is subscribed, refuses a stale stream's chunk at its sink, returns Lumi's PCM at a gain and delay) and the audio-only tripwire (`tests/unit/vision/test_gate_closed.py`: no way to a camera, a screen or an automatic subscription in the voice context's Python); the real adapter is T061
+- [x] T056 Per-track endpointing (`RoomRunner`: one voice detector and endpointer per track, pre-roll, a teacher's track activity only) and the `Track` attribution path with the second-voice check (`FakeSecondVoice`)
+- [x] T057 The `Diarizer` port with a configuration hash and a typed failure, the mixed-track path, the invitation-anchored bindings in memory (VOX-D33), a scripted fake and all-unattributed on failure
+- [x] T058 The outbound voice's pacing (20 ms chunks within the lead, `RoomRunner.pump`) and the yield chain: the runner's `yield`, the teacher's onset, an eligible child's sustained speech, the deadman (`check_deadman`, FAC-P4), fence and close
+- [x] T059 The `EchoReference` port, echo windows, the text match and the echo benchmark's inputs (`EnvelopeEchoReference`, the exact PCM sent is logged for it)
+- [x] T060 The codecs of `contracts/room-protocol.md` (`application/room_protocol.py`: total decoders that never quote their input, the one `Attribution` shape, no text for an unattributed utterance or a floor event) and their tests (`tests/unit/voice/test_room_protocol.py`); `011`'s side is T063
+- [x] T092a The group-audio benchmark harness (`adapters/group_audio_bench.py`): an offline runner over synthetic fixtures (`tests/fixtures/voice/group_audio/`, generated by `build SEED`; a class script with the truth of every utterance and its tones), a toy diarizer and a deliberately confused one, the metrics of SC-VOX-7 to SC-VOX-9 (misattribution, calibration, echo leakage, floor latency) and `evaluate` against the proposed thresholds; tests in `tests/integration/voice/test_group_audio_bench.py`; no recording is read or written, real ones are owner-only (T092)
 
 - [x] T022b VOX-I3 against `004`'s real child gate (VOX-2026-11-29): `tests/integration/voice/test_audio_scope_real_gate.py` runs the audio
   store over `GateService.audio_gate` in memory and on a throwaway PostgreSQL 16 with an object store that records what the gate said at

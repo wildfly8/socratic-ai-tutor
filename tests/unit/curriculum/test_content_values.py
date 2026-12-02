@@ -276,7 +276,7 @@ def test_the_values_of_the_enumerations_are_the_words_of_the_published_language(
     assert [kind.value for kind in StepKind] == ["narrate", "ask_open", "elicit", "check", "recap"]
     assert [language.value for language in Language] == ["en", "ko"]
     assert [kind.value for kind in AssetKind] == ["text", "picture"]
-    assert [usage.value for usage in Usage] == ["teaching", "assessment"]
+    assert [usage.value for usage in Usage] == ["teaching", "assessment", "teacher"]  # `teacher`: a group plan's guide (CUR-D24)
     assert [status.value for status in Status] == ["draft", "in_review", "published", "retired"]
 
 

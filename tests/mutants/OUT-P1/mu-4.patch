@@ -1,0 +1,11 @@
+--- a/src/arkacademy/outcomes/application/held_out.py
++++ b/src/arkacademy/outcomes/application/held_out.py
+@@ -68,7 +68,7 @@
+             await tx.lock_child(learner_id, exclusive=False)
+         protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
+         class_protocol = CP.fold(await tx.read(class_protocol_stream(self._class_protocol_id)))
+-        return class_held_out_refs(protocol, [await tx.enrollment_of(learner_id) for learner_id in learners], class_protocol, arm)
++        return class_held_out_refs(protocol, [await tx.enrollment_of(learners[0])] if learners else [], class_protocol, arm)
+ 
+     async def held_out_for_class(self, roster: Sequence[str], arm: str | None = None) -> frozenset[ItemRef]:
+         async with self._uow.begin() as tx:

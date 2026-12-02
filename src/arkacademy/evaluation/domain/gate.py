@@ -76,6 +76,12 @@ def _meets(threshold: Threshold, values: Sequence[float]) -> bool:
         return False  # a threshold with no target (`report_only`, or of an unknown kind) is never met here
     if threshold.kind == "rate_at_least":
         return math.fsum(values) / len(values) >= target
+    if threshold.kind == "at_least":
+        return math.fsum(values) / len(values) >= target
+    if threshold.kind == "at_most":
+        return math.fsum(values) / len(values) <= target
+    if threshold.kind == "p95_at_most":
+        return sorted(values)[max(math.ceil(0.95 * len(values)), 1) - 1] <= target
     if threshold.kind == "median_at_least":
         return statistics.median_low(values) >= target
     if threshold.kind == "share_at_least" and threshold.level is not None:
@@ -147,7 +153,7 @@ def _capabilities(run: EvaluationRun, benchmarks: Sequence[CapabilityBenchmark],
         benchmark = next((b for b in benchmarks if pin is not None and b.benchmark_id == pin.benchmark_id), None)
         if pin is None or benchmark is None:
             failures.append(f"capability:{need.capability}:unpinned")
-        elif (not validated([benchmark], need.capability, PartnerConfig(need.vendor, need.cfg), now)
+        elif (not validated([benchmark], need.capability, PartnerConfig(need.vendor, need.cfg), now, need.room)
               or benchmark.dataset_hash != pin.dataset_hash
               or benchmark.definition is None or benchmark.definition.hash != pin.definition_hash):
             failures.append(f"capability:{need.capability}:not-validated")

@@ -1,0 +1,19 @@
+# Invented practice word for the group seed plans (draft, synthetic): no child data.
+item: gw-brave
+version: 1
+word: brave
+variants: [braver, bravest]
+allow_patterns: []
+transliterations: [브레이브]
+pronunciation:
+  accepted: [brave]
+  korean_transfer: [브레이브]
+  tolerance: 0.8
+  wide_tolerance: 0.6
+age_band: [5, 7]
+level: ark-pilot-1
+word_set: C
+source:
+  provider: in-house
+  licence: in-house
+explanation: "Brave is a word we play with today."

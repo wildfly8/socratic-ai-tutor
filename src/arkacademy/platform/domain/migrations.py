@@ -25,6 +25,7 @@ __all__ = [
 
 CONTEXT_ORDER: tuple[str, ...] = (
     "platform", "family", "curriculum", "tutoring", "progress", "safety", "voice", "evaluation", "outcomes", "vision",
+    "facilitation",
 )
 """The order contexts migrate in: the platform's own tables first, then the contexts by their dependencies on one another's
 schemas (the child gate of `family` is read by the others); within a context, by version."""

@@ -200,3 +200,49 @@ def test_the_findings_of_every_kind_and_every_child_are_all_reported_in_child_or
         RegistryFinding("uncovered", "child-synthetic-1", CLAUDE.hash),
         RegistryFinding("unknown-entry", "child-synthetic-2", "2" * 64),
         RegistryFinding("uncovered", "child-synthetic-2", AZURE.hash))
+
+
+# --- the audits of the class extension (FAM-2026-12-02: SC-FAM-4, SC-FAM-5; T108) ----------------------------------------------------
+
+
+def test_the_class_store_audit_flags_a_row_naming_a_child_after_group_session_was_removed_and_spares_the_removal() -> None:
+    from arkacademy.family.application.audit import ClassRow, audit_class_cutoff, class_writes
+
+    history = [GateCommit("child-a", 0, "granted", 1, frozenset({"core", "group_session"})),
+               GateCommit("child-b", 0, "granted", 1, frozenset({"core", "group_session"})),
+               GateCommit("child-a", 10, "granted", 2, frozenset({"core"}))]  # child-a's guardian turned the class off
+    rows = [ClassRow(("child-a", "child-b"), 5, (1, 1)),  # before the removal: fine
+            ClassRow(("child-a",), 11, (1,), removal=True),  # the removal itself: exempt
+            ClassRow(("child-b",), 12, (1,)),  # the class goes on for the other child
+            ClassRow(("child-a", "child-b"), 13, (1, 1))]  # a row that still names child-a after the removal
+    assert audit_class_cutoff(history, rows) == (Violation("child-a", 13, "scope-missing"),)
+    assert [(w.child_id, w.scope, w.exempt) for w in class_writes(rows[:2])] == [
+        ("child-a", "group_session", False), ("child-b", "group_session", False), ("child-a", "group_session", True)]
+
+
+def test_the_class_store_audit_judges_the_epoch_a_child_joined_under_and_a_revocation_and_a_deletion() -> None:
+    from arkacademy.family.application.audit import ClassRow, audit_class_cutoff
+
+    history = [GateCommit("child-a", 0, "granted", 2, frozenset({"core", "group_session"})),
+               GateCommit("child-b", 0, "granted", 1, frozenset({"core", "group_session"})),
+               GateCommit("child-b", 5, "revoked", 2, frozenset()),
+               GateCommit("child-c", 0, "granted", 1, frozenset({"core", "group_session"})),
+               GateCommit("child-c", 6, "deleted", 2, frozenset())]
+    rows = [ClassRow(("child-a",), 3, (1,)),  # joined under another epoch than the gate's: a stale token
+            ClassRow(("child-b",), 7, (1,)),
+            ClassRow(("child-c",), 8, (1,)),
+            ClassRow(("child-a",), 9, (2,))]
+    assert audit_class_cutoff(history, rows) == (Violation("child-a", 3, "epoch-changed"), Violation("child-b", 7, "no-consent"),
+                                                 Violation("child-c", 8, "no-consent"))
+
+
+def test_an_active_class_entry_that_the_owner_has_not_published_is_a_finding() -> None:
+    from arkacademy.family.application.audit import audit_class_entries
+    from arkacademy.family.contracts import ProcessorEntry
+
+    conference = ProcessorEntry("Conference platform", "Synthetic Ltd", "kr", ("room.synthetic.example",), "carrying a class", ("class audio",))
+    rows = [RegistryRow(conference, frozenset({"group_session"})), *ROWS]
+    assert audit_class_entries(rows) == (RegistryFinding("class-entry-unpublished", conference.hash),)
+    assert audit_class_entries(rows, {conference.hash}) == ()  # the owner published it
+    assert audit_class_entries([RegistryRow(conference, frozenset({"group_session"}), active=False)]) == ()  # retired
+    assert audit_class_entries(list(ROWS)) == ()  # a lesson's entries are not class entries

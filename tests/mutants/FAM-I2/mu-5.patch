@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -622,7 +622,7 @@
+ 
+ 
+ def _on_class_limit(gate: ChildGate, event: ClassLimitSet) -> ChildGate:
+-    ledger = gate.ledger if event.captured_s is None else _with_day(gate.ledger, event.day, event.captured_s, LeaseKind.CLASS)
++    ledger = tuple(replace(e, class_limit_s=event.limit_s) if e.day == event.day else e for e in gate.ledger)
+     return replace(gate, class_limit_setting_s=event.limit_s, ledger=ledger)
+ 
+ 

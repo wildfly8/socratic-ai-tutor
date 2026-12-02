@@ -1,11 +1,11 @@
 --- a/src/arkacademy/family/domain/child_gate.py
 +++ b/src/arkacademy/family/domain/child_gate.py
-@@ -368,7 +368,7 @@
+@@ -453,7 +453,7 @@
  
  def _release(gate: ChildGate, command: ReleaseLease) -> tuple[Event, ...] | Rejection:
      lease = gate.lease
 -    if lease is None or lease.session_id != command.session_id:
 +    if lease is None:
          return Rejection("not-lease-holder")
-     return (LeaseReleased(command.session_id, lease.day, min(command.used_s, lease.reserved_s)),)
+     return (LeaseReleased(command.session_id, lease.day, min(command.used_s, lease.reserved_s), lease.kind),)
  

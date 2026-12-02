@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -576,7 +576,7 @@
+     if k is TeacherActionKind.TAKE_OVER:
+         if a.room is None:
+             return Rejection("bad_action", "a take-over names a room")
+-        return (*clear_floor(s, a.room, cid, now, YieldCause.TEACHER), applied)
++        return (applied,)
+     if k is TeacherActionKind.RELEASE:
+         if a.room is None or s.rooms[a.room].mode is not RoomMode.TAKEN_OVER:
+             return Rejection("not_taken_over", "the room is not taken over")

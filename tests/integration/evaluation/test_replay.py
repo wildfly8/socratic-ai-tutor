@@ -25,7 +25,7 @@ HASH_SEEDS = ("1", "4242", "98765", "31337")
 
 
 def scenario_ids() -> list[str]:
-    return sorted(path.stem for path in GOLDEN.glob("*/*.yaml"))
+    return sorted(path.stem for path in GOLDEN.glob("*/*.yaml") if path.parent.name != "grp")  # room scenarios have their own runner
 
 
 def worker(recordings: Path, mode: str, hash_seed: str, ids: list[str], shuffle: int | None) -> subprocess.Popen[str]:

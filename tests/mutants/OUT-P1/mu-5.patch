@@ -1,0 +1,8 @@
+--- a/src/arkacademy/outcomes/domain/class_held_out.py
++++ b/src/arkacademy/outcomes/domain/class_held_out.py
+@@ -48,4 +48,4 @@
+ 
+ def joiner_admitted(activity_words: Iterable[str], joiner_held_out: Iterable[WordRef]) -> bool:
+     """A child who joins a running activity is offered it only if none of their held-out words is a word of the activity (S5)."""
+-    return not plan_conflicts(activity_words, joiner_held_out)
++    return True

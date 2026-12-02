@@ -124,7 +124,7 @@ class ReviewService:
         """What a reviewer who speaks these languages reviews, in the order to see it."""
         items = [
             QueueItem(s.incident_id, s.severity, s.language, s.opened_at, s.review_due_at,
-                      s.status is IncidentStatus.NOTIFY_FAILED, s.status)
+                      s.status is IncidentStatus.NOTIFY_FAILED or s.teacher_failed_at is not None, s.status)
             for s in self._incidents.states() if s.status in _UNSETTLED
         ]
         return queue_order(for_languages(items, languages))

@@ -1,6 +1,6 @@
 # Contract: guard port, verdicts, pre-approval, redaction
 
-**Owner**: `005-safety` · **Consumers**: `001-tutoring`, `003-curriculum`, `004-family`, `006-voice` · **Last amended**: 2026-11-28 (SAF-2026-11-28 b)
+**Owner**: `005-safety` · **Consumers**: `001-tutoring`, `003-curriculum`, `004-family`, `006-voice` · **Last amended**: 2026-12-02 (SAF-2026-12-02: the room additions, proposed, not built, [group-scripts.md](./group-scripts.md); before: SAF-2026-11-28 b)
 
 Everything below is importable from `arkacademy.safety.contracts` and from nowhere else (import-linter: contexts reach each
 other only through `contracts`). The module holds types and Protocols; it also publishes the deterministic redaction rules,
@@ -25,6 +25,11 @@ class Redaction(Protocol):                                 # deterministic, loca
 
 class SafeResponseSource(Protocol):                        # used by 001 for the SafeResponse move
     def safe_response(self, language: str, category: EscalationCategory | None = None) -> PreapprovedLine | None: ...
+
+# SAF-2026-12-02, proposed (see group-scripts.md): the room additions
+class SafeResponseSource(Protocol):   # addition
+    def group_safe_response(self, script_id: str, language: str) -> PreapprovedLine | None: ...   # None: no approved line; the facilitator hands back in silence (fail closed)
+# GuardContext.room: RoomGuardContext | None (attribution, permits per possible speaker, forbidden terms, named child); Escalation is AttributedEscalation | UnattributedEscalation (no child id)
 
 class VerdictPurge(Protocol):                              # used by the deletion flow (004 FAM-P1)
     def purge_inputs(self, refs: Sequence[VerdictRef]) -> int: ...

@@ -1,6 +1,6 @@
 # Contract: curriculum published language, retrieval and content-source anti-corruption layers
 
-**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-11-29 (CUR-2026-11-29: how `002` builds `ProgressView`; before it CUR-2026-11-28: the contract as built)
+**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-12-02 (CUR-2026-12-02: the group plan's published language, proposed, not built, [facilitation-moves.md](./facilitation-moves.md); before: CUR-2026-11-29: how `002` builds `ProgressView`; before it CUR-2026-11-28: the contract as built)
 
 ## Published language (`curriculum.contracts`)
 
@@ -33,6 +33,12 @@ separates them ("b-r-a-v-e", "b r a v e"); or a transliteration at the start of 
 ("바나나를"). A match wholly inside an allow-pattern does not count ("kind of"). `normalize(text)` is the words, lower case,
 one space apart; `has_hangul(text)` says whether a text holds Korean. A `LeakSpec` refuses a Hangul variant, a transliteration
 that is not one Korean word, and a lexeme without a letter.
+
+## Group plans (CUR-2026-12-02, proposed, not built; for `011-facilitation`, `007-evaluation`, `008-outcomes`)
+
+`curriculum.contracts` also publishes `PublishedGroupPlan`, `Phase`, `FacilitationMove`, `PersonaLines`, `TeacherGuideRef`, `ActivityKind` and the pure function `well_formed(plan)`; the port `GroupPlanReader.group_plan(plan_ref)` returns
+a published plan by id, version and content hash (nothing else: a draft is never returned) and `words(plan)` its item refs. The shapes and the seed move catalog are in [facilitation-moves.md](./facilitation-moves.md). The teacher guide is
+returned to the console's reader only (usage `teacher`), never by `retrieve` (CUR-P1). Every text carries its `draft` mark (CUR-D25).
 
 ## Ports
 

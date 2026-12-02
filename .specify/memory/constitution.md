@@ -1,4 +1,26 @@
 <!--
+Sync Impact Report (1.2.0, 2026-12-02)
+- Version change: 1.1.1 → 1.2.0 (MINOR: a context added, a section added, one principle restated and one extended; nothing
+  weakened)
+- Owner's decision (2026-12-02): "draft that analysis and implement ALL autonomously" (`docs/group-facilitation-analysis.md`, section
+  11), the approval of the new context `011-facilitation`, of constitution 1.2.0 and of the amendments of that analysis' section 4;
+  the January focus is Lumi as a facilitator inside live group classes
+- Principle VII restated: the classroom (facilitator mode with group audio) is the January deployment mode; the capability benchmark
+  of the exact configuration (EVL-I6) and the pre-registered experiment (`008` OUT-D32) still gate a REAL class, and opening a real
+  class is owner-only. The camera and any later modality keep the original rule (VIS-D1, OUT-D6)
+- Principle I extended to groups: consent per child (the `group_session` scope); a classmate is not an audience for another child's
+  record; no video ingestion in a room; unconsented voices are dropped at the edge
+- Section added: Actors (the teacher as a class operator, never a guardian)
+- Sections changed: Identity; Bounded Contexts and Code Boundaries (011-facilitation added; 003–009 rows); Governance (real class
+  owner-only)
+- Templates: plan-template.md ✅ the constitution check for (VII) restated; spec, tasks, invariant, checklist templates ✅ unchanged
+- Contexts amended in the same change: FAC created; VOX (RoomConnection, VOX-I4 to VOX-I6, VOX-D11 superseded), FAM, SAF, CUR, EVL,
+  OUT, PLT, TUT, LRN, VIS -2026-12-02
+- Deferred: AGENTS.md may name "opening a real class" beside the other owner-only actions (not edited here); the owner's answers to
+  `011` FAC-Q1 to FAC-Q13 (each blocks a real class, none the build)
+-->
+
+<!--
 Sync Impact Report (1.1.1, 2026-11-27)
 - Version change: 1.1.0 → 1.1.1 (PATCH: approvals and decisions recorded, deferred items resolved, a list moved; no rule
   changed)
@@ -60,7 +82,7 @@ Sync Impact Report (1.0.0, 2026-11-27)
 
 **Project**: `arkacademy-ai-tutor`, a voice-first AI tutor for young children.
 **Identity**: The January 2027 MVP teaches five-year-olds basic English vocabulary through short, scaffolded Socratic
-voice conversations, resumes an interrupted lesson exactly where it stopped, and shows with the evidence this
+voice conversations, and, since 2026-12-02, facilitates live group classes beside a teacher (Lumi as facilitator), resumes an interrupted lesson exactly where it stopped, and shows with the evidence this
 constitution demands that it behaves, teaches, helps children learn, and is worth paying for. The launch market is Korea:
 the pilot's children are Korean learners of English from Ark Academy's families, and the curriculum is Ark Academy's.
 A technical PoC track runs in parallel and measures the partners' capabilities (speech, group audio, vision) before any of
@@ -78,7 +100,13 @@ orchestrates a lesson's turns; no domain package imports LangGraph.
   jurisdiction (Korea's Personal Information Protection Act for the pilot: a legal representative's consent for a child
   under 14; the COPPA Rule for US families; legal review before the pilot), and none after the consent is revoked
   (`004-family` FAM-I1, FAM-P1). Consent scopes are separate: core service, audio retention, research participation,
-  camera (off by default, gated).
+  camera (off by default, gated), group session (`group_session`: being heard, transcribed and answered in a live class; separate,
+  never implied by core).
+- In a group, consent is per child and a class never lowers it: a child is invited, addressed or credited only while eligible
+  (`011-facilitation` FAC-I1); a person with no consent record gets no record and a voice that is not consented is dropped at the
+  edge; a classmate is not an audience for another child's record (nothing said to a room derives from one child's progress, errors
+  or hesitation, FAC-I5); an utterance is credited to a child only on a `Known` attribution above its threshold (FAC-I6,
+  `006-voice` VOX-I4); and no video is ingested in a room (FAC-P3).
 - A child's data reaches only the processors, countries and purposes the guardian was shown and accepted, transfers
   abroad included (FAM-P2); one child's data never reaches another child or another family, siblings included
   (`009-platform` PLT-P2). Guardians are told before the first lesson that the tutor is an AI system (FAM-D12).
@@ -185,13 +213,18 @@ children learn and return, will families pay? layers 2 and 3, with willingness t
 economics per active learner-month, `008-outcomes` OUT-D12, OUT-D13). A demo is evidence of capability only.
 
 ### VII. Voice First; Modalities and Deployment Modes Earn Their Place
-The educational problem sets the product's scope, not the technology. The MVP is one child at home in a voice
-conversation. The screen shows the tutor's state (listening, thinking, speaking) and at most the curated picture of the
-current word. A new input modality (the camera) or deployment mode (a classroom with group audio) enters the product only
-after (1) a capability benchmark of the partner's exact configuration passes (EVL-I6) and (2) a pre-registered experiment
-shows incremental learning or engagement value with no privacy, safety or latency regression (`008-outcomes` OUT-D6).
-Until then it lives in the technical PoC track, on consented recordings, outside the pilot build (`006-voice` VOX-D11,
-`010-vision` VIS-D1).
+The educational problem sets the product's scope, not the technology. Voice is the modality; the screen shows the tutor's state
+(listening, thinking, speaking) and at most the curated picture of the current word. Two deployment modes exist: one child at home
+in a voice conversation (a supported mode and the reference implementation of the lesson rules), and, by the owner's decision of
+2026-12-02, **the classroom facilitator mode, which is the January deployment mode**: Lumi in a live group class beside a teacher
+(`011-facilitation`). The decision makes the classroom the mode to build; it does not make the capability proven. So the build
+proceeds on ports and fakes, and a **real class** (real children, a real conference, real audio) happens only after (1) a capability
+benchmark of the exact configuration passes (EVL-I6: attribution, echo exclusion, floor latency), (2) a pre-registered experiment shows
+incremental learning or engagement value with no privacy, safety or latency regression (`008-outcomes` OUT-D32), and (3) the owner opens it:
+opening a real class is an owner action. A new input modality (the camera) enters the product only after its own benchmark and
+experiment (OUT-D6); until then it lives in the technical PoC track, on consented recordings, outside the pilot build
+(`010-vision` VIS-D1). Group audio needs no such track any more for the build, only for its capability (`006-voice` VOX-D27;
+VOX-D11 is superseded).
 
 ### VIII. Observability Without Exposure
 Every turn is traced end to end with OpenTelemetry; every move is explainable from the event log (envelope, policy reason,
@@ -221,6 +254,17 @@ A claim needs evidence good enough for it, and an uncertain observation is never
 - Commercial claims separate the AI product's own evidence (learning, use, willingness to pay) from the existing
   business's revenue (OUT-D12).
 
+## Actors
+
+- **The child**: the learner; consent is a guardian's, per child and per scope.
+- **The guardian**: consents, sets limits, acknowledges safety blocks (`004-family`).
+- **The teacher** (since 1.2.0): Ark Academy staff who run a live class through the teacher console of `011-facilitation`. A teacher is a
+  **class operator, never a guardian**: they can pause, skip, take over, release and end a class, remove a child from it and answer
+  Lumi's hand-backs and alerts, and they have priority over Lumi in the room (FAC-I3). They consent to nothing on a family's behalf,
+  acknowledge no safety block, and see no household, contact, consent evidence or progress (`004` FAM-D31). Their voice is used to know
+  that they speak, not transcribed or retained, pending the owner's decision with counsel (`011` FAC-D13, FAC-Q3).
+- **The owner**: approves what reaches real children and families (Governance, `AGENTS.md`).
+
 ## Bounded Contexts and Code Boundaries
 
 | Context | Code (`src/arkacademy/…` unless stated) | Data (PostgreSQL schema) | Owns |
@@ -230,10 +274,11 @@ A claim needs evidence good enough for it, and an uncertain observation is never
 | `003-curriculum` (CUR) | `curriculum/` | `curriculum` (items, plans, courses, retrieval index) | Words, lesson plans, teaching assets, Korean first-language lines, fallback scripts, leak specs, sources and licences, the anti-corruption layers to Ark Academy's curriculum (and later Day of AI), retrieval |
 | `004-family` (FAM) | `family/`; parent-portal account, consent, limits and safety-acknowledgement screens in `web/` | `family` (households, child gates) | Guardians, child profiles, verified guardian consent, the processor disclosure and the AI notice, limits, the child gate (consent status, safety block, lease, daily ledger), entitlement, deletion |
 | `005-safety` (SAF) | `safety/` | `safety` | Guard policies, input and output guards (English and Korean, grounding), verdicts, incidents, guardian safety notifications |
-| `006-voice` (VOX) | `voice/` (gateway process); the child talk screen in `web/` | none (audio store only with the audio-retention scope) | Transport, VAD, speech recognition and synthesis adapters, turn-taking, barge-in, the group-audio PoC harness |
+| `006-voice` (VOX) | `voice/` (gateway process); the child talk screen in `web/` | none (audio store only with the audio-retention scope) | Transport, VAD, speech recognition and synthesis adapters, turn-taking, barge-in, the room (`RoomConnection`: tracks, attribution, floor and yield, echo exclusion, diarization port), the group-audio benchmark harness |
 | `007-evaluation` (EVL) | `evaluation/`, `tests/golden/` | `evaluation` | Capability benchmarks, scenario suites, the child simulator, the rubric, judges, educator review, evaluation runs, release verdicts |
 | `008-outcomes` (OUT) | `outcomes/`; assessment and survey screens in `web/` | `outcomes` | Pilot protocol, enrollment, assessments, outcome metrics, willingness to pay and unit economics, the acceptance decision, the evidence package, the vision-gate experiment |
 | `009-platform` (PLT) | `platform/`, `shared/`, `infra/`, `.github/`, `tools/`, `formal/` tooling, the `web/` build | `public` (migration history) | Build, CI gates, deploy, the model gateway and its inference geography, telemetry and redaction, learner isolation, the processor registry, configuration, secrets, migrations, the shared kernel |
+| `011-facilitation` (FAC, core) | `facilitation/`; the teacher console in `web/` | `facilitation` (class events, outbox) | Class sessions: rooms, roster eligibility, the fair floor and turn ledger, the group plan and phase machine, drift and the re-anchoring ladder, the teacher's commands, group safety dispositions, the facilitation runner, the teacher console API |
 | `010-vision` (VIS, gated) | `vision/` (the PoC harness; a route of the voice gateway only after the gate opens) | none (frames never stored) | The vision partner's anti-corruption layer, the observation language, ephemeral frames, the camera's gate |
 
 A change inside a row is an amendment of the context named in its first column (`specs/README.md`).
@@ -301,14 +346,15 @@ A change inside a row is an amendment of the context named in its first column (
 - This constitution supersedes other practice. An amendment is dated and versioned (MAJOR: a principle removed or
   redefined; MINOR: a principle or section added or materially expanded; PATCH: a clarification), approved by the owner,
   recorded in the Sync Impact Report, and followed by realigning `.specify/templates/`.
-- A new context, a boundary change, or a weakened invariant is an amendment and needs the owner's approval.
+- A new context, a boundary change, or a weakened invariant is an amendment and needs the owner's approval. Opening a real class (real
+  children, a real conference, real audio) is an owner action that needs, besides, the benchmark and the experiment of principle VII.
 - `specs/README.md` holds the context map, the invariant registry and the amendment procedure; `AGENTS.md` holds the
   owner's approval rules for commits, pushes and anything that reaches children.
 - AGENTS.md lists every action that runs only on the owner's word; since 2026-11-27 (1.1.1) the list includes sharing any
   recording or child data with a partner (PoC recordings included), opening the vision gate for any deployment, any paid
   offer or price communication to families, and changing the processor disclosure shown to guardians.
 
-**Version**: 1.1.1 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+**Version**: 1.2.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-12-02
 **Created**: 2026-11-27, proposed for the January 2027 MVP. Owner request (2026-11-27): "setup SpecKit artifacts and
 constitution, make sure following DDD, each aggregate invariant and process invariant has inductive strengthened proof or
 property and mutation test suite as empirical evidence in addition to unit/integration tests." This constitution requires
@@ -316,3 +362,5 @@ the proof and the property tests and the mutation suite for every invariant, not
 the owner's request (2026-11-27): "Based on below ChatGPT analysis as reference, improve ALL your SpecKit artifacts and
 analysis accordingly", which the owner confirmed the same day as the approval of that amendment and of the context
 `010-vision` (1.1.1). Ratified by the owner on 2026-11-27 ("accept your recommendations").
+Amended to 1.2.0 on the owner's instruction of 2026-12-02 ("draft that analysis and implement ALL autonomously"): the classroom facilitator
+mode is the January deployment mode, the real-class gates stay, the context `011-facilitation` is created, nothing is weakened.

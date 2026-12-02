@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/application/runner.py
++++ b/src/arkacademy/facilitation/application/runner.py
+@@ -221,7 +221,7 @@
+                 self._save(cp.GUARD, cause, attempts)
+                 verdict = self._guard.check_output(draft.text, self.room, choice.addressee) if self._guard is not None else None
+                 if verdict is None or not verdict.allowed:
+-                    continue  # a block, a timeout or a refusal counts an attempt
++                    return "stop"  # a block, a timeout or a refusal counts an attempt
+                 digest = room_context(state, self.room, choice.kind, choice.refs).digest()
+                 move = Move(ids.move_id(self.class_id, cause), choice.kind, None, choice.addressee, choice.refs, draft.text,
+                             VerdictRef(verdict.verdict_id or "allow", text_hash(draft.text) or "", verdict.policy_version or "policy",

@@ -285,6 +285,7 @@ def _read_hard(reader: Reader, value: Any, path: str) -> Hard | None:
 _ARG_NAMES = (
     "expected", "event", "move", "moves", "after", "item", "kind", "outcome", "grade", "hint", "words", "text", "status", "reason",
     "count", "class", "level", "between", "max_sentences", "max_words", "canaries", "fields", "channel", "n", "within",
+    "from_event", "to_event", "limit", "participant",
 )
 
 

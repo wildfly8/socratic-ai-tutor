@@ -1,6 +1,6 @@
 # Invariants: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: EVL-I5 extended with the marks of a review, S4 and two curated mutants; no invariant weakened)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-02 (EVL-2026-12-02: EVL-I6 extended with the coverage of a group benchmark, S6.5 and `mu-5`, proposed; before: EVL-2026-11-29 b: EVL-I5 extended with the marks of a review, S4 and two curated mutants; no invariant weakened)
 
 ## The model
 
@@ -239,7 +239,10 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   with exactly that configuration hash, met every threshold of the frozen definition; (b) a definition, a dataset manifest
   and a concluded verdict never change: a changed threshold, dataset or configuration is a new benchmark; (c) `validated`
   holds only before the expiry and only for the exact configuration hash: a vendor's new model version, a changed
-  parameter or another region is not validated by an old run (constitution X: no capability claim without evidence).
+  parameter or another region is not validated by an old run (constitution X: no capability claim without evidence); (d)
+  (EVL-2026-12-02) a group capability is validated for a deployed room only if the frozen dataset's declared **coverage** (layout
+  of the room, the most speakers, the overlap share, the languages) includes that room: a run on rooms of four speakers is not a
+  validation for a class of twelve, nor one on separate devices for a shared microphone.
 - **CTI**: validations looked up by vendor name. A benchmark of configuration A (vendor X, model version 3, Seoul region) is
   `Validated`; P holds. The vendor silently ships model version 4 (configuration B); `validated(asr, "vendor X")` still
   answers yes for B, which no run measured, violating (c).
@@ -248,25 +251,34 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   refuses a result whose configuration hash differs from the benchmark's; **S6.2** validations are keyed by `(capability,
   cfg)` and carry the dataset and definition hashes; **S6.3** runs are append-only, and `Conclude` is defined only when
   every dataset item has a result; **S6.4** the definition and the dataset manifest are frozen at `Define` (EVL-I1's rule
-  for versioned artifacts).
-- **J**: P ∧ S6.1 ∧ S6.2 ∧ S6.3 ∧ S6.4
+  for versioned artifacts); **S6.5** (EVL-2026-12-02) a group benchmark's manifest carries each item's room facts and the
+  benchmark's `coverage` is computed from them at `Define` and frozen with it (S6.4), a requirement of the build
+  (`CapabilityRequirement`) names the room it deploys, and `validated` answers yes only when `coverage ⊇ room` as well as the
+  configuration hash and the expiry (S6.2). *A second CTI of the same kind*: validations keyed by `(capability, cfg)` alone
+  (S6.2): a diarization configuration validated on two-speaker rooms stays `Validated` for the class of twelve that the build
+  deploys, which no run measured, violating (d).
+- **J**: P ∧ S6.1 ∧ S6.2 ∧ S6.3 ∧ S6.4 ∧ S6.5
 - **Proof**:
   - *Init (O1)*: no benchmark.
   - *Consecution (O2)*: `Define` freezes the definition and the manifest (S6.4). `RecordItem` appends only results of the
     benchmark's configuration and dataset (S6.1, S6.3). `Conclude` needs a result for every item and sets `Validated` only
     when every threshold of the frozen definition is met (a); afterwards the verdict is final (b). `validated` reads the
     key `(c, cfg)` and the expiry (S6.2, c); a changed configuration reports a different hash, which no validation is
-    keyed by. `Expire` only narrows `validated`.
+    keyed by. `Expire` only narrows `validated`. *Coverage (S6.5)*: `Define` computes `coverage` from the manifest's room facts
+    and freezes it; `validated(…, room)` adds the test `coverage ⊇ room`, which only narrows the answer (d); a capability that
+    has no room facts (recognition, synthesis) has the trivial coverage and behaves as before.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard (the model's paragraph).
 - **Evidence**:
   - *Property*: `EVL-I6/pt-init`; `EVL-I6/pt-step` (benchmarks with partial runs, results of other configurations, expiry
-    edges; any command); `EVL-I6/pt-trace` (random histories with configuration changes between runs)
+    edges, rooms inside and outside the coverage; any command); `EVL-I6/pt-trace` (random histories with configuration changes between runs)
   - *Mutants*: `EVL-I6/mu-1` `Conclude` with missing items (a partial run validates); `EVL-I6/mu-2` validations keyed by
-    vendor name; `EVL-I6/mu-3` the expiry ignored; `EVL-I6/mu-4` thresholds read from the current definition instead of the
+    vendor name; `EVL-I6/mu-3` the expiry ignored; `EVL-I6/mu-5` (EVL-2026-12-02) `validated` ignores the coverage (a benchmark on small rooms validates a large class); `EVL-I6/mu-6` the coverage
+    computed from the manifest's first item only (patches written and killed, EVL-2026-12-02 b); `EVL-I6/mu-4` thresholds read from the current definition instead of the
     frozen one (as built: `Define` is accepted again while the benchmark is not concluded, so the definition it concludes under
     is not the one the run was made for)
-  - *Unit*: one missing item blocks `Conclude`; a result of another configuration is refused; a validation expires
+  - *Unit*: one missing item blocks `Conclude`; a result of another configuration is refused; a validation expires; a room larger than the coverage, or a shared
+    microphone against own-device coverage, is not validated (EVL-2026-12-02)
   - *Integration*: against PostgreSQL, a speech adapter in record mode reports its configuration hash; a benchmark run
     through the harness and a release run that pins its validation
   - *Golden*: n/a (benchmarks are their own level of evidence)

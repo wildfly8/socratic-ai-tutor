@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/values.py
++++ b/src/arkacademy/facilitation/domain/values.py
+@@ -115,7 +115,7 @@
+ 
+     @property
+     def eligible(self) -> bool:
+-        return self.consent and self.gate and self.present and not self.opted_out
++        return self.gate and self.present and not self.opted_out
+ 
+     def with_facet(self, facet: Facet, value: bool) -> Facets:
+         if facet is Facet.CONSENT:

@@ -86,6 +86,7 @@ describe('what the portal sends', () => {
     await attempt(() => api.updateConsent('c1', { scopes: ['core'], accepted_disclosure: ['h'], ai_notice_version: 'v', evidence_ref: '', research_assent: false }));
     await attempt(() => api.revokeConsent('c1'));
     await attempt(() => api.setLimit('c1', 25));
+    await attempt(() => api.setClassLimit('c1', 45));
     await attempt(() => api.startLesson('c1'));
     await attempt(() => api.stopLesson('c1'));
     await attempt(() => api.acknowledge('c1', 'event-1'));
@@ -104,6 +105,7 @@ describe('what the portal sends', () => {
       ['PUT', '/api/children/c1/consent', { scopes: ['core'], accepted_disclosure: ['h'], ai_notice_version: 'v', evidence_ref: '', research_assent: false }],
       ['DELETE', '/api/children/c1/consent'],
       ['PUT', '/api/children/c1/limit', { minutes: 25 }],
+      ['PUT', '/api/children/c1/class-limit', { minutes: 45 }],
       ['POST', '/api/children/c1/lesson'],
       ['DELETE', '/api/children/c1/lesson'],
       ['POST', '/api/children/c1/safety/acknowledgement', { cause: 'event-1' }],
@@ -126,6 +128,7 @@ describe('what the portal sends', () => {
       json(consentView('none')),
       json({ consent: { status: 'granted', scopes: ['core'], reconsent_needed: false } }),
       json({ limit: { minutes: 15, applies_from: '2027-01-19' } }),
+      json({ class_limit: { minutes: 45, applies_from: '2027-01-19' } }),
       json({ lesson: { running: true, budget_minutes: 12 } }),
       json({ safety: { pending_count: 0 } }),
       json({ deletion: challenge() }),
@@ -138,6 +141,7 @@ describe('what the portal sends', () => {
     expect((await api.consentView('c1')).offer.scopes).toContain('core');
     expect((await api.grantConsent('c1', { scopes: ['core'], accepted_disclosure: [], ai_notice_version: 'v', evidence_ref: 'f', research_assent: false })).status).toBe('granted');
     expect(await api.setLimit('c1', 15)).toEqual({ minutes: 15, applies_from: '2027-01-19' });
+    expect(await api.setClassLimit('c1', 45)).toEqual({ minutes: 45, applies_from: '2027-01-19' });
     expect(await api.startLesson('c1')).toEqual({ budget_minutes: 12 });
     expect(await api.acknowledge('c1', 'e')).toEqual({ pending_count: 0 });
     expect((await api.requestDeletion('c1')).purge_within_days).toBe(7);

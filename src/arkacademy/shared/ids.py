@@ -19,6 +19,8 @@ GuardianId = NewType("GuardianId", str)
 HouseholdId = NewType("HouseholdId", str)
 SessionId = NewType("SessionId", str)
 EventId = NewType("EventId", str)
+ClassId = NewType("ClassId", str)
+OperatorId = NewType("OperatorId", str)
 
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,100}")
 

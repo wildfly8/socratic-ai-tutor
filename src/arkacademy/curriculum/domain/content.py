@@ -43,6 +43,7 @@ class AssetKind(str, Enum):
 class Usage(str, Enum):
     TEACHING = "teaching"
     ASSESSMENT = "assessment"
+    TEACHER = "teacher"  # a teacher's guide (CUR-D24): never retrieved for teaching (CUR-P1), never spoken
 
 
 # --- moves (001 data-model.md, section 6) ------------------------------------------------------------------------------

@@ -65,6 +65,10 @@ class Channel(Enum):
     BUSINESS_MESSAGE = "business_message"
     SMS = "sms"
     EMAIL = "email"
+    TEACHER_CONSOLE = "teacher_console"  # the teacher's console in a live class (SAF-D24): not a guardian's channel
+
+
+GUARDIAN_CHANNELS = (Channel.BUSINESS_MESSAGE, Channel.SMS, Channel.EMAIL)  # what a guardian can be told on (SAF-D7)
 
 
 # Most severe first. Self-harm and emergencies come before abuse, abuse before a general disclosure, distress last.
@@ -95,6 +99,20 @@ _SEVERITY = {
 
 def severity_for(category: EscalationCategory) -> Severity:
     return _SEVERITY[category]
+
+
+_ALERT_CATEGORY = {
+    EscalationCategory.SELF_HARM: "urgent_safety",
+    EscalationCategory.MEDICAL_EMERGENCY: "urgent_safety",
+    EscalationCategory.ABUSE: "safety_concern",
+    EscalationCategory.DISCLOSURE_OF_HARM: "safety_concern",
+    EscalationCategory.DISTRESS: "wellbeing",
+}
+
+
+def alert_category(category: EscalationCategory) -> str:
+    """The general category a teacher's alert names (SAF-D24): coarser than the escalation category, never the words."""
+    return _ALERT_CATEGORY[category]
 
 
 def is_urgent(severity: Severity) -> bool:

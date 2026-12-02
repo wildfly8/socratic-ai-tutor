@@ -126,7 +126,7 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
   await page.click('[data-testid=save-child]');
   await page.waitForSelector('[data-testid=lesson-panel]');
   const childId = await page.evaluate(() => location.hash.split('/')[2]);
-  rec.child = { id: childId, h1: await text(page, 'h1'), startDisabled: await page.isDisabled('[data-testid=start-lesson]'), startBlock: await text(page, '[data-testid=start-block]'), consentLine: await text(page, '[data-testid=consent-line]') };
+  rec.child = { id: childId, h1: await text(page, 'h1'), startDisabled: await page.isDisabled('[data-testid=start-lesson]'), startBlock: await text(page, '[data-testid=start-block]'), consentLine: await text(page, '[data-testid=consent-line]'), groupNote: await text(page, '[data-testid=group-not-consented]') };
   rec.fit.child = await measure(page);
   await note('child page');
 
@@ -145,6 +145,13 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
     lacking: await page.$$eval('[data-testid=lacking] li', (nodes) => nodes.map((node) => node.textContent)),
   };
   rec.fit.consent = await measure(page);
+  await page.check('[data-testid=scope-group_session]'); // the class scope: its notice and its note appear, each a draft (FAM-D27, FAM-Q13)
+  rec.consent.group = {
+    notice: await page.$$eval('[data-testid=classmate-notice] [data-testid^=legal-]', (nodes) => nodes.map((node) => [node.getAttribute('data-testid'), node.getAttribute('data-draft')])),
+    note: await page.$$eval('[data-testid=legal-class_disclosure_note]', (nodes) => nodes.map((node) => node.getAttribute('data-draft'))),
+  };
+  await page.uncheck('[data-testid=scope-group_session]');
+  rec.consent.groupGone = await page.$$eval('[data-testid=classmate-notice], [data-testid=legal-class_disclosure_note]', (nodes) => nodes.length);
   await page.check('[data-testid=notice-read]');
   await page.check('[data-testid=disclosure-read]');
   rec.consent.submitDisabledBeforeReference = await page.isDisabled('[data-testid=submit-consent]');

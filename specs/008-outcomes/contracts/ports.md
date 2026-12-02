@@ -14,6 +14,19 @@ class HeldOutPort(Protocol):                   # also exported as `HeldOut`
     def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]: ...
 ```
 
+**Class extension (OUT-2026-12-02, proposed; OUT-D31, for `011-facilitation`'s plan assembly):**
+
+```python
+class HeldOutPort(Protocol):   # addition
+    def held_out_for_class(self, roster: Sequence[str], arm: str | None = None, tx: Tx | None = None) -> frozenset[ItemRef]: ...
+```
+
+The union of `held_out(L)` over the roster's learners and, when the class pilot assigns an arm to the class, the other arm's words. Like `held_out`: a pure read, **nothing cached**, empty for a roster with no
+enrolled learner, and, with a `tx`, the enrollments' rows are read under their share locks in ascending learner order (a roster change between calls is a different call). A late joiner is checked with
+`held_out(L)` against the running activity's words (OUT-P1 S5). The contract tests gain a roster of two learners with different sets; `011`'s assembler must pass them.
+
+**Built (OUT-2026-12-02):** `HeldOutService.held_out_for_class_in(tx, roster, arm)` (the roster de-duplicated and locked shared in ascending order, then the enrollments and the protocols read; the other arm's words come from the locked class protocol, `outcomes.class_protocol_stream`, and only when `arm` is given), `held_out_for_class(roster, arm)`, `joiner_admitted_in(tx, activity_words, learner_id)`, and `InMemoryHeldOut.held_out_for_class`; the rules are `domain/class_held_out.py` (`class_held_out_words`, `grown`, `plan_conflicts`, `joiner_admitted`). Contract tests: `test_held_out_port_contract.py` (the class query's shape and behaviour), `test_class_assembler_contract.py` (add `011`'s factory to `FACTORIES`). **Not built**: the synchronous PostgreSQL implementation (with T041).
+
 `ItemRef` is `curriculum.contracts.ItemRef` (re-exported). The result is the words that the learner's lessons must not include in the plan or
 say: the held-out set U of the learner's arm until the delayed test is complete, plus the taught set T once the learner's delay window
 is open (OUT-P1 S1); **empty** for a learner who is not enrolled, who withdrew or who completed the delayed test (OUT-D16), and for a
@@ -51,6 +64,8 @@ today.
 | `CostExports.lines(start, end)` | `009` (PLT-D14) | The platform's cost lines by route and processor for the pilot's days, in integer micro-dollars, each with a category (`model`, `speech`, `infrastructure` are the product's variable cost; any other is reported, not counted) |
 | `AnalysisPort.digest`, `run(request)` | this context | `adapters.pinned_analysis.PinnedAnalysis` over `analysis/`: a pure function with a digest of its code (OUT-I5 S2) |
 | `CapabilityReports.report()`, `ReleaseVerdicts.verdict()` | `007` | The technical track's benchmarks (partner, configuration hash, metric, value, passed) and the signed release verdict (build digest, passed, hard assertions, rubric floors, safety signed), for the evidence package; absent is reported as "not provided", never guessed. **Built over `007`'s published types** (`adapters/evaluation.py`, `tests/contract/outcomes/test_evaluation_mapping.py`): `release_verdict(RunReport)` (none while the run has no verdict), `capability_report(CapabilityRow...)`, `review_row(ReviewSummary)` and `critical_incidents(ReviewSummary...)` (one critical failure for each item in which an educator found one, SC-OUT-7), and the two adapters `EvaluationReleaseVerdicts` and `EvaluationCapabilityReports`, which take a function that gives the latest report or rows (the composition root makes it from `007`'s services) |
+
+**The class pilot's ports (OUT-2026-12-02, `application/ports.py`)**: `ClassSessions.session(class_id) -> ClassSessionFact | None` (`011`: the plan's words, the held-out refs frozen into the class, the times and the roster with when each child joined and left) and `ClassSummaries.summaries(class_ids) -> tuple[ClassSummary, ...]` (the class-level rows: counts, codes and times, never a word of a child). Fakes: `tests/integration/outcomes/class_fakes.py`; contract tests `test_class_ports_contract.py`. `adapters/facilitation.py` reads `011`'s class stream through `arkacademy.facilitation.contracts.decode_event` (`session_fact`, `summary`; tests `test_facilitation_events.py` with `011`'s own factories). **What `011` does not give yet (reported)**: the held-out refs frozen into the class (`ClassOpened` has none: until it does, the adapter conceals nothing, which postpones a delayed item and never hastens it), the payload builders of `facilitation.session`, latencies (`009`) and the resolution of alerts (`005`); the on-plan time is this context's definition (the session less the episodes from a drift signal to its clearing).
 
 `AssessmentPort` and `CurriculumPort` are `003`'s (`curriculum.contracts`); `Clock` and `IdGenerator` are the shared kernel's.
 

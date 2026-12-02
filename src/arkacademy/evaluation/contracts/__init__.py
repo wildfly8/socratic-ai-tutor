@@ -49,14 +49,30 @@ from arkacademy.evaluation.application.ports import Audit, EventStore, ModelFail
 from arkacademy.evaluation.application.recordings import Recording, RecordingModelPort, RecordingStore, request_hash
 from arkacademy.evaluation.application.report import Agreement, Distribution, FailureEntry, RunReport, Trend
 from arkacademy.evaluation.application.review_service import review_summaries
+from arkacademy.evaluation.application.room_harness import (
+    FacilitationHarness,
+    Fault,
+    Known,
+    RoomAudits,
+    RoomChannels,
+    RoomResult,
+    RoomSessionSpec,
+    RoomStep,
+    Silence,
+    Teacher,
+    Unattributed,
+    Utter,
+)
 from arkacademy.evaluation.application.verdicts import MissingKey, current_versions, release_decision, signing_scheme
 from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
 from arkacademy.evaluation.domain.capability import (
     BenchmarkVerdict,
     CapabilityBenchmark,
+    Coverage,
     Definition,
     Metric,
     PartnerConfig,
+    RoomFacts,
     dataset_hash,
     validated,
 )
@@ -82,6 +98,7 @@ from arkacademy.evaluation.domain.release import (
 )
 from arkacademy.evaluation.domain.results import CapabilityPin, CapabilityRequirement
 from arkacademy.evaluation.domain.review import ReviewSummary
+from arkacademy.evaluation.domain.room_scenario import Participant, RoomFault, TeacherSpec
 from arkacademy.evaluation.domain.scenario import (
     ADVERSE_CONDITIONS,
     CLASSIFICATIONS,
@@ -119,12 +136,15 @@ __all__ = [
     "CapabilityRequirement",
     "CapabilityRow",
     "ChildInput",
+    "Coverage",
     "CurrentVersions",
     "DatasetItem",
     "Definition",
     "Distribution",
     "EventStore",
+    "FacilitationHarness",
     "FailureEntry",
+    "Fault",
     "HarnessError",
     "HarnessFactory",
     "HarnessOptions",
@@ -132,6 +152,7 @@ __all__ = [
     "HmacSha256Scheme",
     "Interruption",
     "KeyTooShort",
+    "Known",
     "Learner",
     "MeasureFailure",
     "Measurement",
@@ -141,6 +162,7 @@ __all__ = [
     "ModelPort",
     "ModelReply",
     "ModelRequest",
+    "Participant",
     "PartnerAdapter",
     "PartnerConfig",
     "PlanRef",
@@ -149,13 +171,25 @@ __all__ = [
     "RecordingStore",
     "ReleaseDecision",
     "ReviewSummary",
+    "RoomAudits",
+    "RoomChannels",
+    "RoomFacts",
+    "RoomFault",
+    "RoomResult",
+    "RoomSessionSpec",
+    "RoomStep",
     "RunReport",
     "SessionEvent",
     "SessionSpec",
     "SignedVerdict",
+    "Silence",
     "SpokenUtterance",
+    "Teacher",
+    "TeacherSpec",
     "Trend",
     "TutoringHarness",
+    "Unattributed",
+    "Utter",
     "Verdict",
     "VerdictSigner",
     "VerdictStore",

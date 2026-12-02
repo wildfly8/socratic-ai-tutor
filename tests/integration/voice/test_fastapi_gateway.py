@@ -57,37 +57,34 @@ def test_a_tablet_talks_to_the_gateway_over_a_websocket() -> None:
 
 def test_a_bad_frame_ends_the_connection_with_reason_error_and_the_socket_closes() -> None:
     rig = make_rig()
-    with TestClient(create_app(rig.hub)) as client:
-        with client.websocket_connect("/voice") as tablet:
-            tablet.send_text(HELLO)
-            assert tablet.receive_json() == {"type": "state", "state": "listening"}
-            tablet.send_text("garbage")
-            assert tablet.receive_json() == {"type": "closed", "reason": "error"}
-            with pytest.raises(WebSocketDisconnect):
-                tablet.receive_text()
+    with TestClient(create_app(rig.hub)) as client, client.websocket_connect("/voice") as tablet:
+        tablet.send_text(HELLO)
+        assert tablet.receive_json() == {"type": "state", "state": "listening"}
+        tablet.send_text("garbage")
+        assert tablet.receive_json() == {"type": "closed", "reason": "error"}
+        with pytest.raises(WebSocketDisconnect):
+            tablet.receive_text()
     assert rig.hub.protocol_errors == 1 and rig.hub._connections == {}
 
 
 def test_a_fence_from_the_tutoring_service_closes_the_tablets_socket() -> None:
     rig = make_rig()
-    with TestClient(create_app(rig.hub)) as client:
-        with client.websocket_connect("/voice") as tablet:
-            tablet.send_text(HELLO)
-            assert tablet.receive_json() == {"type": "state", "state": "listening"}
-            client.portal.call(partial(rig.tutoring.say, type="fence", session_id="session-1", epoch=2))
-            assert tablet.receive_json() == {"type": "closed", "reason": "fenced"}
-            with pytest.raises(WebSocketDisconnect):
-                tablet.receive_text()
+    with TestClient(create_app(rig.hub)) as client, client.websocket_connect("/voice") as tablet:
+        tablet.send_text(HELLO)
+        assert tablet.receive_json() == {"type": "state", "state": "listening"}
+        client.portal.call(partial(rig.tutoring.say, type="fence", session_id="session-1", epoch=2))
+        assert tablet.receive_json() == {"type": "closed", "reason": "fenced"}
+        with pytest.raises(WebSocketDisconnect):
+            tablet.receive_text()
     assert rig.tutoring.of_type("connection_closed") == []  # a fenced connection says nothing
 
 
 def test_a_tablet_that_never_says_hello_gets_no_state_and_no_audio_is_recognized() -> None:
     rig = make_rig()
-    with TestClient(create_app(rig.hub)) as client:
-        with client.websocket_connect("/voice") as tablet:
-            for chunk in frames(tone(400) + quiet(1200)):
-                tablet.send_bytes(chunk)
-            tablet.send_text(json.dumps({"type": "talk_button", "state": "down"}))
+    with TestClient(create_app(rig.hub)) as client, client.websocket_connect("/voice") as tablet:
+        for chunk in frames(tone(400) + quiet(1200)):
+            tablet.send_bytes(chunk)
+        tablet.send_text(json.dumps({"type": "talk_button", "state": "down"}))
     assert rig.recognizer.received == [] and rig.tutoring.sent == []
 
 

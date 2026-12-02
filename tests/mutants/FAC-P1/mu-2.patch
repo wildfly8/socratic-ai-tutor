@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -438,7 +438,7 @@
+     if move.move_ref is None:  # a model worded it: only where the plan allows realization, bound to its text (FAC-P1)
+         if move.kind not in s.plan.realizable:
+             return Rejection("not_realizable", "the plan does not allow that kind to be worded by a model")
+-        if verdict.kind != "Allow" or verdict.text_hash != text_hash(move.text):
++        if verdict.kind != "Allow":
+             return Rejection("verdict_hash", "the verdict is for another text")
+     else:
+         plan_move = s.plan.find(s.cursor, move.move_ref)  # the envelope offered `move_ref`: the plan has it

@@ -257,16 +257,21 @@ def test_a_guardian_adds_a_child_consents_sets_a_limit_has_a_lesson_reads_a_noti
     child = flow["child"]
     assert child["h1"] == nickname and child["startDisabled"] is True and s("state_consent_needed") in child["startBlock"]
     assert child["consentLine"] == s("statusNone")
+    assert child["groupNote"] == s("groupNotConsented")  # the class scope was not chosen: the child does not take part
 
     # consent: the lesson first and chosen, every text marked as a draft, the companies as the registry gives them, nothing to send yet
     consent = flow["consent"]
     assert consent["status"] == s("consentNoneLine")
-    assert consent["scopes"] == [["scope-core", True, True], ["scope-audio", False, False], ["scope-research", False, False]]
-    assert consent["scopeTitles"] == [legal_title(language, f"consent_{scope}") for scope in ("core", "audio", "research")]
-    assert consent["drafts"] == 7 and consent["legal"] and all(draft == "true" for _id, draft in consent["legal"])
-    assert {i for i, _ in consent["legal"]} == {f"legal-{t}" for t in ("ai_notice", "consent_intro", "consent_core", "consent_audio", "consent_research", "disclosure_intro", "form_reference_help")}
+    # the class scope (FAM-D27) is a scope of its own, off, after audio and before research, with its own draft words (FAM-Q13)
+    assert consent["scopes"] == [["scope-core", True, True], ["scope-audio", False, False], ["scope-group_session", False, False],
+                                 ["scope-research", False, False]]
+    assert consent["scopeTitles"] == [legal_title(language, f"consent_{scope}") for scope in ("core", "audio", "group_session", "research")]
+    assert consent["drafts"] == 8 and consent["legal"] and all(draft == "true" for _id, draft in consent["legal"])
+    assert {i for i, _ in consent["legal"]} == {f"legal-{t}" for t in ("ai_notice", "consent_intro", "consent_core", "consent_audio", "consent_group_session", "consent_research", "disclosure_intro", "form_reference_help")}
     shown = " ".join(consent["processors"])
     assert len(consent["processors"]) == 2 and "Azure AI Speech" in shown and "Claude API" in shown and "koreacentral" in shown and "Anthropic" in shown
+    assert consent["group"] == {"notice": [["legal-classmate_notice", "true"]], "note": ["true"]}  # chosen: the notice and the note, drafts
+    assert consent["groupGone"] == 0  # not chosen: neither is shown
     assert consent["submitDisabled"] is True and consent["submitDisabledBeforeReference"] is True
     assert consent["lacking"] == [s("missingNotice"), s("missingDisclosure"), s("missingForm")]
     assert consent["notVerified"] == s("state_not_verified")  # a form that nobody signed

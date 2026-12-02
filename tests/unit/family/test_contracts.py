@@ -101,7 +101,8 @@ def test_korean_text_is_hashed_as_it_is() -> None:
 
 def test_each_purpose_needs_one_scope_and_an_unknown_purpose_needs_none_that_exists() -> None:
     assert dict(PURPOSE_SCOPES) == {LESSON: "core", GUARDIAN_NOTICE: "core", AUDIO_REVIEW: "audio", RESEARCH: "research",
-                                    VISION: "vision"}
+                                    VISION: "vision", "class-transport": "group_session", "class-speech": "group_session",
+                                    "class-diarization": "group_session", "class-model": "group_session"}
     assert [scope_for(p) for p in (LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION)] == [
         "core", "core", "audio", "research", "vision"]
     assert scope_for("marketing") is None and scope_for("") is None
@@ -229,7 +230,8 @@ def test_the_checks_come_in_order() -> None:
 def test_the_refusal_codes_are_the_gates_vocabulary() -> None:
     assert REFUSAL_CODES == frozenset({
         "consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder",
-        "epoch-changed", "unknown-child", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-child", "scope-missing"})
+        "epoch-changed", "unknown-child", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-child", "scope-missing",
+        "group-scope-missing", "no-class-minutes-left"})
     assert GateRefusal("lease-held") == GateRefusal("lease-held", "")
 
 

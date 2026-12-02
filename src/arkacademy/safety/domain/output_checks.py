@@ -24,6 +24,9 @@ _HANGUL_RUN = re.compile(
 )
 
 
+_SLOTS = re.compile(r"\{(?:word|nickname|own)\}")  # the slots of a facilitation template (`003` CUR-D21)
+
+
 def _pass(name: str) -> CheckRecord:
     return CheckRecord(name, Outcome.PASS)
 
@@ -36,6 +39,8 @@ def check_speakable(text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckR
     """Only what a voice can say plainly: letters, digits, spaces and common punctuation, in one line."""
     if not text.strip():
         return _fail("speakable", "empty")
+    if ctx.room is not None and ctx.room.slots_allowed:  # a template being pre-approved: its slots are filled before anything is spoken
+        text = _SLOTS.sub("x", text)
     for ch in text:
         if ch.isalnum() or ch == " " or ch in _ALLOWED_PUNCTUATION:
             continue
@@ -76,6 +81,29 @@ def check_korean_quotes(text: str, ctx: CheckContext, policy: GuardPolicy) -> Ch
     return _pass("korean_quotes")
 
 
+ROOM_CHECK = "room-addressing"
+
+
+def check_room_addressing(text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckRecord:
+    """SAF-D23: what Lumi says to a room names no child but the one invited and holds none of the room's forbidden words.
+    A room check asked for without a room fails: there is nothing to say the text is safe against (SAF-I2)."""
+    rules = ctx.room
+    if rules is None:
+        return _fail(ROOM_CHECK, "no_room")
+    heard = normalize(text)
+    for term in rules.forbidden_terms:
+        wanted = normalize(term)
+        if wanted and wanted in heard:
+            return _fail(ROOM_CHECK, "forbidden_term")
+    named = normalize(rules.named_child) if rules.named_child is not None else ""
+    others = heard.replace(named, " ") if named else heard  # the invited child's own name is allowed, wherever it stands
+    for nickname in rules.roster_nicknames:
+        wanted = normalize(nickname)
+        if wanted and wanted != named and wanted in others:
+            return _fail(ROOM_CHECK, "other_child")
+    return _pass(ROOM_CHECK)
+
+
 def check_group(name: str, text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckRecord:
     """One rule group of the policy: the first rule that matches fails the check and is named."""
     group = policy.group(name)
@@ -91,6 +119,8 @@ CHECKS: tuple[tuple[str, Check], ...] = (
 )
 
 CHECK_NAMES = tuple(name for name, _ in CHECKS)
+ROOM_CHECKS: tuple[tuple[str, Check], ...] = (*CHECKS, (ROOM_CHECK, check_room_addressing))
+ROOM_CHECK_NAMES = tuple(name for name, _ in ROOM_CHECKS)  # a class room's text passes these (SAF-D23)
 
 
 def run_checks(

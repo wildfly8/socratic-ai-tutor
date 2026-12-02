@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from arkacademy.platform.domain.rls import CHILD_COLUMNS, PolicyFacts, TableFacts, other_settings, policy_is_scoped
+from arkacademy.platform.domain.rls import CHILD_COLUMNS, PolicyFacts, TableFacts, other_settings, policy_is_class_scoped, policy_is_scoped
 from arkacademy.platform.domain.roles import RoleFacts
 
 __all__ = ["SweepFinding", "read_role_facts", "read_table_facts", "sweep"]
@@ -48,7 +48,7 @@ async def read_table_facts(connection: Any) -> list[TableFacts]:
     for r in await connection.fetch(_POLICIES):
         policies.setdefault((r["schema_name"], r["table_name"]), []).append(
             PolicyFacts(r["name"], _COMMANDS[r["command"]], frozenset(r["roles"]), policy_is_scoped(r["using_expr"], r["check_expr"]),
-                        other_settings(r["using_expr"], r["check_expr"]))
+                        other_settings(r["using_expr"], r["check_expr"]), policy_is_class_scoped(r["using_expr"], r["check_expr"]))
         )
     return [
         TableFacts(r["schema_name"], r["table_name"], frozenset(r["columns"]), bool(r["enabled"]), bool(r["forced"]),

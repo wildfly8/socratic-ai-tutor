@@ -28,7 +28,6 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Protocol
 
-from arkacademy.platform.contracts.outbox import GiveUp, RetryLater
 from arkacademy.shared.clock import Clock
 
 from ..domain.outbox import Retry, RetryPolicy, decide, failure_code
@@ -185,6 +184,8 @@ class Scheduler:
         return Run(job.name, slot, attempt, verdict.outcome, verdict.code)
 
     def _judge(self, failure: BaseException | None, attempt: int, now: datetime) -> _Verdict:
+        # imported here: `contracts` re-exports `Job` from this module, so importing the package while this module loads is a cycle
+        from arkacademy.platform.contracts.outbox import GiveUp, RetryLater
         if failure is None:
             return _Verdict(RunOutcome.OK, None, None)
         if not isinstance(failure, Exception):  # cancelled or interrupted: the process is stopping, so another may take the slot at once

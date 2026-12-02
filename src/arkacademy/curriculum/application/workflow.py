@@ -13,7 +13,9 @@ from dataclasses import dataclass
 from arkacademy.shared.clock import Clock
 from arkacademy.shared.result import Rejection
 
-from ..domain.content import AssetKind
+from ..contracts.group import slots_of
+from ..domain.content import AssetKind, Usage
+from ..domain.group import GroupPlanContent
 from ..domain.plan import (
     Approval,
     Approve,
@@ -23,8 +25,8 @@ from ..domain.plan import (
     Forked,
     PlanContent,
     PlanVersion,
-    Preapprove,
     Preapproval,
+    Preapprove,
     Publish,
     Reject,
     Retire,
@@ -67,7 +69,7 @@ class PlanWorkflow:
         self._plans.save(outcome[0])
         return outcome[0]
 
-    def create_draft(self, plan_id: str, content: PlanContent) -> PlanVersion | Rejection:
+    def create_draft(self, plan_id: str, content: PlanContent | GroupPlanContent) -> PlanVersion | Rejection:
         """A new draft of `plan_id`, numbered after the last version."""
         number = max((state.version for state in self._plans.versions(plan_id)), default=0) + 1
         outcome = apply(None, CreateDraft(plan_id, number, content))
@@ -76,7 +78,7 @@ class PlanWorkflow:
         self._plans.save(outcome[0])
         return outcome[0]
 
-    def edit(self, plan_id: str, version: int, content: PlanContent) -> PlanVersion | Rejection:
+    def edit(self, plan_id: str, version: int, content: PlanContent | GroupPlanContent) -> PlanVersion | Rejection:
         return self._run(plan_id, version, Edit(content))
 
     def approve(self, plan_id: str, version: int, asset_id: str, content_hash: str, educator_id: str) -> PlanVersion | Rejection:
@@ -100,13 +102,17 @@ class PlanWorkflow:
         waiting: list[str] = []
         done = {preapproval.text_hash for preapproval in state.preapprovals}
         for asset in state.content.assets:
-            if asset.kind is not AssetKind.TEXT or asset.text_hash in done:
+            if asset.kind is not AssetKind.TEXT or asset.usage is Usage.TEACHER or asset.text_hash in done:  # a guide is never spoken
                 continue
             signers = sorted(a.educator_id for a in state.approvals if a.content_hash == asset.content_hash)
             if not signers:
                 waiting.append(asset.asset_id)
                 continue
-            verdict = self._preapproval.preapprove(asset.content, ApprovalRef(signers[0], asset.content_hash))
+            claim = ApprovalRef(signers[0], asset.content_hash)
+            if slots_of(asset.content):  # a facilitation template: pre-approved as one, its slots are filled before it is spoken (CUR-D21)
+                verdict = self._preapproval.preapprove(asset.content, claim, template=True)
+            else:
+                verdict = self._preapproval.preapprove(asset.content, claim)
             if isinstance(verdict, VerdictRef) and verdict.kind == "Preapproved" and verdict.text_hash == asset.text_hash:
                 outcome = apply(state, Preapprove(Preapproval(verdict.text_hash, verdict.id)))
                 state = outcome[0]  # a Preapprove is never refused

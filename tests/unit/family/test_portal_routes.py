@@ -24,13 +24,16 @@ NOTICE_DRAFT = "ai-notice-draft-"
 
 def child_view(child_id: str, *, nickname: str = "kid0", age_band: int = 5, interests: tuple[str, ...] = ("animals",),
                consent: str = "none", scopes: tuple[str, ...] = (), reconsent: bool = False, limit: int = 20, today: int = 20,
-               used: int = 0, remaining: int = 20, running: bool = False, pending: tuple[str, ...] = ()) -> dict:
+               used: int = 0, remaining: int = 20, running: bool = False, pending: tuple[str, ...] = (),
+               in_class: bool = False, class_limit: int = 60, class_used: int = 0) -> dict:
     return {
         "child_id": child_id,
         "profile": {"nickname": nickname, "age_band": age_band, "interests": list(interests)},
         "consent": {"status": consent, "scopes": list(scopes), "reconsent_needed": reconsent},
         "limit": {"minutes": limit, "today_minutes": today, "used_minutes": used, "remaining_minutes": remaining},
         "lesson": {"running": running},
+        "group": {"in_class": in_class, "limit": {"minutes": class_limit, "today_minutes": class_limit, "used_minutes": class_used,
+                                                  "remaining_minutes": class_limit - class_used}},
         "safety": {"pending": list(pending)},
     }
 
@@ -100,10 +103,11 @@ def test_me_names_the_guardians_children_and_what_the_screens_may_offer_and_noth
     body = g.get("/api/me").json()
     assert body["child_ids"] == sorted(g.child_ids) and len(body["child_ids"]) == 2
     assert body["options"] == {
-        "scopes": ["audio", "core", "research"],  # `vision` only where the gate of `010-vision` is open
+        "scopes": ["audio", "core", "group_session", "research"],  # `vision` only where the gate of `010-vision` is open
         "interests": ["animals", "colors", "music", "numbers", "shapes", "sports", "stories", "vehicles"],
         "age_bands": [4, 5, 6],
         "limit_minutes": {"min": 10, "max": 60, "step": 5},
+        "class_limit_minutes": {"min": 15, "max": 120, "step": 15},  # a marked proposal (FAM-Q12)
         "lesson_minutes": 12,
         "min_start_minutes": 3,
         "purge_days": 7,
@@ -274,7 +278,7 @@ def test_the_consent_screen_is_offered_the_notice_version_the_scopes_and_every_p
     answer = alpha.get(f"/api/children/{cid}/consent").json()
     assert answer["consent"] == {"status": "none", "scopes": [], "reconsent_needed": False}
     offer = answer["offer"]
-    assert offer["ai_notice_version"] == rig.texts.current_version() and offer["scopes"] == ["audio", "core", "research"]
+    assert offer["ai_notice_version"] == rig.texts.current_version() and offer["scopes"] == ["audio", "core", "group_session", "research"]
     by_name = {p["processor"]: p for p in offer["processors"]}
     assert set(by_name) == {"Azure AI Speech", "Claude API"}  # the vision entry is not offered: its scope is not
     for name, entry in by_name.items():
@@ -821,3 +825,80 @@ def test_the_report_service_is_asked_under_the_guardians_scope_and_for_one_child
 def test_the_childs_name_is_not_put_in_the_report_text(rig: PortalRig, alpha: Guardian) -> None:
     cid = alpha.child_ids[0]
     assert "kid0" not in alpha.get(f"/api/children/{cid}/progress?lang=en").text
+
+
+# --- the class extension (FAM-2026-12-02: FAM-D27, FAM-D28; T104, T105) ----------------------------------------------------------------
+
+
+GROUP = ("core", "group_session")
+
+
+@pytest.mark.invariant("FAM-I1", "unit")
+def test_the_group_session_scope_is_offered_with_its_draft_texts_and_chosen_only_by_the_guardian(rig: PortalRig, alpha: Guardian) -> None:
+    cid = alpha.child_ids[0]
+    texts = alpha.get("/api/texts").json()
+    for text_id in ("consent_group_session", "classmate_notice", "class_disclosure_note"):
+        assert texts["texts"][text_id]["draft"] is True  # the words are the owner's and counsel's (FAM-Q13)
+        assert texts["texts"][text_id]["ko"]["paragraphs"] and texts["texts"][text_id]["en"]["paragraphs"]
+    assert texts["draft"] is True
+    assert "group_session" in alpha.get(f"/api/children/{cid}/consent").json()["offer"]["scopes"]
+    answer = alpha.post(f"/api/children/{cid}/consent", json=consent_body(alpha, cid))  # core alone
+    assert answer.status_code == 201 and answer.json()["consent"]["scopes"] == ["core"]  # never implied by core
+    answer = alpha.put(f"/api/children/{cid}/consent", json=consent_body(alpha, cid, GROUP))
+    assert answer.status_code == 200 and answer.json()["consent"]["scopes"] == ["core", "group_session"]
+    assert rig.world.gate(cid).scopes == frozenset(GROUP)
+    answer = alpha.put(f"/api/children/{cid}/consent", json=consent_body(alpha, cid))  # the opt-out is a change of choice
+    assert answer.json()["consent"]["scopes"] == ["core"] and rig.world.gate(cid).scopes == frozenset({"core"})
+
+
+def test_a_child_in_a_class_is_shown_as_in_a_class_and_not_as_in_a_lesson_and_the_class_session_is_never_shown(
+    rig: PortalRig, alpha: Guardian
+) -> None:
+    cid = alpha.child_ids[0]
+    alpha.post(f"/api/children/{cid}/consent", json=consent_body(alpha, cid, GROUP))
+    before = alpha.get(f"/api/children/{cid}").json()
+    assert before["group"] == {"in_class": False, "limit": {"minutes": 60, "today_minutes": 60, "used_minutes": 0, "remaining_minutes": 60}}
+    with rig.world.begin(child_id=cid) as tx:
+        rig.world.gates.acquire_class_lease(tx, cid, "class-session-synthetic-1", 45 * 60)
+    during = alpha.get(f"/api/children/{cid}").json()
+    assert during["group"]["in_class"] is True and during["lesson"] == {"running": False}  # a class is not a lesson
+    assert during["limit"]["used_minutes"] == 0 and during["limit"]["remaining_minutes"] == 20  # and charges no lesson minutes
+    assert "class-session-synthetic-1" not in alpha.get(f"/api/children/{cid}").text
+    stopped = alpha.delete(f"/api/children/{cid}/lesson")
+    assert stopped.status_code == 409 and stopped.json() == {"error": "refused", "detail": "no_lesson_running"}  # nothing to stop
+    with rig.world.begin(child_id=cid) as tx:
+        rig.world.gates.release(tx, cid, "class-session-synthetic-1", 40 * 60)
+    after = alpha.get(f"/api/children/{cid}").json()["group"]
+    assert after == {"in_class": False, "limit": {"minutes": 60, "today_minutes": 60, "used_minutes": 40, "remaining_minutes": 20}}
+
+
+@pytest.mark.parametrize("minutes", [15, 60, 120])
+def test_a_class_limit_from_fifteen_to_a_hundred_and_twenty_minutes_applies_from_the_next_local_day(
+    rig: PortalRig, alpha: Guardian, minutes: int
+) -> None:
+    cid = alpha.child_ids[0]
+    answer = alpha.put(f"/api/children/{cid}/class-limit", json={"minutes": minutes})
+    assert answer.status_code == 200 and answer.json() == {"class_limit": {"minutes": minutes, "applies_from": "2027-01-19"}}
+    view = alpha.get(f"/api/children/{cid}").json()
+    assert view["group"]["limit"]["minutes"] == minutes and view["group"]["limit"]["today_minutes"] == 60
+    assert view["limit"] == {"minutes": 20, "today_minutes": 20, "used_minutes": 0, "remaining_minutes": 20}  # the lesson limit is untouched
+    rig.world.clock.advance(24 * 3600)
+    alpha.sign_in()
+    assert alpha.get(f"/api/children/{cid}").json()["group"]["limit"]["today_minutes"] == minutes
+
+
+@pytest.mark.parametrize("minutes", [0, 14, 121, -15, 10**9])
+def test_a_class_limit_outside_its_range_is_refused_in_a_plain_state(rig: PortalRig, alpha: Guardian, minutes: int) -> None:
+    cid = alpha.child_ids[0]
+    answer = alpha.put(f"/api/children/{cid}/class-limit", json={"minutes": minutes})
+    assert answer.status_code == 422 and answer.json() == {"error": "invalid_request", "detail": "limit_out_of_range"}
+    assert alpha.get(f"/api/children/{cid}").json()["group"]["limit"]["minutes"] == 60
+
+
+def test_the_class_limit_names_only_the_minutes_and_is_a_whole_number_and_a_deleted_child_has_none(rig: PortalRig, alpha: Guardian) -> None:
+    cid = alpha.child_ids[0]
+    assert alpha.put(f"/api/children/{cid}/class-limit", json={"minutes": 30, "child_id": "id-9"}).status_code == 422
+    assert alpha.put(f"/api/children/{cid}/class-limit", json={"minutes": "30"}).json() == {"error": "invalid_request", "detail": "minutes_invalid"}
+    rig.consent.delete(alpha.scope, cid)
+    answer = alpha.put(f"/api/children/{cid}/class-limit", json={"minutes": 30})
+    assert answer.status_code == 409 and answer.json() == {"error": "refused", "detail": "consent_deleted"}

@@ -93,12 +93,12 @@ class Notifier:
 
     def run_due(self) -> list[NotifyResult]:
         """One pass over every incident still waiting for its notice (a scheduler calls this every few seconds)."""
-        waiting = [s.incident_id for s in self._incidents.states() if s.status is IncidentStatus.OPEN]
+        waiting = [s.incident_id for s in self._incidents.states() if s.status is IncidentStatus.OPEN and s.child_id is not None]
         return [self.process(incident_id) for incident_id in waiting]
 
     def process(self, incident_id: str) -> NotifyResult:
         state = self._incidents.get(incident_id)
-        if state is None or state.status is not IncidentStatus.OPEN:
+        if state is None or state.status is not IncidentStatus.OPEN or state.child_id is None:  # a class-level incident has no guardian
             return NotifyResult(NotifyStep.SKIPPED, incident_id)
         target = self._directory.notice_target(LearnerScope(ChildId(state.child_id)))
         if target is None:

@@ -1,7 +1,7 @@
 # Data model: Evaluation
 
 **Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Plan**: [plan.md](./plan.md) · **Added**: 2026-11-29 (EVL-2026-11-29, as built) ·
-**Last amended**: 2026-11-29 (EVL-2026-11-29 b: completed, with the marks of a review, EVL-D21)
+**Last amended**: 2026-12-02 (EVL-2026-12-02: the coverage of a group benchmark and the room scenario, proposed; before: EVL-2026-11-29 b: completed, with the marks of a review, EVL-D21)
 
 This is the formal model the proofs in [invariants.md](./invariants.md) are about, as built. The code in `src/arkacademy/evaluation/domain/` implements it one
 to one: every aggregate is an append-only change log of `Event(type, data)` with JSON data; `decide(command)` returns the events the command causes (none when
@@ -158,8 +158,13 @@ behaviour. State: `benchmark_id`; `capability`, `definition`, `vendor`, `cfg`, `
 | `Conclude(now)` | every manifest item has a result (`incomplete`) | `BenchmarkConcluded{verdict, observed, at, expires_at}`: `Validated` iff every metric's threshold is met (a metric that cannot be computed is not met) |
 | `Expire(now)` | defined; idempotent | `BenchmarkExpired{at}` |
 
-**`validated(benchmarks, capability, config, now)`** iff some benchmark of the capability with `cfg == config.cfg` has `verdict = Validated`, is not `expired` and `now < expires_at`: by the
-configuration hash, never the vendor's name.
+*EVL-2026-12-02, built (EVL-I6 S6.5, EVL-D27; `Define.rooms` carries the facts per item)*. The manifest's items of a group capability carry `RoomFacts(layout ∈ {own_device, shared_mic, mixed}, speakers, overlap_share, languages)`; `BenchmarkDefined`
+also holds `coverage = Coverage(layouts, max_speakers, max_overlap_share, languages)`, computed from the manifest and frozen with it; `CapabilityRequirement(capability, vendor, cfg)` gains an optional `room: RoomFacts` (the
+room the build deploys; absent for a capability with no room). The group capabilities are `group-attribution`, `group-diarization`, `group-echo` and `group-floor`; their metrics (`Metric` of the existing form) are
+`cross_credit_rate` (ratio, `<=`), `attribution_precision` (`>=`), `der` and `sa_wer` (mean, `<=`), `overlap_recall` and `overlap_error` , `echo_excluded` (ratio, `>=`), `floor_yield_ms` and `invitation_ms` (p95, `<=`).
+
+**`validated(benchmarks, capability, config, now, room=None)`** iff some benchmark of the capability with `cfg == config.cfg` has `verdict = Validated`, is not `expired` and `now < expires_at`: by the
+configuration hash, never the vendor's name; with a `room`, also `coverage ⊇ room` (EVL-2026-12-02).
 
 ### 3.6 The verdict (EVL-P1, EVL-D8, EVL-D16)
 
@@ -183,6 +188,13 @@ is total (`not_json`, `not_object`, `bad_format`, `bad_scheme`, `bad_field`, `fl
 hard assertion is a pure function of it returning `Violation(assertion, at, detail)`s. What the runner drives is the harness of [contracts/tutoring-harness.md](./contracts/tutoring-harness.md):
 `SessionSpec(scenario_id, tier, index, learner, plan, adverse, clock, ids, replay)`, `ChildInput(text, lang, t0_class, t0_grade, audio, silence_s)`, `AudioClip`, `HarnessOptions(recordings, record,
 shuffle)`. None of this is stored except the digest, the codes and the labels in an `AttemptResult`.
+
+*EVL-2026-12-02, proposed (EVL-D24 to EVL-D26).* A room scenario is `RoomScenario(scenario_id, version, family="GRP", tiers, roster, plan, teacher, script, faults, hard, soft, runs, horizon_min)`:
+`Participant(persona, device ∈ {own, shared:<group>}, consent ∈ {granted, group_session_off, none}, l1, english)`, `TeacherStep(command, at_min)`, steps `Say(who, text, lang, t0_attribution, intend)` and
+`Silence(who, seconds)`, `RoomFault(name, at_min, arg)` from the closed list `overlap`, `echo`, `console_lost`, `consent_revoked`, `scope_removed`, `crash`, `drift`, `limit_reached`, `guest_voice`, `video_present`.
+What a class shows is the same `SessionEvent` stream as a lesson's with `011`'s types (`class-events`), read as a `RoomLogView(events, spoken_by_room, channels, alerts)`; hard assertions are pure
+functions of it. A run's measurements are `LongHorizonReport(on_plan_ratio, gini, time_to_reanchor_s, teacher_interventions, hand_backs, state_tokens_by_minute)`: numbers and codes, no text of a class. Still
+no child data in the `evaluation` schema: every roster is synthetic.
 
 ## 5. Files (versioned with the code; no child data)
 

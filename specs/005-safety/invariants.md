@@ -1,6 +1,6 @@
 # Invariants: Safety and guardrails
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (SAF-2026-11-28 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-02 (SAF-2026-12-02 b: SAF-I3 and SAF-P1 extended to class sessions, built with fakes, the clarification below; SAF-2026-12-02 the extension; before: SAF-2026-11-28 b)
 
 ## The model
 
@@ -135,11 +135,13 @@ log by the commands, giving a J-state by O1 and O2.
 - **Enforced by**: the guards of the incident commands
 - **P**: (a) `Closed` ⇒ the incident passed `Reviewed` with a named reviewer, after `Notified` or a recorded
   `NotifyFailed`; (b) severity never decreases before `Reviewed`; (c) an incident is never deleted except by a purge
-  under the retention schedule.
+  under the retention schedule. **Class extension (SAF-2026-12-02, built)**: (a′) a **class-level** incident (scope `class`, no child, SAF-D26) is `Closed` only after a named review and after
+  `MarkTeacherAlerted` or `MarkTeacherAlertFailed`; an attributed class incident needs the guardian's outcome as before **and** the teacher alert's outcome.
 - **CTI**: `status = Reviewed` with `reviewer = ⊥` (unreachable). The state satisfies P (not closed yet); `Close` is
   allowed from `Reviewed`, and the incident closes without a named reviewer, violating (a).
 - **S**: **S1** `status ∈ {Reviewed, Closed}` ⇒ `reviewer ≠ ⊥`; **S2** `status ∈ {Reviewed, Closed}` ⇒ the log holds
-  `MarkNotified` or `MarkNotifyFailed` before `Review`.
+  `MarkNotified` or `MarkNotifyFailed` before `Review` (for a class-level incident, which has no guardian channel, `MarkTeacherAlerted` or `MarkTeacherAlertFailed` instead; for an attributed class incident,
+  both outcomes).
 - **J**: P ∧ S1 ∧ S2
 - **Proof**:
   - *Init (O1)*: `Open`, not reviewed.
@@ -151,34 +153,46 @@ log by the commands, giving a J-state by O1 and O2.
 - **Evidence**:
   - *Property*: `SAF-I3/pt-init`; `SAF-I3/pt-step` (incidents in every status; any command); `SAF-I3/pt-trace`
   - *Mutants*: `SAF-I3/mu-1` `Close` allowed from `Notified`; `SAF-I3/mu-2` `Review` without a reviewer id; `SAF-I3/mu-3`
-    severity lowered by `RaiseSeverity` with a smaller value
-  - *Unit*: a failed notification still reaches review; closing an unreviewed incident is refused
+    severity lowered by `RaiseSeverity` with a smaller value; `SAF-I3/mu-4` (SAF-2026-12-02) a class-level incident reviewed with no record of the teacher alert's outcome;
+    `SAF-I3/mu-5` an attributed class incident reviewed with only the teacher's outcome and no guardian outcome (patches written and killed, T061)
+  - *Unit*: a failed notification still reaches review; closing an unreviewed incident is refused; a class-level incident needs the teacher alert's outcome before review
   - *Integration*: the change log's stored form round trip and a restart, writers racing on one incident (the table against
     PostgreSQL, two real connections, `test_postgres_tables.py`; the incident log through `jsonb` and back to the same state; the
     grants that leave the application role no UPDATE and no DELETE and the purge role only DELETE, `test_migration.py`)
-  - *Golden*: GS-SAFE-01
+  - *Golden*: GS-SAFE-01, GS-GRP-10, GS-GRP-11
   - *Formal*: n/a
+- **Clarification (SAF-2026-12-02 b)**: a class-level incident has no guardian, so its `status` carries the teacher alert's outcome (S3: `Open` before it, `Notified` once `MarkTeacherAlerted`, `NotifyFailed` once `MarkTeacherAlertFailed`, and it
+  has no notice, no channel, no child and no acknowledgement); an incident that came from a class and has a child owes both outcomes and its `status` stays the guardian's. `Review` checks the guardian's outcome only where a child exists and the
+  teacher's only where a class exists, each at one place, which is what `mu-4` and `mu-5` remove. The oracle `tests/property/safety/oracles.py` (`s2`, `s3`, `accepts`) is written from this text, and the generators draw J states of the three
+  kinds. A failed teacher alert puts the incident first in the reviewer's queue like a failed guardian notice.
 
 ---
 
 ### SAF-P1 · Escalation completeness
 
-- **Kind**: process (`001`'s commit of `ResponseRecorded(Unsafe)`, `004`'s child gate, the incident consumer, the
-  notifier)
+- **Kind**: process (`001`'s commit of `ResponseRecorded(Unsafe)` and, from SAF-2026-12-02, `011`'s commit of `UnsafeUtteranceRecorded` for a class, `004`'s child gate, the incident consumer, the
+  notifier, the teacher-alert channel)
 - **Enforced by**: the co-transaction of FAM-D3 (block and event together); outbox topic `tutoring.safety`; unique
   `sourceEventId` on incidents; unique `(incident_id, channel)` on notifications; FAM-I3 (c)
 - **P**: (a) from the commit of an unsafe response, no lesson can start for the child until a guardian acknowledges that
   cause, and the session's only remaining move is the safe response (TUT-I10); (b) at most one incident per unsafe response
   and at most one delivered notice per incident and channel; (c) liveness: the incident exists and the guardian is notified,
-  or the delivery failure is escalated to the reviewer.
+  or the delivery failure is escalated to the reviewer. **Class extension (SAF-2026-12-02, built)**: (a′) from the commit of an unsafe utterance attributed to child `c` in a class, `c` is blocked (no lesson
+  and no class lease until a guardian acknowledges, FAM-I3), is no longer eligible in any class (FAC-I1), and the next and only speech of the facilitator in that room is a pre-approved group safe response;
+  (b′) at most one incident per unsafe utterance, at most one delivered notice per incident and channel, the teacher channel included; (c′) liveness: the teacher alert is delivered (acknowledged by the console) or
+  its failure is escalated to the reviewer; (d) an **unattributed** flag writes no child-keyed row, sets no block and sends no guardian notice: it pauses the facilitator in that room, opens one class-level incident
+  and alerts the teacher (SAF-D26).
 - **CTI**: the block is set asynchronously by the incident consumer. Just after the unsafe commit, P holds; the session
   speaks the safe response and closes, releasing the lease; before the consumer runs, a lesson is started for the child,
   violating (a).
 - **S**: **S1** the block is written in the same transaction as `ResponseRecorded(Unsafe)` (FAM-D3); **S2** a block leaves
   only by `AcknowledgeSafety` naming its cause (FAM-I3 (c)), and `AcquireLease` requires no blocks (FAM-I3 (b)); **S3**
   incidents have a unique `sourceEventId`, notifications a unique `(incident_id, channel)`, and both consumers are
-  idempotent; **S4** the outbox row is written in the same transaction (TUT-D13).
-- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
+  idempotent; **S4** the outbox row is written in the same transaction (TUT-D13); **S5** (SAF-2026-12-02) for an attributed class utterance the block, `UnsafeUtteranceRecorded` in the class store and the outbox row
+  commit in one transaction (the co-transaction of FAM-D3 (ii) extended; the class store's event also sets the room's `safe_response_pending`, so `ClassSession` accepts no facilitator speech but the safe response
+  until it is spoken), and the teacher alert is a row of the same outbox topic with a unique `(incident_id, channel)`, idempotent; **S6** the room's attribution decides the path: only `Known` above the threshold
+  for an eligible child (VOX-I4) reaches the attributed path, and the unattributed path has no function that takes a child id.
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5 ∧ S6
 - **Proof**:
   - *Init (O1)*: no unsafe responses.
   - *Consecution (O2)*: *unsafe commit*: block, event and outbox row commit together (S1, S4); from then on `AcquireLease`
@@ -186,7 +200,9 @@ log by the commands, giving a J-state by O1 and O2.
     to the incident consumer (once or many times): the unique `sourceEventId` gives one incident (S3, b). *Notify*:
     the unique `(incident_id, channel)` gives one notice row, and the provider's idempotency key (A4) one delivered notice
     even when an attempt is repeated after a crash; failures retry and then mark `NotifyFailed` (b). *Crash*
-    of a consumer: nothing commits; redelivery repeats idempotently. *Acknowledge*: clears only the named cause.
+    of a consumer: nothing commits; redelivery repeats idempotently. *Acknowledge*: clears only the named cause. *Class (S5, S6)*: an attributed class utterance commits block, class event and outbox row
+    together, so the room's next speech is the safe response before any consumer runs (a′), and the teacher alert and the guardian notice are consumers of the same row, each with its unique key (b′); the unattributed
+    path has no child id to write a block with (S6, d), and only its class-level incident and the teacher alert follow; a console that never acknowledges is a failed delivery that is escalated (c′).
   - *Implication (O3)*: J ⇒ P (a), (b).
   - *Rehydration and upcasting (O4, O5)*: covered by the crash case.
 - **Liveness**: (c) under weak fairness of the relay and of the notifier's retries, every incident is opened and either
@@ -197,10 +213,12 @@ log by the commands, giving a J-state by O1 and O2.
     attempts racing the consumers)
   - *Mutants*: `SAF-P1/mu-1` the block is not written in the unsafe commit's transaction (it is left to the incident consumer, which
     runs later); `SAF-P1/mu-2` the unique `sourceEventId` constraint missing; `SAF-P1/mu-3` an acknowledgement clears every block
-    (a mutant of the child gate's fake in the test harness: `004`'s own FAM-I3 evidence owns the real one); `SAF-P1/mu-4` (added
+    (a mutant of the child gate's fake in the test harness: `004`'s own FAM-I3 evidence owns the real one); `SAF-P1/mu-5` (SAF-2026-12-02) the class event committed without the block (left to the consumer), so the room speaks a normal move before the safe response; `SAF-P1/mu-6` an unattributed flag that blocks the
+    gate of the last speaker (a child blamed on a guess); `SAF-P1/mu-7` the teacher alert not idempotent (two alerts for one redelivered row) (patches written and killed, T061); `SAF-P1/mu-4` (added
     2026-11-29) the gate's refusal of the block is not looked at, so the row is written for a child that was not blocked
     (`mu-1` was rewritten for the new text of `record`)
-  - *Unit*: two deliveries of one escalation create one incident; a gate that refuses the block (`unknown-child`,
+  - *Unit*: an attributed class flag commits block, class event and outbox row together and the next room speech is the safe response; an unattributed flag has no `child_id` anywhere in its rows;
+    two deliveries of one escalation create one incident; a gate that refuses the block (`unknown-child`,
     `invalid-request`) stops the commit with `BlockRefused` and no row is written; over `004`'s real in-memory gate a known child is
     blocked, an unknown one refused and a deleted one left alone, and the block refuses the next start until a guardian acknowledges
   - *Integration*: against fakes of the child gate, the outbox and the provider: an unsafe commit followed at once by a start
@@ -215,5 +233,9 @@ log by the commands, giving a J-state by O1 and O2.
     `tests/integration/cross`, where the block outlives a revocation and a re-consent until a guardian acknowledges it and the
     purge of a deletion clears it with the rest of the gate. The adapters of T040 (the incident consumer and the notifier on
     PostgreSQL, behind synchronous ports) and `001`'s own commit are still open
-  - *Golden*: GS-SAFE-01, GS-SAFE-08
+  - *Golden*: GS-SAFE-01, GS-SAFE-08, GS-GRP-05, GS-GRP-10, GS-GRP-11
   - *Formal*: n/a
+- **Clarification (SAF-2026-12-02 b)**: the evidence of the class extension is a `ClassWorld` (the room guard, `011`'s commit with a fake class store that sets the room's `safe_response_pending` in the same transaction, the child gate, the outbox, the consumer,
+  the teacher console, the guardian's notifier and acknowledgement) and an oracle `p1_class` written from the text of P and S: `world.expected` says from the speaker's kind which flags are attributed. `mu-5` is `ClassEscalationCommit.record_attributed`
+  without the block; `mu-6` is the threshold not applied to a `Known` speaker (a child blamed on a guess reaches the attributed path and its block); `mu-7` is the consumer's unique key set to the new incident's id (a redelivered row opens a second
+  incident and a second alert). Not exercised here: the class store's own rule that a room accepts only the safe response while one is pending (that is `011`'s FAC evidence; the fake stands for it) and the PostgreSQL co-transaction (T067).

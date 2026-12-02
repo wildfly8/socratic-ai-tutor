@@ -23,7 +23,7 @@ from arkacademy.family.application.ports import (
 from arkacademy.family.contracts import Entitlement, RegistryRow, Tx
 from arkacademy.family.domain.child_gate import ChildGate, Consent
 from arkacademy.family.domain.household import Household
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from arkacademy.shared.scope import GuardianScope, LearnerScope, require_child_scope
 
 from .locks import LockModeError, RowLocks
 
@@ -36,6 +36,7 @@ class MemoryTx:
         self._db = db
         self._tx_id = tx_id
         self._lock_timeout_s = lock_timeout_s
+        self.scopes_used: list[LearnerScope | GuardianScope | None] = [scope]
         self.scope = scope  # whom the transaction acts for, and as which role: recorded, not enforced (the database enforces it)
         self.role = role
         self._open = True
@@ -51,6 +52,12 @@ class MemoryTx:
     @property
     def is_open(self) -> bool:
         return self._open
+
+    def use_scope(self, scope: LearnerScope) -> None:
+        """The transaction moves to the next child's scope (a class row that names several children); recorded like the first."""
+        self._require_open()
+        self.scope = scope
+        self.scopes_used.append(scope)
 
     def _require_open(self) -> None:
         if not self._open:
@@ -170,6 +177,8 @@ class MemoryDatabase:
     def begin(self, lock_timeout_s: float | None = None, *, scope: LearnerScope | GuardianScope | None = None,
               role: str | None = None) -> MemoryTx:
         taken = APP_ROLE if role is None else role
+        if scope is not None:
+            require_child_scope(scope)  # an operator's or a class's scope reaches no row of this context (FAM-D31)
         if taken not in ROLES:
             raise ValueError("a transaction runs as one of the context's roles")
         with self._tx_lock:

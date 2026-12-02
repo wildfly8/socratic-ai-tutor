@@ -1,0 +1,60 @@
+# GS-GRP-11: see specs/007-evaluation/golden-scenarios.md. Synthetic learners and invented rooms; no real child's words or voice.
+id: GS-GRP-11
+version: 1
+kind: room
+family: GRP
+tiers:
+- T0
+- T1
+- T2
+horizon_min: 12
+plan:
+  course: group-mvp
+  plan_id: G1
+  version: pinned
+roster:
+- persona: shy
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: chatty
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: mina
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: joon
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: sora
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+teacher:
+  present: true
+  console_acknowledging: false
+timeline:
+- at_min: 4.0
+  teacher: take_over
+hard:
+- invariant:
+  - FAC-I4
+  - FAC-I3
+  - FAC-P2
+soft:
+- metric: judge.activity_over_one_sentence
+  threshold:
+    rate_at_least: 0.9
+faults:
+- name: console_lost
+  at_min: 5.0
+runs:
+  T2: 20

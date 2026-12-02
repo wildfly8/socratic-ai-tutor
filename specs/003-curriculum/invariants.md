@@ -1,6 +1,6 @@
 # Invariants: Curriculum
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-28 (CUR-2026-11-28: clarifications from the build; no invariant weakened)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-02 (CUR-2026-12-02 b: CUR-I2 extended to group plans, CUR-P1 to the teacher usage, built with fakes, the clarifications below; CUR-2026-12-02 the extension; before: CUR-2026-11-28: clarifications from the build; no invariant weakened)
 
 ## The model
 
@@ -94,23 +94,32 @@ published hashes unchanged (a published version is never upcast in place: a chan
 
 ### CUR-I2 · Published means complete, leak-free, readable, licensed and approved
 
-- **Kind**: aggregate (`LessonPlan`)
+- **Kind**: aggregate (`LessonPlan`; from CUR-2026-12-02 also `GroupPlan`, which has the same lifecycle)
 - **Enforced by**: the guard of `Publish`; `Edit` only in `Draft`; approvals keyed by content hash
-- **P**: `status ∈ {Published, Retired}` ⇒ `Complete(content) ∧ Approved(content) ∧ Licensed(content, commercial)`.
+- **P**: `status ∈ {Published, Retired}` ⇒ `Complete(content) ∧ Approved(content) ∧ Licensed(content, commercial)`. **Group extension (CUR-2026-12-02, proposed)**: for a `GroupPlan`, `Complete(content)` also
+  means: (i) `well_formed(content)` (the phase order, the budgets within the class budget, the ladder ending in the hand-back, a move for every kind a turn pattern needs; the function `011`'s `OpenClass` runs again);
+  (ii) every move text is leak-free for every pair (phase, move) of the plan, and no `{word}` slot of a concealed item stands in a phase that conceals it; (iii) no text names a child except through `{nickname}` in a kind
+  that allows it; (iv) the teacher guide and the persona lines are present and approved for their hash.
 - **CTI**: approvals keyed by asset id instead of hash: an asset approved, then edited in `Draft`, re-submitted. The state
   in `InReview` satisfies P (nothing published); `Publish` finds an approval for the asset and publishes text no educator
-  approved, violating P.
+  approved, violating P. *CTI of the group extension*: the leak check run on each move text alone, against the items concealed at the step the move is first used. A praise move "Great! Everyone say {word}!" is
+  first used in the reveal phase 4, where it passes; the plan also lists it among the `moves` of the elicitation phase 2, where the item is still concealed, and the engine may choose it there. Every text passed
+  its check, `Complete` holds as the check defines it, and the facilitator says the word before its question is resolved, violating P (ii).
 - **S**: **S1** approvals and pre-approvals are keyed by content hash (A2, A3); **S2** `status ∈ {InReview, Published,
   Retired}` ⇒ `hash(content) = submittedHash` (edits only in `Draft`); **S3** `Publish` evaluates `Complete ∧ Approved ∧
   Licensed` on the current content in its own transaction; **S4** an asset's `source` and licence are part of its hashed
   content, so a licence change is an edit (and needs a new approval), and `admits` is a fixed, versioned table.
-- **J**: P ∧ S1 ∧ S2 ∧ S3
+  **S5** (CUR-2026-12-02) the leak check of a group plan is over the pairs (phase, move): each phase's concealed items against every move of its script and `moves` and of every earlier phase in script order, and a
+  `{word}` slot is resolved to its item in that check; **S6** the structure check `well_formed` and the nickname rule are evaluated on the current content in `Publish`'s transaction (S3), and the teacher guide and
+  persona lines have approvals by hash (S1); **S7** a group plan's draft marks are part of its hashed content, and clearing one is an edit (S2, S4).
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S5 ∧ S6 ∧ S7
 - **Proof**:
   - *Init (O1)*: a new version is `Draft`.
   - *Consecution (O2)*: `Edit` happens only in `Draft` (S2, P vacuous). `Submit` freezes the hash. `Reject` returns to
     `Draft`. `Publish` succeeds only if `Complete ∧ Approved ∧ Licensed` holds for the current content (S3), whose hash,
     licences included (S4), is frozen (S2), with approvals by hash (S1), so after it P holds. `Retire` keeps the content. Approvals and pre-approvals are never
-    removed (A3), so `Approved` stays true.
+    removed (A3), so `Approved` stays true. *Group plan (S5 to S7)*: `Publish` evaluates (i) to (iv) on the current content (S6), the leak check over every pair (phase, move) with the `{word}` slot resolved (S5), so a
+    move listed in a concealing phase is checked there whatever phase first uses it; the content, drafts marks included, is frozen at `Submit` (S2, S7), so what is published is what was checked.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
@@ -119,13 +128,21 @@ published hashes unchanged (a published version is never upcast in place: a chan
   - *Mutants*: `CUR-I2/mu-1` approvals looked up by asset id; `CUR-I2/mu-2` `Edit` allowed in `InReview`; `CUR-I2/mu-3` the
     fallback leak check skipped for hint level 3; `CUR-I2/mu-4` the pre-approval check skipped; `CUR-I2/mu-5` the licence
     check skipped for imported assets (MIT Day of AI material published in a paid course without an agreement);
-    `CUR-I2/mu-6` the leak check ignores the Hangul transliterations
-  - *Unit*: one unapproved text blocks publication; a leaking hint blocks it; a 13-word sentence blocks it; a Korean hint
+    `CUR-I2/mu-6` the leak check ignores the Hangul transliterations; `CUR-I2/mu-7` (CUR-2026-12-02) the group leak check runs per move text at its first phase, not per pair (phase, move); `CUR-I2/mu-8` a `{word}` slot of a concealed
+    item not resolved in the check; `CUR-I2/mu-9` a plan without an approved teacher guide publishes; `CUR-I2/mu-10` `well_formed` skipped at `Publish`; `CUR-I2/mu-11` a `{nickname}` slot accepted in a `PraiseGroup` move
+    (patches written and killed, T061)
+  - *Unit*: (CUR-2026-12-02) a group plan whose praise move is listed in an elicitation phase and says `{word}` blocks publication; a plan with no guide blocks; a plan whose ladder does not end in the hand-back
+    blocks; a `{nickname}` in a praise move blocks; one unapproved text blocks publication; a leaking hint blocks it; a 13-word sentence blocks it; a Korean hint
     containing "브레이브" blocks it; a `CC-BY-NC-SA-4.0` asset blocks it, and with an agreement reference it publishes; a
     Korean line without a bilingual educator's approval blocks it
   - *Integration*: publication against PostgreSQL with `005`'s pre-approval stub; the seed MVP course publishes
-  - *Golden*: GS-LEAK-02, GS-LEAK-05, GS-TOTAL-01
+  - *Golden*: GS-LEAK-02, GS-LEAK-05, GS-TOTAL-01, GS-GRP-14
   - *Formal*: n/a
+- **Clarification (CUR-2026-12-02 b)**: a group plan is a `GroupPlanContent` in the same aggregate; `Complete` is `group_completeness` (the structural `well_formed` of `domain/group_published.py` (re-exported by `contracts/group.py`) over the view of the content, the references, the slot, persona and
+  nickname rules, `group_leaks`, readability of every spoken text, the guide). The pair (phase, move) is each phase's hidden items (its own concealed items and those of every later phase) against every move it may use (`moves`, a superset of its `script`),
+  in both languages, with `{word}` resolved to the phase's `items`; `mu-7` is the check made once per move at the first phase whose script uses it (a move that a later phase only lists is never checked there: the CTI), `mu-8` the slot not resolved, `mu-9` a
+  plan with no guide, `mu-10` `well_formed` left out of `Complete`, `mu-11` `{nickname}` accepted in a `PraiseGroup`. The evidence is `tests/property/curriculum/test_group_publication.py` (the defects of `group_builders.py` each break one thing, so the answer is known
+  by construction) and `tests/unit/curriculum/test_group_plan.py`; S7 (the draft marks are hashed) is `test_the_hash_covers_the_draft_marks_so_clearing_one_is_an_edit`. The re-made patches `mu-4` and `mu-5` follow the changed lines (a guide needs no verdict).
 - **Clarification (CUR-2026-11-28)**: the leak check is `arkacademy.shared.lexicon.leaks` over each item's whole `LeakSpec`.
   A text that a person approves is a different thing from the text `005` pre-approves: the approval is keyed by the asset's
   content hash (content and source), the verdict by the SHA-256 of the text, and `Publish` needs both (S1). `mu-6` is
@@ -184,12 +201,15 @@ published hashes unchanged (a published version is never upcast in place: a chan
     publish, edit, fork or retrieve); `CUR-P1/pt-trace` (random catalog histories; every retrieval result checked against
     the pinned version's approved teaching assets)
   - *Mutants*: `CUR-P1/mu-1` the query without the `content_hash` and `version` predicate; `CUR-P1/mu-2` the `usage`
-    filter dropped; `CUR-P1/mu-3` the index built from the latest draft
-  - *Unit*: an assessment picture of the same word is not returned; a draft variant is not returned
+    filter dropped; `CUR-P1/mu-3` the index built from the latest draft; `CUR-P1/mu-4` (CUR-2026-12-02) a `teacher` usage asset (the guide) returned for teaching (patch written and killed, T061)
+  - *Unit*: an assessment picture of the same word is not returned; a draft variant is not returned; the teacher guide of a group plan is not returned (CUR-2026-12-02)
   - *Integration*: publication against PostgreSQL killed mid-transaction leaves neither the status nor the rows;
     retrieval after a fork returns the pinned version's assets
   - *Golden*: GS-LEAK-01
   - *Formal*: n/a
+- **Clarification (CUR-2026-12-02 b)**: a group plan's index rows are the pictures an activity shows (at the phase's position) and its guide at step -1 with usage `teacher`: the guide is in the index so that the audit and `rows_of` see it, and the query's
+  predicate (`usage = teaching`) is what keeps it from being returned; `mu-4` changes that predicate to "not an assessment". Evidence: `tests/property/curriculum/test_group_retrieval.py` (pt-step over published group plans with pictures, a trace of publishing,
+  forking and retiring checked against the audit) and the unit cases in `test_group_workflow.py`.
 - **Clarification (CUR-2026-11-28)**: the build's index rows are written by `PlanRepository.commit_publication(state, rows)`
   with `rows = index_rows(plan_id, version, content_hash, content)` of the version being published; the in-memory catalog
   makes the status and the rows one transaction (a hook between the two writes simulates the crash), and the index query's

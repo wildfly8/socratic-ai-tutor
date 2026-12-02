@@ -309,8 +309,10 @@ def test_commands_validate_what_they_carry() -> None:
     assert open_command(language=None).language is None
     with pytest.raises(ValueError, match="^an incident is opened at a UTC time$"):
         open_command(at=datetime(2027, 1, 1))
-    with pytest.raises(ValueError, match="^the channel is a Channel$"):
+    with pytest.raises(ValueError, match="^a guardian is told on a guardian's channel$"):
         MarkNotified("sms", T0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="^a guardian is told on a guardian's channel$"):
+        MarkNotified(Channel.TEACHER_CONSOLE, T0)  # the teacher's console is not a guardian's channel (SAF-D24)
     with pytest.raises(ValueError, match="^a failure reason is a short code$"):
         MarkNotifyFailed("", T0)
     with pytest.raises(ValueError, match="^a failure reason is a short code$"):

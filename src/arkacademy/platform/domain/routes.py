@@ -38,7 +38,7 @@ NO_THINKING_OFF = frozenset({"claude-opus-5-5"})
 
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+")
 _HASH = re.compile(r"[0-9a-f]{64}")
-_PURPOSES = ("lesson", "guardian-notice", "audio-review", "research", "vision")
+_PURPOSES = ("lesson", "guardian-notice", "audio-review", "research", "vision", "class-model")  # class-model: 004 FAM-D32 (PLT-2026-12-02)
 
 
 @dataclass(frozen=True)

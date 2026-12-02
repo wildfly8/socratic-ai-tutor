@@ -18,6 +18,7 @@ from arkacademy.family.domain.child_gate import (
     ChildGate,
     Consent,
     GrantConsent,
+    LeaseKind,
     PurgeGate,
     ReleaseLease,
     RequestDeletion,
@@ -129,6 +130,7 @@ class ConsentTrace(RuleBasedStateMachine):
         self.ghost_epoch = 0
         self.ghost_scopes: frozenset[str] = frozenset()
         self.ghost_disclosure: frozenset[str] = frozenset()
+        self.ghost_group = False  # the guardian's own choice, by the spec's text: only an argument that names it sets it (e)
         self.counter = 0
 
     def _run(self, command) -> None:
@@ -139,14 +141,19 @@ class ConsentTrace(RuleBasedStateMachine):
         assert (rejection is None) == wanted
         if rejection is not None:
             return
+        if isinstance(command, AcquireLease) and command.kind is LeaseKind.CLASS:  # (f)
+            assert self.ghost_status == "granted" and self.ghost_group, "a class lease without the guardian's group_session"
         if isinstance(command, (GrantConsent, UpdateConsent)):
             self.ghost_status, self.ghost_scopes, self.ghost_disclosure = "granted", command.scopes, command.disclosure
+            self.ghost_group = "group_session" in command.scopes
             self.ghost_epoch += 1
         elif isinstance(command, RevokeConsent):
             self.ghost_status, self.ghost_scopes, self.ghost_disclosure = "revoked", frozenset(), frozenset()
+            self.ghost_group = False
             self.ghost_epoch += 1
         elif isinstance(command, RequestDeletion):
             self.ghost_status, self.ghost_scopes, self.ghost_disclosure = "deleted", frozenset(), frozenset()
+            self.ghost_group = False
             self.ghost_epoch += 1
 
     @rule(scopes=scope_sets | scope_sets_with_core, disclosure=hash_sets, required=hash_sets, ref=st.sampled_from(REFS))
@@ -177,9 +184,27 @@ class ConsentTrace(RuleBasedStateMachine):
     def purge(self) -> None:
         self._run(PurgeGate())
 
-    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS), seconds=st.sampled_from([180, 720, 4000]))
-    def start(self, session, day, seconds) -> None:
-        self._run(AcquireLease(session, seconds, day))
+    @rule(disclosure=hash_sets)
+    def grant_core_alone(self, disclosure) -> None:
+        """A grant of `core` alone is never a class consent (FAM-I1 (e): the scope is never implied)."""
+        self._run(GrantConsent(frozenset({"core"}), REFS[0], disclosure, disclosure))
+
+    @rule(disclosure=hash_sets)
+    def update_to_core_alone(self, disclosure) -> None:
+        self._run(UpdateConsent(frozenset({"core"}), disclosure, disclosure))
+
+    @rule(disclosure=hash_sets)
+    def grant_with_the_class(self, disclosure) -> None:
+        self._run(GrantConsent(frozenset({"core", "group_session"}), REFS[0], disclosure, disclosure))
+
+    @rule(disclosure=hash_sets)
+    def update_with_the_class(self, disclosure) -> None:
+        self._run(UpdateConsent(frozenset({"core", "group_session"}), disclosure, disclosure))
+
+    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS), seconds=st.sampled_from([180, 720, 4000]),
+          kind=st.sampled_from(list(LeaseKind)))
+    def start(self, session, day, seconds, kind) -> None:
+        self._run(AcquireLease(session, seconds, day, kind))
 
     @rule(session=st.sampled_from(SESSIONS), used=st.sampled_from([0, 100, 900]))
     def close(self, session, used) -> None:
@@ -209,6 +234,12 @@ class ConsentTrace(RuleBasedStateMachine):
             assert (self.gate.scopes, self.gate.disclosure) == (self.ghost_scopes, self.ghost_disclosure)
         else:
             assert (self.gate.scopes, self.gate.disclosure, self.gate.vpc_ref) == (frozenset(), frozenset(), None)
+
+    @invariant()
+    def the_class_scope_is_only_what_the_guardian_chose(self) -> None:
+        assert ("group_session" in self.gate.scopes) == self.ghost_group
+        if self.ghost_group:
+            assert self.ghost_status == "granted" and "core" in self.gate.scopes
 
     @invariant()
     def deleted_is_final(self) -> None:

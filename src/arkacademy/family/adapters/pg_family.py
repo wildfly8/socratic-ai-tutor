@@ -38,10 +38,10 @@ from arkacademy.family.application.ports import (
     ReconsentRequest,
 )
 from arkacademy.family.contracts import Entitlement, Tx
-from arkacademy.family.domain.child_gate import ChildGate, Consent, Lease, LedgerDay
+from arkacademy.family.domain.child_gate import ChildGate, Consent, Lease, LeaseKind, LedgerDay
 from arkacademy.family.domain.household import ChildProfile, Guardian, Household
 from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from arkacademy.shared.scope import GuardianScope, LearnerScope, require_child_scope
 
 from . import codec
 from .locks import LockModeError, LockTimeout
@@ -94,6 +94,8 @@ class PgDatabase:
 
     def begin(self, lock_timeout_s: float | None = None, *, scope: LearnerScope | GuardianScope | None = None,
               role: str | None = None) -> PgTx:
+        if scope is not None:
+            require_child_scope(scope)  # an operator's or a class's scope reaches no row of this context (FAM-D31)
         with self._tx_lock:
             self._next_tx += 1
             tx_id = f"tx-{self._next_tx}"
@@ -150,6 +152,14 @@ class PgTx:
     @property
     def is_open(self) -> bool:
         return self._open
+
+    def use_scope(self, scope: LearnerScope) -> None:
+        """Moves the transaction to another child's scope: the database shows that child's rows and no other's; the row locks
+        already taken stay until the transaction ends (a class row that names several children, FAM-D29)."""
+        if not self._open:
+            raise RuntimeError("the transaction has ended")
+        name, value = scope_setting(scope)
+        self._db.run(self._connection.execute("SELECT set_config($1, $2, true)", name, value))
 
     # --- SQL, for this context's repositories and for the platform's own in the same transaction -------------------------
 
@@ -236,14 +246,15 @@ def _pg(tx: Tx) -> PgTx:
 # --- the gate ---------------------------------------------------------------------------------------------------------------
 
 _GATE_COLUMNS = ("child_id, consent, scopes, vpc_ref, disclosure, epoch, blocks, lease_session, lease_day, lease_reserved_s, "
-                 "lease_epoch, limit_setting_s")
+                 "lease_epoch, limit_setting_s, lease_kind, class_limit_setting_s")
 
 
 def _gate_values(gate: ChildGate) -> list[Any]:
     lease = gate.lease
     return [gate.child_id, gate.consent.value, sorted(gate.scopes), gate.vpc_ref, sorted(gate.disclosure), gate.epoch,
             sorted(gate.blocks), None if lease is None else lease.session_id, None if lease is None else lease.day,
-            None if lease is None else lease.reserved_s, None if lease is None else lease.consent_epoch, gate.limit_setting_s]
+            None if lease is None else lease.reserved_s, None if lease is None else lease.consent_epoch, gate.limit_setting_s,
+            None if lease is None else lease.kind.value, gate.class_limit_setting_s]
 
 
 class PgGateRows:
@@ -252,17 +263,19 @@ class PgGateRows:
 
     def _load(self, t: PgTx, row: asyncpg.Record) -> ChildGate:
         child_id = row["child_id"]
-        ledger = tuple(LedgerDay(r["day"], r["limit_s"], r["used_s"]) for r in t.fetch(
-            "SELECT day, limit_s, used_s FROM family.gate_ledger WHERE child_id = $1 ORDER BY day", child_id))
+        ledger = tuple(LedgerDay(r["day"], r["limit_s"], r["used_s"], r["class_limit_s"], r["class_used_s"]) for r in t.fetch(
+            "SELECT day, limit_s, used_s, class_limit_s, class_used_s FROM family.gate_ledger WHERE child_id = $1 ORDER BY day",
+            child_id))
         log = tuple(codec.decode_event(r["event_type"], r["version"], r["data"]) for r in t.fetch(
             "SELECT event_type, version, data FROM family.gate_log WHERE child_id = $1 ORDER BY seq", child_id))
         t.logged[child_id] = len(log)
         lease = None
         if row["lease_session"] is not None:
-            lease = Lease(row["lease_session"], row["lease_day"], row["lease_reserved_s"], row["lease_epoch"])
+            lease = Lease(row["lease_session"], row["lease_day"], row["lease_reserved_s"], row["lease_epoch"],
+                          LeaseKind(row["lease_kind"] or LeaseKind.LESSON.value))
         return ChildGate(child_id, Consent(row["consent"]), frozenset(row["scopes"]), row["vpc_ref"],
                          frozenset(row["disclosure"]), row["epoch"], frozenset(row["blocks"]), lease, ledger,
-                         row["limit_setting_s"], log)
+                         row["limit_setting_s"], row["class_limit_setting_s"], log)
 
     def _read(self, tx: Tx, child_id: str, mode: str) -> ChildGate | None:
         t = _pg(tx)
@@ -276,7 +289,7 @@ class PgGateRows:
 
     def create(self, tx: Tx, gate: ChildGate) -> bool:
         t = _pg(tx)
-        placeholders = ", ".join(f"${n}" for n in range(1, 13))
+        placeholders = ", ".join(f"${n}" for n in range(1, 15))
         inserted = t.fetchval(f"INSERT INTO family.child_gate ({_GATE_COLUMNS}) VALUES ({placeholders}) "
                               "ON CONFLICT (child_id) DO NOTHING RETURNING child_id", *_gate_values(gate))
         if inserted is None:
@@ -298,15 +311,16 @@ class PgGateRows:
             raise LockModeError("a gate row is written under FOR UPDATE")
         t.execute("UPDATE family.child_gate SET consent = $2, scopes = $3, vpc_ref = $4, disclosure = $5, epoch = $6, "
                   "blocks = $7, lease_session = $8, lease_day = $9, lease_reserved_s = $10, lease_epoch = $11, "
-                  "limit_setting_s = $12 WHERE child_id = $1", *_gate_values(gate))
+                  "limit_setting_s = $12, lease_kind = $13, class_limit_setting_s = $14 WHERE child_id = $1", *_gate_values(gate))
         self._store_parts(t, gate)
 
     @staticmethod
     def _store_parts(t: PgTx, gate: ChildGate) -> None:
         t.execute("DELETE FROM family.gate_ledger WHERE child_id = $1", gate.child_id)
         for entry in gate.ledger:
-            t.execute("INSERT INTO family.gate_ledger (child_id, day, limit_s, used_s) VALUES ($1, $2, $3, $4)",
-                      gate.child_id, entry.day, entry.limit_s, entry.used_s)
+            t.execute("INSERT INTO family.gate_ledger (child_id, day, limit_s, used_s, class_limit_s, class_used_s) "
+                      "VALUES ($1, $2, $3, $4, $5, $6)",
+                      gate.child_id, entry.day, entry.limit_s, entry.used_s, entry.class_limit_s, entry.class_used_s)
         stored = t.logged.get(gate.child_id, 0)
         for seq, event in enumerate(gate.log[stored:], start=stored):  # the log only ever grows (append-only)
             event_type, version, data = codec.encode_event(event)

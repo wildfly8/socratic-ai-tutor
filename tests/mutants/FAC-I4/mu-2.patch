@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/evolve.py
++++ b/src/arkacademy/facilitation/domain/evolve.py
+@@ -173,7 +173,7 @@
+     clears = s.plan.phases[cursor].kind is PhaseKind.ACTIVITY  # an activity lifts every release (FAC-I2 (d))
+ 
+     def enter(r: Room) -> Room:
+-        fresh = replace(r, intro_due=True, script_pos=0, directed=None)
++        fresh = replace(r, intro_due=True, script_pos=0, directed=None, ladder=None, drift={})
+         return replace(fresh, ledger={p: _lift(x) for p, x in fresh.ledger.items()}) if clears else fresh
+ 
+     return replace(_each_room(s, enter), cursor=cursor, phase_start=at)

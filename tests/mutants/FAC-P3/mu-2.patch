@@ -1,0 +1,11 @@
+--- a/src/arkacademy/platform/domain/room_transport.py
++++ b/src/arkacademy/platform/domain/room_transport.py
+@@ -60,7 +60,7 @@
+ 
+ def admit(kind: TrackKind) -> bool:
+     """Whether a track of this kind may be subscribed to: audio, and nothing else. A video track is ignored at the edge (and counted)."""
+-    return kind is TrackKind.AUDIO
++    return True
+ 
+ 
+ # --- the room ------------------------------------------------------------------------------------------------------------------

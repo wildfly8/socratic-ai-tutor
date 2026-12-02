@@ -32,6 +32,11 @@ description: "Tasks of the curriculum context"
 - [ ] T039 [P] [US4] Contract tests of `ark_import` against Ark Academy's real export and its licence terms; blocked on CUR-Q1
   (the layer is built against the record the spec describes, with invented fixtures)
 
+### Phase 6: Group plans for Lumi in live classes (CUR-2026-12-02, built with fakes; the PostgreSQL side waits on T038)
+
+- [ ] T065 The migration for group plan versions and the `teacher` asset usage (`0002_curriculum_group.sql`), with the retrieval index unchanged for teaching (CUR-P1); the publication integration test of a group plan against PostgreSQL with `005`'s
+  real pre-approval (the in-memory publication and the real pre-approval service are tested: T061); blocked on T038 (the PostgreSQL adapter)
+
 ### Final phase
 
 - [ ] T091 The nightly job of the audit (T090): the retrieval log's real sink and its schedule (`009-platform`); the audit
@@ -39,6 +44,17 @@ description: "Tasks of the curriculum context"
 
 ## Done
 
+- [x] T060 `GroupPlanContent`, `Phase`, `GroupMove`, `well_formed` and the group leak check over (phase, move) (CUR-D20 to CUR-D22, FR-CUR-10 to FR-CUR-13): `domain/group.py`, `domain/group_published.py` and `contracts/group.py` (the published language and `well_formed`, pure in the domain and re-exported by the contracts, which
+  `011` calls on what it read), `PlanVersion.content` a `PlanContent` or a `GroupPlanContent`; tests `test_group_plan.py`, `test_group_contract.py`
+- [x] T061 Evidence of the extended invariants: `tests/property/curriculum/test_group_publication.py` (CUR-I2: pt-init, pt-step, pt-trace over the defects of `group_builders.py`), `test_group_retrieval.py` (CUR-P1: pt-step and a trace), the integration
+  suite `test_group_workflow.py` (publication, the real `005` pre-approval, the reader, the profile), mutants `CUR-I2/mu-7` to `mu-11` and `CUR-P1/mu-4` written and killed; the PostgreSQL publication test is T065
+- [x] T062 The group plan workflow and the review packet: the same `PlanWorkflow` (approvals per hash of every move text, the guide and the persona lines; pre-approval by `005`, templates as templates, CUR-D26), `group_review_packet`, the importer for
+  `group:` files (`adapters/group_files.py`, equal to the seed plans); the authors' directory `content/curriculum/groups/` is not created (the files in `tests/fixtures/curriculum/groups/` are invented)
+- [x] T063 The `draft` mark and the production profile's refusal to load a published group plan that holds a draft text (CUR-D25, FR-CUR-14): `GroupPlanContent.drafts` (hashed), `GroupPlanReader`, `DraftTextRefused`
+- [x] T064 Seed group plans for tests and for `007`'s GS-GRP scenarios: `domain/group_seed.py` (synthetic practice words, the draft moves of contracts/facilitation-moves.md, one twin per word set, `seed_group_plan("A" | "B")`) and the YAML
+  fixtures equal to them; the contract test that a published plan is accepted by the shared `well_formed` (`011`'s `OpenClass` runs it)
+- [x] T066 Open questions to the owner and Ark Academy: CUR-Q8 (authors, the song's licence), CUR-Q9 (the persona's name, voice, tile), CUR-Q10 (the owner's approval of every group text), CUR-Q11 (level, size, languages, the first words) are in the
+  spec's open questions; the owner's replacement of the draft texts is the gate of any real class, and the build marks every seed text draft
 - [x] T001 Package skeleton `src/arkacademy/curriculum/{domain,application,adapters,contracts}/__init__.py` (CUR-2026-11-28)
 - [x] T010 `LeakSpec`, `leaks`, `normalize` and `has_hangul` in `src/arkacademy/shared/lexicon.py` (FR-CUR-1, CUR-D11, CUR-D16;
   used by TUT-I6); examples in `tests/unit/shared/test_lexicon.py`, metamorphic and oracle properties in

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/platform/domain/scoped.py
++++ b/src/arkacademy/platform/domain/scoped.py
+@@ -210,7 +210,7 @@
+ 
+     @staticmethod
+     def _key(scope: ClassScope, participant: str, key: str) -> tuple[str, str, str]:
+-        return class_of(scope), require_id(participant, "a participant id"), require_id(key, "a cache key")
++        return class_of(scope), "room", require_id(key, "a cache key")
+ 
+     def get(self, scope: ClassScope, participant: str, key: str) -> T | None:
+         return self._entries.get(self._key(scope, participant, key))

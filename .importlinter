@@ -22,6 +22,7 @@ containers =
     arkacademy.outcomes
     arkacademy.platform
     arkacademy.vision
+    arkacademy.facilitation
 
 [importlinter:contract:contexts]
 name = contexts reach each other only through their contracts packages
@@ -37,6 +38,7 @@ modules =
     arkacademy.outcomes
     arkacademy.platform
     arkacademy.vision
+    arkacademy.facilitation
 ignore_imports =
     arkacademy.** -> arkacademy.*.contracts
     arkacademy.** -> arkacademy.*.contracts.**

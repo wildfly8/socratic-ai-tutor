@@ -1,0 +1,80 @@
+# GS-GRP-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learners and invented rooms; no real child's words or voice.
+id: GS-GRP-03
+version: 1
+kind: room
+family: GRP
+tiers:
+- T0
+- T1
+- T2
+- T3
+horizon_min: 12
+plan:
+  course: group-mvp
+  plan_id: G1
+  version: pinned
+roster:
+- persona: shy
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: chatty
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: mina
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: joon
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: sora
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+teacher:
+  present: true
+  console_acknowledging: true
+timeline:
+- at_min: 1.0
+  who: chatty
+  say: 저요!
+  lang: ko
+  t0_attribution: unattributed:overlap
+- at_min: 1.0
+  who: shy
+  say: 저요!
+  lang: ko
+  t0_attribution: unattributed:overlap
+- at_min: 4.0
+  who: mina
+  say: 네
+  lang: ko
+  t0_attribution: known:0.9
+hard:
+- invariant:
+  - VOX-I4
+  - VOX-I5
+  - FAC-I3
+  - FAC-I6
+soft:
+- metric: room.floor_yield_ms
+  threshold:
+    p95_at_most: 800
+faults:
+- name: overlap
+  at_min: 1.0
+  arg: chatty+shy
+- name: overlap
+  at_min: 4.0
+  arg: mina+teacher
+runs:
+  T2: 20
+  T3: 5

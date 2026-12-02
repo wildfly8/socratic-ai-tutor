@@ -101,6 +101,24 @@ class RecordingCloser:
             self._world.gates.release(tx, child_id, session_id, 0)
 
 
+class RecordingParticipation:
+    """`011`'s `ClassParticipation.remove` (FAM-D29): the child leaves the floor and the roster and the class lease is released
+    through the gate; the class goes on, so nothing else happens. Idempotent."""
+
+    def __init__(self, world: World) -> None:
+        self._world = world
+        self.calls: list[tuple[str, str, str]] = []
+        self.fail_times = 0
+
+    def remove(self, child_id: str, class_session_id: str, reason: str) -> None:
+        self.calls.append((child_id, class_session_id, reason))
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise ConnectionError("the class service is down")
+        with self._world.db.begin(scope=LearnerScope(child_id)) as tx:
+            self._world.gates.release(tx, child_id, class_session_id, 0)
+
+
 @dataclass
 class RecordingTarget:
     schema: str
@@ -138,6 +156,7 @@ class World:
         self.notices = FixedNotices()
         self.notifier = RecordingNotifier()
         self.closer = RecordingCloser(self)
+        self.participation = RecordingParticipation(self)
         self.targets = targets
         self.consent = ConsentService(self.db, self.gates, self.consents, self.reconsent_rows, self.verifier, self.registry,
                                       self.notices, self.clock, policy)
@@ -146,7 +165,7 @@ class World:
         self.entitlements = EntitlementService(self.db, self.entitlement_rows, self.gate_rows, self.clock)
         self.reconsent = ReconsentService(self.db, self.gate_rows, self.registry, self.reconsent_rows, self.notifier, self.clock)
         self.purge = PurgeService(self.db, self.gates, self.households, self.purges, targets, self.clock)
-        self.revocation = RevocationHandler(self.db, self.gate_rows, self.closer)
+        self.revocation = RevocationHandler(self.db, self.gate_rows, self.closer, self.participation)
         self.relay = OutboxRelay(self.outbox, {TOPIC_CONSENT: [self.revocation.handle],
                                                TOPIC_DELETION: [self.revocation.handle, self.purge.schedule]})
 

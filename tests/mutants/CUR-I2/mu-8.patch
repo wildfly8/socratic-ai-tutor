@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/group.py
++++ b/src/arkacademy/curriculum/domain/group.py
+@@ -412,7 +412,7 @@
+                 if "word" in slots:
+                     if not phase.items:
+                         found.append(Problem("word_slot_without_item", where))
+-                    elif any(ref in hidden for ref in phase.items):
++                    elif False:  # MUTANT: the slot of a concealed item is not resolved
+                         found.append(Problem("word_slot_concealed", where))
+                 bare = text.replace("{word}", " ").replace("{nickname}", " ").replace("{own}", " ")
+                 if _says(content, bare, hidden):

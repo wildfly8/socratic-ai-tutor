@@ -51,6 +51,13 @@ class SafeResponseSource(Protocol):
     def safe_response(self, language: str, category: EscalationCategory | None = None) -> PreapprovedLine | None: ...
 
 
+class GroupSafeResponseSource(Protocol):
+    """The group safe-response script of a language with its `Preapproved` verdict (SAF-D27, contracts/group-scripts.md); `None` until a
+    person has approved it: the facilitator then hands back in silence and the teacher is alerted (fail closed)."""
+
+    def group_safe_response(self, script_id: str, language: str) -> PreapprovedLine | None: ...
+
+
 class VerdictPurge(Protocol):
     """Remove the input verdicts a deleted child's session events refer to (`004-family` FAM-P1)."""
 
@@ -58,6 +65,6 @@ class VerdictPurge(Protocol):
 
 
 __all__ = [
-    "ApprovalRef", "Preapproval", "PreapprovalRefusal", "PreapprovalRefused", "PreapprovedLine", "SafeResponseSource",
-    "VerdictPurge",
+    "ApprovalRef", "GroupSafeResponseSource", "Preapproval", "PreapprovalRefusal", "PreapprovalRefused", "PreapprovedLine",
+    "SafeResponseSource", "VerdictPurge",
 ]

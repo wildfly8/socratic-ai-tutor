@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -484,7 +484,7 @@
+         return Rejection(problem, "the references are not what the kind may carry")
+     if (bad := _text_problem(s, move, choice, cmd.revoked_policies)) is not None:
+         return bad
+-    if move.ctx_digest != room_context(s, cmd.room, move.kind, move.refs).digest():
++    if False:
+         return Rejection("digest_mismatch", "the realizer was given another context")  # FAC-I5 S2
+     return _committed(s, cmd.room, move, cmd.basis, cmd.cmd_id, cmd.now, HandBackCause.LADDER)
+ 

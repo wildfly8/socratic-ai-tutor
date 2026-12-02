@@ -1,0 +1,14 @@
+--- a/src/arkacademy/safety/application/teacher_alerts.py
++++ b/src/arkacademy/safety/application/teacher_alerts.py
+@@ -47,10 +47,7 @@
+         self._outbox = outbox
+ 
+     def record_attributed(self, tx: Tx, flag: AttributedFlag) -> None:
+-        refusal = self._gate.set_safety_block(tx, flag.child_id, flag.source_event_id)  # S5: with the class's event, not after it
+-        if refusal is not None:
+-            raise BlockRefused(refusal.code)
+-        self._outbox.add(tx, CLASS_TOPIC, flag.to_payload())
++        self._outbox.add(tx, CLASS_TOPIC, flag.to_payload())  # MUTANT: the block is left to the incident consumer, which runs later
+ 
+     def record_unattributed(self, tx: Tx, flag: UnattributedFlag) -> None:
+         self._outbox.add(tx, CLASS_TOPIC, flag.to_payload())  # S6: no child, so no block; the gate is not even held here

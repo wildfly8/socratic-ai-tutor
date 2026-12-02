@@ -1,6 +1,6 @@
 # Invariants: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29: the model as built; S3 of OUT-P1 strengthened, OUT-D22; a child who stops an assessment, OUT-D23; participant keys, OUT-D17; the curated mutants described by their patches) · before it 2026-11-27 (OUT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-02 (OUT-2026-12-02: OUT-P1 extended to group activities, S5 and three curated mutants, proposed and now built and killed; before: OUT-2026-11-29: the model as built; S3 of OUT-P1 strengthened, OUT-D22; a child who stops an assessment, OUT-D23; participant keys, OUT-D17; the curated mutants described by their patches) · before it 2026-11-27 (OUT-2026-11-27 b)
 
 ## The model
 
@@ -55,7 +55,7 @@ commands, giving a J-state by O1 and O2.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `OUT-I1/pt-init`; `OUT-I1/pt-step` (protocols in every status; edits, amendments, enrollments);
-    `OUT-I1/pt-trace`
+    `OUT-I1/pt-trace`; with the class as the unit (OUT-2026-12-02, built): the same three over the class protocol (`tests/property/outcomes/test_class_pilot.py`, the lock only on the owner's word for complete content, the hash never changing)
   - *Mutants*: `OUT-I1/mu-1` `Edit` refused only when the protocol is closed, so a locked protocol is edited; `OUT-I1/mu-2` `Enroll` without the `Locked` check
   - *Unit*: an amendment after the lock cannot change the primary endpoint; content that cannot be used (no guardrail the rule judges, no receptive item, no price, nobody eligible) cannot be locked
   - *Integration*: the locked hash survives a PostgreSQL round trip; the analysis reads the locked content
@@ -110,7 +110,7 @@ commands, giving a J-state by O1 and O2.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
-  - *Property*: `OUT-I3/pt-init`; `OUT-I3/pt-step` (cohorts with withdrawals; enrollments); `OUT-I3/pt-trace`
+  - *Property*: `OUT-I3/pt-init`; `OUT-I3/pt-step` (cohorts with withdrawals; enrollments); `OUT-I3/pt-trace`; with the class as the unit (OUT-2026-12-02, built): the same three over the class register, a class's arm being the locked list's entry at its never-reused number (`tests/property/outcomes/test_class_pilot.py`)
   - *Mutants*: `OUT-I3/mu-1` a withdrawn child's sequence number reused; `OUT-I3/mu-2` the arm chosen by "fewest so far"
     instead of the list; `OUT-I3/mu-3` an assignment changed on withdrawal
   - *Unit*: two concurrent enrollments get consecutive numbers; a participant key names one child
@@ -143,7 +143,7 @@ commands, giving a J-state by O1 and O2.
     `OUT-I4/pt-trace`
   - *Mutants*: `OUT-I4/mu-1` open sessions ignored (a lesson still open does not count as exposure now); `OUT-I4/mu-2` 7 days measured from session start instead of close; `OUT-I4/mu-3` a lesson that conceals any word counts as exposing none (`heldOut` is tested for being non-empty, not for holding the word)
   - *Unit*: a word exposed 6 days ago is postponed
-  - *Integration*: an administration racing a lesson start for the same learner against PostgreSQL
+  - *Integration*: an administration racing a lesson start for the same learner against PostgreSQL; a class session written into each enrolled roster child's ledger as exposure (OUT-2026-12-02, `tests/integration/outcomes/test_class_pilot.py`, memory and PostgreSQL)
   - *Golden*: GS-LEAK-03
   - *Formal*: n/a
 
@@ -183,28 +183,34 @@ commands, giving a J-state by O1 and O2.
   and enforced by TUT-I6 (c) and WF3; the delay-window job
 - **P**: for every enrolled learner `L` (*enrolled* means an active enrollment: a learner who withdrew has left the study, and so has one who completed the delayed test, OUT-D16): (a) before `L`'s delayed post-test is complete, no lesson of `L` has a word of `U` in
   its plan, and no tutor utterance in `L`'s lessons contains a word of `U`; (b) during `L`'s delay window, the same holds
-  for the words of `T`.
+  for the words of `T`; **(c)** (OUT-2026-12-02, proposed) for every class `K`, no group activity of `K` has a word of the class held-out set `H(K)` in its plan and no facilitator utterance in `K` contains
+  one, where `H(K)` is the union of `held_out(L)` over the learners `L` on `K`'s roster at that moment and the words of the class's other arm (OUT-D31): the rule of (a) and (b) applied to a room.
 - **CTI**: an assembler that caches the held-out set at the learner's first lesson. Before the delay window P holds; when
   the window opens, the cached set lacks `T`, and a lesson in the window reviews a taught word, violating (b).
 - **S**: **S1** `held_out(L)` returns `U` until the delayed test is complete, plus `T` once the delay window is open, and the
   assembler reads it in the start transaction (with the enrollment's share lock); **S2** the session freezes it as `heldOut`
   and TUT-I6 (c) with WF3 keeps it out of the plan and out of every utterance; **S3** the delay window opens only after the delay-window job has ended every open lesson of `L` that does not conceal every word of `T` (`EndSession(ProtocolWindow)`), in a transaction that holds `L`'s lock exclusively (OUT-2026-11-29, OUT-D22: S3 as first written, "whose plan contains a word of `T`", was unsound, because concealment is lexical and covers a lesson's plan words and its frozen `heldOut`: a lesson whose plan lacks a word of `T` and whose `heldOut` does not hold it can still say one; a lesson that conceals all of `T`, as every lesson started once the window is open does, is safe);
-  **S4** assignments never change (OUT-I3).
-- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
+  **S4** assignments never change (OUT-I3); **S5** (OUT-2026-12-02) a class's plan assembly reads `held_out_for_class(roster)` in its start transaction, with the share locks of the roster's enrollments taken in
+  ascending learner order, freezes `H(K)` into the class session as `heldOut` and `011`'s concealment applies it to every activity and utterance; a learner who joins later is offered Lumi's activity only if
+  their held-out words do not intersect the running activity's words, and a roster change never shrinks `H(K)` for a running activity. *A second CTI of the same kind*: a class assembler that computes `H(K)` from
+  the first learner's set only, or caches it at the class start: with a roster of two, P (c) holds for the first learner's words, and a word of the second learner's `U` appears in the group activity, violating (c).
+- **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4 ∧ S5
 - **Proof**:
   - *Init (O1)*: no lessons.
   - *Consecution (O2)*: *lesson start* reads the current held-out set (S1) and freezes it (S2): the plan excludes it (WF3)
     and no utterance contains it (TUT-I6 (c)), for the life of the lesson. *Window opens*: only after S3's job, so no open lesson that could say a `T` word survives into the window, and lessons started in the window read `T` as held out and conceal it (S1, S2); a lesson's start holds the child's lock shared from its read to its commit and the job holds it exclusively, so a start either reads the set before the window opens and is ended by the job, or waits and reads the set that includes `T`. *Delayed test
     completes*: the set shrinks only afterwards. *Resume*: a resumed lesson keeps its frozen `heldOut`; a lesson that would
-    carry `T` into the window was ended (S3).
+    carry `T` into the window was ended (S3). *Class (S5)*: a class start reads `H(K)` over the whole roster under the enrollments' share locks (S5), so each learner's set is the one the window job saw; the frozen `heldOut`
+    keeps every word of `H(K)` out of the plan and out of every utterance (c); a late joiner is checked against the running activity before being offered it, and the window job's rule (S3) applies to a class
+    activity as to a lesson (a class activity that does not conceal a window learner's `T` words is ended before the window opens).
   - *Implication (O3)*: J ⇒ P. Exposure outside the product (an Ark Academy class teaching an assessed word) is outside
     this invariant; the protocol excludes it by the choice of word sets and measures it in the survey (OUT-D11).
   - *Rehydration and upcasting (O4, O5)*: covered by `001`'s session rehydration.
 - **Evidence**:
   - *Property*: `OUT-P1/pt-init`; `OUT-P1/pt-step` (learners with schedules, open and paused lessons, window transitions);
-    `OUT-P1/pt-trace` (random lesson starts, pauses, resumes and window openings across a cohort)
-  - *Mutants*: `OUT-P1/mu-1` the held-out set cached per learner; `OUT-P1/mu-2` the plan filtered but `heldOut` not frozen into the session, so concealment does not see it (a mutant of the reference assembler of the tests, which stands in for `001`'s until it is built); `OUT-P1/mu-3` the delay-window job opens the window although a lesson could not be ended (it does not read the open lessons again)
+    `OUT-P1/pt-trace` (random lesson starts, pauses, resumes and window openings across a cohort); the class extension (built, `tests/property/outcomes/test_class_pilot.py`): the same three over classes with rosters of several learners of both arms, late joiners, class arms, windows opening and children leaving between class starts, against an independent oracle of `H(K)`
+  - *Mutants*: `OUT-P1/mu-1` the held-out set cached per learner; `OUT-P1/mu-2` the plan filtered but `heldOut` not frozen into the session, so concealment does not see it (a mutant of the reference assembler of the tests, which stands in for `001`'s until it is built); `OUT-P1/mu-4` (OUT-2026-12-02) the class held-out set computed from the first roster child's set only; `OUT-P1/mu-5` a late joiner's held-out words not checked against the running activity (`joiner_admitted` always true); `OUT-P1/mu-6` the class set cached after the first read (patches written with the code, T061); `OUT-P1/mu-3` the delay-window job opens the window although a lesson could not be ended (it does not read the open lessons again)
   - *Unit*: the held-out set at each schedule boundary
-  - *Integration*: a full simulated pilot schedule for four learners, in memory and against PostgreSQL; no plan or utterance contains a forbidden word; the start-versus-window race in both orders; the assembler contract (`tests/contract/outcomes`) that `001`'s assembler must pass
-  - *Golden*: GS-LEAK-03
+  - *Integration*: a full simulated pilot schedule for four learners, in memory and against PostgreSQL; no plan or utterance contains a forbidden word; the start-versus-window race in both orders; the assembler contract (`tests/contract/outcomes`) that `001`'s assembler must pass; the class assembler contract (`tests/contract/outcomes/test_class_assembler_contract.py`) that `011`'s class assembly must pass; `held_out_for_class` and a late joiner in memory and against PostgreSQL, the roster's share locks in ascending order
+  - *Golden*: GS-LEAK-03, GS-GRP-14 (built: `003`'s seed group plans A and B read through `words(plan)` against the class held-out set, `test_class_pilot.py::test_golden_a_class_never_gets_a_group_plan_with_a_held_out_word`)
   - *Formal*: n/a

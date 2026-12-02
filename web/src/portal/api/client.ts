@@ -18,6 +18,7 @@ import {
   decodeDeletionRequested,
   decodeLessonStarted,
   decodeLessonStopped,
+  decodeClassLimitSet,
   decodeLimitSet,
   decodeMe,
   decodeNothing,
@@ -183,6 +184,10 @@ export class PortalApi implements PortalPorts {
 
   setLimit(id: string, minutes: number): Promise<{ minutes: number; applies_from: string }> {
     return this.call('PUT', this.at(id, '/limit'), decodeLimitSet, { minutes });
+  }
+
+  setClassLimit(id: string, minutes: number): Promise<{ minutes: number; applies_from: string }> {
+    return this.call('PUT', this.at(id, '/class-limit'), decodeClassLimitSet, { minutes });
   }
 
   async startLesson(id: string): Promise<{ budget_minutes: number }> {

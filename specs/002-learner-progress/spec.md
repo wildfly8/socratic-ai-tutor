@@ -38,6 +38,7 @@
 | `001-tutoring` | Downstream, conformist to the session events (evidence); supplier of the due-review query | `001` contracts/session-events.md (`tutoring.evidence`, `tutoring.lifecycle`); `progress.contracts.ProgressPort` (`DueReviews` is its other name) |
 | `003-curriculum` | Conformist to `ItemRef` (progress is kept per item, across item versions); reads the words' labels for the guardian's text; converts its `ProgressView` into the one `next_plan` takes (LRN-D12) | `curriculum.contracts.ItemRef`, `curriculum.contracts.WordLabels`, `curriculum.contracts.ProgressView` |
 | `004-family` | Customer of the child gate (every evidence write takes its share lock, FAM-P1); conformist to `ChildId`; a manifest of the deletion job (`PurgeTarget`) | `family.contracts.ChildGate`, `GateToken`, `PurgeTarget`, `family.deletion` |
+| `011-facilitation` | Downstream, conformist (proposed, FAC-2026-12-02) to the group-practice events: evidence of a child's words in a live class, only for a `Known` attribution at or above the threshold, never independent recall, so it cannot count toward mastery (LRN-I2 unchanged); nothing is consumed until `002` amends (FAC-D16, FAC-Q13) | `011`'s [contracts/class-events.md](../011-facilitation/contracts/class-events.md) (topic `facilitation.practice`) |
 | `009-platform` | Customer of the outbox relay, database, telemetry and deploy | `platform.outbox`, `platform.db` |
 
 ## 3. Current model (as of 2026-11-29)

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -206,7 +206,7 @@
+     p = s.plan.params
+     if cmd.now >= s.started_at + _secs(p.budget_s):
+         return (ClassEnded(cmd.cmd_id, cmd.now, EndReason.TIME_BUDGET),)
+-    if s.status is ClassStatus.RUNNING and cmd.now >= s.started_at + _secs(p.budget_s - p.wrap_up_reserve_s):
++    if False:
+         events: list[Event] = [ClosingEntered(cmd.cmd_id, cmd.now)]
+         for room in sorted(r for r, x in s.rooms.items() if x.kind == "breakout"):  # a breakout does not outlive the class's reserve
+             events.extend(clear_floor(s, room, cmd.cmd_id, cmd.now, YieldCause.MOVED))

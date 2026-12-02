@@ -1,0 +1,10 @@
+--- a/src/arkacademy/platform/domain/class_prompt.py
++++ b/src/arkacademy/platform/domain/class_prompt.py
+@@ -152,7 +152,6 @@
+         if not isinstance(scope, ClassScope):
+             raise ValueError("a group prompt is built under a ClassScope")
+         given = [plan, state, *spoken] + ([invited] if invited is not None else [])
+-        require_class_scope(scope, *given)
+         if not isinstance(plan.value, PlanContent) or not isinstance(state.value, FloorState):
+             raise ValueError("a group prompt takes the plan's content and the room's floor state")
+         lines = tuple(line.value for line in spoken)[-MAX_SPOKEN:]

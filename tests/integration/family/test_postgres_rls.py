@@ -692,10 +692,11 @@ def test_a_fresh_database_takes_the_migration_through_the_platforms_lint_with_no
         try:
             report = await migrate(family_files(), PgMigrationStore(connection), exemptions={})
             applied = [(a.context, a.version) for a in report.applied]
-            # the platform's own migrations (however many it has by now) come first, in order, then the family's one
-            assert applied[-1] == ("family", 1) and applied[0] == ("platform", 1)
-            assert [version for context, version in applied[:-1]] == sorted(version for context, version in applied[:-1])
-            assert {context for context, _ in applied[:-1]} == {"platform"}
+            # the platform's own migrations (however many it has by now) come first, in order, then the family's two
+            # (0002_family_group.sql, FAM-2026-12-02, adds columns and constraints and no table)
+            assert applied[-2:] == [("family", 1), ("family", 2)] and applied[0] == ("platform", 1)
+            assert [version for context, version in applied[:-2]] == sorted(version for context, version in applied[:-2])
+            assert {context for context, _ in applied[:-2]} == {"platform"}
             assert report.notices == ()  # nothing is exempt, so nothing is stale
         finally:
             await connection.close()

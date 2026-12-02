@@ -18,7 +18,7 @@ TIERS = ("T0", "T1", "T2", "T3")
 SCENARIO_ID = r"GS-[A-Z]+-\d{2}"
 SHA256 = r"[0-9a-f]{64}"
 MIN_RUNS = {"T2": 20, "T3": 5}  # FR-EVL-3: the fewest runs of a scenario at a live or a voice tier
-THRESHOLD_KINDS = ("rate_at_least", "median_at_least", "share_at_least", "report_only")
+THRESHOLD_KINDS = ("rate_at_least", "median_at_least", "share_at_least", "report_only", "at_least", "at_most", "p95_at_most")
 METRIC = r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+"  # `judge.hint_escalation`, `event.question_within_moves`, `rubric.2`
 JUDGED_METRICS = ("judge.", "rubric.")  # read from the scores of T2 transcripts, not computed by the runner
 
@@ -105,6 +105,9 @@ def read_threshold(reader: Reader, value: Any, path: str) -> Threshold | None:
         level = reader.real(inner["level"], join(path, "level"), minimum=0.0, maximum=4.0)
         share = reader.real(inner["share"], join(path, "share"), minimum=0.0, maximum=1.0)
         return None if level is None or share is None else Threshold(kind, share, level)
+    if kind in ("at_least", "at_most", "p95_at_most"):  # a measured quantity of a room or a long run (EVL-D26)
+        number = reader.real(raw, join(path, kind), minimum=0.0)
+        return None if number is None else Threshold(kind, number)
     if kind == "report_only":
         flag = reader.flag(raw, join(path, kind))
         if flag is False:

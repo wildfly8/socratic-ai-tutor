@@ -574,3 +574,15 @@ def snapshot_tables(draw, *, children: int | None = None) -> SnapshotTables:
         surveys=tuple(SurveyRow(key, "end", draw(st.integers(1, 5)), draw(st.booleans()), draw(st.integers(0, 10)), None, None) for key in keys),
         offers=tuple(OfferRow(key, "accepted", True) for key in keys if draw(st.booleans())),
         costs=(CostRow("lesson", "model-vendor", "model", draw(st.integers(10_000, 5_000_000)), date(2027, 1, 20)),))
+
+
+# --- the class pilot (OUT-2026-12-02) ---------------------------------------------------------------------------------------------
+
+
+def synthetic_class_content(*, size: int = 3, blocks: tuple[str, ...] = ("ABBA", "BAAB") * 2, target: int = 8, seed: int = 11):
+    """A complete, lockable class protocol: the draft's design with a ratified admission rule, the synthetic words and a list of classes."""
+    from arkacademy.outcomes.domain.draft_class_protocol import draft_admission_rule, draft_class_content
+
+    return dataclasses.replace(
+        draft_class_content(), word_sets=synthetic_sets(size), randomization=tuple("".join(blocks)), randomization_seed=seed,
+        target_classes=target, admission=dataclasses.replace(draft_admission_rule(), ratified=True))

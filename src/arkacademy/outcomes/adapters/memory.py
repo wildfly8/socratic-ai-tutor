@@ -17,8 +17,15 @@ from typing import Any
 
 from arkacademy.curriculum.contracts import ItemRef
 from arkacademy.family.contracts import Tx
-from arkacademy.outcomes.application.held_out import held_out_refs
-from arkacademy.outcomes.application.ports import PILOT_PROTOCOL_ID, check_scope, protocol_stream
+from arkacademy.outcomes.application.held_out import class_held_out_refs, held_out_refs
+from arkacademy.outcomes.application.ports import (
+    CLASS_PROTOCOL_ID,
+    PILOT_PROTOCOL_ID,
+    check_scope,
+    class_protocol_stream,
+    protocol_stream,
+)
+from arkacademy.outcomes.domain import class_protocol as CP
 from arkacademy.outcomes.domain import enrollment as E
 from arkacademy.outcomes.domain import protocol as P
 from arkacademy.outcomes.domain.exposure import ExposureLedger
@@ -157,14 +164,23 @@ class InMemoryHeldOut:
     """`outcomes.contracts.HeldOutPort` over the in-memory store, synchronously, for the fakes of `001`'s lesson assembler: it reads the
     committed enrollment every time and caches nothing. `tx` is accepted and ignored: an in-memory read has no lock to take."""
 
-    def __init__(self, store: InMemoryOutcomesStore, protocol_id: str = PILOT_PROTOCOL_ID) -> None:
-        self._store, self._protocol_id = store, protocol_id
+    def __init__(self, store: InMemoryOutcomesStore, protocol_id: str = PILOT_PROTOCOL_ID,
+                 class_protocol_id: str = CLASS_PROTOCOL_ID) -> None:
+        self._store, self._protocol_id, self._class_protocol_id = store, protocol_id, class_protocol_id
 
-    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]:
-        protocol = P.fold(self._store.peek(protocol_stream(self._protocol_id)))
+    def _enrollment(self, learner_id: str) -> E.Enrollment | None:
         for stream in sorted(name for name in self._store.logs if name.startswith("register:")):
             register = E.fold(self._store.peek(stream))
             enrollment = None if register is None else register.of(learner_id)
             if enrollment is not None:
-                return held_out_refs(protocol, enrollment)
-        return frozenset()
+                return enrollment
+        return None
+
+    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]:
+        protocol = P.fold(self._store.peek(protocol_stream(self._protocol_id)))
+        return held_out_refs(protocol, self._enrollment(learner_id))
+
+    def held_out_for_class(self, roster: Sequence[str], arm: str | None = None, tx: Tx | None = None) -> frozenset[ItemRef]:
+        protocol = P.fold(self._store.peek(protocol_stream(self._protocol_id)))
+        class_protocol = CP.fold(self._store.peek(class_protocol_stream(self._class_protocol_id)))
+        return class_held_out_refs(protocol, [self._enrollment(learner_id) for learner_id in sorted(set(roster))], class_protocol, arm)

@@ -165,8 +165,8 @@ def test_one_bad_file_does_not_stop_the_others_and_unknown_files_are_reported() 
     report = import_documents(bad + importable(), rig.catalog, rig.workflow, rig.courses)
     assert sorted(report.created) == [("plan-1", 1), ("plan-2", 1)]
     assert "w-bad.yaml.word: is required" in report.errors[0] or "w-bad.yaml" in report.errors[0]
-    assert "notes.yaml: a content file starts with item, plan or course" in report.errors
-    assert "list.yaml: a content file starts with item, plan or course" in report.errors
+    assert "notes.yaml: a content file starts with item, plan, group or course" in report.errors
+    assert "list.yaml: a content file starts with item, plan, group or course" in report.errors
 
 
 def test_reading_a_directory_parses_every_yaml_file_and_a_bad_file_names_itself(tmp_path: Path) -> None:

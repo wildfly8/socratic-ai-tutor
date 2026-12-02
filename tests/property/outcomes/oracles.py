@@ -392,3 +392,32 @@ def rule_result(content, observations) -> str:
     if ok(learning) and len(missed) <= content.rule.max_missed_groups and tolerable:
         return "go"
     return "iterate" if seen is not None and seen.value is not None and seen.value > 0 else "no_go"
+
+
+# --- the class pilot (OUT-2026-12-02) ---------------------------------------------------------------------------------------------
+
+
+def class_h(register, roster, class_arm, a_words, b_words) -> set[str]:
+    """H(K) of OUT-P1 (c), from the text of invariants.md: the union of held_out(L) over the learners on the roster at that moment (U of the arm until
+    the delayed test is complete or the child leaves, plus T once the delay window is open) and the words of the class's other arm."""
+    h: set[str] = set()
+    for e in (register.enrollments if register is not None else ()):
+        if e.child_id not in roster or e.status is not EnrollmentStatus.ACTIVE:
+            continue
+        taught, held = (a_words, b_words) if e.arm == "A" else (b_words, a_words)
+        h |= held | (taught if e.window_opened_at is not None else set())
+    if class_arm is not None:
+        h |= b_words if class_arm == "A" else a_words
+    return h
+
+
+def class_arm_ok(arms: tuple[str, ...], classes) -> bool:
+    """OUT-I3 with the class as the unit: numbers are 1, 2, ... without a gap, each class has the entry of the locked list at its number, and a
+    list of blocks of four is balanced in every complete block."""
+    seqs = [c.seq for c in classes]
+    if seqs != list(range(1, len(seqs) + 1)):
+        return False
+    if any(c.arm != arms[c.seq - 1] for c in classes):
+        return False
+    full = len(arms) - len(arms) % 4
+    return all(arms[i:i + 4].count("A") == 2 and arms[i:i + 4].count("B") == 2 for i in range(0, full, 4))

@@ -1,0 +1,19 @@
+# Invented practice word for the group seed plans (draft, synthetic): no child data.
+item: gw-banana
+version: 1
+word: banana
+variants: [bananas]
+allow_patterns: []
+transliterations: [바나나]
+pronunciation:
+  accepted: [banana]
+  korean_transfer: [바나나]
+  tolerance: 0.8
+  wide_tolerance: 0.6
+age_band: [5, 7]
+level: ark-pilot-1
+word_set: C
+source:
+  provider: in-house
+  licence: in-house
+explanation: "Banana is a word we play with today."

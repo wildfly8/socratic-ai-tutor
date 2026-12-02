@@ -14,11 +14,11 @@ import { describe, expect, it } from 'vitest';
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SRC = join(ROOT, 'src');
 
-/** The talk screen's own sources. The parent portal (`src/portal/`) is another page of this package, with another job and a rule set of its own
- *  (`tests/portal/hygiene.test.ts`): it speaks to its own server with `fetch`, which the child's tablet never does. */
+/** The talk screen's own sources. The parent portal (`src/portal/`) and the teacher console (`src/console/`) are other pages of this package, with other jobs and rule sets of their own
+ *  (`tests/portal/hygiene.test.ts`, `tests/console/hygiene.test.ts`): they speak to their own servers with `fetch`, which the child's tablet never does. */
 function sourceFiles(dir: string): string[] {
   return (readdirSync(dir, { recursive: true }) as string[])
-    .filter((f) => /\.(ts|tsx)$/.test(f) && f.split(/[\\/]/)[0] !== 'portal')
+    .filter((f) => /\.(ts|tsx)$/.test(f) && !['portal', 'console'].includes(f.split(/[\\/]/)[0] ?? ''))
     .map((f) => join(dir, f))
     .sort();
 }

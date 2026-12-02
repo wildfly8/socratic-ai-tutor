@@ -20,10 +20,11 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from .endpoints import learning, sensitivity
+from .endpoints import class_estimate, learning, sensitivity
 from .intervals import wilson
 
 ESTIMATOR = "cluster-bootstrap-v1"
+CLASS_ESTIMATOR = "two-stage-cluster-bootstrap-v1"
 
 
 def digest() -> str:
@@ -67,3 +68,15 @@ def run(tables: Mapping[str, Any], plan: Mapping[str, Any], seed: int) -> dict[s
         "sensitivity": sensitivity(tables, draws, percent, seed),
     }
     return dict(_text(result))
+
+
+def run_class(clusters: list[list[Fraction]], plan: Mapping[str, Any], seed: int) -> dict[str, Any]:
+    """The class pilot's child-level gain difference with its two-stage cluster-bootstrap interval (OUT-D30): `clusters` holds, for
+    each class, the
+    gain difference of each of its children (a number of points as a fraction of one hundred, as `endpoints.gain_difference` gives it)."""
+    if plan.get("estimator") != CLASS_ESTIMATOR:
+        raise ValueError("the plan names an estimator that this analysis does not have")
+    draws, percent = plan["draws"], plan["interval_percent"]
+    if isinstance(draws, bool) or not isinstance(draws, int) or draws < 1 or not isinstance(percent, int) or not 0 < percent < 100:
+        raise ValueError("the plan's draws and interval are not usable")
+    return dict(_text({"digest": digest(), "estimate": class_estimate(clusters, draws, percent, seed)}))

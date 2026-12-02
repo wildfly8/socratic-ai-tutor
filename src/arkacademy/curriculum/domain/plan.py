@@ -35,6 +35,8 @@ from .content import (
     session_moves,
     step_moves,
 )
+from .group import GroupPlanContent, group_completeness
+from .group_published import Problem
 from .item import ItemRef, ItemVersion
 from .licence import COMMERCIAL, admits
 from .readability import readable
@@ -133,17 +135,6 @@ class PlanContent:
 
     def item(self, ref: ItemRef) -> ItemVersion | None:
         return self._items_by_ref.get(ref)
-
-
-@dataclass(frozen=True)
-class Problem:
-    """One reason a plan is not publishable: a stable code and where it was found (a step and move, an asset, an item)."""
-
-    code: str
-    where: str
-
-    def __str__(self) -> str:
-        return f"{self.code} {self.where}"
 
 
 # --- what is concealed where (001 data-model.md, section 6, computed along the plan as in WF5) -------------------------
@@ -339,8 +330,11 @@ def _texts(content: PlanContent) -> list[Problem]:
             if asset.kind is AssetKind.TEXT and not readable(asset.content)]
 
 
-def completeness(content: PlanContent) -> list[Problem]:
-    """`Complete(content)`: no problem is the answer that makes a plan complete, leak-free and readable."""
+def completeness(content: PlanContent | GroupPlanContent) -> list[Problem]:
+    """`Complete(content)`: no problem is the answer that makes a plan complete, leak-free and readable. For a group plan (CUR-2026-12-02)
+    it is `group_completeness`: well-formed, leak-free along its phases, no child named but through a slot, readable, with a guide."""
+    if isinstance(content, GroupPlanContent):
+        return group_completeness(content)
     return [*_structure(content), *_references(content), *_fallbacks(content), *_first_language(content),
             *_items(content), *_texts(content)]
 
@@ -382,9 +376,12 @@ class Preapproval:
         require_id(self.verdict_ref, "a verdict reference")
 
 
-def approval_gaps(content: PlanContent, approvals: frozenset[Approval], preapprovals: frozenset[Preapproval]) -> list[Problem]:
+def approval_gaps(
+    content: PlanContent | GroupPlanContent, approvals: frozenset[Approval], preapprovals: frozenset[Preapproval]
+) -> list[Problem]:
     """`Approved(content)`: every asset's current hash has an approval, every text a pre-approval, every Korean text and
-    every item's Korean data a bilingual educator's approval."""
+    every item's Korean data a bilingual educator's approval. A teacher's guide (usage `teacher`) is approved by an educator like any text
+    and is never spoken, so it needs no pre-approval (CUR-D24)."""
     approved = {approval.content_hash for approval in approvals}
     bilingual = {approval.content_hash for approval in approvals if approval.bilingual}
     preapproved = {preapproval.text_hash for preapproval in preapprovals}
@@ -394,7 +391,7 @@ def approval_gaps(content: PlanContent, approvals: frozenset[Approval], preappro
             found.append(Problem("unapproved", asset.asset_id))
         elif asset.language is Language.KO and asset.content_hash not in bilingual:
             found.append(Problem("not_bilingual", asset.asset_id))
-        if asset.kind is AssetKind.TEXT and asset.text_hash not in preapproved:
+        if asset.kind is AssetKind.TEXT and asset.usage is not Usage.TEACHER and asset.text_hash not in preapproved:
             found.append(Problem("not_preapproved", asset.asset_id))
     for item in content.items:
         if item.lexical_hash not in approved:
@@ -404,13 +401,13 @@ def approval_gaps(content: PlanContent, approvals: frozenset[Approval], preappro
     return found
 
 
-def licence_gaps(content: PlanContent) -> list[Problem]:
+def licence_gaps(content: PlanContent | GroupPlanContent) -> list[Problem]:
     """`Licensed(content, commercial)`: every asset's licence admits this product's use (S4)."""
     return [Problem("unlicensed", asset.asset_id) for asset in content.assets
             if not admits(asset.source.licence, asset.source.agreement_ref, COMMERCIAL)]
 
 
-def item_fingerprint(content: PlanContent, item: ItemVersion) -> str:
+def item_fingerprint(content: PlanContent | GroupPlanContent, item: ItemVersion) -> str:
     """Everything an item version says in a plan: the item and the exact assets it names. A version of an item that is
     published once must say the same in every plan version that includes it (FR-CUR-4: a correction is a new version)."""
     return content_hash([item, [(asset_id, content.asset(asset_id).content_hash if content.asset(asset_id) else None)
@@ -431,9 +428,21 @@ class IndexRow:
     asset: Asset
 
 
-def index_rows(plan_id: str, version: int, frozen_hash: str, content: PlanContent) -> tuple[IndexRow, ...]:
-    """The rows of the assets attached to the steps of `content`, which must be the frozen content of the version being
-    published (S1): all of its approved assets, whatever their usage; the query chooses by usage (S3)."""
+GUIDE_STEP = -1  # a group plan's teacher guide is indexed here so that the audit sees it, never so that it is returned
+
+
+def index_rows(plan_id: str, version: int, frozen_hash: str, content: PlanContent | GroupPlanContent) -> tuple[IndexRow, ...]:
+    """The rows of the assets attached to the steps of `content`, which must be the frozen content of the version being published (S1): all
+    of its approved assets, whatever their usage; the query chooses by usage (S3). For a group plan the steps are its phases (the
+    pictures an activity shows) and the teacher guide is indexed at `GUIDE_STEP` with usage `teacher`: the teaching query never returns
+    it (CUR-P1)."""
+    if isinstance(content, GroupPlanContent):
+        rows = [IndexRow(plan_id, version, frozen_hash, index, asset) for index, phase in enumerate(content.phases)
+                for asset_id in phase.attached if (asset := content.asset(asset_id)) is not None]
+        if content.guide is not None:
+            rows += [IndexRow(plan_id, version, frozen_hash, GUIDE_STEP, asset) for asset_id in content.guide.asset_ids()
+                     if (asset := content.asset(asset_id)) is not None]
+        return tuple(rows)
     return tuple(
         IndexRow(plan_id, version, frozen_hash, index, asset)
         for index, step in enumerate(content.steps)
@@ -457,7 +466,7 @@ class PlanVersion:
     plan_id: str
     version: int
     status: Status
-    content: PlanContent
+    content: PlanContent | GroupPlanContent
     submitted_hash: str | None = None
     published_hash: str | None = None
     approvals: frozenset[Approval] = frozenset()
@@ -472,18 +481,31 @@ class PlanVersion:
     def content_hash(self) -> str:
         return self.content.hash
 
+    @property
+    def lesson(self) -> PlanContent:
+        """The content of a lesson plan; a group plan has none (use `content` and `GroupPlanContent`)."""
+        if not isinstance(self.content, PlanContent):
+            raise TypeError("a group plan has no lesson steps")
+        return self.content
+
+    @property
+    def group(self) -> GroupPlanContent:
+        if not isinstance(self.content, GroupPlanContent):
+            raise TypeError("a lesson plan is not a group plan")
+        return self.content
+
 
 # commands
 @dataclass(frozen=True)
 class CreateDraft:
     plan_id: str
     version: int
-    content: PlanContent
+    content: PlanContent | GroupPlanContent
 
 
 @dataclass(frozen=True)
 class Edit:
-    content: PlanContent
+    content: PlanContent | GroupPlanContent
 
 
 @dataclass(frozen=True)
@@ -529,13 +551,13 @@ Command = CreateDraft | Edit | Approve | Preapprove | Submit | Reject | Publish 
 class DraftCreated:
     plan_id: str
     version: int
-    content: PlanContent
+    content: PlanContent | GroupPlanContent
     type_ref = "DraftCreated@v1"
 
 
 @dataclass(frozen=True)
 class Edited:
-    content: PlanContent
+    content: PlanContent | GroupPlanContent
     type_ref = "Edited@v1"
 
 

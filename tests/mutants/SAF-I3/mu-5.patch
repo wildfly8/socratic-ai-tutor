@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/domain/incident.py
++++ b/src/arkacademy/safety/domain/incident.py
+@@ -398,7 +398,7 @@
+             return Rejection("reviewer_required", "a review names its reviewer")
+         if _settled(state):
+             return Rejection("already_reviewed", "the incident was reviewed")
+-        if state.child_id is not None and state.status is IncidentStatus.OPEN:  # a child's guardian owes an outcome (S2)
++        if state.child_id is not None and state.status is IncidentStatus.OPEN and not _teacher_outcome(state):  # MUTANT: any outcome will do
+             return Rejection("not_notified", "no notification outcome is recorded yet")
+         if state.class_id is not None and not _teacher_outcome(state):  # a class owes the teacher alert's outcome (S2')
+             return Rejection("teacher_not_alerted", "no teacher alert outcome is recorded yet")

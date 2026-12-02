@@ -22,7 +22,7 @@ from arkacademy.voice.domain.connection import (
     VoiceConnection,
 )
 from arkacademy.voice.domain.speech import VerifiedSpeech
-from tests.property.voice.oracles import check_i1_step, i1_p, i1_s1, i1_s2, i1_s3, j1
+from tests.property.voice.oracles import check_i1_step, j1
 from tests.property.voice.strategies import (
     EPOCHS,
     EVENT_NUMBERS,

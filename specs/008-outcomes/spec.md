@@ -1,6 +1,6 @@
 # Context: Outcomes and MVP acceptance (layer 3)
 
-**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the build continued and measured: defects found against the neighbours' real code and amended, the lock made complete, OUT-D28, OUT-D29, OUT-Q13, OUT-Q14; before it OUT-2026-11-29: the build: the aggregates, the services, the stores, the pinned analysis and `HeldOutPort`; before it OUT-2026-11-27 c: the owner's decisions: the target price, the paid offer, the pilot dates, the incentive)
+**Spec**: `specs/008-outcomes` · **Code**: OUT · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-02 (OUT-2026-12-02 b: the class pilot's records and rules built; OUT-2026-12-02: the facilitator-in-class pilot design, OUT-P1 extended to group activities, OUT-D30 to OUT-D32, proposed; before: OUT-2026-11-29 b: the build continued and measured: defects found against the neighbours' real code and amended, the lock made complete, OUT-D28, OUT-D29, OUT-Q13, OUT-Q14; before it OUT-2026-11-29: the build: the aggregates, the services, the stores, the pinned analysis and `HeldOutPort`; before it OUT-2026-11-27 c: the owner's decisions: the target price, the paid offer, the pilot dates, the incentive)
 
 ## 1. Boundary
 
@@ -20,7 +20,7 @@
 - **Owns**: code `src/arkacademy/outcomes/{domain,application,adapters}`; the analysis pipeline `analysis/` (pinned);
   data: schema `outcomes` (protocols, enrollments, assessments, surveys, exposure index, snapshots, decisions);
   assessment and survey screens in `web/`; supporting files [acceptance-criteria.md](./acceptance-criteria.md),
-  [pilot-protocol.md](./pilot-protocol.md), [invariants.md](./invariants.md), [data-model.md](./data-model.md),
+  [pilot-protocol.md](./pilot-protocol.md), [class-pilot-design.md](./class-pilot-design.md) (EVL-2026-12-02: the facilitator-in-class pilot, a design for the owner's decision), [invariants.md](./invariants.md), [data-model.md](./data-model.md),
   [contracts/ports.md](./contracts/ports.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
 
@@ -37,7 +37,9 @@
 | Vision gate | The experiment and criteria that would admit camera input after the MVP |
 | Willingness to pay | Measured by behaviour: the share of completing families who accept Ark Academy's real offer to continue at the target price (OUT-D12); stated price ranges are secondary |
 | Unit economics | The product's variable cost per active learner-month (models, speech, infrastructure) against the target monthly price (OUT-D13) |
-| Class exposure | Teaching of an assessed word in the child's Ark Academy classes during the pilot; excluded by the choice of word sets (OUT-D11) |
+| Class exposure | Teaching of an assessed word in the child's Ark Academy classes during the pilot; excluded by the choice of word sets in the home pilot (OUT-D11); **in the class pilot it is the setting, and Lumi's facilitation of it is the intervention** (OUT-D30) |
+| Class pilot | The proposed pilot in which Lumi facilitates live classes (a design, not a protocol: [class-pilot-design.md](./class-pilot-design.md)); the unit of assignment is the class (OUT-D30) |
+| Class held-out set | The words a class's facilitator must not use: the other arm's words and the union of the held-out sets of the roster's enrolled children (OUT-P1, OUT-D31) |
 | Evidence package | What the fundraising review receives: the capability report (technical track), the release verdict (reliability) and the acceptance metrics (value) (OUT-D14) |
 
 ## 2. Relations (context map)
@@ -47,11 +49,20 @@
 | `001-tutoring` | Downstream, conformist to the session events (metrics, exposure index); supplier of the held-out query | `001` contracts/session-events.md; `outcomes.contracts.HeldOutPort` (alias `HeldOut`; [contracts/ports.md](./contracts/ports.md)) |
 | `003-curriculum` | Customer: the assessed word sets and the assessment pictures | `curriculum.contracts.AssessmentAssets` |
 | `004-family` | Customer of the `research` scope, the deletion event and the entitlement state | `family.contracts.ChildGate`, `family.deletion`, `family.contracts.Entitlement` |
-| `007-evaluation` | Customer of release verdicts, rubric scores and educator review results | `evaluation.contracts.RunReport` |
+| `007-evaluation` | Customer of release verdicts, rubric scores and educator review results; (EVL-2026-12-02) of the group benchmarks and the long-horizon metrics that the class pilot's class-level outcomes and admission rule read | `evaluation.contracts.RunReport` |
+| `011-facilitation` | Downstream, conformist to its class events (class exposure, turns, alerts); supplier of the class held-out query that `011`'s plan assembly reads (OUT-P1, class extension) and of the class-level exposure designs | `011` contracts/class-events.md; `outcomes.contracts.HeldOutPort.held_out_for_class` ([contracts/ports.md](./contracts/ports.md)) |
 | `009-platform` | Customer of the database, deploy, cost exports per learner-month | `platform.db` |
 | `010-vision` | Upstream of the vision-gate decision (OUT-D6), to which `010` conforms; customer of its instrumented activities for that experiment, after MVP acceptance | `outcomes.contracts.VisionGate` (planned) |
 
-## 3. Current model (as of 2026-11-29)
+## 3. Current model (as of 2026-12-02)
+
+**Amendment OUT-2026-12-02, proposed, not built** (the group facilitator, `011-facilitation`; `docs/group-facilitation-analysis.md`): a **facilitator-in-class pilot design**
+([class-pilot-design.md](./class-pilot-design.md)): the unit of assignment is the class, with a within-class word crossover; the primary child-level endpoint is OUT-D4's delayed receptive gain
+difference by a cluster-aware model; class-level outcomes (on-plan ratio, turn equity, time to re-anchor, teacher interventions, floor latency, alerts) are measured from real classes; the exposure
+that the home pilot excluded (class teaching of an assessed word) is now the intervention (OUT-D30). **OUT-P1 is extended**: a held-out word is never used in a group activity or said by the facilitator,
+and the plan of a class excludes the union of the held-out sets of its roster (OUT-D31). The experiment that constitution VII (1.2.0) requires before a wider deployment is the class pilot's admission
+rule (OUT-D32). Enrollment, classes, dates, the ethics of involving teachers and anything that reaches a family are the owner's and stay open questions (OUT-Q15 to OUT-Q17); the design is not a locked
+protocol. Everything below this paragraph is as built on 2026-11-29.
 
 Proposed. Built (OUT-2026-11-29, completed and measured in OUT-2026-11-29 b): the aggregates and processes of the invariants with their commands, events and guards
 (`outcomes/domain`): the protocol and its lock, the enrollment register (consent, assent, eligibility, the locked list, withdrawal,
@@ -125,6 +136,13 @@ the recruitment (T090); the vision-gate experiment protocol (T091); the pause on
 - **FR-OUT-13**: cost per active learner-month from the platform's cost exports by route and processor (`009` PLT-D14).
 - **FR-OUT-14**: the evidence package for the fundraising review (OUT-D14, OUT-Q6).
 
+- **FR-OUT-15** (OUT-2026-12-02, proposed): the class pilot's outcome metrics (class and child level) are computed only from the class events, assessment records and survey responses, as FR-OUT-7
+  says for the home pilot (OUT-D7), and exposure counts class sessions of Lumi and teacher-taught words as the delay window needs (OUT-I4).
+- **FR-OUT-16** (proposed): a class's plan assembly asks `held_out_for_class(roster)` in its start transaction and excludes the union; a roster child whose held-out words intersect a running activity is
+  not offered Lumi's activity until the plan boundary (OUT-P1 class extension).
+- **FR-OUT-17** (proposed): the class pilot's design, thresholds and analysis are pre-registered and locked by the owner before any real class (OUT-I1); nothing in this repository enrolls a class or
+  contacts a teacher or a family.
+
 ### Aggregates and invariants
 
 | Aggregate or process | Invariant | Statement (one line) |
@@ -134,9 +152,10 @@ the recruitment (T090); the vision-gate experiment protocol (T091); the pause on
 | `Enrollment` | OUT-I3 | The word assignment is the locked list's entry for a never-reused sequence number, and never changes |
 | `AssessmentSession` | OUT-I4 | A delayed item is given only 7 days after the word's last exposure |
 | `AcceptanceDecision` | OUT-I5 | The decision is a reproducible function of the locked protocol and a frozen snapshot, and never changes |
-| Enrollment, assembler, concealment | OUT-P1 | No enrolled child meets a held-out word in a lesson before the delayed test, or a taught word in the delay window |
+| Enrollment, assembler, concealment | OUT-P1 | No enrolled child meets a held-out word in a lesson before the delayed test, or a taught word in the delay window; (OUT-2026-12-02) nor in a group activity of a class they are on the roster of |
 
-Proofs and evidence: [invariants.md](./invariants.md).
+Proofs and evidence: [invariants.md](./invariants.md). OUT-2026-12-02 extends OUT-P1 (class held-out set, S5) without a new id and without weakening anything; OUT-I1 and OUT-I3 are read with the
+class as a unit for the class pilot, which is a task (T060) and not a change of their statements.
 
 ### Decisions in force
 
@@ -164,6 +183,9 @@ Proofs and evidence: [invariants.md](./invariants.md).
 | OUT-D23 | A child who stops an assessment *withdraws* the session: `Withdraw` is a terminal state, the session is incomplete, never scored and not a test the child has had, and the child may sit the test again, in the same order (OUT-2026-11-29) | OUT-D8, the right to stop at any time: the model had no transition for a session that stops early, since `End` needs every item answered. Withdrawing is not a tutor move: the tutor still says nothing but the item, the repeat and the neutral acknowledgement |
 | OUT-D28 | The lock refuses content that could never be used or that the decision rule would not fully judge, because a locked protocol is never edited (OUT-I1): besides unratified thresholds, no mandatory primary endpoint, an unusable list, unusable word sets, a calendar that cannot keep the seven days and an unusable analysis plan, `lock_problems` lists (codes `rule_endpoints_missing`, `eligibility_invalid`, `assessment_invalid`, `price_invalid`, `rule_invalid` and, in the calendar, `teaching_window_length`) an endpoint that the rule judges that is missing, has another role or is only reported (the five guardrails SC-OUT-2a, 3a, 7, 8 and 9, and the primary shares SC-OUT-1, 3b, 3c (two), 5, 6a, 6b and 11), an eligibility range that admits nobody, no receptive set for a word or a blind-review share outside 0 to 100, no target monthly price, a negative tolerance (or above 1) or a negative number of tolerated groups, and a teaching window that is not the fourteen days that SC-OUT-5 counts (OUT-D18) (OUT-2026-11-29 b) | The rule judges the endpoints that are in the content, so a protocol without SC-OUT-7 would lock a decision that ignores safety, and none of these can be repaired after the lock. Rejected: letting `evaluate` supply what is missing (the protocol is the pre-registration that the owner and the lead educator ratify) |
 | OUT-D29 | A test is made of the version of each assessed word that the protocol pinned: the entries of `AssessmentPort` for other published versions of the item are ignored (`003`'s reader gives an entry for every published version), the pinned version's entries missing while another version's are there is `assets_version_mismatch`, and the receptive sets of a word are the pinned version's entries in the order `003` gives them, as many as the protocol's `receptive_sets_per_word` (2 in the draft). `003` publishes one four-picture set for each item version, so a test is refused (`assets_incomplete`) until `003` publishes a second set for each assessed word, or the owner locks the protocol with one (OUT-Q13) (OUT-2026-11-29 b) | A newer version of an assessed word, published while the pilot runs, must not break the pinned one (CUR-I3: published versions never change); and a second set must not be guessed from the first, since a second look at the same pictures measures memory of the picture (OUT-D2). Rejected: refusing whenever any entry is of another version (as first built: it stopped every assessment when one item gained a version) |
+| OUT-D30 | **The facilitator-in-class pilot design** (proposed; [class-pilot-design.md](./class-pilot-design.md)): the unit of assignment is the class, with a within-class word crossover (Lumi facilitates set A in half the classes and set B in the other half, the teacher teaches both); child-level primary endpoint as OUT-D4 under a mixed model with class and child intercepts; class-level outcomes (on-plan ratio, turn equity, time to re-anchor, teacher interventions, hand-backs, floor latency, alerts); class exposure, which OUT-D11 excluded from the home pilot, is the setting of this one and Lumi's facilitation is the intervention. A design for the owner's decision, not a protocol | The owner's decision of 2026-12-02 makes the class the January deployment mode; the exposure that a one-child tutor had to keep out is now the thing under test, and a cluster design with a within-class contrast keeps each class its own control. Rejected: randomizing children inside a class (Lumi's facilitation cannot be withheld from one child of a room), and a before-after study without a contrast |
+| OUT-D31 | **Held-out in a class** (proposed): OUT-P1 is extended. The held-out set of a class is the union of the held-out sets of the enrolled children on its roster and the other arm's words; the plan assembly of `011` reads it in its start transaction (`HeldOutPort.held_out_for_class`, nothing cached) and no group activity and no facilitator utterance contains a word of it; a child who joins later is offered Lumi's activity only if their held-out words do not intersect the running activity, and otherwise stays with the teacher until the plan boundary | A group activity cannot be personalized per child; the only safe rule is the union, and it is the 1:1 rule applied to a room (OUT-P1's CTI of a cached set applies again: the roster changes) |
+| OUT-D32 | **The class experiment's admission rule** (proposed): Lumi enters classes beyond the pilot only after (1) the capability benchmarks of `007` EVL-D27 for the exact room configuration (EVL-I6) and (2) the class pilot meets pre-registered thresholds: child-level gain difference ≥ 10 points with a cluster-adjusted 95 % interval above 0; turn equity no worse than the control; no privacy incident and no critical safety failure; floor and invitation latency within `009`'s budget; teacher-rated disruption not worse; at least 70 % guardian opt-in for `group_session`. The numbers are proposals, ratified at the lock (OUT-I1). Opening a real class is the owner's action | Constitution VII (1.2.0) keeps the benchmark and the experiment as the gates of a real deployment mode; this is the experiment, parallel to OUT-D6 |
 
 Technical decisions OUT-D9, OUT-D10, OUT-D15 and OUT-D24 to OUT-D27 are in [plan.md](./plan.md).
 
@@ -236,7 +258,33 @@ The MVP acceptance criteria are SC-OUT-1 to SC-OUT-11, defined in full (metric, 
   owner) · the owner · blocks the pilot gate · default as built: nothing pauses the pilot on its own; `Close` ends the protocol and releases the confinement, so
   it is not a pause.
 
+- **OUT-Q15**: the class pilot's classes, class sizes, the design to prefer (the within-class word crossover or a stepped wedge), the dates, the enrollment and recruitment of classes, the number
+  of classes from a plausible intraclass correlation, and the rewrite of the January schedule of `docs/mvp-proposal.md` · the owner with Ark Academy · owner-only; blocks any real class and the lock,
+  not the build.
+- **OUT-Q16**: how a child may be in both the home pilot and the class pilot (and so have a held-out set of their own and a class's), and whether the home pilot of OUT-D3 continues beside the
+  class pilot · the owner · blocks the union rule's use on real children, not its implementation (OUT-D31).
+- **OUT-Q17**: the teachers in the study: consent, an employment notice, whether the teacher's voice and log are data of the study, what a teacher may be asked in an interview · the owner with Ark
+  Academy and counsel (`004` FAM-Q14) · owner-only; blocks the teacher measures.
+
 ## 5. History (newest first)
+
+- **2026-12-02 b** · OUT-2026-12-02 b the class pilot's records and rules built · the coordinator's request (2026-12-02: implement the amendment above, never commit or push, nothing may contact a family, enrol a child, make an offer
+  or share child data) · built, test first, as records, rules and ports with fakes: **(1)** `ClassProtocol` (the pre-registration of the class experiment as data: word sets, the list of classes in blocks of four, the `AdmissionRule` of OUT-D32, the
+  cluster analysis plan; the lock only on the owner's word `lock_class_protocol` and for complete content, so the draft design cannot be locked) and `ClassRegister` (a class takes the arm of its never-reused number; entering a class needs the owner's
+  word `enroll_class`; class ids and arms only), as aggregates of their own so that the home protocol's content and hash are untouched (the spec said `PilotProtocol.kind`; the separate aggregate is the same rule with the home evidence unchanged), with
+  services, codec entries and streams of scope `cohort` (no migration); **(2)** OUT-P1 S5: `held_out_for_class(roster, arm, tx)` in `outcomes.contracts`, `HeldOutService` (roster locks shared in ascending order, nothing cached), `InMemoryHeldOut`, the late
+  joiner's check, the pure rules, the property suite (OUT-I1, OUT-I3, OUT-P1 with the class as the unit), the golden check against `003`'s seed group plans, the curated mutants `OUT-P1/mu-4` to `mu-6` (all killed), the class assembler contract;
+  **(3)** class sessions in the exposure index (`ClassSessionFact`, `ClassExposureConsumer`, the ports `ClassSessions` and `ClassSummaries` with fakes) and `adapters/facilitation.py` reading `011`'s real class stream; **(4)** the class-level measures, the
+  dashboard data and `admit`, OUT-D32's rule, as pure functions, and the two-stage cluster bootstrap of the pinned analysis. No invariant is weakened; no threshold is ratified; nothing enrolls a class, contacts a teacher or a family or fixes a date.
+  Reported to `011` (not edited here): `ClassOpened` freezes no held-out refs, `facilitation.session` has no payload builder, no event carries a latency or the resolution of an alert · implemented (tasks T060 to T063 done; T064 and T065 open)
+
+- **2026-12-02** · OUT-2026-12-02 the facilitator-in-class pilot design and OUT-P1 for groups · the owner's instruction of 2026-12-02 ("draft that analysis and implement ALL autonomously"), recorded in
+  `docs/group-facilitation-analysis.md` as the approval of `011-facilitation` and of the amendments of its section 4 (constitution 1.2.0 keeps the benchmark and the experiment as the gates of a
+  real class; a real class is the owner's) · this context: a pilot design for Lumi in live classes, [class-pilot-design.md](./class-pilot-design.md) (OUT-D30: the class as the unit, a within-class
+  word crossover, child- and class-level outcomes, class exposure as the intervention); OUT-P1 extended with a class held-out set and a fifth strengthening, S5 (OUT-D31); the admission rule of the class
+  experiment (OUT-D32); FR-OUT-15 to FR-OUT-17; the relation with `011-facilitation`; the exposure index and the held-out port gain class sessions and `held_out_for_class` in the data model and the
+  contract. Enrollment, classes, dates, the teachers and anything that reaches a family are owner-only questions OUT-Q15 to OUT-Q17; the design is not a locked protocol and no threshold is
+  ratified · proposed (no code; tasks T060 to T064)
 
 - **2026-11-29** · OUT-2026-11-29 b the build continued · the coordinating session's request (2026-11-29), under the owner's rules (every transition that reaches a child or
   a family runs only on the owner's word): finish what is open, measure it, and check the work against the neighbours' code as it now stands · the evidence re-run (17 of 17

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/application/revocation.py
++++ b/src/arkacademy/family/application/revocation.py
+@@ -41,7 +41,7 @@
+             gate = self._gate_rows.peek(tx, child_id)
+         if gate is None or gate.lease is None or gate.lease.consent_epoch >= epoch:
+             return
+-        if gate.lease.kind is LeaseKind.CLASS:
++        if False:
+             if self._participation is None:  # a class lease exists only where classes run: not wired is a defect, redelivered
+                 raise LookupError("a child holds a class lease and no class participation is wired")
+             self._participation.remove(child_id, gate.lease.session_id, REMOVAL_REASON)

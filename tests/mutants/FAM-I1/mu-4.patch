@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -383,7 +383,7 @@
+         return Rejection("core-scope-required")
+     if not command.required <= command.disclosure:
+         return Rejection("disclosure-incomplete")
+-    return (ConsentGranted(command.scopes, command.vpc_ref, command.disclosure),)
++    return (ConsentGranted(command.scopes | {GROUP_SESSION}, command.vpc_ref, command.disclosure),)
+ 
+ 
+ def _update(gate: ChildGate, command: UpdateConsent) -> tuple[Event, ...] | Rejection:

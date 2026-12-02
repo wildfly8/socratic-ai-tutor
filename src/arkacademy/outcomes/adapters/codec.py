@@ -19,6 +19,8 @@ from fractions import Fraction
 from typing import Any
 
 from arkacademy.outcomes.domain import assessment as A
+from arkacademy.outcomes.domain import class_protocol as CP
+from arkacademy.outcomes.domain import class_register as CR
 from arkacademy.outcomes.domain import decision as D
 from arkacademy.outcomes.domain import enrollment as E
 from arkacademy.outcomes.domain import offer as O
@@ -29,7 +31,8 @@ from arkacademy.shared.childdata import RedactedText
 
 _EVENT_CLASSES = (
     ("protocol", typing.get_args(P.Event)), ("enrollment", typing.get_args(E.Event)), ("assessment", typing.get_args(A.Event)),
-    ("decision", (D.DecisionIssued,)), ("offer", typing.get_args(O.Event)), ("survey", (S.SurveySubmitted,)))
+    ("decision", (D.DecisionIssued,)), ("classprotocol", typing.get_args(CP.Event)), ("classregister", typing.get_args(CR.Event)),
+    ("offer", typing.get_args(O.Event)), ("survey", (S.SurveySubmitted,)))
 EVENT_TYPES: dict[str, type] = {f"{short}.{cls.__name__}": cls for short, classes in _EVENT_CLASSES for cls in classes}
 _TAGS = {cls: tag for tag, cls in EVENT_TYPES.items()}
 

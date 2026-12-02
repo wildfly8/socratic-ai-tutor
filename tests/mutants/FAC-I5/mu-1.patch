@@ -1,0 +1,10 @@
+--- a/src/arkacademy/facilitation/domain/context.py
++++ b/src/arkacademy/facilitation/domain/context.py
+@@ -55,6 +55,7 @@
+             heard = s.heard.get(ref.utterance)
+             if heard is not None and heard.text is not None:
+                 utterances.append(heard.text)
++    items.extend(str(x.turns) for x in r.ledger.values())
+     return ContextView(room, kind, phase.phase_id, phase.kind, s.cursor, tuple(items), tuple(nicknames), tuple(utterances),
+                        r.recent[-4:])
+ 

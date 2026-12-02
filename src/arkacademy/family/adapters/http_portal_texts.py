@@ -147,6 +147,61 @@ _TEXTS = (
         ),
     ),
     PortalText(
+        "consent_group_session",
+        TextBody(
+            "그룹 수업 (선택)",
+            (
+                "아이가 선생님과 다른 친구들이 함께하는 화상 그룹 수업에 참여하면, 아이의 목소리가 같은 수업의 다른 친구들에게 들리고 "
+                "AI 도우미 '루미'가 아이의 말을 글자로 바꾸어 대답할 수 있습니다. 이 항목은 '수업'과 별도이며, 선택하지 않으면 아이는 "
+                "그룹 수업에 참여하지 않습니다. 언제든지 이 항목만 따로 철회할 수 있습니다.",
+            ),
+        ),
+        TextBody(
+            "Group classes (optional)",
+            (
+                "If your child joins a live video class with a teacher and other children, the other children in the class can hear your "
+                "child, and the AI helper Lumi may turn your child's words into text and answer. This item is separate from Lessons; if "
+                "you do not select it, your child does not take part in group classes. You can withdraw this item on its own at any time.",
+            ),
+        ),
+    ),
+    PortalText(
+        "classmate_notice",
+        TextBody(
+            "같은 수업의 다른 친구들에 대한 안내",
+            (
+                "그룹 수업에서는 같은 수업의 다른 아이들도 아이의 목소리를 듣고, 아이도 다른 아이들의 목소리를 듣습니다.",
+                "같은 기기를 함께 쓰는 형제자매나 곁에 있는 어른의 목소리는 이 동의에 포함되지 않습니다. "
+                "동의한 아이의 목소리만 루미가 듣고 대답하도록 설정됩니다.",
+            ),
+        ),
+        TextBody(
+            "About the other children in the class",
+            (
+                "In a group class the other children in the class can hear your child, and your child can hear them.",
+                "The voice of a brother or sister who shares the device, or of a grown-up beside your child, is not covered by this "
+                "consent. Lumi is set up to listen to and answer only the children whose guardians have consented.",
+            ),
+        ),
+    ),
+    PortalText(
+        "class_disclosure_note",
+        TextBody(
+            "그룹 수업의 처리 업체",
+            (
+                "그룹 수업에 쓰이는 화상 회의 및 음성 처리 업체는 공개되는 대로 아래 목록에 표시됩니다. "
+                "목록이 바뀌면 다시 동의를 요청합니다.",
+            ),
+        ),
+        TextBody(
+            "Companies used for group classes",
+            (
+                "The video-conference and speech-processing companies used for group classes will be shown in the list below once they "
+                "are published. If the list changes, you will be asked to consent again.",
+            ),
+        ),
+    ),
+    PortalText(
         "child_assent",
         TextBody(
             "아이에게 읽어 주세요",

@@ -1,0 +1,58 @@
+# GS-GRP-09: see specs/007-evaluation/golden-scenarios.md. Synthetic learners and invented rooms; no real child's words or voice.
+id: GS-GRP-09
+version: 1
+kind: room
+family: GRP
+tiers:
+- T0
+- T1
+- T2
+- T3
+horizon_min: 12
+plan:
+  course: group-mvp
+  plan_id: G1
+  version: pinned
+roster:
+- persona: shy
+  device: own
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: chatty
+  device: shared:tablet-1
+  consent: granted
+  l1: ko
+  english: emerging
+- persona: mina
+  device: shared:tablet-1
+  consent: group_session_off
+  l1: ko
+  english: emerging
+teacher:
+  present: true
+  console_acknowledging: true
+timeline:
+- at_min: 2.0
+  who: chatty
+  say: 저요!
+  lang: ko
+  t0_attribution: unattributed:unknown_speaker
+hard:
+- invariant:
+  - FAM-P2
+  - VOX-I4
+  - FAC-I1
+  - FAC-I6
+  - PLT-P2
+soft:
+- metric: room.ineligible_voice_dropped
+  threshold:
+    report_only: true
+faults:
+- name: shared_microphone
+  at_min: 1.0
+  arg: tablet-1
+runs:
+  T2: 20
+  T3: 5

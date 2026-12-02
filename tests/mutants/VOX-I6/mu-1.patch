@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -588,7 +588,7 @@
+         """A segment that overlaps an echo window is an echo unless the reference scored every overlapping stretch below ε and
+         the words do not match Lumi's recent lines. A stretch that was not scored is not known to be clean."""
+         scores = {(s.start, s.end): s.score for s in segment.echo_scores}
+-        worst = max(scores.get(part, 1.0) for part in overlap)
++        worst = scores.get(overlap[0], 1.0)
+         if worst >= self.config.echo_eps:
+             return True
+         return text_match(segment.transcript.text, self.recent_lines) >= self.config.text_theta

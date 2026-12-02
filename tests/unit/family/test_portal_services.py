@@ -63,7 +63,7 @@ def guardian(world: World) -> tuple[GuardianScope, str]:
 
 def test_a_child_with_no_consent_has_the_defaults_of_a_new_gate(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
-    assert access(world).state_of(scope, cid) == ChildState(cid, "none", (), 0, 0, 1200, 1200, 0, 1200, None, ())
+    assert access(world).state_of(scope, cid) == ChildState(cid, "none", (), 0, 0, 1200, 1200, 0, 1200, None, (), 3600, 3600, 0, 3600, False)
 
 
 def test_the_state_shows_consent_scopes_and_the_epoch(world: World, guardian: tuple[GuardianScope, str]) -> None:
@@ -232,7 +232,8 @@ def test_a_limit_for_a_child_with_no_gate_is_unknown(world: World) -> None:
 # --- plain states -----------------------------------------------------------------------------------------------------------------------
 
 
-GATE_CODES = ("consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder")
+GATE_CODES = ("consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder",
+              "group-scope-missing", "no-class-minutes-left")
 FLOW_CODES = ("scope-not-offered", "ai-notice-not-shown", "research-assent-required", "not-verified", "consent-deleted",
               "consent-already-granted", "core-scope-required", "disclosure-incomplete")
 PROFILE_CODES = ("age-band-not-supported", "interest-not-offered", "limit-out-of-range", "no-such-block", "invalid-request")

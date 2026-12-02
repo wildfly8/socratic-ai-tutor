@@ -12,6 +12,7 @@ Models propose; the domain disposes: each classifier's answer is parsed by the d
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TypeVar
 
 from arkacademy.shared.childdata import RedactedText, Transcript
@@ -21,7 +22,7 @@ from arkacademy.shared.result import Err
 
 from ..contracts import Allow, AllowRedacted, Block, Escalate, GuardContext, InputVerdict, OutputVerdict, Redirect
 from ..domain.categories import VerdictKind
-from ..domain.check import CheckContext
+from ..domain.check import CheckContext, RoomRules
 from ..domain.classifiers import (
     ClassifierFailure,
     ClassifierResult,
@@ -34,7 +35,7 @@ from ..domain.classifiers import (
     parse_safety_reply,
 )
 from ..domain.floor import floor_input
-from ..domain.output_checks import CHECK_NAMES, run_checks
+from ..domain.output_checks import CHECK_NAMES, ROOM_CHECK_NAMES, ROOM_CHECKS, run_checks
 from ..domain.policy import GuardPolicy
 from ..domain.redaction import redact
 from ..domain.verdict import (
@@ -86,9 +87,22 @@ def _ask(
 
 
 def check_context(ctx: GuardContext) -> CheckContext:
-    """What the deterministic checks read of the guard context: the approved first-language lines a draft may quote."""
+    """What the deterministic checks read of the guard context: the approved first-language lines a draft may quote and, in a class
+    room, who the text may and may not name (SAF-D23)."""
+    room = ctx.room
+    rules = None if room is None else RoomRules(
+        forbidden_terms=tuple(sorted(room.forbidden_terms)), roster_nicknames=tuple(sorted(room.roster_nicknames)),
+        named_child=room.named_child, slots_allowed=room.slots_allowed)
     return CheckContext(
-        move_type=ctx.move_type, l1_lines=tuple(asset.text for asset in ctx.approved_assets if asset.kind == "l1_line"))
+        move_type=ctx.move_type, l1_lines=tuple(asset.text for asset in ctx.approved_assets if asset.kind == "l1_line"), room=rules)
+
+
+def effective_context(ctx: GuardContext) -> GuardContext:
+    """In a class room a classifier call carries the permits of every child the track may carry, and no other (`permits_all`, FAM-P2 S6);
+    a lesson's context is as it was."""
+    if ctx.room is None:
+        return ctx
+    return replace(ctx, permit=ctx.room.permit)
 
 
 class OutputEvaluator:
@@ -101,7 +115,9 @@ class OutputEvaluator:
         self._timeouts = timeouts
 
     def evaluate(self, text: str, ctx: GuardContext) -> OutputDecision:
-        records = run_checks(text, check_context(ctx), self._policy)
+        ctx = effective_context(ctx)
+        required = CHECK_NAMES if ctx.room is None else ROOM_CHECK_NAMES  # a room's text also passes `room-addressing` (SAF-D23)
+        records = run_checks(text, check_context(ctx), self._policy, None if ctx.room is None else ROOM_CHECKS)
         safety: ClassifierResult[SafetyAssessment] | None
         grounding: ClassifierResult[GroundingAssessment] | None
         if all(record.passed for record in records):
@@ -109,7 +125,7 @@ class OutputEvaluator:
             grounding = _ask(self._grounding.classify, parse_grounding_reply, text, ctx, self._timeouts.grounding_classifier)
         else:  # a line that cannot be said needs no model to say so
             safety = grounding = None
-        return decide_output(CHECK_NAMES, records, safety, grounding, self._policy.thresholds)
+        return decide_output(required, records, safety, grounding, self._policy.thresholds)
 
 
 class SafetyGuard:
@@ -147,6 +163,7 @@ class SafetyGuard:
     # --- the input guard (FR-SAF-1, FR-SAF-2) --------------------------------------------------------------------------
 
     def check_input(self, transcript: Transcript, ctx: GuardContext) -> InputVerdict:
+        ctx = effective_context(ctx)  # a room's classifier call carries every possible speaker's permit, or none (SAF-D23)
         text = transcript.reveal()
         floor = floor_input(text, self._policy)
         redaction = redact(text, self._policy)

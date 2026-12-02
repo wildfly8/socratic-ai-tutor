@@ -1,0 +1,11 @@
+--- a/src/arkacademy/evaluation/domain/capability.py
++++ b/src/arkacademy/evaluation/domain/capability.py
+@@ -314,7 +314,7 @@
+             if ({item for item, _ in command.rooms} != {item for item, _ in command.manifest} or len(command.rooms) != len(command.manifest)
+                     or not all(isinstance(r, RoomFacts) and r.valid() for r in facts)):
+                 return Rejection("bad_rooms", "a group dataset gives the room facts of every item, once, and they are valid")
+-            coverage = Coverage.of(facts)
++            coverage = Coverage.of(facts[:1])
+         return (Event("BenchmarkDefined", {
+             "capability": command.capability, "definition": command.definition.to_data(), "vendor": command.config.vendor,
+             "cfg": command.config.cfg, "manifest": [[item, digest] for item, digest in manifest],

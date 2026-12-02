@@ -1,6 +1,6 @@
 # Plan: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (FAM-2026-11-29 b: the parent portal, FAM-D19 to FAM-D26; FAM-2026-11-28: built over in-memory storage)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 (FAM-2026-12-02 b: the class extension built, with its measurements below; FAM-2026-12-02: the class extension planned; FAM-2026-11-29 b: the parent portal, FAM-D19 to FAM-D26; FAM-2026-11-28: built over in-memory storage)
 
 ## Decisions in force
 
@@ -51,6 +51,12 @@ guardian contact details are personal data of the guardian and never reach telem
 | FAM-I3 | `child_gate.py` guards | leases and blocks in every combination | `mu-1`…`mu-3` | concurrent starts | — |
 | FAM-P1 | `gate_service.py` tokens, all repositories | gate status, writers with tokens, open lessons | `mu-1`…`mu-3` | revocation races with three writers; purge completeness | SHOULD |
 | FAM-P2 | `GateToken.permits`, every outbound adapter, the registry | registries, disclosures, adapters with entries and tokens | `mu-1`…`mu-4` | registry entry change versus old disclosures; recording fake processor; import contract | — |
+| *FAM-2026-12-02 (built): the class extension of the five rows above* | | | | | |
+| FAM-I1 (e), (f) | `child_gate.py` consent commands, `AcquireLease(kind=class)` | consent histories with and without `group_session`, scope sets drawn freely | `mu-4`…`mu-6` | grant of `core` alone yields no class scope | — |
+| FAM-I2 (class pair, S1′) | `child_gate.py` ledger | class ledgers near the class limit, a class lease on an uncaptured day | `mu-4`, `mu-5` | a 45-minute class spans the lesson limit untouched | — |
+| FAM-I3 (kind) | `child_gate.py` guards | leases of both kinds with and without blocks | `mu-4`, `mu-5` | concurrent lesson start and class join: one lease | — |
+| FAM-P1 (a′, b′, S1, S4) | `gate_service.py` `check_for_class`, `ClassParticipation.remove`, `011`'s store | class writers with tokens, multi-child rows, revocations | `mu-4`…`mu-6` | revocation racing class writes; the class goes on | SHOULD (extend the model) |
+| FAM-P2 (S6) | `ProcessorGuard`, `permits_all`, `class-*` purposes | shared-device tracks with rosters of mixed consent | `mu-5`…`mu-7` | recording fake processor receives nothing for a mixed track | — |
 
 ## Constitution check
 
@@ -64,6 +70,19 @@ guardian contact details are personal data of the guardian and never reach telem
 - [x] Disclosures state what is actually done with the data; no payment data held (X)
 
 ## As built and measurements (newest first)
+
+- **2026-12-02** (FAM-2026-12-02 b), the class extension (T100 to T108; FAM-D27 to FAM-D33), tests first: unit `tests/unit/family` 941 (new:
+  `test_class_gate.py` 31, `test_operator.py` 9, the class routes and audits), property `tests/property/family` 49 (new: `test_class_cutoff.py`
+  8, `test_class_disclosure.py` 6, `class_protocol.py`; the ledger, consent and start-gate suites extended: J states with the class pair, kinds and
+  `group_session`, class traces), integration `tests/integration/family` 231 on memory and PostgreSQL (new: `test_class_gate.py` 23,
+  `test_postgres_class_columns.py` 14), contract 15, the voice room audio against the real class audio gate (`tests/integration/voice/
+  test_room_audio_real_gate.py`, 6, VOX-I3 on PostgreSQL), vitest 719 (talk screen included; portal 328) and the 63 browser tests; the 29
+  curated mutants of the five invariants all KILLED (13 new; `FAM-I2/mu-1`, `FAM-P1/mu-2`, `FAM-I3/mu-1`, `mu-2` regenerated, their context
+  had moved), the 13 new ones each by the property suites alone; mutmut `family`: domain 859 of 863 (99.5 %), application 1232 of 1240
+  (99.4 %), `shared` domain 98.3 %; the 255-mutant sweep of the forced row-level security still catches every mutant (257 tests);
+  mypy findings of `family` 15 → 9, none added; no secret, no real child data. Found by the evidence: a lesson limit not captured on a day that
+  only a class had made, a class track a lesson's purpose would have let through, a stale non-Python file in the mutation working copy. Not
+  built: see "As built: FAM-2026-12-02" above.
 
 - **2026-11-29** (FAM-2026-11-29 b), the parent portal (T036a to T036c; `002` T041; FAM-D19 to FAM-D26): `adapters/http_portal.py`
   (`create_portal_app` and the configuration check), `http_portal_auth.py` (`GuardianAuthenticator` and `FakeGuardianAuthenticator`: a
@@ -201,6 +220,38 @@ guardian contact details are personal data of the guardian and never reach telem
   commit times, the TLA+ model of FAM-P1 (SHOULD; `formal/` is `009-platform`'s), the `.importlinter` contract of FAM-P2 S3 (a
   test scans for it and finds `010-vision`'s client), and the swaps of the other contexts' stand-ins (table in
   contracts/gate-port.md).
+
+## As built: FAM-2026-12-02 (the class extension)
+
+Where the class extension landed (task ids in tasks.md, T100 to T108 done and T109 the owner's; the decisions are FAM-D27 to FAM-D33 in spec.md):
+
+- `domain/child_gate.py`: `GROUP_SESSION` in the scope set; `LeaseKind` and `Lease.kind`; `LedgerDay` with the class pair; `SetClassLimit` and
+  `ClassLimitSet`; `AcquireLease(kind=class)`; `check_for_class`; `check_for_commit` refuses a class lease (T100, T101).
+- `contracts/gate.py`, `processors.py`, `classes.py` (new): `acquire_class_lease`, `check_for_class`, `MultiChildGate`, `MultiAudioGate`,
+  `GateToken.permits_all`, `permits_all`, `ProcessorGuard.call_all`, the `class-*` purposes of FAM-D15, `ClassParticipation`,
+  `ClassRosterGate`, `ClassEligibility`, `RosterRow` (T102).
+- `application/gate_service.py`: the class lease and gate, `class_tokens`, `holder_tokens`, `holders_gate`, `eligibility`; `application/ports.py`:
+  `ChangesScope`; `application/revocation.py`: the class branch (T102, T103).
+- `application/operator.py` (new): the operator port and its fake, `operator_may`; `Database.begin` of both implementations refuses an operator's
+  or a class's scope (T106).
+- `application/consent.py`: `ConsentPolicy.group_session_offered`; `application/audit.py`: `audit_class_cutoff`, `audit_class_entries` (T108).
+- `adapters/migrations/0002_family_group.sql`, `pg_family.py`, `codec.py`, `memory.py`: the lease kind, the class limit setting, the ledger's class
+  pair, the `group_session` scope value, `ClassLimitSet`; forced row-level security unchanged and re-probed (T107).
+- the portal: `http_portal_services.py` (`ChildState`'s class fields, `set_class_limit`, two plain states), `http_portal_routes.py` (the `group` object,
+  `PUT /children/{id}/class-limit`, the class limit's range in `/me`), `http_portal_texts.py` (three marked drafts), `http_portal.py` (the offered
+  scopes); `web/src/portal/` (the scope with its notice and note, the group panel, the class limit, the chip) (T104, T105).
+- `shared/scope.py`, `shared/ids.py`: `OperatorScope`, `ClassScope`, `require_child_scope`, `ClassId`, `OperatorId` (the shared kernel is
+  `009-platform`'s: done here first and reported, T106).
+
+Not built (owner-only or another context's): any real class, the registry entries for the class purposes and the disclosure (FAM-Q12), the final
+words of the three texts (FAM-Q13), the operator directory and sign-in (FAM-Q14), `011`'s implementation of `ClassParticipation`, the nightly job's
+reader of the class store (T090), the TLA+ model of FAM-P1 for classes (SHOULD).
+
+Constitution check for this amendment: I (consent per child, the classmate notice and the processor disclosure are drafts and the
+owner's, FAM-Q12 to FAM-Q14), II (this entry, same commit as the tasks), III (the five invariants extended with proofs and evidence),
+IV (no model in this context), VII (a class is a deployment mode that enters a real class only after `007`'s benchmark and `008`'s
+experiment; nothing here opens one), VIII (no child data in the new routes' logs, FAM-D21's rule), X (nothing is claimed about a
+processor that the registry does not hold).
 
 ## Complexity tracking
 

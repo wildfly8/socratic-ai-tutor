@@ -25,12 +25,25 @@ CORE = "core"
 AUDIO = "audio"
 RESEARCH = "research"
 VISION = "vision"
-SCOPES = frozenset({CORE, AUDIO, RESEARCH, VISION})
+GROUP_SESSION = "group_session"  # the child's voice heard and answered in a live class Lumi facilitates (FAM-D27)
+SCOPES = frozenset({CORE, AUDIO, RESEARCH, VISION, GROUP_SESSION})
 
 MIN_START_S = 180  # a lesson needs at least 3 minutes left to start (FR-FAM-5, FAM-D6)
 DEFAULT_DAILY_LIMIT_S = 20 * 60
 MIN_DAILY_LIMIT_S = 10 * 60
 MAX_DAILY_LIMIT_S = 60 * 60
+# The class limit (FAM-D28) is the owner's to decide (FAM-Q12): these three are a marked proposal and configuration, not policy.
+MIN_CLASS_START_S = 180  # a class lease needs at least 3 minutes of the class limit left
+DEFAULT_CLASS_LIMIT_S = 60 * 60
+MIN_CLASS_LIMIT_S = 15 * 60
+MAX_CLASS_LIMIT_S = 120 * 60
+
+
+class LeaseKind(Enum):
+    """What the one lease slot of a child holds (FAM-D28): a lesson, or the child's place in a live class."""
+
+    LESSON = "lesson"
+    CLASS = "class"
 
 
 class Consent(Enum):
@@ -117,14 +130,17 @@ class PurgeGate:
 
 @dataclass(frozen=True)
 class AcquireLease:
-    session_id: str
+    session_id: str  # for kind `class`, the class session's id
     requested_s: int
     day: date  # the family's local day at the start
+    kind: LeaseKind = LeaseKind.LESSON
 
     def __post_init__(self) -> None:
         require_id(self.session_id, "a session id")
         _whole(self.requested_s, "the requested budget", 1)
         _day(self.day)
+        if not isinstance(self.kind, LeaseKind):
+            raise ValueError("a lease is of a kind")
 
 
 @dataclass(frozen=True)
@@ -170,9 +186,25 @@ class SetDailyLimit:
         _day(self.day)
 
 
+@dataclass(frozen=True)
+class SetClassLimit:
+    """As `SetDailyLimit` for the class minutes (FAM-D28): applies from the next local day."""
+
+    scope: GuardianScope
+    limit_s: int
+    day: date
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.scope, GuardianScope):
+            raise ValueError("a class limit change carries a guardian scope")
+        if isinstance(self.limit_s, bool) or not isinstance(self.limit_s, int):
+            raise ValueError("a limit is a whole number of seconds")
+        _day(self.day)
+
+
 Command = (
     GrantConsent | UpdateConsent | RevokeConsent | RequestDeletion | PurgeGate | AcquireLease | ReleaseLease
-    | SetSafetyBlock | AcknowledgeSafety | SetDailyLimit
+    | SetSafetyBlock | AcknowledgeSafety | SetDailyLimit | SetClassLimit
 )
 
 
@@ -212,8 +244,9 @@ class LeaseAcquired:
     session_id: str
     day: date
     reserved_s: int
-    limit_s: int  # the day's limit, captured at its first ledger entry
+    limit_s: int  # the limit of the lease's kind (lesson or class) for that day, captured at its first ledger entry
     consent_epoch: int  # the epoch the lesson started under: `epochAtStart` of `check_for_commit`
+    kind: LeaseKind = LeaseKind.LESSON
 
 
 @dataclass(frozen=True)
@@ -221,6 +254,7 @@ class LeaseReleased:
     session_id: str
     day: date
     charged_s: int  # min(used, reserved)
+    kind: LeaseKind = LeaseKind.LESSON  # which pair of the ledger is charged
 
 
 @dataclass(frozen=True)
@@ -241,9 +275,16 @@ class DailyLimitSet:
     captured_s: int | None  # the limit captured for `day` by this change (the old setting), None if `day` had its own
 
 
+@dataclass(frozen=True)
+class ClassLimitSet:
+    limit_s: int
+    day: date
+    captured_s: int | None  # the class limit captured for `day` by this change (the old setting), None if `day` had its own
+
+
 Event = (
     ConsentGranted | ConsentUpdated | ConsentRevoked | DeletionRequested | GatePurged | LeaseAcquired | LeaseReleased
-    | SafetyBlockSet | SafetyAcknowledged | DailyLimitSet
+    | SafetyBlockSet | SafetyAcknowledged | DailyLimitSet | ClassLimitSet
 )
 CONSENT_EVENTS = (ConsentGranted, ConsentUpdated, ConsentRevoked, DeletionRequested)  # the ones that raise the epoch
 
@@ -256,14 +297,20 @@ class Lease:
     session_id: str
     day: date
     reserved_s: int
-    consent_epoch: int = 0  # the consent epoch the lesson started under (`epochAtStart`)
+    consent_epoch: int = 0  # the consent epoch the lesson started under (`epochAtStart`); for a class, `epochAtJoin`
+    kind: LeaseKind = LeaseKind.LESSON
 
 
 @dataclass(frozen=True)
 class LedgerDay:
+    """One day. Each pair (lesson, class) has its limit captured when that pair is first used or its setting first changed
+    (None until then) and never changes afterwards (FAM-I2 S1 and S1')."""
+
     day: date
-    limit_s: int  # captured at the day's first ledger entry; never changes afterwards
+    limit_s: int | None
     used_s: int
+    class_limit_s: int | None = None
+    class_used_s: int = 0
 
 
 @dataclass(frozen=True)
@@ -278,6 +325,7 @@ class ChildGate:
     lease: Lease | None = None
     ledger: tuple[LedgerDay, ...] = ()
     limit_setting_s: int = DEFAULT_DAILY_LIMIT_S  # applies from the next local day
+    class_limit_setting_s: int = DEFAULT_CLASS_LIMIT_S  # the same, for the class minutes
     log: tuple[Event, ...] = ()
 
     def __post_init__(self) -> None:
@@ -295,16 +343,32 @@ class ChildGate:
     def limit_s(self, day: date) -> int:
         """`dayLimit(day)`: the captured limit, else the setting that would be captured."""
         entry = self.entry(day)
-        return self.limit_setting_s if entry is None else entry.limit_s
+        return self.limit_setting_s if entry is None or entry.limit_s is None else entry.limit_s
+
+    def class_limit_s(self, day: date) -> int:
+        """`classLimit(day)`: the captured class limit, else the setting that would be captured."""
+        entry = self.entry(day)
+        return self.class_limit_setting_s if entry is None or entry.class_limit_s is None else entry.class_limit_s
+
+    def class_used_s(self, day: date) -> int:
+        entry = self.entry(day)
+        return 0 if entry is None else entry.class_used_s
 
     def used_s(self, day: date) -> int:
         entry = self.entry(day)
         return 0 if entry is None else entry.used_s
 
     def remaining_s(self, day: date) -> int:
-        """`remaining(day) = dayLimit(day) − used(day) − (lease.reserved if lease.day = day)`."""
-        reserved = self.lease.reserved_s if self.lease is not None and self.lease.day == day else 0
+        """`remaining(day) = dayLimit(day) − used(day) − (lease.reserved if lease.kind = lesson ∧ lease.day = day)`."""
+        lease = self.lease
+        reserved = lease.reserved_s if lease is not None and lease.kind is LeaseKind.LESSON and lease.day == day else 0
         return self.limit_s(day) - self.used_s(day) - reserved
+
+    def class_remaining_s(self, day: date) -> int:
+        """`classRemaining(day) = classLimit(day) − classUsed(day) − (lease.reserved if lease.kind = class ∧ lease.day = day)`."""
+        lease = self.lease
+        reserved = lease.reserved_s if lease is not None and lease.kind is LeaseKind.CLASS and lease.day == day else 0
+        return self.class_limit_s(day) - self.class_used_s(day) - reserved
 
 
 # --- decide ----------------------------------------------------------------------------------------------------------
@@ -351,6 +415,8 @@ def _purge(gate: ChildGate, command: PurgeGate) -> tuple[Event, ...] | Rejection
 
 
 def _acquire(gate: ChildGate, command: AcquireLease) -> tuple[Event, ...] | Rejection:
+    if command.kind is LeaseKind.CLASS:
+        return _acquire_class(gate, command)
     if gate.consent is not Consent.GRANTED:
         return Rejection("consent-not-granted")
     if CORE not in gate.scopes:
@@ -358,7 +424,7 @@ def _acquire(gate: ChildGate, command: AcquireLease) -> tuple[Event, ...] | Reje
     if gate.blocks:
         return Rejection("safety-block")
     if gate.lease is not None:
-        return Rejection("lease-held")
+        return Rejection("lease-held")  # of either kind: a child is never in a lesson and a class at once (FAM-D28)
     remaining = gate.remaining_s(command.day)
     if remaining < MIN_START_S:
         return Rejection("no-minutes-left")
@@ -366,11 +432,30 @@ def _acquire(gate: ChildGate, command: AcquireLease) -> tuple[Event, ...] | Reje
     return (LeaseAcquired(command.session_id, command.day, reserved, gate.limit_s(command.day), gate.epoch),)
 
 
+def _acquire_class(gate: ChildGate, command: AcquireLease) -> tuple[Event, ...] | Rejection:
+    if gate.consent is not Consent.GRANTED:
+        return Rejection("consent-not-granted")
+    if CORE not in gate.scopes:
+        return Rejection("core-scope-missing")
+    if GROUP_SESSION not in gate.scopes:
+        return Rejection("group-scope-missing")
+    if gate.blocks:
+        return Rejection("safety-block")
+    if gate.lease is not None:
+        return Rejection("lease-held")
+    remaining = gate.class_remaining_s(command.day)
+    if remaining < MIN_CLASS_START_S:
+        return Rejection("no-class-minutes-left")
+    reserved = min(command.requested_s, remaining)
+    return (LeaseAcquired(command.session_id, command.day, reserved, gate.class_limit_s(command.day), gate.epoch,
+                          LeaseKind.CLASS),)
+
+
 def _release(gate: ChildGate, command: ReleaseLease) -> tuple[Event, ...] | Rejection:
     lease = gate.lease
     if lease is None or lease.session_id != command.session_id:
         return Rejection("not-lease-holder")
-    return (LeaseReleased(command.session_id, lease.day, min(command.used_s, lease.reserved_s)),)
+    return (LeaseReleased(command.session_id, lease.day, min(command.used_s, lease.reserved_s), lease.kind),)
 
 
 def _block(gate: ChildGate, command: SetSafetyBlock) -> tuple[Event, ...] | Rejection:
@@ -396,8 +481,21 @@ def _limit(gate: ChildGate, command: SetDailyLimit) -> tuple[Event, ...] | Rejec
         return Rejection("consent-deleted")
     if not MIN_DAILY_LIMIT_S <= command.limit_s <= MAX_DAILY_LIMIT_S:
         return Rejection("limit-out-of-range")
-    captured = gate.limit_setting_s if gate.entry(command.day) is None else None
+    entry = gate.entry(command.day)
+    captured = gate.limit_setting_s if entry is None or entry.limit_s is None else None
     return (DailyLimitSet(command.limit_s, command.day, captured),)
+
+
+def _class_limit(gate: ChildGate, command: SetClassLimit) -> tuple[Event, ...] | Rejection:
+    if not command.scope.covers(gate.child_id):
+        return Rejection("not-a-guardian-of-this-child")
+    if gate.consent is Consent.DELETED:
+        return Rejection("consent-deleted")
+    if not MIN_CLASS_LIMIT_S <= command.limit_s <= MAX_CLASS_LIMIT_S:
+        return Rejection("limit-out-of-range")
+    entry = gate.entry(command.day)
+    captured = gate.class_limit_setting_s if entry is None or entry.class_limit_s is None else None
+    return (ClassLimitSet(command.limit_s, command.day, captured),)
 
 
 _DECIDERS: dict[type, Callable] = {
@@ -411,6 +509,7 @@ _DECIDERS: dict[type, Callable] = {
     SetSafetyBlock: _block,
     AcknowledgeSafety: _acknowledge,
     SetDailyLimit: _limit,
+    SetClassLimit: _class_limit,
 }
 
 
@@ -428,9 +527,27 @@ def check_for_commit(gate: ChildGate, session_id: str, consent_epoch_at_start: i
         return Rejection("consent-not-granted")
     if CORE not in gate.scopes:
         return Rejection("core-scope-missing")
-    if gate.lease is None or gate.lease.session_id != session_id:
-        return Rejection("not-lease-holder")
+    lease = gate.lease
+    if lease is None or lease.kind is not LeaseKind.LESSON or lease.session_id != session_id:
+        return Rejection("not-lease-holder")  # a class lease is not a lesson's (FAM-D28)
     if gate.epoch != consent_epoch_at_start:
+        return Rejection("epoch-changed")
+    return None
+
+
+def check_for_class(gate: ChildGate, class_session_id: str, consent_epoch_at_join: int) -> Rejection | None:
+    """The read a class write makes, for one child, under the share lock (FAM-D29, FAM-P1): consent, `core` and
+    `group_session`, the lease is this class session's, and the epoch is the one the child joined under."""
+    if gate.consent is not Consent.GRANTED:
+        return Rejection("consent-not-granted")
+    if CORE not in gate.scopes:
+        return Rejection("core-scope-missing")
+    if GROUP_SESSION not in gate.scopes:
+        return Rejection("group-scope-missing")
+    lease = gate.lease
+    if lease is None or lease.kind is not LeaseKind.CLASS or lease.session_id != class_session_id:
+        return Rejection("not-lease-holder")
+    if gate.epoch != consent_epoch_at_join:
         return Rejection("epoch-changed")
     return None
 
@@ -438,13 +555,23 @@ def check_for_commit(gate: ChildGate, session_id: str, consent_epoch_at_start: i
 # --- evolve ----------------------------------------------------------------------------------------------------------
 
 
-def _with_day(ledger: tuple[LedgerDay, ...], day: date, limit_s: int) -> tuple[LedgerDay, ...]:
-    if any(entry.day == day for entry in ledger):
-        return ledger
-    return tuple(sorted((*ledger, LedgerDay(day, limit_s, 0)), key=lambda entry: entry.day))
+def _with_day(ledger: tuple[LedgerDay, ...], day: date, limit_s: int,
+              kind: LeaseKind = LeaseKind.LESSON) -> tuple[LedgerDay, ...]:
+    """Captures `limit_s` as the limit of `kind`'s pair for `day` when that pair has none yet; a captured limit never changes."""
+    entry = next((e for e in ledger if e.day == day), None)
+    if entry is None:
+        fresh = LedgerDay(day, limit_s, 0) if kind is LeaseKind.LESSON else LedgerDay(day, None, 0, limit_s)
+        return tuple(sorted((*ledger, fresh), key=lambda e: e.day))
+    if kind is LeaseKind.LESSON and entry.limit_s is None:
+        return tuple(replace(e, limit_s=limit_s) if e.day == day else e for e in ledger)
+    if kind is LeaseKind.CLASS and entry.class_limit_s is None:
+        return tuple(replace(e, class_limit_s=limit_s) if e.day == day else e for e in ledger)
+    return ledger
 
 
-def _charge(ledger: tuple[LedgerDay, ...], day: date, seconds: int) -> tuple[LedgerDay, ...]:
+def _charge(ledger: tuple[LedgerDay, ...], day: date, seconds: int, kind: LeaseKind = LeaseKind.LESSON) -> tuple[LedgerDay, ...]:
+    if kind is LeaseKind.CLASS:
+        return tuple(replace(e, class_used_s=e.class_used_s + seconds) if e.day == day else e for e in ledger)
     return tuple(replace(e, used_s=e.used_s + seconds) if e.day == day else e for e in ledger)
 
 
@@ -468,16 +595,17 @@ def _on_deletion(gate: ChildGate, event: DeletionRequested) -> ChildGate:
 
 
 def _on_purged(gate: ChildGate, event: GatePurged) -> ChildGate:
-    return replace(gate, blocks=frozenset(), lease=None, ledger=(), limit_setting_s=DEFAULT_DAILY_LIMIT_S)
+    return replace(gate, blocks=frozenset(), lease=None, ledger=(), limit_setting_s=DEFAULT_DAILY_LIMIT_S,
+                   class_limit_setting_s=DEFAULT_CLASS_LIMIT_S)
 
 
 def _on_acquired(gate: ChildGate, event: LeaseAcquired) -> ChildGate:
-    return replace(gate, lease=Lease(event.session_id, event.day, event.reserved_s, event.consent_epoch),
-                   ledger=_with_day(gate.ledger, event.day, event.limit_s))
+    return replace(gate, lease=Lease(event.session_id, event.day, event.reserved_s, event.consent_epoch, event.kind),
+                   ledger=_with_day(gate.ledger, event.day, event.limit_s, event.kind))
 
 
 def _on_released(gate: ChildGate, event: LeaseReleased) -> ChildGate:
-    return replace(gate, lease=None, ledger=_charge(gate.ledger, event.day, event.charged_s))
+    return replace(gate, lease=None, ledger=_charge(gate.ledger, event.day, event.charged_s, event.kind))
 
 
 def _on_block(gate: ChildGate, event: SafetyBlockSet) -> ChildGate:
@@ -493,6 +621,11 @@ def _on_limit(gate: ChildGate, event: DailyLimitSet) -> ChildGate:
     return replace(gate, limit_setting_s=event.limit_s, ledger=ledger)
 
 
+def _on_class_limit(gate: ChildGate, event: ClassLimitSet) -> ChildGate:
+    ledger = gate.ledger if event.captured_s is None else _with_day(gate.ledger, event.day, event.captured_s, LeaseKind.CLASS)
+    return replace(gate, class_limit_setting_s=event.limit_s, ledger=ledger)
+
+
 _EVOLVERS: dict[type, Callable] = {
     ConsentGranted: _on_granted,
     ConsentUpdated: _on_updated,
@@ -504,6 +637,7 @@ _EVOLVERS: dict[type, Callable] = {
     SafetyBlockSet: _on_block,
     SafetyAcknowledged: _on_acknowledged,
     DailyLimitSet: _on_limit,
+    ClassLimitSet: _on_class_limit,
 }
 
 

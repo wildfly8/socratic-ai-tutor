@@ -9,12 +9,13 @@ bound to that transaction and invalid after it (FAM-P1 S2), and it says whether 
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
-from .processors import LESSON, ProcessorEntry, entry_hash, scope_for
+from .processors import LESSON, ProcessorEntry, entry_hash, permits_all, scope_for
 
 # Why the gate refuses, as a stable code (what callers and tests match); the domain's rejection codes are a subset.
 REFUSAL_CODES = frozenset({
@@ -32,6 +33,8 @@ REFUSAL_CODES = frozenset({
     "token-foreign",  # a token read in another transaction than the one that writes
     "wrong-child",
     "scope-missing",
+    "group-scope-missing",  # the class gate: the guardian has not granted `group_session` (FAM-D27)
+    "no-class-minutes-left",  # under three minutes left of today's class limit (FAM-D28)
 })
 
 
@@ -92,6 +95,12 @@ class GateToken:
             and scope in self.scopes
             and entry_hash(entry) in self.disclosure
         )
+
+    @staticmethod
+    def permits_all(entry: ProcessorEntry, purpose: str, tokens: Iterable[GateToken]) -> bool:
+        """FAM-P2 S6: a track that may carry the voice of several children is sent only if there is at least one token and
+        every one of them permits the entry for the purpose (the class purposes need `group_session`)."""
+        return permits_all(entry, purpose, tokens)
 
     def refusal(self, *, tx: Tx | None = None, child_id: str | None = None, scope: str | None = None,
                 epoch: int | None = None) -> GateRefusal | None:
@@ -155,6 +164,39 @@ class ChildGate(Protocol):
 
     def token(self, tx: Tx, child_id: str) -> GateToken:
         """The token every other child-data write takes in its own transaction. Row lock: FOR SHARE."""
+
+    # FAM-2026-12-02 (FAM-D28, FAM-D29): the class gate, for `011-facilitation` (and `006-voice` for class tracks)
+
+    def acquire_class_lease(self, tx: Tx, child_id: str, class_session_id: str, reserve_s: int) -> GateGrant | GateRefusal:
+        """Consent, `core` and `group_session`, no safety block, no lease of either kind, at least 180 s of today's class
+        limit; reserves `min(reserve_s, classRemaining)` of the class pair. Row lock: FOR UPDATE."""
+
+    def check_for_class(
+        self, tx: Tx, child_id: str, class_session_id: str, consent_epoch_at_join: int
+    ) -> GateToken | GateRefusal:
+        """A class write that names this child: consent, `core`, `group_session`, the lease is this class session's, the
+        epoch is the one the child joined under. Row lock: FOR SHARE."""
+
+
+class MultiChildGate(Protocol):
+    """The gate for a write that names several children (FAM-D29, FAM-P1 S1): `011`'s class rows and `006`'s room segments."""
+
+    def class_tokens(
+        self, tx: Tx, class_session_id: str, joins: Mapping[str, int]
+    ) -> tuple[GateToken, ...] | GateRefusal:
+        """The tokens of every child a class row names (`joins`: child id to the epoch it joined under), the share locks taken
+        in ascending child id order in `tx` (FAM-P1 S1); the first refusal, if any, and the write must not be made."""
+
+    def holder_tokens(self, tx: Tx, child_ids: Iterable[str]) -> tuple[GateToken, ...]:
+        """One `token` for every holder, in ascending child id order, without duplicates (`006-voice` VOX-I3 for room audio)."""
+
+
+class MultiAudioGate(Protocol):
+    """A gate for the holders of one room segment, opening its own transaction: one token per holder (`006-voice`, VOX-I3)."""
+
+    def transaction(self) -> AbstractContextManager[tuple[GateToken, ...]]:
+        """A transaction holding every holder's share lock, taken in ascending child id order; the tokens come in that order.
+        A revocation of one holder either commits before it or waits for it. Valid only inside the block."""
 
 
 class AudioGate(Protocol):

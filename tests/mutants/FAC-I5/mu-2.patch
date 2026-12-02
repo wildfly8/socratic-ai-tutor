@@ -1,0 +1,12 @@
+--- a/src/arkacademy/facilitation/domain/envelope.py
++++ b/src/arkacademy/facilitation/domain/envelope.py
+@@ -54,8 +54,7 @@
+         return ()
+     p, u = r.echo_due
+     heard = s.heard.get(u)
+-    if not (eligible(s, p) and heard is not None and isinstance(heard.attribution, Known) and heard.attribution.participant == p
+-            and heard.attribution.confidence >= s.plan.params.tau and heard.kind is SpeakerKind.CHILD):
++    if heard is None:
+         return ()
+     found = (_choice(s, MoveKind.ECHO_CHILD, p, (NicknameRef(p), OwnUtterance(p, u))), _choice(s, MoveKind.PROMPT_ROOM))
+     return tuple(c for c in found if c is not None)

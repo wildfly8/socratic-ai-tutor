@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from .intervals import bootstrap_means, paired_t, percentile_interval
+from .intervals import bootstrap_means, paired_t, percentile_interval, two_stage_bootstrap_means
 
 Row = Mapping[str, Any]
 HUNDRED = Fraction(100)
@@ -44,6 +44,19 @@ def estimate(values: list[Fraction], draws: int, percent: int, seed: int) -> dic
     low, high = percentile_interval(means, percent) if means else (None, None)
     return {"value": mean, "lower": None if low is None else HUNDRED * low, "upper": None if high is None else HUNDRED * high,
             "n": len(values)}
+
+
+def class_estimate(clusters: Sequence[Sequence[Fraction]], draws: int, percent: int, seed: int) -> dict[str, Any]:
+    """The class pilot's child-level gain difference in percentage points: the pooled mean of the children's values (`clusters`
+    holds one list for
+    each class) and its two-stage cluster bootstrap interval, so that the interval accounts for the class (OUT-D30)."""
+    pooled = [value for cluster in clusters for value in cluster]
+    if not pooled:
+        return {"value": None, "lower": None, "upper": None, "n": 0, "classes": 0}
+    means = two_stage_bootstrap_means([list(cluster) for cluster in clusters], draws, seed)
+    low, high = percentile_interval(means, percent) if means else (None, None)
+    return {"value": HUNDRED * sum(pooled, Fraction(0)) / len(pooled), "lower": None if low is None else HUNDRED * low,
+            "upper": None if high is None else HUNDRED * high, "n": len(pooled), "classes": sum(1 for cluster in clusters if cluster)}
 
 
 def completers(enrollments: Sequence[Row]) -> list[str]:

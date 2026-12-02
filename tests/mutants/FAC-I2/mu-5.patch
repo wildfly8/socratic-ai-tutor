@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/evolve.py
++++ b/src/arkacademy/facilitation/domain/evolve.py
+@@ -241,7 +241,7 @@
+             r = replace(r, script_pos=r.script_pos + 1)
+     if m.kind is MoveKind.INVITE and m.addressee is not None:
+         c = m.addressee
+-        if e.directed:
++        if False:
+             r = replace(r, directed=None, last_invitee=c)
+             r = _ledger(r, c, lambda x: replace(x, wait=0, invites=x.invites + 1))
+         else:

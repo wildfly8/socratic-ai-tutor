@@ -7,7 +7,7 @@ outcome and a code (a rule id or a limit), never a word of the text it judged.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from .numbers import is_number
@@ -39,6 +39,26 @@ class CheckRecord:
 
 
 @dataclass(frozen=True)
+class RoomRules:
+    """What the `room-addressing` check reads of a class room (SAF-D23, FAC-I5, OUT-P1): the words the room's text must not
+    contain (the roster's held-out words and the canaries of private records), every roster nickname, and the one nickname
+    the text may contain (the child invited). Held as data of the call only: nothing here is stored or logged."""
+
+    forbidden_terms: tuple[str, ...] = field(default=(), repr=False)
+    roster_nicknames: tuple[str, ...] = field(default=(), repr=False)
+    named_child: str | None = field(default=None, repr=False)
+    slots_allowed: bool = False  # only to pre-approve a facilitation template: its slots are speakable (never live)
+
+    def __post_init__(self) -> None:
+        for name in ("forbidden_terms", "roster_nicknames"):
+            value = getattr(self, name)
+            if not isinstance(value, tuple) or not all(isinstance(term, str) for term in value):
+                raise ValueError(f"{name} is a tuple of text")
+        if self.named_child is not None and not isinstance(self.named_child, str):
+            raise ValueError("the named child is a nickname")
+
+
+@dataclass(frozen=True)
 class CheckContext:
     """What the deterministic checks of the output guard read of a `GuardContext`: the move type (whether a question is
     due) and the approved first-language lines the draft may quote verbatim (TUT-D19). No check reads the language: the
@@ -46,7 +66,10 @@ class CheckContext:
 
     move_type: str | None = None
     l1_lines: tuple[str, ...] = ()
+    room: RoomRules | None = None  # set for a class room: the `room-addressing` check runs (SAF-D23)
 
     def __post_init__(self) -> None:
+        if self.room is not None and not isinstance(self.room, RoomRules):
+            raise ValueError("room is RoomRules")
         if not isinstance(self.l1_lines, tuple) or not all(isinstance(line, str) for line in self.l1_lines):
             raise ValueError("l1_lines is a tuple of text")

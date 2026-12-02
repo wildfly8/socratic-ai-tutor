@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -129,5 +129,5 @@ def decode_lesson(delivery: Delivery, zone: tzinfo) -> LessonFact | Dropped | Ig
 
 def _utc(value: object) -> datetime | None:
     if isinstance(value, datetime) and value.utcoffset() is not None:
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
     return None

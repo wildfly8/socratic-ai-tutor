@@ -26,6 +26,12 @@ description: "Tasks of the family and consent context"
   owner wants them there, and a key for the CSRF tokens from the platform's secrets when the service runs in more than one process
   (FAM-D21)
 
+### Phase 6: Lumi as a facilitator in live classes (FAM-2026-12-02; built except what is the owner's, `011-facilitation` is the consumer)
+
+- [ ] T109 Open questions to the owner: FAM-Q12 (the disclosure of the conference platform and the diarization processor, the class
+  limit), FAM-Q13 (the scope's wording, the classmate notice, guests' voices), FAM-Q14 (the teacher in the data model and the law);
+  recorded with the legal review (T091)
+
 ### Phase 5: Beyond this environment
 
 - [ ] T041 `001`'s `contracts/ports.md`: `ChildGatePort.check_for_commit` takes the consent epoch the lesson started under
@@ -62,6 +68,42 @@ description: "Tasks of the family and consent context"
 - [ ] T091 Legal review record (FAM-Q3) linked from this spec's History
 
 ## Done
+
+- [x] T100 `child_gate.py` (FR-FAM-11, FR-FAM-12, FAM-D27, FAM-D28; FAM-2026-12-02 b): `group_session` in the scope set, `LeaseKind` and
+  `Lease.kind`, the ledger's class pair (`class_limit_s`, `class_used_s`, each limit captured by its own pair), `AcquireLease(kind=class)`,
+  `SetClassLimit` and `ClassLimitSet`, `check_for_class`, `check_for_commit` refusing a class lease; tests first
+  (`tests/unit/family/test_class_gate.py`, the property suites)
+- [x] T101 Evidence of the extended invariants (FAM-I1 (e)(f), FAM-I2 class pair and S1', FAM-I3 kinds and operator, FAM-P1 (a')(b') S1 S4,
+  FAM-P2 S6): `oracles.py` and `strategies.py` extended (J states with the class pair, kinds and `group_session`), the class
+  traces in `test_consent.py`, `test_ledger.py` and `test_start_gate.py`, `class_protocol.py` (`ClassWorld`, `TrackWorld`) with
+  `test_class_cutoff.py` and `test_class_disclosure.py`, the 13 curated mutants (`FAM-I1/mu-4`…`mu-6`, `FAM-I2/mu-4`, `mu-5`, `FAM-I3/mu-4`,
+  `mu-5`, `FAM-P1/mu-4`…`mu-6`, `FAM-P2/mu-5`…`mu-7`) all killed by the property suites alone, the class race, the several-children and
+  shared-tablet integration tests on memory and PostgreSQL (`tests/integration/family/test_class_gate.py`);
+  `tools/check_invariants.py --code --only FAM-…` passes
+- [x] T102 `family.contracts` (FAM-D29, FAM-D32): `ChildGate.acquire_class_lease` and `check_for_class`, `MultiChildGate` (`class_tokens`,
+  `holder_tokens`), `MultiAudioGate` and `GateService.holders_gate`, `GateToken.permits_all` and `permits_all`, `ProcessorGuard.call_all`,
+  the four `class-*` purposes, `ClassParticipation`, `ClassRosterGate`, `ClassEligibility`, `RosterRow`; contracts/gate-port.md updated;
+  the fake participation `011` uses is `tests/fixtures/family/world.py`'s `RecordingParticipation`
+- [x] T103 The revocation handler removes a child from a running class (FAM-D29, FAM-P1 (b')): `RevocationHandler(…, participation)` calls
+  `ClassParticipation.remove` for a class lease older than the message's epoch, never the lesson closer; the class goes on (a missing
+  participation raises and the outbox redelivers)
+- [x] T104 The class limit: `SetClassLimit` in the gate, `GuardianGateAccess.set_class_limit`, `PUT /children/{id}/class-limit`, the class
+  minutes in the child's state, and the portal's class limit beside the daily limit (a marked proposal: 60 minutes by default, 15 to
+  120 in steps of 15; FAM-Q12 decides)
+- [x] T105 The `group_session` scope on the portal's consent screen with the classmate notice and the note about the class companies, each
+  a marked draft (`consent_group_session`, `classmate_notice`, `class_disclosure_note` in `PortalTextCatalog`; FAM-D22, FAM-D27); the
+  child page's group panel and a chip on the household page; vitest 719 (talk screen included) and the 63 browser tests green
+- [x] T106 The teacher as an operator (FAM-D31, FR-FAM-15): `application/operator.py` (`OperatorAuthenticator` and its fake, `operator_may`),
+  `RosterRow` with its three facts, `Database.begin` refusing an operator's or a class's scope in both implementations, the runtime and
+  AST tests that no service takes one and the operator module reaches no household code (`tests/unit/family/test_operator.py`), the
+  operator's scope refused by every command that takes a guardian's; `ClassScope`, `OperatorScope` and `require_child_scope` in
+  `shared.scope`, `ClassId` and `OperatorId` in `shared.ids` (with `009-platform`); the operator's data model and sign-in stay FAM-Q14's
+- [x] T107 Migration `0002_family_group.sql` (columns and constraints, no table; the forced row-level security of 0001 unchanged) and the
+  PostgreSQL storage and codec over it; `tests/integration/family/test_postgres_class_columns.py` probes what is new as logins that are
+  no superuser (a child's scope, a sibling's, the notifier, a guardian's scope, the constraints, the second application), the probes of
+  `test_postgres_rls.py` and its 255-mutant sweep still pass
+- [x] T108 The nightly audits read the class store (SC-FAM-4: `ClassRow`, `class_writes`, `audit_class_cutoff`) and refuse an active
+  `class-*` registry entry that the owner has not published (SC-FAM-5: `audit_class_entries`); the nightly job's reader of the class store is T090's
 
 - [x] T036a The parent portal's API (FAM-2026-11-29 b, FAM-D19 to FAM-D26): `adapters/http_portal.py` (`create_portal_app`, the
   configuration check that refuses a production profile), `http_portal_auth.py` (`GuardianAuthenticator` and its fake),

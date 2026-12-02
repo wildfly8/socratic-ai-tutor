@@ -23,6 +23,10 @@ describe('whether a lesson can start', () => {
   it('cannot while a lesson runs', () => {
     expect(startBlock(granted({ lesson: { running: true } }), 3)).toBe('lesson_running');
   });
+  it('cannot while the child is in a group class: a child is never in a lesson and a class at once', () => {
+    expect(startBlock(granted({ group: { in_class: true, limit: { minutes: 60, today_minutes: 60, used_minutes: 0, remaining_minutes: 60 } } }), 3)).toBe('in_class');
+    expect(startBlock(granted({ lesson: { running: true }, group: { in_class: true, limit: { minutes: 60, today_minutes: 60, used_minutes: 0, remaining_minutes: 60 } } }), 3)).toBe('lesson_running');
+  });
   it('cannot while a safety notice waits', () => {
     expect(startBlock(granted({ safety: { pending: ['event-1'] } }), 3)).toBe('safety_notice_pending');
   });
@@ -49,11 +53,12 @@ describe('whether a lesson can start', () => {
 
 describe('the words for each reason', () => {
   it('has a message for every reason, and every one is a plain state of the catalog', () => {
-    const reasons: StartBlock[] = ['deleted', 'consent_needed', 'safety_notice_pending', 'lesson_running', 'daily_limit_reached'];
+    const reasons: StartBlock[] = ['deleted', 'consent_needed', 'safety_notice_pending', 'lesson_running', 'in_class', 'daily_limit_reached'];
     expect(Object.keys(BLOCK_TEXT).sort()).toEqual([...reasons].sort());
     for (const reason of reasons) expect(MESSAGE_KEYS).toContain(BLOCK_TEXT[reason]);
     expect(BLOCK_TEXT.consent_needed).toBe('state_consent_needed');
     expect(BLOCK_TEXT.daily_limit_reached).toBe('state_daily_limit_reached');
     expect(BLOCK_TEXT.deleted).toBe('state_consent_deleted');
+    expect(BLOCK_TEXT.in_class).toBe('state_in_class');
   });
 });

@@ -22,6 +22,12 @@ and why. It is empty since `004-family`'s migration protects its tables (T046): 
 The `exemptions` argument of `lint_tables` stays for a caller with a reason, and an exemption that no longer applies is still reported
 (`stale-exemption`).
 
+**Class tables** (PLT-2026-12-02, PLT-P2 S8): a table that has a `class_id` column and none of the child columns holds a class's symbolic
+state and pseudonymous ids. It needs the same protection, tied to the class (`app.class_id`): row-level security enabled and forced, a
+policy whose every expression reads `app.class_id`, and no open policy. A class table that *also* has a child column is child data, and
+the rules above apply to it as they are: it needs the child policy, and a policy tied to the class alone does not protect it (a class
+scope must reach nothing keyed by a child's record).
+
 Pure: no database here.
 """
 
@@ -35,12 +41,14 @@ from types import MappingProxyType
 from .roles import CROSS_CHILD
 
 __all__ = [
-    "CHILD_COLUMNS", "KNOWN_GAPS", "NOTICE_CODES", "Finding", "PolicyFacts", "TableFacts", "errors_of", "is_child_data", "lint_tables",
-    "other_settings", "policy_is_scoped",
+    "CHILD_COLUMNS", "CLASS_COLUMN", "KNOWN_GAPS", "NOTICE_CODES", "Finding", "PolicyFacts", "TableFacts", "errors_of", "is_child_data",
+    "is_class_data", "lint_tables", "other_settings", "policy_is_class_scoped", "policy_is_scoped",
 ]
 
 CHILD_COLUMNS: frozenset[str] = frozenset({"child_id", "learner_id", "guardian_id"})
+CLASS_COLUMN = "class_id"
 SCOPE_SETTINGS = ("app.child_id", "app.guardian_id")
+CLASS_SETTING = "app.class_id"
 COMMANDS = frozenset({"all", "select", "insert", "update", "delete"})
 NOTICE_CODES = frozenset({"stale-exemption", "setting-bypass"})
 _SETTING = re.compile(r"current_setting\(\s*'(app\.[A-Za-z0-9_]+)'")
@@ -53,8 +61,15 @@ def policy_is_scoped(using: str | None, check: str | None) -> bool:
     return bool(expressions) and all(any(setting in expression for setting in SCOPE_SETTINGS) for expression in expressions)
 
 
+def policy_is_class_scoped(using: str | None, check: str | None) -> bool:
+    """Whether every expression of a policy mentions the class setting (`app.class_id`); none at all is not tied to anything."""
+    expressions = [expression for expression in (using, check) if expression is not None]
+    return bool(expressions) and all(CLASS_SETTING in expression for expression in expressions)
+
+
 def other_settings(using: str | None, check: str | None) -> tuple[str, ...]:
-    """The `app.*` settings, other than the child's and the guardian's, that a policy's expressions read (sorted)."""
+    """The `app.*` settings, other than the child's and the guardian's, that a policy's expressions read (sorted). The class's is one:
+    on a child table it opens rows by a setting (`setting-bypass`); on a class table it is the protection (`setting_bypasses`)."""
     found = {name for expression in (using, check) if expression is not None for name in _SETTING.findall(expression)}
     return tuple(sorted(found - set(SCOPE_SETTINGS)))
 
@@ -66,6 +81,7 @@ class PolicyFacts:
     roles: frozenset[str] = frozenset()  # empty: every role (PUBLIC)
     scoped: bool = True  # tied to `app.child_id` or `app.guardian_id` in every expression
     other_settings: tuple[str, ...] = ()  # other `app.*` settings the expressions read: rows a statement can open by setting one
+    class_scoped: bool = False  # tied to `app.class_id` in every expression (a class table's protection)
 
     def __post_init__(self) -> None:
         if self.command not in COMMANDS:
@@ -101,13 +117,26 @@ class TableFacts:
             found.append("no-policy")
         return tuple(found)
 
+    def class_violations(self) -> tuple[str, ...]:
+        """How a class table (a `class_id` and no child column) falls short: the same codes, with the policy tied to the class."""
+        if not self.rls_enabled:
+            return ("rls-not-enabled",)
+        if not self.rls_forced:
+            return ("rls-not-forced",)
+        found = [f"open-policy:{policy.name}" for policy in self.policies if not policy.class_scoped and not policy.may_be_open]
+        if not any(policy.class_scoped for policy in self.policies):
+            found.append("no-policy")
+        return tuple(found)
+
     @property
     def protected(self) -> bool:
         return not self.violations()
 
     def setting_bypasses(self) -> tuple[str, ...]:
-        """The policies that read a setting other than the scope's (`setting-bypass` notices): rows that any statement can open."""
-        return tuple(policy.name for policy in self.policies if policy.other_settings)
+        """The policies that read a setting other than the scope's (`setting-bypass` notices): rows that any statement can open. On a class
+        table the scope's setting is the class's."""
+        own = {CLASS_SETTING} if is_class_data(self) else set()
+        return tuple(policy.name for policy in self.policies if set(policy.other_settings) - own)
 
 
 @dataclass(frozen=True)
@@ -130,12 +159,21 @@ def is_child_data(table: TableFacts) -> bool:
     return not CHILD_COLUMNS.isdisjoint(table.columns)
 
 
+def is_class_data(table: TableFacts) -> bool:
+    """A class table: it names a class and no child (a table that names both is child data: `is_child_data`)."""
+    return CLASS_COLUMN in table.columns and not is_child_data(table)
+
+
 def lint_tables(tables: Iterable[TableFacts], exemptions: Mapping[str, str] = KNOWN_GAPS) -> tuple[Finding, ...]:
     """What is wrong with the tables, in order of table name: a child-data table without protection is an error; an exemption
     that no longer applies, and a policy that a setting other than the scope's opens, are notices."""
     found: list[Finding] = []
     for table in sorted(tables, key=lambda t: t.name):
         exempt = table.name in exemptions
+        if is_class_data(table):  # a class table is never exempt: it is new with the group extension and nothing predates it
+            found.extend(Finding(table.name, f"setting-bypass:{name}") for name in table.setting_bypasses())
+            found.extend(Finding(table.name, problem) for problem in table.class_violations())
+            continue
         if not is_child_data(table):
             if exempt:
                 found.append(Finding(table.name, "stale-exemption"))

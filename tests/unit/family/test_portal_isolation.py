@@ -47,6 +47,7 @@ CHILD_ROUTES: dict[tuple[str, str], Body] = {
     ("PUT", "/api/children/{child_id}/consent"): lambda two: consent_body(two.b, two.b_children[1]),
     ("DELETE", "/api/children/{child_id}/consent"): lambda two: None,
     ("PUT", "/api/children/{child_id}/limit"): lambda two: {"minutes": 15},
+    ("PUT", "/api/children/{child_id}/class-limit"): lambda two: {"minutes": 30},
     ("POST", "/api/children/{child_id}/lesson"): lambda two: None,
     ("DELETE", "/api/children/{child_id}/lesson"): lambda two: None,
     ("POST", "/api/children/{child_id}/safety/acknowledgement"): lambda two: {"cause": "event-b"},

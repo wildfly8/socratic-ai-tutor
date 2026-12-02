@@ -31,6 +31,8 @@ from typing import Any, Protocol
 
 from arkacademy.family.contracts import GateToken
 from arkacademy.outcomes.domain.assessment import Grade, Item
+from arkacademy.outcomes.domain.class_exposure import ClassSessionFact
+from arkacademy.outcomes.domain.class_metrics import ClassSummary
 from arkacademy.outcomes.domain.decision import AnalysisInput, AnalysisOutput
 from arkacademy.outcomes.domain.enrollment import ConsentFacts, Enrollment
 from arkacademy.outcomes.domain.exposure import ExposureLedger, SessionFact
@@ -40,6 +42,8 @@ from arkacademy.shared.childdata import RedactedText
 
 PILOT_PROTOCOL_ID = "pilot-2027"
 PILOT_REGISTER_ID = "register-2027"
+CLASS_PROTOCOL_ID = "class-pilot-2027"
+CLASS_REGISTER_ID = "class-register-2027"
 
 
 def protocol_stream(protocol_id: str) -> str:
@@ -48,6 +52,17 @@ def protocol_stream(protocol_id: str) -> str:
 
 def register_stream(register_id: str) -> str:
     return f"register:{register_id}"
+
+
+def class_protocol_stream(protocol_id: str) -> str:
+    """The class pilot's pre-registration: no child data, so the `protocol:` prefix gives it the `cohort` scope (the migration's CHECK)."""
+    return f"protocol:class:{protocol_id}"
+
+
+def class_register_stream(register_id: str) -> str:
+    """The class register holds class ids and arms and no child, so it is a `cohort` stream too (and `register:` is the children's, which
+    `enrollment_of` folds)."""
+    return f"protocol:class-register:{register_id}"
 
 
 def decision_stream(protocol_hash: str) -> str:
@@ -135,6 +150,20 @@ class EndResult(Enum):
 class LessonControl(Protocol):
     async def end_session(self, session_id: str) -> EndResult:
         """`EndSession(ProtocolWindow)` (`001` data-model.md): ends an open or paused lesson, idempotently."""
+
+
+class ClassSessions(Protocol):
+    """`011`'s class sessions as the exposure index needs them (OUT-D30, T062): the class's plan words, the held-out set frozen
+    into it, the times and the
+    roster with when each child joined and left; none while `011` has no such class. The real adapter folds `011`'s class events
+    (`adapters/facilitation.py`)."""
+
+    async def session(self, class_id: str) -> ClassSessionFact | None: ...
+
+
+class ClassSummaries(Protocol):
+    async def summaries(self, class_ids: Sequence[str]) -> tuple[ClassSummary, ...]:
+        """The class-level rows of the named classes (`011`'s published `facilitation.session` projection: counts, codes and times)."""
 
 
 class ExpressiveMatcher(Protocol):

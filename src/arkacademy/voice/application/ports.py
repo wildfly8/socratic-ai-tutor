@@ -20,7 +20,7 @@ from arkacademy.family.contracts import GateToken as GateToken  # re-exported: w
 from arkacademy.family.contracts import ProcessorEntry as ProcessorEntry  # re-exported: what an adapter declares
 from arkacademy.family.contracts import ProcessorPermit
 
-from ..domain.audio import AudioSegment
+from ..domain.audio import AudioSegment, RoomAudioSegment
 from ..domain.connection import Transcript
 from ..domain.recognition import Recognition
 from ..domain.speech import VerifiedSpeech
@@ -119,6 +119,10 @@ class AudioNotPermitted(Exception):
 
 class AudioSink(Protocol):
     def write(self, segment: AudioSegment) -> None: ...
+
+
+class RoomAudioSink(Protocol):
+    def write(self, segment: RoomAudioSegment) -> None: ...
 
 
 class AuthFailed(Exception):

@@ -74,7 +74,9 @@ class PreapprovalRefused:
 
 
 class PreapprovalPort(Protocol):
-    def preapprove(self, text: str, approval_ref: ApprovalRef) -> VerdictRef | PreapprovalRefused: ...
+    def preapprove(self, text: str, approval_ref: ApprovalRef, *, template: bool = False) -> VerdictRef | PreapprovalRefused:
+        """`template` is true for a facilitation move's text that holds a slot (`{word}`, `{nickname}`, `{own}`): `005-safety` pre-approves it as
+        a template (`safety.contracts.template_context`), because the slots are filled before anything is spoken (CUR-D21, SAF-D23)."""
 
 
 @dataclass(frozen=True)

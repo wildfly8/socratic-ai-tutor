@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -591,7 +591,7 @@
+         worst = max(scores.get(part, 1.0) for part in overlap)
+         if worst >= self.config.echo_eps:
+             return True
+-        return text_match(segment.transcript.text, self.recent_lines) >= self.config.text_theta
++        return False
+ 
+     def _by_track(self, track: Track, segment: Segment) -> Attribution:
+         assert track.owner is not None  # S5: an own track has its owner

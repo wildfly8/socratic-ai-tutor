@@ -44,9 +44,7 @@ def _strip_comment(text: str) -> str:
     while position < len(text):
         char = text[position]
         if quote:
-            if quote == '"' and char == "\\":
-                position += 1
-            elif quote == "'" and text[position : position + 2] == "''":
+            if (quote == '"' and char == "\\") or (quote == "'" and text[position : position + 2] == "''"):
                 position += 1
             elif char == quote:
                 quote = ""

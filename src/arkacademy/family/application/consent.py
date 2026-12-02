@@ -26,6 +26,7 @@ from arkacademy.family.application.ports import (
 from arkacademy.family.application.refusal import Refused
 from arkacademy.family.contracts import ProcessorRegistry
 from arkacademy.family.domain.child_gate import (
+    GROUP_SESSION,
     RESEARCH,
     VISION,
     Command,
@@ -45,10 +46,19 @@ PILOT_SCOPES = frozenset({"core", "audio", "research"})  # `vision` only where `
 @dataclass(frozen=True)
 class ConsentPolicy:
     vision_gate_open: bool = False  # the owner's deploy decision, never the pilot build's (AGENTS.md)
+    # FAM-D27: `group_session` is a scope of its own, offered on the consent screen (its words are drafts, FAM-Q13) and never
+    # implied by another scope or by a default: a request carries exactly the scopes the guardian chose. A deployment that does not
+    # run classes can turn the offer off.
+    group_session_offered: bool = True
 
     @property
     def allowed_scopes(self) -> frozenset[str]:
-        return PILOT_SCOPES | {VISION} if self.vision_gate_open else PILOT_SCOPES
+        scopes = PILOT_SCOPES
+        if self.vision_gate_open:
+            scopes = scopes | {VISION}
+        if self.group_session_offered:
+            scopes = scopes | {GROUP_SESSION}
+        return scopes
 
 
 @dataclass(frozen=True)

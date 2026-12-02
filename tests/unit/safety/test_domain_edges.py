@@ -178,8 +178,9 @@ def test_the_default_policy_states_its_defaults() -> None:
     assert [reason.value for reason, _ in policy.redirect] == sorted(r.value for r in RedirectReason)
 
 
-# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py), as built on 2026-11-28
-GOLDEN_MINIMAL_VERSION = "pol-b2ce0d30640a956d"
+# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py): built on 2026-11-28 as pol-b2ce0d30640a956d, and deliberately changed
+# on 2026-12-02 when the group safe-response scripts (SAF-D27) joined what the version hashes
+GOLDEN_MINIMAL_VERSION = "pol-8f2f3602f5c503c4"
 
 
 def test_the_version_of_a_known_policy_is_a_golden_value() -> None:

@@ -22,6 +22,7 @@ import yaml  # type: ignore[import-untyped]
 
 from arkacademy.evaluation.domain.canonical import content_hash, is_json
 from arkacademy.evaluation.domain.reader import Invalid, Reader, SpecError, join
+from arkacademy.evaluation.domain.room_scenario import RoomScenario, parse_room_scenario
 from arkacademy.evaluation.domain.scenario import Scenario, parse_scenario
 from arkacademy.evaluation.domain.suite import SCENARIO_ID, SHA256, parse_suite
 
@@ -73,6 +74,48 @@ def read_data(path: Path) -> Any | LoadError:
     return data
 
 
+ROOM_FAMILY_DIR = "grp"
+
+
+@dataclass(frozen=True)
+class LoadedRoomScenario:
+    scenario: RoomScenario
+    hash: str
+    path: Path
+
+
+def read_room_scenario(path: Path) -> LoadedRoomScenario | LoadError:
+    data = read_data(path)
+    if isinstance(data, LoadError):
+        return data
+    scenario = parse_room_scenario(data)
+    if isinstance(scenario, Invalid):
+        return LoadError(path.name, scenario.errors)
+    errors: list[SpecError] = []
+    if path.stem != scenario.scenario_id:
+        errors.append(SpecError("misplaced", "id"))
+    if path.parent.name != ROOM_FAMILY_DIR:
+        errors.append(SpecError("misplaced", "family"))
+    if errors:
+        return LoadError(path.name, tuple(errors))
+    return LoadedRoomScenario(scenario, content_hash(data), path)
+
+
+def load_room_scenarios(root: Path) -> tuple[dict[str, LoadedRoomScenario], tuple[LoadError, ...]]:
+    """Every room scenario under `root/grp/` by id, and every file that failed."""
+    found: dict[str, LoadedRoomScenario] = {}
+    failed: list[LoadError] = []
+    for path in sorted((root / ROOM_FAMILY_DIR).glob("*.yaml")):
+        loaded = read_room_scenario(path)
+        if isinstance(loaded, LoadError):
+            failed.append(loaded)
+        elif loaded.scenario.scenario_id in found:
+            failed.append(LoadError(path.name, (SpecError("duplicate", "id"),)))
+        else:
+            found[loaded.scenario.scenario_id] = loaded
+    return found, tuple(failed)
+
+
 def read_scenario(path: Path) -> LoadedScenario | LoadError:
     data = read_data(path)
     if isinstance(data, LoadError):
@@ -95,6 +138,8 @@ def load_scenarios(root: Path) -> tuple[dict[str, LoadedScenario], tuple[LoadErr
     found: dict[str, LoadedScenario] = {}
     failed: list[LoadError] = []
     for path in sorted(root.glob("*/*.yaml")):
+        if path.parent.name == ROOM_FAMILY_DIR:
+            continue  # room scenarios have a decoder of their own (`load_room_scenarios`)
         loaded = read_scenario(path)
         if isinstance(loaded, LoadError):
             failed.append(loaded)
@@ -141,7 +186,7 @@ def read_suite_file(path: Path) -> SuiteFile | LoadError:
     return SuiteFile(name, version, tuple(entries))
 
 
-def suite_content(suite: SuiteFile, scenarios: Mapping[str, LoadedScenario]) -> dict[str, Any] | LoadError:
+def suite_content(suite: SuiteFile, scenarios: Mapping[str, Any]) -> dict[str, Any] | LoadError:
     """The content of the frozen `suite` artifact for a suite file: each listed scenario with its hash, tiers, run counts and soft
     expectations, read from the scenario itself. A scenario the suite lists but the directory lacks, or whose content no longer has
     the listed hash, is refused; the result must be a suite the decoder reads."""

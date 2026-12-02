@@ -1,6 +1,6 @@
 # Plan: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 (OUT-2026-12-02 b: the class pilot's records and rules built and measured; OUT-2026-12-02: the class pilot's planned work; before: OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
 
 ## Decisions in force
 
@@ -75,7 +75,16 @@ the `research` scope; no real child data anywhere (synthetic learners, cohorts a
 | OUT-I3 | `enrollment.py`, `enrollment_state` constraints | cohorts with withdrawals (`test_assignment.py`) | `mu-1`…`mu-3` | concurrent enrollments never share a number, in memory and on PostgreSQL; the register is locked before a child, in every use case (`test_lock_protocol.py`) | — |
 | OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` | a lesson the ledger does not know still postpones the item, and one that only the ledger knows does too; an administration and a lesson start do not interleave; an administration locks the child exclusively | — |
 | OUT-I5 | `decision.py`, `decision_service.py`, `analysis/` | snapshots and later writes (`test_decision.py`) | `mu-1`…`mu-3` | the analysis twice, in and out of process; a pilot to a decision that recomputes | — |
-| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a lesson's start locks the child shared and the job exclusively | — |
+| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in); (OUT-2026-12-02, proposed) `held_out_for_class` and `011`'s class assembly, mutants `mu-4`…`mu-6` | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a lesson's start locks the child shared and the job exclusively | — |
+
+## Planned work: OUT-2026-12-02 (proposed, not built)
+
+Tasks T060 to T064; decisions OUT-D30 to OUT-D32 in spec.md; the design is [class-pilot-design.md](./class-pilot-design.md). Where it lands: `outcomes/domain/protocol.py` and `enrollment.py` (the class as a
+unit, `kind`), `outcomes/domain/held_out.py` and `application/held_out.py` (`held_out_for_class`), `outcomes/domain/exposure.py` (class `SessionFact`), `outcomes/domain/metrics.py` (the class-level
+metrics), `analysis/` (the cluster-aware model; a statistics dependency is adopted only after the licence check of the dependency rules and the pinning of OUT-I5). Nothing here enrolls a class, contacts a
+teacher or a family, or fixes a date. Constitution check: I (no real class, the consent and the processor disclosure are `004`'s and the owner's), II (this amendment's History and tasks in the same
+commit), III (OUT-P1 extended with its proof and evidence plan), VI (the class pilot is layer 3 for the class mode; layers 1 and 2 are `007`'s), VII (the benchmark and the experiment gate a real class), X
+(thresholds are proposals until locked).
 
 ## Constitution check
 
@@ -90,6 +99,15 @@ the `research` scope; no real child data anywhere (synthetic learners, cohorts a
 
 ## As built and measurements (newest first)
 
+- **2026-12-02** (OUT-2026-12-02 b), the class pilot's records and rules. *Code added*: `domain/class_protocol.py`, `draft_class_protocol.py`, `class_register.py`, `class_held_out.py`, `class_exposure.py`, `class_metrics.py`; `application/class_pilot_service.py`,
+  `class_exposure.py`, `HeldOutService.held_out_for_class(_in)` and `joiner_admitted_in`, the ports `ClassSessions` and `ClassSummaries`; `adapters/facilitation.py` (`011`'s class stream through its codec), `InMemoryHeldOut.held_out_for_class`, the codec's class
+  entries, `OwnerAction.LOCK_CLASS_PROTOCOL` and `ENROLL_CLASS`, `analysis/` `two_stage_bootstrap_means`, `class_estimate` and `run_class`. No migration: the class streams are `protocol:class:<id>` and `protocol:class-register:<id>` (scope `cohort`, no child data).
+  *Tests added*: class unit tests (49), property tests for OUT-I1, OUT-I3 and OUT-P1 with the class as the unit (11), integration tests in memory and on PostgreSQL (13: the services, enrollment races, `held_out_for_class`, the class assembler and a late joiner, the
+  exposure consumer, the lock order, the golden check against `003`'s seed plans), contract tests (11: the class query, the class assembler, the class ports, `011`'s events), analysis tests (3). *Curated mutants*: `OUT-P1/mu-4` (first roster child only), `mu-5` (late joiner
+  unchecked), `mu-6` (cached) written and killed (`mu-5` survived until the reference assembler called `joiner_admitted_in`, the rule's one entry point, instead of its own copy of the check; the earlier 17 are unchanged). *Mutation testing*
+  (`tools/run_mutmut.py outcomes --max-children 2`, 6,132 mutants): **domain 4,046 of 4,142 detected, 97.7 %**, **application 1,944 of 1,990 detected, 97.7 %** (targets 90 % and 80 %). The survivors that belong to the new code are mostly the wording of the
+  `Rejection` details and of `require_id` messages (the code of each is tested, the text is for people), the equivalent `cast(None, ...)` and `Fraction` sum start, and the draft's values; a few of the others were killed after the run (the register's times and versions, the median's rank, the item references' versions, the id messages)
+  and were not measured again. `analysis/` is measured by its tests. Measured on a shared machine, the property tests at the default profile, the mutation run at the `mutants` profile. *Open*: tasks.md T064, T065.
 - **2026-11-29** (OUT-2026-11-29 b), the build continued, completed and measured. *Code added to what the first build (next entry) had:* the stream scans that read a session
   only for the child it names (`sessions_of`) and the refusal of a session id with a colon; the pinned version's entries of `003` in `build_items` (OUT-D29); the lock's completeness
   (`RULE_ENDPOINTS`, `eligibility_invalid`, `assessment_invalid`, `price_invalid`, `rule_invalid`, `teaching_window_length`: OUT-D28); `EndKind.of_lifecycle`; the lifecycle decoder

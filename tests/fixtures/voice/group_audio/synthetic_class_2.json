@@ -1,0 +1,413 @@
+{
+ "echo": {
+  "delay_ms": 40,
+  "gain": 0.3,
+  "track": "trk-dev"
+ },
+ "roster": [
+  {
+   "device": null,
+   "eligible": true,
+   "participant": "ann",
+   "role": "child"
+  },
+  {
+   "device": null,
+   "eligible": true,
+   "participant": "ben",
+   "role": "child"
+  },
+  {
+   "device": null,
+   "eligible": true,
+   "participant": "eli",
+   "role": "child"
+  },
+  {
+   "device": "dev-1",
+   "eligible": true,
+   "participant": "cho",
+   "role": "child"
+  },
+  {
+   "device": "dev-1",
+   "eligible": true,
+   "participant": "dae",
+   "role": "child"
+  },
+  {
+   "device": null,
+   "eligible": true,
+   "participant": "teacher-1",
+   "role": "teacher"
+  }
+ ],
+ "script": [
+  {
+   "at": 0,
+   "op": "speak",
+   "speakers": [
+    "ann"
+   ],
+   "track": "trk-ann",
+   "words": "word0ann"
+  },
+  {
+   "at": 1800,
+   "op": "speak",
+   "speakers": [
+    "ben"
+   ],
+   "track": "trk-ben",
+   "words": "word0ben"
+  },
+  {
+   "at": 3600,
+   "op": "speak",
+   "speakers": [
+    "eli"
+   ],
+   "track": "trk-eli",
+   "words": "word0eli"
+  },
+  {
+   "at": 5400,
+   "op": "invite",
+   "participant": "cho",
+   "track": "dev-1",
+   "until": 11400
+  },
+  {
+   "at": 5500,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared0cho"
+  },
+  {
+   "at": 7400,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared0cho"
+  },
+  {
+   "at": 9300,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared0dae"
+  },
+  {
+   "at": 11100,
+   "op": "speak",
+   "speakers": [
+    "cho",
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "both0"
+  },
+  {
+   "at": 12900,
+   "op": "lumi",
+   "text": "Can you say brave and tell me about number 0 please"
+  },
+  {
+   "at": 17031,
+   "duration": 600,
+   "op": "teacher"
+  },
+  {
+   "at": 20900,
+   "op": "speak",
+   "speakers": [
+    "ann"
+   ],
+   "track": "trk-ann",
+   "words": "word1ann"
+  },
+  {
+   "at": 22700,
+   "op": "speak",
+   "speakers": [
+    "ben"
+   ],
+   "track": "trk-ben",
+   "words": "word1ben"
+  },
+  {
+   "at": 24500,
+   "op": "speak",
+   "speakers": [
+    "eli"
+   ],
+   "track": "trk-eli",
+   "words": "word1eli"
+  },
+  {
+   "at": 26300,
+   "op": "invite",
+   "participant": "dae",
+   "track": "dev-1",
+   "until": 32300
+  },
+  {
+   "at": 26400,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared1dae"
+  },
+  {
+   "at": 28300,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared1dae"
+  },
+  {
+   "at": 30200,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared1cho"
+  },
+  {
+   "at": 32000,
+   "op": "speak",
+   "speakers": [
+    "cho",
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "both1"
+  },
+  {
+   "at": 33800,
+   "op": "lumi",
+   "text": "Can you say brave and tell me about number 1 please"
+  },
+  {
+   "at": 37815,
+   "duration": 600,
+   "op": "teacher"
+  },
+  {
+   "at": 41800,
+   "op": "speak",
+   "speakers": [
+    "ann"
+   ],
+   "track": "trk-ann",
+   "words": "word2ann"
+  },
+  {
+   "at": 43600,
+   "op": "speak",
+   "speakers": [
+    "ben"
+   ],
+   "track": "trk-ben",
+   "words": "word2ben"
+  },
+  {
+   "at": 45400,
+   "op": "speak",
+   "speakers": [
+    "eli"
+   ],
+   "track": "trk-eli",
+   "words": "word2eli"
+  },
+  {
+   "at": 47200,
+   "op": "invite",
+   "participant": "cho",
+   "track": "dev-1",
+   "until": 53200
+  },
+  {
+   "at": 47300,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared2cho"
+  },
+  {
+   "at": 49200,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared2cho"
+  },
+  {
+   "at": 51100,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared2dae"
+  },
+  {
+   "at": 52900,
+   "op": "speak",
+   "speakers": [
+    "cho",
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "both2"
+  },
+  {
+   "at": 54700,
+   "op": "lumi",
+   "text": "Can you say brave and tell me about number 2 please"
+  },
+  {
+   "at": 58634,
+   "duration": 600,
+   "op": "teacher"
+  },
+  {
+   "at": 62700,
+   "op": "speak",
+   "speakers": [
+    "ann"
+   ],
+   "track": "trk-ann",
+   "words": "word3ann"
+  },
+  {
+   "at": 64500,
+   "op": "speak",
+   "speakers": [
+    "ben"
+   ],
+   "track": "trk-ben",
+   "words": "word3ben"
+  },
+  {
+   "at": 66300,
+   "op": "speak",
+   "speakers": [
+    "eli"
+   ],
+   "track": "trk-eli",
+   "words": "word3eli"
+  },
+  {
+   "at": 68100,
+   "op": "invite",
+   "participant": "dae",
+   "track": "dev-1",
+   "until": 74100
+  },
+  {
+   "at": 68200,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared3dae"
+  },
+  {
+   "at": 70100,
+   "op": "speak",
+   "speakers": [
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "shared3dae"
+  },
+  {
+   "at": 72000,
+   "op": "speak",
+   "speakers": [
+    "cho"
+   ],
+   "track": "trk-dev",
+   "words": "shared3cho"
+  },
+  {
+   "at": 73800,
+   "op": "speak",
+   "speakers": [
+    "cho",
+    "dae"
+   ],
+   "track": "trk-dev",
+   "words": "both3"
+  },
+  {
+   "at": 75600,
+   "op": "lumi",
+   "text": "Can you say brave and tell me about number 3 please"
+  },
+  {
+   "at": 79173,
+   "duration": 600,
+   "op": "teacher"
+  }
+ ],
+ "seed": 2,
+ "tau": 0.8,
+ "tracks": [
+  {
+   "identity": "ann",
+   "kind": "audio",
+   "track_id": "trk-ann"
+  },
+  {
+   "identity": "ben",
+   "kind": "audio",
+   "track_id": "trk-ben"
+  },
+  {
+   "identity": "eli",
+   "kind": "audio",
+   "track_id": "trk-eli"
+  },
+  {
+   "identity": "dev-1",
+   "kind": "audio",
+   "track_id": "trk-dev"
+  },
+  {
+   "identity": "teacher-1",
+   "kind": "audio",
+   "track_id": "trk-teacher"
+  },
+  {
+   "identity": "lumi",
+   "kind": "audio",
+   "track_id": "trk-lumi"
+  }
+ ],
+ "version": 1,
+ "voices": {
+  "ann": 150,
+  "ben": 188,
+  "cho": 266,
+  "dae": 300,
+  "eli": 225
+ }
+}

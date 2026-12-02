@@ -16,7 +16,6 @@ from tests.fakes_voice import FakeSynthesizer, frames_in
 from tests.integration.voice.gateway_rig import (
     LoopbackTutoring,
     eventually,
-    frames,
     make_rig,
     push,
     quiet,

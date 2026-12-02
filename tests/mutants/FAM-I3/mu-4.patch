@@ -1,0 +1,11 @@
+--- a/src/arkacademy/family/domain/child_gate.py
++++ b/src/arkacademy/family/domain/child_gate.py
+@@ -441,8 +441,6 @@
+         return Rejection("group-scope-missing")
+     if gate.blocks:
+         return Rejection("safety-block")
+-    if gate.lease is not None:
+-        return Rejection("lease-held")
+     remaining = gate.class_remaining_s(command.day)
+     if remaining < MIN_CLASS_START_S:
+         return Rejection("no-class-minutes-left")

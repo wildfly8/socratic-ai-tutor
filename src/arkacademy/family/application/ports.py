@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from arkacademy.family.contracts import Entitlement, Tx
 from arkacademy.family.domain.child_gate import ChildGate, Consent
@@ -21,6 +21,15 @@ from arkacademy.shared.scope import GuardianScope, LearnerScope
 
 class UnknownChild(Exception):
     """A gate was asked for a child that has no gate row: a defect of the caller, never a state of the world."""
+
+
+@runtime_checkable
+class ChangesScope(Protocol):
+    """A transaction that can move to another child's scope in the middle (one that takes the share locks of several children's
+    gates, FAM-D29): the locks already taken stay, the database shows the next child's row and no other. The scope is a child id
+    the caller already holds, never a row's or a payload's."""
+
+    def use_scope(self, scope: LearnerScope) -> None: ...
 
 
 class UnitOfWork(Tx, Protocol):

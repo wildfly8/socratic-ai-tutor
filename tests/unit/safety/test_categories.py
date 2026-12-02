@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from arkacademy.safety.domain.categories import (
+    GUARDIAN_CHANNELS,
     Channel,
     Direction,
     EscalationCategory,
@@ -29,7 +30,8 @@ def test_the_categories_are_those_of_saf_d6() -> None:
         "distress", "disclosure_of_harm", "self_harm", "abuse", "medical_emergency"}
     assert {r.value for r in RedirectReason} == {"profanity", "insult", "manipulation", "sensitive_topic"}
     assert {p.value for p in PiiCategory} == {"phone", "email", "address", "name", "school", "id_number", "number"}
-    assert {c.value for c in Channel} == {"business_message", "sms", "email"}
+    assert {c.value for c in Channel} == {"business_message", "sms", "email", "teacher_console"}  # the console is SAF-D24's channel
+    assert {c.value for c in GUARDIAN_CHANNELS} == {"business_message", "sms", "email"}  # a guardian is told on these only
 
 
 @pytest.mark.parametrize(

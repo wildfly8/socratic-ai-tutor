@@ -1,0 +1,19 @@
+# Invented practice word for the group seed plans (draft, synthetic): no child data.
+item: gw-apple
+version: 1
+word: apple
+variants: [apples]
+allow_patterns: []
+transliterations: [애플]
+pronunciation:
+  accepted: [apple]
+  korean_transfer: [애플]
+  tolerance: 0.8
+  wide_tolerance: 0.6
+age_band: [5, 7]
+level: ark-pilot-1
+word_set: C
+source:
+  provider: in-house
+  licence: in-house
+explanation: "Apple is a word we play with today."

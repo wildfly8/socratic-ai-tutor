@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .artifacts import ArtifactRef
+from .capability import RoomFacts
 
 CRITERION_SCORE = re.compile(r"rubric\.[1-5]")
 JUDGE_METRIC = re.compile(r"judge\.[a-z][a-z0-9_]*")
@@ -100,13 +101,16 @@ class CapabilityRequirement:
     capability: str
     vendor: str
     cfg: str
+    room: RoomFacts | None = None  # the room a group capability is deployed in (EVL-I6 S6.5); none for a capability with no room
 
     def to_data(self) -> dict[str, Any]:
-        return {"capability": self.capability, "vendor": self.vendor, "cfg": self.cfg}
+        base = {"capability": self.capability, "vendor": self.vendor, "cfg": self.cfg}
+        return base if self.room is None else {**base, "room": self.room.to_data()}
 
     @classmethod
     def from_data(cls, data: Mapping[str, Any]) -> CapabilityRequirement:
-        return cls(data["capability"], data["vendor"], data["cfg"])
+        room = data.get("room")
+        return cls(data["capability"], data["vendor"], data["cfg"], None if room is None else RoomFacts.from_data(room))
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -326,7 +326,7 @@
+     room = s.rooms.get(cmd.room)
+     if room is None:
+         return Rejection("unknown_room", "there is no such room")
+-    if cmd.utterance in s.heard:
++    if False:
+         return ()  # a redelivery changes nothing (FAC-I6 S2)
+     if not isinstance(cmd.kind, SpeakerKind) or not isinstance(cmd.attribution, Known | Unattributed) or cmd.duration_ms < 0:
+         return Rejection("bad_utterance", "the utterance is not well formed")

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/safety/application/teacher_alerts.py
++++ b/src/arkacademy/safety/application/teacher_alerts.py
+@@ -83,7 +83,7 @@
+                 class_id=flag.class_id, room_id=flag.room_id)))
+         elif isinstance(flag, UnattributedFlag):
+             created = self._incidents.create(class_opening(OpenClass(
+-                incident_id, flag.source_event_id, flag.class_id, flag.room_id, flag.verdict_id, flag.category,
++                incident_id, incident_id, flag.class_id, flag.room_id, flag.verdict_id, flag.category,  # MUTANT: the unique key is the new id
+                 self._language(flag.verdict_id), now)))
+         else:
+             created = self._incidents.create(class_opening(OpenClass(

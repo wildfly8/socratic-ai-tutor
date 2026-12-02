@@ -1,0 +1,8 @@
+--- a/src/arkacademy/family/contracts/processors.py
++++ b/src/arkacademy/family/contracts/processors.py
+@@ -180,4 +180,4 @@
+     """FAM-P2 S6: true iff `tokens` is not empty and every token permits `entry` for `purpose`. An empty set is not a
+     permission: a track nobody is assigned to is not sent."""
+     held = tuple(tokens)
+-    return len(held) > 0 and all(token.permits(entry, purpose) for token in held)  # type: ignore[call-arg]
++    return len(held) > 0 and held[0].permits(entry, purpose)  # type: ignore[call-arg]

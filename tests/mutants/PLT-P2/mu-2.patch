@@ -1,10 +1,10 @@
 --- a/src/arkacademy/platform/domain/scoped.py
 +++ b/src/arkacademy/platform/domain/scoped.py
-@@ -83,7 +83,7 @@
+@@ -120,7 +120,7 @@
  
      @staticmethod
      def _key(scope: LearnerScope, key: str) -> tuple[str, str]:
--        return scope.child_id, require_id(key, "a cache key")
+-        return child_of(scope), require_id(key, "a cache key")
 +        return "device", require_id(key, "a cache key")
  
      def get(self, scope: LearnerScope, key: str) -> T | None:

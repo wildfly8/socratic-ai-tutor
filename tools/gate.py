@@ -57,6 +57,7 @@ CONTEXTS: Mapping[str, tuple[str, str]] = {
     "outcomes": ("OUT", "008-outcomes"),
     "platform": ("PLT", "009-platform"),
     "vision": ("VIS", "010-vision"),
+    "facilitation": ("FAC", "011-facilitation"),
 }
 # what, when it changes, touches every context
 EVERYTHING = (

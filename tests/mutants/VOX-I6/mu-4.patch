@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -567,7 +567,7 @@
+             return self, (Refused("finalize", "utterance id already assigned"),)
+         overlap = self.echo_overlap(segment.start_ms, segment.end_ms)
+         if overlap and self._is_echo(segment, overlap):
+-            return replace(self, echo_dropped=self.echo_dropped + 1), (EchoDropped(track.track_id),)
++            return replace(self, echo_dropped=self.echo_dropped + 1), (EchoDropped(track.track_id), FloorEvent(track.track_id, track.owner, "child", "started", at))
+         state: RoomConnection = self
+         if track.kind is TrackKind.OWN:
+             attribution = self._by_track(track, segment)

@@ -69,7 +69,7 @@ class Level(Enum):
 KEYS: Mapping[str, Kind] = MappingProxyType({
     **dict.fromkeys(
         ("session_id", "learner_id", "guardian_id", "household_id", "event_id", "connection_id", "turn_id", "request_id", "incident_id",
-         "run_id", "plan_id", "utterance_id"),
+         "run_id", "plan_id", "utterance_id", "class_id", "room_id", "timer_id"),
         Kind.ID,
     ),
     **dict.fromkeys(("route", "topic", "handler", "source", "model", "processor", "component"), Kind.NAME),
@@ -105,10 +105,14 @@ WIRE_KEYS: frozenset[str] = frozenset(wire_key(key) for key in (*KEYS, *ERROR_KE
 
 SPANS: frozenset[str] = frozenset({
     "turn.latency", "graph.node", "voice.stage", "model.call", "outbox.delivery", "db.migration", "startup.check", "job.run",
+    "room.floor_decision", "room.invitation_text", "room.output_guard", "room.synthesis", "room.transport", "room.invitation",
+    "room.floor_yield", "console.request",
 })
 METRICS: frozenset[str] = frozenset({
     "model.calls", "model.failures", "model.cost_micro_usd", "model.latency_ms", "outbox.claimed", "outbox.delivered",
     "outbox.retried", "outbox.dead", "db.migrations_applied", "job.runs", "telemetry.dropped",
+    "room.segment_ms", "room.invitation_ms", "room.floor_yield_ms", "room.over_budget", "room.track_ignored", "room.failures",
+    "class.timers_fired", "class.timers_armed", "class.orphans_ended", "class.classes_closed", "class.audit_findings", "console.requests",
 })
 EVENTS: frozenset[str] = frozenset({
     "startup.check_failed", "startup.check_passed", "model.failure", "outbox.dead_letter", "db.migration_applied",

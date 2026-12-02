@@ -123,7 +123,8 @@ def test_a_malformed_owners_word_cannot_be_made(action, reference, given_at, mes
 
 
 def test_every_owner_only_transition_has_its_own_action() -> None:
-    assert {a.value for a in OwnerAction} == {"lock_protocol", "enroll", "record_offer", "import_acceptance", "issue_decision"}
+    assert {a.value for a in OwnerAction} == {"lock_protocol", "enroll", "record_offer", "import_acceptance", "issue_decision", "lock_class_protocol",
+                                          "enroll_class"}
 
 
 # --- word sets -----------------------------------------------------------------------------------------------------------------

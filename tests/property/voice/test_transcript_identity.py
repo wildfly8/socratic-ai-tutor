@@ -16,13 +16,12 @@ from arkacademy.voice.domain.connection import (
     Transcript,
     VoiceConnection,
 )
-from tests.property.voice.oracles import check_i2_step, i2_p, i2_s1, i2_s2, j2
+from tests.property.voice.oracles import check_i2_step, j2
 from tests.property.voice.strategies import (
     EPOCHS,
     UTTERANCE_IDS,
     apply,
     commands,
-    forged_messages,
     j2_states,
     message,
     transcripts,

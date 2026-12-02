@@ -295,5 +295,8 @@ def test_a_pending_safety_block_does_not_change_what_consent_does() -> None:
 
 
 def test_the_policy_allows_the_pilot_scopes_and_vision_only_when_its_gate_is_open() -> None:
-    assert ConsentPolicy().allowed_scopes == frozenset({"core", "audio", "research"})
-    assert ConsentPolicy(vision_gate_open=True).allowed_scopes == frozenset({"core", "audio", "research", "vision"})
+    assert ConsentPolicy().allowed_scopes == frozenset({"core", "audio", "research", "group_session"})
+    assert ConsentPolicy(group_session_offered=False).allowed_scopes == frozenset({"core", "audio", "research"})
+    assert ConsentPolicy(vision_gate_open=True).allowed_scopes == frozenset({"core", "audio", "research", "vision", "group_session"})
+    assert ConsentPolicy(vision_gate_open=True, group_session_offered=False).allowed_scopes == frozenset(
+        {"core", "audio", "research", "vision"})

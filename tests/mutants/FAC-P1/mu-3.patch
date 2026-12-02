@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/testing/fakes.py
++++ b/src/arkacademy/facilitation/testing/fakes.py
+@@ -31,7 +31,7 @@
+     yields: list[tuple[str, str]] = field(default_factory=list)
+     heartbeats: list[tuple[str, int]] = field(default_factory=list)
+     subscriptions: dict[str, frozenset[str]] = field(default_factory=dict)
+-    skip_hash_check: bool = False
++    skip_hash_check: bool = True
+     last_heartbeat_s: float | None = None
+     closed: bool = False
+ 

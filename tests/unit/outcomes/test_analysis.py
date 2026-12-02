@@ -212,3 +212,39 @@ def test_two_processes_with_different_hash_seeds_give_the_same_numbers_as_this_o
                               env={**os.environ, "PYTHONHASHSEED": hash_seed}, check=True)
         outputs.append(done.stdout.strip())
     assert outputs[0] == outputs[1] == here
+
+
+# --- the class pilot's two-stage cluster bootstrap (OUT-D30) ---------------------------------------------------------------------------
+
+CLASS_PLAN = {"estimator": "two-stage-cluster-bootstrap-v1", "draws": 200, "interval_percent": 95}
+
+
+def test_the_two_stage_bootstrap_is_exact_seeded_and_ignores_empty_classes() -> None:
+    clusters = [[F(1, 10), F(3, 10)], [F(1, 5)], []]
+    means = intervals.two_stage_bootstrap_means(clusters, 100, 5)
+    assert len(means) == 100 and means == sorted(means) and means == intervals.two_stage_bootstrap_means(clusters, 100, 5)
+    assert means != intervals.two_stage_bootstrap_means(clusters, 100, 6)
+    assert all(F(1, 10) <= m <= F(3, 10) for m in means)  # a pooled mean of the children's values
+    assert intervals.two_stage_bootstrap_means([[F(1, 4)]], 3, 1) == [F(1, 4)] * 3
+    assert intervals.two_stage_bootstrap_means([], 10, 1) == [] == intervals.two_stage_bootstrap_means([[], []], 10, 1) == intervals.two_stage_bootstrap_means([[F(1)]], 0, 1)
+
+
+def test_a_class_with_more_children_counts_more_in_the_pooled_mean_and_the_class_resample_widens_the_interval() -> None:
+    clusters = [[F(1, 5)] * 4, [F(-1, 5)]]
+    result = endpoints.class_estimate(clusters, 400, 95, 3)
+    assert result["value"] == F(60, 5) and result["n"] == 5 and result["classes"] == 2  # (4 * 20 - 20) / 5 points
+    assert result["lower"] < result["value"] < result["upper"] or result["lower"] <= result["value"] <= result["upper"]
+    one_class = endpoints.class_estimate([[F(1, 5)] * 4], 100, 95, 3)
+    assert one_class["lower"] == one_class["upper"] == F(20)  # a single class gives no between-class spread
+    assert endpoints.class_estimate([], 10, 95, 1) == {"value": None, "lower": None, "upper": None, "n": 0, "classes": 0}
+    assert endpoints.class_estimate([[], []], 10, 95, 1)["classes"] == 0
+
+
+def test_run_class_names_its_estimator_and_checks_its_plan() -> None:
+    out = analysis.run_class([[F(1, 10), F(1, 5)], [F(3, 10)]], CLASS_PLAN, 9)
+    assert out["digest"] == analysis.digest() and out["estimate"]["n"] == 3 and out["estimate"]["value"] == "20"
+    assert out == analysis.run_class([[F(1, 10), F(1, 5)], [F(3, 10)]], CLASS_PLAN, 9)
+    for bad in ({**CLASS_PLAN, "estimator": "cluster-bootstrap-v1"}, {**CLASS_PLAN, "draws": 0}, {**CLASS_PLAN, "draws": True},
+                {**CLASS_PLAN, "interval_percent": 100}, {**CLASS_PLAN, "interval_percent": 0}):
+        with pytest.raises(ValueError):
+            analysis.run_class([[F(1, 10)]], bad, 1)

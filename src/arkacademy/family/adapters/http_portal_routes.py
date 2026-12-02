@@ -50,7 +50,13 @@ from arkacademy.family.application.consent import ConsentRequest
 from arkacademy.family.application.purge import PURGE_WITHIN
 from arkacademy.family.application.refusal import Refused
 from arkacademy.family.contracts import GateRefusal
-from arkacademy.family.domain.child_gate import MAX_DAILY_LIMIT_S, MIN_DAILY_LIMIT_S, MIN_START_S
+from arkacademy.family.domain.child_gate import (
+    MAX_CLASS_LIMIT_S,
+    MAX_DAILY_LIMIT_S,
+    MIN_CLASS_LIMIT_S,
+    MIN_DAILY_LIMIT_S,
+    MIN_START_S,
+)
 from arkacademy.family.domain.household import AGE_BANDS, ChildProfile
 from arkacademy.progress.contracts import Language
 from arkacademy.shared.childdata import Interests, Nickname
@@ -61,6 +67,7 @@ from arkacademy.shared.scope import GuardianScope, ScopeError
 GUARDIAN_STOPPED = "GuardianStopped"  # `001`'s EndReason for a stop from the guardian's screen (FR-TUT-12)
 PURGE_DAYS = PURGE_WITHIN.days
 LIMIT_STEP_MINUTES = 5
+CLASS_LIMIT_STEP_MINUTES = 15  # a marked proposal, like the class limit's range (FAM-Q12)
 
 
 def refusal_error(code: str, *, error: str = "refused") -> PortalError:
@@ -92,6 +99,10 @@ def state_json(state: ChildState) -> dict[str, Any]:
         "limit": {"minutes": _minutes(state.limit_setting_s), "today_minutes": _minutes(state.today_limit_s),
                   "used_minutes": _minutes(state.used_s), "remaining_minutes": _minutes(state.remaining_s)},
         "lesson": {"running": state.lesson_session is not None},
+        # the child's place in live classes (FAM-2026-12-02): whether they are in one now, and the class minutes beside the lesson minutes
+        "group": {"in_class": state.in_class,
+                  "limit": {"minutes": _minutes(state.class_limit_setting_s), "today_minutes": _minutes(state.today_class_limit_s),
+                            "used_minutes": _minutes(state.class_used_s), "remaining_minutes": _minutes(state.class_remaining_s)}},
         "safety": {"pending": list(state.safety_causes)},
     }
 
@@ -233,6 +244,8 @@ def build_api(*, services: PortalServices, authenticator: GuardianAuthenticator,
                 "interests": sorted(offered_interests),
                 "age_bands": sorted(AGE_BANDS),
                 "limit_minutes": {"min": _minutes(MIN_DAILY_LIMIT_S), "max": _minutes(MAX_DAILY_LIMIT_S), "step": LIMIT_STEP_MINUTES},
+                "class_limit_minutes": {"min": _minutes(MIN_CLASS_LIMIT_S), "max": _minutes(MAX_CLASS_LIMIT_S),
+                                        "step": CLASS_LIMIT_STEP_MINUTES},
                 "lesson_minutes": _minutes(lesson_budget_s),
                 "min_start_minutes": _minutes(MIN_START_S),
                 "purge_days": PURGE_DAYS,
@@ -341,6 +354,14 @@ def build_api(*, services: PortalServices, authenticator: GuardianAuthenticator,
         if isinstance(done, Refused):
             raise refusal_error(done.code)
         return {"limit": {"minutes": _minutes(done.setting_s), "applies_from": done.applies_from.isoformat()}}
+
+    @router.put("/children/{child_id}/class-limit")
+    def set_class_limit(body: LimitBody, ctx: Child) -> dict[str, Any]:
+        """The guardian's class minutes (FAM-D28), from the next local day; the lesson minutes are not touched."""
+        done = services.limits.set_class_limit(ctx.scope, ctx.child_id, body.minutes * 60)
+        if isinstance(done, Refused):
+            raise refusal_error(done.code)
+        return {"class_limit": {"minutes": _minutes(done.setting_s), "applies_from": done.applies_from.isoformat()}}
 
     @router.post("/children/{child_id}/lesson")
     def start_lesson(ctx: Child) -> dict[str, Any]:

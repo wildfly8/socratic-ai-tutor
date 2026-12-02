@@ -22,6 +22,7 @@ function ChildCard({ child }: { child: Child }) {
         </li>
         {child.consent.reconsent_needed ? <li className="chip warn">{t.chipReconsent}</li> : null}
         {child.lesson.running ? <li className="chip live">{t.chipLessonRunning}</li> : null}
+        {child.group.in_class ? <li className="chip live" data-testid="chip-in-class">{t.chipInClass}</li> : null}
         {child.safety.pending.length > 0 ? <li className="chip warn">{format(t.chipNotices, { n: child.safety.pending.length })}</li> : null}
       </ul>
       {deleted ? (

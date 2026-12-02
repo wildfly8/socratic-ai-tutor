@@ -14,9 +14,9 @@ from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Any, Protocol
 
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from arkacademy.shared.scope import ClassScope, GuardianScope, LearnerScope
 
-from ..domain.scoped import scope_setting
+from ..domain.scoped import class_setting, scope_setting
 
 __all__ = ["Connection", "RlsNotEnforced", "assert_rls_enforced", "scoped_transaction"]
 
@@ -34,9 +34,10 @@ class RlsNotEnforced(Exception):
 
 
 @asynccontextmanager
-async def scoped_transaction(connection: Connection, scope: LearnerScope | GuardianScope) -> AsyncIterator[Connection]:
-    """A transaction in which `scope` is the only one the policies see. Commits when the block ends, rolls back when it raises."""
-    name, value = scope_setting(scope)
+async def scoped_transaction(connection: Connection, scope: LearnerScope | GuardianScope | ClassScope) -> AsyncIterator[Connection]:
+    """A transaction in which `scope` is the only one the policies see. Commits when the block ends, rolls back when it raises. A class
+    scope sets `app.class_id` (class-level tables, PLT-P2 S8); an operator scope names no class and is refused."""
+    name, value = class_setting(scope) if isinstance(scope, ClassScope) else scope_setting(scope)
     async with connection.transaction():
         await connection.execute("SELECT set_config($1, $2, true)", name, value)
         yield connection

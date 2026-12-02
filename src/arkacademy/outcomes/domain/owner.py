@@ -26,6 +26,8 @@ class OwnerAction(Enum):
     RECORD_OFFER = "record_offer"  # FR-OUT-12, OUT-D12: Ark Academy's paid continuation offer was made
     IMPORT_ACCEPTANCE = "import_acceptance"  # SC-OUT-11: an acceptance in Ark Academy's billing record is counted
     ISSUE_DECISION = "issue_decision"  # OUT-I5: the acceptance decision
+    LOCK_CLASS_PROTOCOL = "lock_class_protocol"  # OUT-I1 for the class pilot (OUT-D30, FR-OUT-17): locked before any class is entered
+    ENROLL_CLASS = "enroll_class"  # OUT-I3 for the class pilot: a class enters the locked list (a record; reaches no family or teacher)
 
 
 @dataclass(frozen=True)

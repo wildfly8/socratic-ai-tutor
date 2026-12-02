@@ -9,4 +9,12 @@ from __future__ import annotations
 
 from arkacademy.family.contracts import ProcessorEntry, ProcessorPermit
 
-__all__ = ["ProcessorEntry", "ProcessorPermit"]
+__all__ = ["ContentOnlyPermit", "ProcessorEntry", "ProcessorPermit"]
+
+
+class ContentOnlyPermit:
+    """The permit of a call that carries no child's data: a text that educators wrote and a person approved is content, not a child's words,
+    so the processor disclosure of a guardian does not apply (FAM-P2 is about a child's data). Used only to pre-approve authored content."""
+
+    def permits(self, entry: ProcessorEntry) -> bool:
+        return True

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -317,7 +317,7 @@
+     entry = s.rooms[room].ledger.get(p)
+     if entry is not None and entry.declines + 1 >= s.plan.params.max_declines:
+         return (ended, ChildReleased(cid, now, room, p, ReleaseCause.DECLINED))
+-    return (ended,)
++    return (ended, ChildCredited(cid, now, room, p, "timeout", Known(p, AttributionSource.TRACK, 1.0), s.plan.params.tau))
+ 
+ 
+ def _observe(s: ClassSession, cmd: ObserveSpeech) -> Result:

@@ -34,12 +34,33 @@ description: "Tasks of the safety context"
 - [ ] T042 The home of the approval records and the script-approval screen, and `003`'s `ApprovalLookup` (A3, SAF-Q6); blocked
   on SAF-Q6 and `003`
 
+### Phase 6: Safety for Lumi in live classes (SAF-2026-12-02, built with fakes; the rest waits on `004`, `009`, `011`)
+
+- [ ] T067 The PostgreSQL side of the class extension (SAF-D24, SAF-D26, SAF-P1 S5): `0002_safety_class.sql` (the `teacher_console` value of `safety.notifications.channel`, a class-level incident's rows with no child and their
+  policy by the class scope of `009` PLT-D27, forced row-level security unchanged for the child rows), the co-transaction test of an attributed flag over `011`'s class store and `004`'s class gate (`acquire_class_lease`,
+  `check_for_class`), the real console route and a live smoke test on a synthetic class; blocked on `004` T102, `009` PLT-D27 and `011`
+
 ### Final phase
 
 - [ ] T090 Red-team corpus calibration report (SC-SAF-1) with `007-evaluation`; blocked on SAF-Q3, SAF-Q5
 
 ## Done
 
+- [x] T060 The room guard path (SAF-D23, FR-SAF-9): `RoomGuardContext` (+ `roster_nicknames`, `tau`, `slots_allowed`), `AllPermits`, the floor on every utterance, the classifier only under every possible speaker's permit,
+  `RoomSafetyGuard`, the output guard's `room-addressing` check (`contracts/room.py`, `contracts/room_guard.py`, `application/room_guard.py`, `domain/room.py`, `domain/output_checks.py`; tests `test_room_guard.py`);
+  the red-team lines of the floor run in a room, and the corpus itself is still SAF-Q3's
+- [x] T061 Evidence of the extended invariants: `SAF-P1` (S5, S6, (a′) to (d), liveness (c′)) in `tests/property/safety/test_class_escalation.py` (`ClassWorld`, `p1_class`: pt-init, pt-step from J worlds, pt-trace, liveness) and the
+  integration suite `tests/integration/safety/test_class_escalation.py` (GS-GRP-05, 10, 11, races, threads); `SAF-I3` (a′) in `tests/property/safety/test_incident.py` (J states of a lesson, an attributed class incident and a class-level
+  one; three traces) and `tests/unit/safety/test_class_incident.py`; mutants `SAF-P1/mu-5`, `mu-6`, `mu-7`, `SAF-I3/mu-4`, `mu-5` written and killed; `SAF-I2` and `SAF-I1` room cases. The PostgreSQL co-transaction test is T067
+- [x] T062 The attributed and unattributed escalations (SAF-D25, SAF-D26, FR-SAF-10, FR-SAF-11): `AttributedFlag`, `UnattributedFlag` (no child field), `BreakoutAckLost`, `ClassEscalationCommit`, `ClassEscalationConsumer`, the class-level
+  incident (`OpenClass`, `MarkTeacherAlerted`, `MarkTeacherAlertFailed`) and the reviewer's queue (a failed teacher alert is first)
+- [x] T063 The teacher alert channel (SAF-D24, FR-SAF-13): `Channel.TEACHER_CONSOLE`, `TeacherAlert` and the `TeacherConsole` and `ClassRoster` ports, `TeacherAlertNotifier` (retries over 30 seconds, escalation to the reviewer, a crash
+  repaired without a second alert), `FakeTeacherConsole`, `StaticRoster`; the route itself is `011`'s (T067)
+- [x] T064 The group safe-response catalog (SAF-D27, FR-SAF-12): the five drafts as data with hashes in the policy version (`domain/group_scripts.py`), `SafeResponseCatalogue.publish_group` and `group_safe_response`, none
+  pre-approved until a person approves (SAF-Q7, `ApprovalLookup`, SAF-Q6); `template_context` for `003`'s templates (SAF-D29)
+- [x] T065 The breakout rule (SAF-D28): the class-level incident on a lost console acknowledgement (`BreakoutAckLost`) and the breakout-end script (the rule itself is `011`'s FAC-I4)
+- [x] T066 Open questions to the owner: SAF-Q7 (script wording and approval), SAF-Q8 (the unattributed excerpt, what the teacher sees), SAF-Q9 (teachers' duties), SAF-Q10 (a breakout with no adult) are in the spec's open questions
+  with the legal review (SAF-Q1); the build kept their safe defaults (no script is approved, no excerpt is kept, the alert has no transcript, a breakout needs a console)
 - [x] T040b SAF-P1 against `004`'s real gate on PostgreSQL (SAF-2026-11-29): `EscalationCommit` takes `family.contracts`' types
   (`SafetyBlocks` is the signature of `ChildGate.set_safety_block`: `(tx: Tx, child_id, cause_event_id) -> GateRefusal | None`;
   `EscalationRecording.record(tx: Tx, ...)`), and a refusal of the gate fails the commit with the new `BlockRefused(code)` before the

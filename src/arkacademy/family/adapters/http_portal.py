@@ -50,7 +50,7 @@ from arkacademy.family.adapters.http_portal_services import PortalServices
 from arkacademy.family.adapters.http_portal_texts import PortalTextCatalog
 from arkacademy.family.application.consent import PILOT_SCOPES
 from arkacademy.family.application.household_service import DEFAULT_INTERESTS
-from arkacademy.family.domain.child_gate import CORE
+from arkacademy.family.domain.child_gate import CORE, GROUP_SESSION
 from arkacademy.shared.clock import Clock, SystemClock
 
 ENV_VAR = "ARKACADEMY_ENV"  # the name only: the platform's variable, read the way its startup check reads it
@@ -70,7 +70,8 @@ def profile_of(environ: Mapping[str, str]) -> str:
 class PortalConfig:
     profile: str = "production"  # a profile that is not development or test is production
     allowed_origins: frozenset[str] = frozenset()  # the origins that a state-changing request may come from; none: the request's own
-    offered_scopes: frozenset[str] = PILOT_SCOPES  # what the consent screen offers (`ConsentPolicy.allowed_scopes`)
+    # what the consent screen offers (`ConsentPolicy.allowed_scopes`): the pilot scopes and, since FAM-2026-12-02, `group_session`
+    offered_scopes: frozenset[str] = PILOT_SCOPES | {GROUP_SESSION}
     offered_interests: frozenset[str] = DEFAULT_INTERESTS  # what a profile may hold (`HouseholdService`'s list)
     lesson_budget_s: int = LESSON_BUDGET_S
     max_body_bytes: int = MAX_BODY_BYTES
@@ -108,7 +109,7 @@ def wiring_problems(services: PortalServices, texts: PortalTextCatalog, config: 
     problems: list[str] = []
     if services.consent.offer(frozenset()).ai_notice_version != texts.current_version():
         problems.append("notice-version-mismatch")
-    problems += [f"scope-not-supported:{scope}" for scope in sorted(config.offered_scopes - PILOT_SCOPES)]
+    problems += [f"scope-not-supported:{scope}" for scope in sorted(config.offered_scopes - PILOT_SCOPES - {GROUP_SESSION})]
     if CORE not in config.offered_scopes:
         problems.append("core-scope-not-offered")
     return tuple(problems)

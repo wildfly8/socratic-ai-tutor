@@ -92,7 +92,8 @@ def test_a_context_carries_no_child_identity_and_hides_the_lessons_turns() -> No
         recent_turns=(Turn("tutor", text("Can you say brave?")), Turn("child", text("my words"))), policy_version="pol-1")
     assert "my words" not in repr(ctx) and "Can you say brave" not in repr(ctx)
     assert {f for f in ctx.__dataclass_fields__} == {
-        "language", "age_band", "move_type", "move_intent", "approved_assets", "recent_turns", "policy_version", "permit"}
+        "language", "age_band", "move_type", "move_intent", "approved_assets", "recent_turns", "policy_version", "permit",
+        "room"}  # `room` (SAF-2026-12-02) is None for a lesson and holds the room's own context, with no child's identity
 
 
 def test_a_context_defaults_are_the_safe_ones() -> None:

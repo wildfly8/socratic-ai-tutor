@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -335,7 +335,7 @@
+     if isinstance(stored, Known) and stored.confidence < tau:
+         stored = Unattributed(UnattributedReason.LOW_CONFIDENCE)  # FAC-I6 S4: a Known below τ is not kept
+     known_child = isinstance(stored, Known) and cmd.kind is SpeakerKind.CHILD
+-    text = cmd.text if known_child else None  # no text of an unattributed utterance, of a teacher or of an unknown speaker (S5, FAC-D13)
++    text = cmd.text  # no text of an unattributed utterance, of a teacher or of an unknown speaker (S5, FAC-D13)
+     observed = SpeechObserved(cmd.cmd_id, cmd.now, cmd.room, cmd.utterance, stored, cmd.kind, cmd.duration_ms, text, tau,
+                               cmd.off_topic and known_child)
+     before: tuple[Event, ...] = ()

@@ -1,0 +1,11 @@
+--- a/src/arkacademy/curriculum/domain/group.py
++++ b/src/arkacademy/curriculum/domain/group.py
+@@ -388,7 +388,7 @@
+ 
+ def _checked_moves(content: GroupPlanContent, index: int) -> tuple[str, ...]:
+     """The moves checked in phase `index`: every move the phase may use, whether or not an earlier phase may use it too (CUR-D22)."""
+-    return tuple(dict.fromkeys(content.phases[index].moves))
++    return tuple(m for m in dict.fromkeys(content.phases[index].script) if all(m not in p.script for p in content.phases[:index]))  # MUTANT: each move once, at its first phase of use
+ 
+ 
+ def group_leaks(content: GroupPlanContent) -> list[Problem]:

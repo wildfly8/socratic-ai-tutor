@@ -13,6 +13,7 @@ export interface Options {
   interests: string[];
   age_bands: number[];
   limit_minutes: { min: number; max: number; step: number };
+  class_limit_minutes: { min: number; max: number; step: number }; // the guardian's class minutes (FAM-D28; a marked proposal)
   lesson_minutes: number;
   min_start_minutes: number;
   purge_days: number;
@@ -44,12 +45,19 @@ export interface LimitState {
   remaining_minutes: number;
 }
 
+/** The child's place in live classes (FAM-2026-12-02): whether they are in one now, and the class minutes beside the lesson minutes. */
+export interface GroupState {
+  in_class: boolean;
+  limit: LimitState;
+}
+
 export interface Child {
   child_id: string;
   profile: Profile | null; // none once deletion was requested
   consent: ConsentState;
   limit: LimitState;
   lesson: { running: boolean };
+  group: GroupState;
   safety: { pending: string[] };
 }
 
@@ -145,6 +153,7 @@ export interface PortalPorts {
   updateConsent(id: string, body: ConsentBody): Promise<ConsentState>;
   revokeConsent(id: string): Promise<ConsentState>;
   setLimit(id: string, minutes: number): Promise<{ minutes: number; applies_from: string }>;
+  setClassLimit(id: string, minutes: number): Promise<{ minutes: number; applies_from: string }>;
   startLesson(id: string): Promise<{ budget_minutes: number }>;
   stopLesson(id: string): Promise<void>;
   acknowledge(id: string, cause: string): Promise<{ pending_count: number }>;

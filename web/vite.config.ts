@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
-// Two pages are built from this package: the child's talk screen (`index.html`, served by the voice gateway) and the parent portal
-// (`portal.html`, served by the portal's own server, `create_portal_app(static_dir=...)`). Each server serves its own page and the
+// Three pages are built from this package: the child's talk screen (`index.html`, served by the voice gateway), the parent portal
+// (`portal.html`, served by the portal's own server, `create_portal_app(static_dir=...)`) and the teacher console (`console.html`, served by the
+// console's own server, which serves `web/dist` beside `create_console_app`: `python -m tests.e2e.console_server`). Each server serves its own page and the
 // assets they share; the portal's server refuses to serve the talk screen's page, and the other way round is the gateway's to say.
 const page = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
 
@@ -18,7 +19,7 @@ export default defineConfig({
     target: 'es2022',
     assetsInlineLimit: 0,
     sourcemap: false,
-    rollupOptions: { input: { index: page('index.html'), portal: page('portal.html') } },
+    rollupOptions: { input: { index: page('index.html'), portal: page('portal.html'), console: page('console.html') } },
   },
   worker: { format: 'es' },
   server: {

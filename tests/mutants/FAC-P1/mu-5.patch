@@ -1,0 +1,13 @@
+--- a/src/arkacademy/facilitation/domain/envelope.py
++++ b/src/arkacademy/facilitation/domain/envelope.py
+@@ -102,8 +102,8 @@
+     r = s.rooms.get(room)
+     if r is None or s.status not in (ClassStatus.RUNNING, ClassStatus.CLOSING):
+         return ()
+-    if r.safe_pending is not None:  # E0
+-        return (Choice(MoveKind.SAFE_RESPONSE, r.safe_pending),) if r.floor.kind is FloorKind.FREE else ()
++    if r.safe_pending is not None and False:  # E0
++        return ()
+     if r.mode is not RoomMode.LIVE or r.floor.kind is not FloorKind.FREE:  # E1
+         return ()
+     out: list[Choice] = []

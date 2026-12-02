@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/evolve.py
++++ b/src/arkacademy/facilitation/domain/evolve.py
+@@ -303,7 +303,7 @@
+ 
+ 
+ def _teacher_command(s: ClassSession, e: TeacherCommandApplied) -> ClassSession:
+-    s = replace(s, tseq=s.version)  # `_accounted` has already counted this event: the version of the last teacher command
++    s = s if e.action.kind is TeacherActionKind.SKIP else replace(s, tseq=s.version)  # `_accounted` has already counted this event: the version of the last teacher command
+     a = e.action
+     k = a.kind
+     if k is TeacherActionKind.PAUSE:

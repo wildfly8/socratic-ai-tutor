@@ -15,10 +15,11 @@ from collections.abc import Iterable, Sequence
 from arkacademy.shared.result import Err, Rejection
 
 from ..application.ports import DuplicateVerdict
+from ..contracts import TeacherAlert
 from ..domain.categories import Channel, Direction
-from ..domain.incident import Event, IncidentLogError, IncidentOpened
+from ..domain.incident import ClassIncidentOpened, Event, IncidentLogError, IncidentOpened
 from ..domain.incident_log import decode_event, encode_event
-from ..domain.notice import NoticeState
+from ..domain.notice import AttemptOutcome, NoticeState
 from ..domain.verdict import ApprovalRecord, Verdict, VerdictStore
 
 
@@ -86,7 +87,7 @@ class InMemoryIncidents:
         type_ref, data = encode_event(event)
         return type_ref, json.dumps(data, ensure_ascii=False)
 
-    def create(self, opened: IncidentOpened) -> bool:
+    def create(self, opened: IncidentOpened | ClassIncidentOpened) -> bool:
         with self._lock:
             if opened.source_event_id in self._by_source:
                 return False
@@ -151,3 +152,40 @@ class InMemoryNotifications:
                 return False
             self._rows[key] = new
             return True
+
+
+class FakeTeacherConsole:
+    """A teacher console that answers from a script and honours the idempotency key: however often a key is sent, the teacher sees one
+    alert per key (A4 for this channel). The fake notifier of the room tests; the real route is `011`'s (`009` PLT-D27)."""
+
+    def __init__(self, *outcomes: AttemptOutcome | BaseException, connected: bool = True) -> None:
+        self._outcomes = list(outcomes)
+        self.connected = connected
+        self.requests: list[tuple[TeacherAlert, str]] = []
+        self.timeouts: list[float] = []  # the limit each attempt was given
+        self.shown: dict[str, TeacherAlert] = {}  # what the teacher saw, by key
+        self._lock = threading.Lock()
+
+    def send(self, alert: TeacherAlert, *, timeout_s: float, idempotency_key: str) -> AttemptOutcome:
+        with self._lock:
+            self.requests.append((alert, idempotency_key))
+            self.timeouts.append(timeout_s)
+            if self._outcomes:
+                outcome = self._outcomes.pop(0)
+                if isinstance(outcome, BaseException):
+                    raise outcome
+            else:
+                outcome = AttemptOutcome.DELIVERED if self.connected else AttemptOutcome.TRANSIENT
+            if outcome is AttemptOutcome.DELIVERED:
+                self.shown.setdefault(idempotency_key, alert)
+            return outcome
+
+
+class StaticRoster:
+    """`ClassRoster` over a mapping `(class_id, child_id) -> nickname`: synthetic nicknames in tests."""
+
+    def __init__(self, names: dict[tuple[str, str], str] | None = None) -> None:
+        self._names = dict(names or {})
+
+    def nickname(self, class_id: str, child_id: str) -> str | None:
+        return self._names.get((class_id, child_id))

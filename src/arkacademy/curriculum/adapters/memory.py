@@ -108,11 +108,14 @@ class FakePreapproval:
     def __init__(self, refuse: frozenset[str] = frozenset()) -> None:
         self._refuse = refuse
         self.asked: list[tuple[str, ApprovalRef]] = []
+        self.templates: set[str] = set()  # the texts it was asked to pre-approve as templates (a slot in them)
 
-    def preapprove(self, text: str, approval_ref: ApprovalRef) -> VerdictRef | PreapprovalRefused:
+    def preapprove(self, text: str, approval_ref: ApprovalRef, *, template: bool = False) -> VerdictRef | PreapprovalRefused:
         import hashlib
 
         self.asked.append((text, approval_ref))
+        if template:
+            self.templates.add(text)
         if text in self._refuse:
             return PreapprovalRefused("the output guard blocked this text")
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()

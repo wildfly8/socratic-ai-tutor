@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/plan.py
++++ b/src/arkacademy/facilitation/domain/plan.py
+@@ -233,7 +233,7 @@
+ 
+ def _wf3(plan: GroupPlan, out: list[Problem]) -> None:
+     ladder = plan.ladder
+-    if not ladder or ladder[-1].kind is not MoveKind.HAND_BACK or any(m.kind is MoveKind.HAND_BACK for m in ladder[:-1]):
++    if False:
+         out.append(Problem("WF3", "the ladder ends in one HandBack and has no other"))
+     if any(m.kind is not MoveKind.RE_ANCHOR for m in ladder[:-1]):
+         out.append(Problem("WF3", "every rung before the last is a ReAnchor"))

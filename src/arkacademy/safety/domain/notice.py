@@ -19,6 +19,8 @@ from .categories import Channel
 
 RETRY_OFFSETS_S = (0, 60, 180, 420, 900)  # five attempts over 15 minutes, counted from the first due time (SAF-D10)
 MAX_ATTEMPTS = len(RETRY_OFFSETS_S)
+# the teacher's console is a real-time channel: five attempts over 30 seconds, then the reviewer is told (SAF-D24, SAF-P1 (c'))
+TEACHER_RETRY_OFFSETS_S = (0, 2, 5, 15, 30)
 NOTICE_TARGET = timedelta(minutes=5)  # SC-SAF-3: the guardian is told within 5 minutes
 CLAIM_LEASE = timedelta(seconds=30)  # a worker's claim on an attempt; a crashed worker's lapses and the attempt is repeated
 
@@ -26,6 +28,11 @@ _PREFERENCE = {"KR": (Channel.BUSINESS_MESSAGE, Channel.SMS), "US": (Channel.EMA
 
 
 # --- the channel -------------------------------------------------------------------------------------------------------
+
+
+def retry_offsets(channel: Channel) -> tuple[int, ...]:
+    """When the attempts fall, in seconds from the first due time: a guardian's over 15 minutes, the console's over 30 seconds."""
+    return TEACHER_RETRY_OFFSETS_S if channel is Channel.TEACHER_CONSOLE else RETRY_OFFSETS_S
 
 
 def channel_preference(jurisdiction: str) -> tuple[Channel, ...]:
@@ -158,16 +165,17 @@ def finish_attempt(state: NoticeState, outcome: AttemptOutcome, now: datetime) -
     if state.status is not NoticeStatus.PENDING:
         return state
     attempts = state.attempts + 1
+    offsets = retry_offsets(state.channel)
     if outcome is AttemptOutcome.DELIVERED:
         return replace(state, status=NoticeStatus.SENT, attempts=attempts, sent_at=now, next_attempt_at=None, in_flight_until=None)
-    if outcome is AttemptOutcome.PERMANENT or attempts >= MAX_ATTEMPTS:
+    if outcome is AttemptOutcome.PERMANENT or attempts >= len(offsets):
         return replace(
             state, status=NoticeStatus.FAILED, attempts=attempts, failed_at=now,
             failure="provider_refused" if outcome is AttemptOutcome.PERMANENT else "attempts_exhausted",
             next_attempt_at=None, in_flight_until=None)
     return replace(
         state, attempts=attempts, in_flight_until=None,
-        next_attempt_at=state.first_due_at + timedelta(seconds=RETRY_OFFSETS_S[attempts]))
+        next_attempt_at=state.first_due_at + timedelta(seconds=offsets[attempts]))
 
 
 def notice_within_target(opened_at: datetime, sent_at: datetime) -> bool:

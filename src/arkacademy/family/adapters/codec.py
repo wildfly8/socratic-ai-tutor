@@ -21,6 +21,7 @@ from arkacademy.family.contracts import (
     SafetyAcknowledgement,
 )
 from arkacademy.family.domain.child_gate import (
+    ClassLimitSet,
     ConsentGranted,
     ConsentRevoked,
     ConsentUpdated,
@@ -29,6 +30,7 @@ from arkacademy.family.domain.child_gate import (
     Event,
     GatePurged,
     LeaseAcquired,
+    LeaseKind,
     LeaseReleased,
     SafetyAcknowledged,
     SafetyBlockSet,
@@ -52,12 +54,14 @@ _ENCODERS: dict[type, Callable[[Any], dict[str, Any]]] = {
     DeletionRequested: lambda e: {},
     GatePurged: lambda e: {},
     LeaseAcquired: lambda e: {"session_id": e.session_id, "day": _day(e.day), "reserved_s": e.reserved_s,
-                              "limit_s": e.limit_s, "consent_epoch": e.consent_epoch},
-    LeaseReleased: lambda e: {"session_id": e.session_id, "day": _day(e.day), "charged_s": e.charged_s},
+                              "limit_s": e.limit_s, "consent_epoch": e.consent_epoch, "kind": e.kind.value},
+    LeaseReleased: lambda e: {"session_id": e.session_id, "day": _day(e.day), "charged_s": e.charged_s, "kind": e.kind.value},
     SafetyBlockSet: lambda e: {"cause": e.cause},
     SafetyAcknowledged: lambda e: {"guardian_id": e.guardian_id, "cause": e.cause},
     DailyLimitSet: lambda e: {"limit_s": e.limit_s, "day": _day(e.day), "captured_s": e.captured_s},
+    ClassLimitSet: lambda e: {"limit_s": e.limit_s, "day": _day(e.day), "captured_s": e.captured_s},
 }
+
 
 def _text(data: Mapping[str, Any], key: str) -> str:
     value = data[key]
@@ -66,13 +70,20 @@ def _text(data: Mapping[str, Any], key: str) -> str:
     return value
 
 
-def _whole(data: Mapping[str, Any], key: str, *, optional: bool = False) -> int | None:
+def _whole(data: Mapping[str, Any], key: str) -> int:
     value = data[key]
-    if value is None and optional:
-        return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError("not a whole number")
     return value
+
+
+def _whole_or_none(data: Mapping[str, Any], key: str) -> int | None:
+    return None if data[key] is None else _whole(data, key)
+
+
+def _kind(data: Mapping[str, Any]) -> LeaseKind:
+    """The lease's kind; an event written before FAM-2026-12-02 has none and is a lesson's (upcast at read, never rewritten)."""
+    return LeaseKind(_text(data, "kind")) if "kind" in data else LeaseKind.LESSON
 
 
 def _texts(data: Mapping[str, Any], key: str) -> frozenset[str]:
@@ -96,15 +107,19 @@ _DECODERS: dict[str, tuple[frozenset[str], Callable[[Mapping[str, Any]], Event]]
     "GatePurged": (frozenset(), lambda d: GatePurged()),
     "LeaseAcquired": (frozenset({"session_id", "day", "reserved_s", "limit_s", "consent_epoch"}),
                       lambda d: LeaseAcquired(_text(d, "session_id"), _date(d, "day"), _whole(d, "reserved_s"),
-                                              _whole(d, "limit_s"), _whole(d, "consent_epoch"))),
+                                              _whole(d, "limit_s"), _whole(d, "consent_epoch"), _kind(d))),
     "LeaseReleased": (frozenset({"session_id", "day", "charged_s"}),
-                      lambda d: LeaseReleased(_text(d, "session_id"), _date(d, "day"), _whole(d, "charged_s"))),
+                      lambda d: LeaseReleased(_text(d, "session_id"), _date(d, "day"), _whole(d, "charged_s"), _kind(d))),
     "SafetyBlockSet": (frozenset({"cause"}), lambda d: SafetyBlockSet(_text(d, "cause"))),
     "SafetyAcknowledged": (frozenset({"guardian_id", "cause"}),
                            lambda d: SafetyAcknowledged(_text(d, "guardian_id"), _text(d, "cause"))),
     "DailyLimitSet": (frozenset({"limit_s", "day", "captured_s"}),
-                      lambda d: DailyLimitSet(_whole(d, "limit_s"), _date(d, "day"), _whole(d, "captured_s", optional=True))),
+                      lambda d: DailyLimitSet(_whole(d, "limit_s"), _date(d, "day"), _whole_or_none(d, "captured_s"))),
+    "ClassLimitSet": (frozenset({"limit_s", "day", "captured_s"}),
+                      lambda d: ClassLimitSet(_whole(d, "limit_s"), _date(d, "day"), _whole_or_none(d, "captured_s"))),
 }
+# keys that an event written before FAM-2026-12-02 lacks (upcast at read)
+_OPTIONAL_KEYS = {"LeaseAcquired": frozenset({"kind"}), "LeaseReleased": frozenset({"kind"})}
 
 
 def encode_event(event: Event) -> tuple[str, int, dict[str, Any]]:
@@ -117,7 +132,9 @@ def encode_event(event: Event) -> tuple[str, int, dict[str, Any]]:
 
 def decode_event(type_name: str, version: int, data: Mapping[str, Any]) -> Event:
     known = _DECODERS.get(type_name)
-    if known is None or version != EVENT_VERSION or not isinstance(data, Mapping) or set(data) != known[0]:
+    if known is None or version != EVENT_VERSION or not isinstance(data, Mapping):
+        raise CodecError("a stored event is not one this codec wrote")
+    if not known[0] <= set(data) <= known[0] | _OPTIONAL_KEYS.get(type_name, frozenset()):
         raise CodecError("a stored event is not one this codec wrote")
     try:
         return known[1](data)

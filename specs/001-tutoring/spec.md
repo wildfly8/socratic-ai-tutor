@@ -1,6 +1,6 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-11-30 (TUT-2026-11-30: part B built, the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph; before: TUT-2026-11-29, part A finished and measured)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-12-02 (TUT-2026-12-02: a note that the group facilitator is `011-facilitation`; no decision or invariant changed; before: TUT-2026-11-30: part B built, the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph; before: TUT-2026-11-29, part A finished and measured)
 
 ## 1. Boundary
 
@@ -73,6 +73,7 @@
 | `007-evaluation` | Upstream: `007` drives the turn graph through its test ports and conforms to the session events | [contracts/turn-graph.md](./contracts/turn-graph.md); [contracts/session-events.md](./contracts/session-events.md) |
 | `008-outcomes` | Upstream of the outcome metrics (session events); customer of the held-out query for enrolled learners | [contracts/session-events.md](./contracts/session-events.md); `outcomes.contracts.HeldOut` |
 | `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
+| `011-facilitation` | Supplier of reused ports to the group facilitator: the realization and classification ports, the stop floor and `Matcher`; customer of nothing: `LessonSession` is untouched (TUT-2026-12-02) | `tutoring.contracts` (the ports of [contracts/ports.md](./contracts/ports.md)) |
 | `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
 
 ## 3. Current model (as of 2026-11-30)
@@ -307,6 +308,15 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and 
   nothing) would say what they do · `009-platform` and the owner · blocks nothing (the migration's grants are the ones the lint allows).
 
 ## 5. History (newest first)
+
+- **2026-12-02** · TUT-2026-12-02 the group facilitator is `011-facilitation` · the owner's instruction of 2026-12-02 ("draft that analysis and implement ALL autonomously"), recorded in `docs/group-facilitation-analysis.md`
+  as the approval of the new context `011-facilitation` and of the amendments of its section 4 (constitution 1.2.0; `006-voice` VOX-D11 superseded) · a note and nothing more: Lumi as a facilitator in live group classes
+  is a different aggregate with a different actor and its own invariants, so it is **not** a mode of this context; `LessonSession` keeps one learner, its ten invariants and its turn graph, untouched. `011` **reuses this
+  context's ports** (contracts/ports.md): the realization port (words a move the domain chose, `Realizer`, with the same guard and fallback discipline, TUT-P1 as FAC-P1 for rooms), the classification port (an
+  utterance read against what the activity expects, `Classifier`), the stop floor (a child's request to stop is honoured, TUT-I9, per child) and `Matcher` (accepted pronunciations); it reads nothing of a
+  `LessonSession` and writes nothing to this context's store. The 1:1 tablet tutor stays a supported mode and the reference implementation of the lesson rules (hint ladder, concealment, evidence grades), no
+  longer the January focus. A child is never in a lesson and a class at once (`004` FAM-D28: one lease). No invariant or decision changes here; if `011`'s use of a port needs a change to it, that is an amendment
+  of this context, dated, with the port's contract · recorded (no code)
 
 - **2026-11-30** · TUT-2026-11-30 part B built: the application layer, the adapters, the golden adapter and the process invariants' evidence · the request of the
   coordinating session (2026-11-29), after part A · no invariant is weakened; what the build found and amended: (1) **the turn graph is not LangGraph**

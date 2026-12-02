@@ -26,6 +26,8 @@ src/arkacademy/curriculum/
 │   ├── readability.py # at most 2 sentences of at most 12 words
 │   ├── item.py        # ItemRef, ItemVersion, Pronunciation, AssessmentSpec; the item's lexical hash
 │   ├── plan.py        # PlanContent, Complete / Approved / Licensed, forbidden (WF5), index rows, the LessonPlan aggregate (decide, evolve)
+│   │                  #   (CUR-2026-12-02: the aggregate takes a PlanContent or a GroupPlanContent)
+│   ├── group.py, group_published.py, group_seed.py   # (CUR-2026-12-02) group plans: content and checks, the published language and well_formed, the seed drafts
 │   ├── course.py      # the Course aggregate: prerequisites and plan order (decide, evolve)
 │   └── leakgen.py     # proposals of variants, Hangul transliterations and Korean-transfer spellings (CUR-D11)
 ├── application/   # use cases and ports; no vendor, no framework
@@ -33,9 +35,11 @@ src/arkacademy/curriculum/
 │   ├── workflow.py    # PlanWorkflow: draft, edit, approve, pre-approve, submit, publish (rows and status in one transaction), retire, fork
 │   ├── retrieval.py   # RetrievalService (FR-CUR-5, CUR-D15)      reader.py: CurriculumReader, the CurriculumPort and AssessmentPort
 │   ├── published.py   # the domain's values mapped to the published language   review_packet.py   audit.py (SC-CUR-2)
+│   ├── group_reader.py # (CUR-2026-12-02) GroupPlanReader: published_plan, next_plan, the production profile's refusal of draft texts
 ├── adapters/      # the only place a format or a store appears
 │   ├── memory.py      # InMemoryCatalog (the schema's trigger and transaction in memory), educators, 005 stub, retrieval log
 │   ├── yaml_lite.py   # the YAML subset of the authoring files   content_files.py: item, plan and course files, the import as drafts
+│   ├── group_files.py # (CUR-2026-12-02) the `group:` files: a group plan as a draft
 │   ├── ark_import.py  # ACL to Ark Academy's lesson records (CUR-Q1)   day_of_ai.py: ACL to MIT Day of AI (later, CUR-Q5)
 │   ├── cli.py         # arkacademy curriculum import | packet | approve | preapprove | submit | publish
 │   └── pg_curriculum.py, migrations/0001_curriculum.sql   # NOT BUILT (T002, T038)
@@ -56,9 +60,17 @@ on `curriculum/domain` and `shared/lexicon.py`) · **Constraints**: content file
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | CUR-I1 | `course.py` guards | random DAGs with a consistent order | `mu-1`…`mu-3` | YAML import refuses cycles | — |
-| CUR-I2 | `plan.py` `Publish` guard; `lexicon.py` | versions in every status with stale and fresh approvals, licences and Korean lines | `mu-1`…`mu-6` | seed course publishes; pre-approval stub | — |
+| CUR-I2 | `plan.py` `Publish` guard; `lexicon.py`; (CUR-2026-12-02, proposed) `group_plan.py` | versions in every status with stale and fresh approvals, licences and Korean lines; (proposed) group plans with moves reused across concealing phases | `mu-1`…`mu-6`; proposed `mu-7`…`mu-11` | seed course publishes; pre-approval stub | — |
 | CUR-I3 | `plan.py`, database trigger | published and retired versions | `mu-1`…`mu-2` | trigger refuses updates | — |
-| CUR-P1 | `publish.py`, `retrieval.py` | catalogs with drafts and assessment assets | `mu-1`…`mu-3` | crash mid-publish; retrieval after fork | — |
+| CUR-P1 | `publish.py`, `retrieval.py` | catalogs with drafts, assessment assets and (proposed) teacher guides | `mu-1`…`mu-3`; proposed `mu-4` | crash mid-publish; retrieval after fork | — |
+
+## Work of CUR-2026-12-02 (built 2026-12-02 with fakes)
+
+Tasks T060 to T064 and T066 done, T065 open; decisions CUR-D20 to CUR-D26 in spec.md; the seed catalog is contracts/facilitation-moves.md. Where it landed: `curriculum/domain/group.py` (`GroupPlanContent`, `Phase`, `GroupMove`, `group_completeness`, `group_leaks`, `slot_problems`, `group_view`),
+`domain/group_published.py` (the published language and `well_formed`, pure, re-exported by `contracts/group.py`), `domain/group_seed.py` (the draft seed plans, twins A and B), `domain/plan.py` (the aggregate takes either content and dispatches), `application/group_reader.py`
+(`GroupPlanReader`, the production profile), `application/published.py` and `review_packet.py`, `adapters/group_files.py` (the importer of `group:` files). Not built: the PostgreSQL adapter and the migration for group plan versions and the `teacher` usage (T065, behind T038),
+the authors' directory `content/curriculum/groups/`. No new dependency. Constitution check: I (synthetic rosters only in the guide), II, III (CUR-I2 and CUR-P1 extended with proofs and evidence), IV (moves are ids; a model words only the kinds allowed), VII (nothing here opens a
+class), X (all texts are drafts and say so).
 
 ## Constitution check
 
@@ -71,6 +83,13 @@ on `curriculum/domain` and `shared/lexicon.py`) · **Constraints**: content file
 - [x] Pictures are output only (VII); no content in telemetry beyond ids (VIII); no vector store until needed (IX)
 
 ## As built and measurements (newest first)
+
+- **2026-12-02** (CUR-2026-12-02 b), group plans for Lumi in live classes (T060 to T064, T066). Built with fakes: `GroupPlanContent` in the plan aggregate (one workflow, one hash, one pin), `well_formed` and the published language, the leak check over (phase, move), the slot, persona and
+  guide rules, `Usage.TEACHER` and the guide's index rows, the draft marks (hashed) and the production profile's refusal, the seed draft plans (twins A and B) and their YAML (equal to them), the importer, the group review packet, the reader (`published_plan`, `next_plan`). **Tests now**:
+  unit 447 · property 73 · integration 110 · contract 18 (curriculum, before: 371 unit and the lexicon's, 39 property, 80 integration, 14 contract on 28 November, plus others' later work), tests marked as evidence: CUR-I2 145, CUR-P1 15. Curated mutants: CUR-I2 11 and CUR-P1 4, all killed
+  (`mu-7` to `mu-11` and `CUR-P1/mu-4` are the new ones; `CUR-I2/mu-4` and `mu-5` were re-made for the lines the build changed). **Mutation (`tools/run_mutmut.py curriculum`)**: NOT MEASURED YET: two runs of 2026-12-02 stopped at application 54.5 % and domain 51.4 % with about 2,000 mutants never checked (an incomplete run, not a score; a stale working copy is suspected); a fresh run is queued (thresholds 80 and 90; before 100 and 99.4). Defects found by the build:
+  a text with a slot cannot pass `005`'s output guard (CUR-D26 and SAF-D29); the architecture test forbids a domain from importing its own contracts, so the published language and `well_formed` live in the domain and the contracts re-export them; a check of each move text once, at its first
+  phase, is as strong as the pair for a literal text (concealment only shrinks) and weaker only for `{word}` and for a move a phase lists but does not script (mutant `mu-7` is that). Not built: T065 (PostgreSQL), `content/curriculum/groups/`, the owner's approval of any text.
 
 - **2026-11-28** (CUR-2026-11-28), the first build: the code tree above, less the PostgreSQL adapter. **Tests: 641 in about 15 s**
   (`pytest tests/{unit,property,integration,contract}/curriculum tests/unit/shared/test_lexicon.py`): 371 unit, 137 more on the

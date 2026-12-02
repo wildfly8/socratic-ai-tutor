@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/application/room_ports.py
++++ b/src/arkacademy/voice/application/room_ports.py
+@@ -60,7 +60,7 @@
+ 
+     @classmethod
+     def of(cls, description: TrackDescription) -> TrackSubscription:
+-        if description.kind != AUDIO:
++        if False:
+             raise NotAnAudioTrack("only audio tracks are subscribed")
+         return cls(description.track_id)
+ 

@@ -60,6 +60,7 @@ class Definition:
 
 
 _NAME = r"[a-z][a-z0-9_]{0,40}"
+_CAPABILITY = r"[a-z][a-z0-9_-]{0,40}"  # `asr`, `group-diarization`
 
 
 def parse_definition(content: Any) -> Definition | Invalid:
@@ -68,7 +69,7 @@ def parse_definition(content: Any) -> Definition | Invalid:
     metrics: list[Metric] = []
     capability = None
     if body is not None:
-        capability = reader.text(body.get("capability"), "capability", pattern=_NAME) if "capability" in body else None
+        capability = reader.text(body.get("capability"), "capability", pattern=_CAPABILITY) if "capability" in body else None
         for index, raw in enumerate((reader.items(body["metrics"], "metrics", min_items=1, max_items=40) or [])
                                     if "metrics" in body else []):
             path = join("metrics", index)
@@ -149,6 +150,64 @@ def evaluate(definition: Definition, results: Sequence[ItemResult]) -> tuple[Obs
 # --- commands ---------------------------------------------------------------------------------------------------------
 
 
+LAYOUTS = ("own_device", "shared_mic", "mixed")
+GROUP_CAPABILITIES = ("group-attribution", "group-diarization", "group-echo", "group-floor")
+
+
+@dataclass(frozen=True)
+class RoomFacts:
+    """What a room is, for a group capability (EVL-I6 S6.5): the layout of the microphones, the number of speakers, the share of speech
+    that overlaps, the languages. An item of a group dataset has them; so does the room a build deploys."""
+
+    layout: str
+    speakers: int
+    overlap_share: float
+    languages: tuple[str, ...]
+
+    def valid(self) -> bool:
+        return (self.layout in LAYOUTS and isinstance(self.speakers, int) and not isinstance(self.speakers, bool) and self.speakers >= 1
+                and _finite(self.overlap_share) and 0.0 <= self.overlap_share <= 1.0
+                and bool(self.languages) and all(is_valid_id(x) for x in self.languages))
+
+    def to_data(self) -> dict[str, Any]:
+        return {"layout": self.layout, "speakers": self.speakers, "overlap_share": self.overlap_share, "languages": sorted(self.languages)}
+
+    @classmethod
+    def from_data(cls, data: Mapping[str, Any]) -> RoomFacts:
+        return cls(data["layout"], data["speakers"], float(data["overlap_share"]), tuple(sorted(data["languages"])))
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """The rooms a dataset measured: every layout it held, the most speakers, the highest overlap share, every language."""
+
+    layouts: tuple[str, ...]
+    max_speakers: int
+    max_overlap_share: float
+    languages: tuple[str, ...]
+
+    @classmethod
+    def of(cls, rooms: Sequence[RoomFacts]) -> Coverage:
+        return cls(tuple(sorted({r.layout for r in rooms})), max(r.speakers for r in rooms), max(r.overlap_share for r in rooms),
+                   tuple(sorted({lang for r in rooms for lang in r.languages})))
+
+    def covers(self, room: RoomFacts) -> bool:
+        """`coverage ⊇ room`: the layout was measured (a mixed room needs both kinds, or a mixed one), the room is no larger, no more
+        overlapped, and no language is new."""
+        needed = {"own_device", "shared_mic"} if room.layout == "mixed" else {room.layout}
+        layout_ok = needed <= set(self.layouts) or room.layout in self.layouts
+        return (layout_ok and room.speakers <= self.max_speakers and room.overlap_share <= self.max_overlap_share
+                and set(room.languages) <= set(self.languages))
+
+    def to_data(self) -> dict[str, Any]:
+        return {"layouts": list(self.layouts), "max_speakers": self.max_speakers, "max_overlap_share": self.max_overlap_share,
+                "languages": list(self.languages)}
+
+    @classmethod
+    def from_data(cls, data: Mapping[str, Any]) -> Coverage:
+        return cls(tuple(data["layouts"]), data["max_speakers"], float(data["max_overlap_share"]), tuple(data["languages"]))
+
+
 @dataclass(frozen=True)
 class Define:
     capability: str
@@ -156,6 +215,7 @@ class Define:
     config: PartnerConfig
     manifest: tuple[tuple[str, str], ...]  # (item id, the item's content hash): the frozen dataset
     valid_days: int = DEFAULT_VALID_DAYS
+    rooms: tuple[tuple[str, RoomFacts], ...] = ()  # (item id, its room facts): a group dataset's, one for every item (S6.5)
 
 
 @dataclass(frozen=True)
@@ -199,6 +259,7 @@ class CapabilityBenchmark:
     observed: tuple[Observed, ...] = ()
     expires_at: datetime | None = None
     expired: bool = False
+    coverage: Coverage | None = None  # none for a capability with no room (recognition, synthesis)
 
     @property
     def defined(self) -> bool:
@@ -248,10 +309,18 @@ class CapabilityBenchmark:
         if isinstance(command.valid_days, bool) or not isinstance(command.valid_days, int) or command.valid_days < 1:
             return Rejection("bad_validity", "a benchmark is valid for a whole number of days")
         manifest = sorted(command.manifest)
+        coverage = None
+        if command.rooms:
+            facts = [r for _, r in command.rooms]
+            if ({item for item, _ in command.rooms} != {item for item, _ in command.manifest} or len(command.rooms) != len(command.manifest)
+                    or not all(isinstance(r, RoomFacts) and r.valid() for r in facts)):
+                return Rejection("bad_rooms", "a group dataset gives the room facts of every item, once, and they are valid")
+            coverage = Coverage.of(facts)
         return (Event("BenchmarkDefined", {
             "capability": command.capability, "definition": command.definition.to_data(), "vendor": command.config.vendor,
             "cfg": command.config.cfg, "manifest": [[item, digest] for item, digest in manifest],
-            "dataset_hash": dataset_hash(manifest), "valid_days": command.valid_days}),)
+            "dataset_hash": dataset_hash(manifest), "valid_days": command.valid_days,
+            **({"coverage": coverage.to_data()} if coverage is not None else {})}),)
 
     def _record(self, command: RecordItem) -> Decision:
         if command.cfg != self.cfg:
@@ -277,7 +346,8 @@ class CapabilityBenchmark:
                 raise ValueError("the stored definition is unreadable: the log is corrupt")
             return CapabilityBenchmark(
                 self.benchmark_id, data["capability"], definition, data["vendor"], data["cfg"],
-                tuple((item, digest) for item, digest in data["manifest"]), data["dataset_hash"], data["valid_days"])
+                tuple((item, digest) for item, digest in data["manifest"]), data["dataset_hash"], data["valid_days"],
+                coverage=Coverage.from_data(data["coverage"]) if data.get("coverage") else None)
         if event.type == "ItemRecorded":
             result = ItemResult(data["item_id"], tuple(sorted((k, float(v)) for k, v in data["values"].items())))
             return replace(self, results=(*self.results, result))
@@ -297,6 +367,9 @@ class CapabilityBenchmark:
         return state
 
 
-def validated(benchmarks: Sequence[CapabilityBenchmark], capability: str, config: PartnerConfig, now: datetime) -> bool:
-    """EVL-I6 (c): some benchmark of this capability and this exact configuration hash is validated and current at `now`."""
-    return any(b.capability == capability and b.cfg == config.cfg and b.valid_at(now) for b in benchmarks)
+def validated(benchmarks: Sequence[CapabilityBenchmark], capability: str, config: PartnerConfig, now: datetime,
+              room: RoomFacts | None = None) -> bool:
+    """EVL-I6 (c): some benchmark of this capability and this exact configuration hash is validated and current at `now`; for a deployed
+    `room`, one whose frozen coverage also includes it (S6.5): a benchmark with no coverage covers no room."""
+    return any(b.capability == capability and b.cfg == config.cfg and b.valid_at(now)
+               and (room is None or (b.coverage is not None and b.coverage.covers(room))) for b in benchmarks)

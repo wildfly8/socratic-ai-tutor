@@ -85,7 +85,7 @@ class LimitBody(_Body):
 
 
 class ConsentBody(_Body):
-    scopes: list[str] = Field(max_length=4)
+    scopes: list[str] = Field(max_length=5)  # core, audio, research, vision, group_session
     accepted_disclosure: list[str] = Field(max_length=64)
     ai_notice_version: str = Field(min_length=1, max_length=100)
     evidence_ref: str = Field(default="", max_length=100)

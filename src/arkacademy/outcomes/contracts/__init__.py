@@ -11,6 +11,7 @@ caller without one gets a read of its own. Nothing is ever cached by the port (`
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from arkacademy.curriculum.contracts import ItemRef
@@ -20,6 +21,11 @@ from arkacademy.family.contracts import Tx
 class HeldOutPort(Protocol):
     def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]:
         """The words of `learner_id`'s lessons must not include, plan or say; empty unless the learner is enrolled (OUT-P1)."""
+
+    def held_out_for_class(self, roster: Sequence[str], arm: str | None = None, tx: Tx | None = None) -> frozenset[ItemRef]:
+        """`H(K)` for a class (OUT-P1 S5, OUT-D31): the union of the held-out sets of the roster's learners and, when the class has
+        an arm, the words of
+        the other arm; read every time, never cached; empty for a roster with no enrolled learner and no arm."""
 
 
 HeldOut = HeldOutPort  # the name `specs/008-outcomes` section 2 uses for the same port

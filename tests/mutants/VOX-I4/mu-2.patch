@@ -1,0 +1,11 @@
+--- a/src/arkacademy/voice/domain/room.py
++++ b/src/arkacademy/voice/domain/room.py
+@@ -616,7 +616,7 @@
+         binding = self._binding(track.track_id, cluster.cluster_id)
+         if binding is None:
+             return self, Unattributed(Reason.MIXED_TRACK_UNBOUND)
+-        return self, self._known_by_diarization(binding.participant, min(cluster.confidence, binding.confidence))
++        return self, self._known_by_diarization(binding.participant, cluster.confidence)
+ 
+     def _anchor(self, track_id: str, segment: Segment) -> Invitation | None:
+         for invitation in self.invitations:

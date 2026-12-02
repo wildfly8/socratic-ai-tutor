@@ -91,7 +91,8 @@ def test_every_event_type_of_every_aggregate_is_covered_by_the_codec() -> None:
         "enrollment.RegisterOpened", "enrollment.Enrolled", "enrollment.Withdrawn", "enrollment.DelayWindowOpened", "enrollment.EnrollmentCompleted",
         "assessment.Begun", "assessment.Prompted", "assessment.Repeated", "assessment.ResponseRecorded", "assessment.Acknowledged", "assessment.Ended",
         "assessment.Withdrawn", "decision.DecisionIssued", "offer.OfferRecorded", "offer.AcceptanceImported", "offer.DeclineImported", "offer.OfferExpired",
-        "survey.SurveySubmitted"}
+        "survey.SurveySubmitted", "classprotocol.ClassProtocolDrafted", "classprotocol.ClassProtocolEdited", "classprotocol.ClassProtocolLocked",
+        "classprotocol.ClassProtocolClosed", "classregister.ClassRegisterOpened", "classregister.ClassEnrolled", "classregister.ClassWithdrawn"}
     with pytest.raises(codec.DecodeError):
         codec.encode_event(object())
 

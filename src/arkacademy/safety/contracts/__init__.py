@@ -7,6 +7,15 @@ a child's words out of the service carries (`permit`). Specs: `specs/005-safety/
 
 from __future__ import annotations
 
+from .class_escalation import (
+    CLASS_TOPIC,
+    AttributedFlag,
+    BreakoutAckLost,
+    ClassEscalationRecording,
+    ClassFlag,
+    UnattributedFlag,
+    decode_class_escalation,
+)
 from .escalation import TOPIC, BlockRefused, Escalation, EscalationRecording, decode_escalation
 from .guard import (
     Allow,
@@ -28,9 +37,10 @@ from .guard import (
     VerdictKind,
     VerdictRef,
 )
-from .permit import ProcessorEntry, ProcessorPermit
+from .permit import ContentOnlyPermit, ProcessorEntry, ProcessorPermit
 from .preapproval import (
     ApprovalRef,
+    GroupSafeResponseSource,
     Preapproval,
     PreapprovalRefusal,
     PreapprovalRefused,
@@ -39,24 +49,40 @@ from .preapproval import (
     VerdictPurge,
 )
 from .redaction import DeterministicRedaction, Redaction, default_redaction, redact_text
+from .room import AllPermits, Attribution, Known, RoomGuardContext, Unattributed
+from .room_guard import AttributedEscalation, RoomGuard, RoomInputVerdict, UnattributedEscalation
+from .teacher_alert import ClassRoster, TeacherAlert, TeacherConsole
+from .template import template_context
 
 __all__ = [
+    "CLASS_TOPIC",
     "TOPIC",
+    "AllPermits",
     "Allow",
     "AllowRedacted",
     "ApprovalRef",
     "ApprovedAsset",
+    "AttributedEscalation",
+    "AttributedFlag",
+    "Attribution",
     "Block",
     "BlockRefused",
+    "BreakoutAckLost",
+    "ClassEscalationRecording",
+    "ClassFlag",
+    "ClassRoster",
+    "ContentOnlyPermit",
     "DeterministicRedaction",
     "Direction",
     "Escalate",
     "Escalation",
     "EscalationCategory",
     "EscalationRecording",
+    "GroupSafeResponseSource",
     "Guard",
     "GuardContext",
     "InputVerdict",
+    "Known",
     "OutputVerdict",
     "Preapproval",
     "PreapprovalRefusal",
@@ -68,13 +94,23 @@ __all__ = [
     "Redaction",
     "Redirect",
     "RedirectReason",
+    "RoomGuard",
+    "RoomGuardContext",
+    "RoomInputVerdict",
     "SafeResponseSource",
+    "TeacherAlert",
+    "TeacherConsole",
     "Transcript",
     "Turn",
+    "Unattributed",
+    "UnattributedEscalation",
+    "UnattributedFlag",
     "VerdictKind",
     "VerdictPurge",
     "VerdictRef",
+    "decode_class_escalation",
     "decode_escalation",
     "default_redaction",
     "redact_text",
+    "template_context",
 ]

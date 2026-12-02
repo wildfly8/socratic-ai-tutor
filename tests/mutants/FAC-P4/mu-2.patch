@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/evolve.py
++++ b/src/arkacademy/facilitation/domain/evolve.py
+@@ -356,7 +356,7 @@
+ 
+ 
+ def _resumed(s: ClassSession, e: ClassResumed) -> ClassSession:
+-    s = replace(s, epoch=e.epoch)
++    s = replace(s, epoch=s.epoch)
+ 
+     def back(r: Room) -> Room:
+         if r.mode is not RoomMode.LIVE:

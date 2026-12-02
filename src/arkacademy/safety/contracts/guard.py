@@ -21,6 +21,7 @@ from arkacademy.shared.childdata import RedactedText, Transcript
 from ..domain.categories import Direction, EscalationCategory, RedirectReason, VerdictKind
 from ..domain.verdict import VerdictRef
 from .permit import ProcessorPermit
+from .room import RoomGuardContext
 
 _MAX_TURNS = 10
 
@@ -61,8 +62,11 @@ class GuardContext:
     recent_turns: tuple[Turn, ...] = field(default=(), repr=False)
     policy_version: str | None = None  # the version the caller last saw; a verdict names the one that was applied
     permit: ProcessorPermit | None = field(default=None, repr=False, compare=False)  # without one, no model is called
+    room: RoomGuardContext | None = None  # a class room's context (SAF-D23); None for a lesson, which is unchanged
 
     def __post_init__(self) -> None:
+        if self.room is not None and not isinstance(self.room, RoomGuardContext):
+            raise ValueError("room is a RoomGuardContext")
         if self.language not in ("en", "ko"):
             raise ValueError("language is en or ko")
         if not isinstance(self.age_band, str) or not 1 <= len(self.age_band) <= 10:

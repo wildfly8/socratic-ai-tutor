@@ -1,10 +1,10 @@
 # Plan: Platform
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-30 (PLT-2026-11-30)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 b (PLT-2026-12-02: the class extension built; before: PLT-2026-11-30)
 
 ## Decisions in force
 
-The decisions PLT-D1 to PLT-D26 are in [spec.md](./spec.md); PLT-D16 to PLT-D26 were added when the platform was built.
+The decisions PLT-D1 to PLT-D31 are in [spec.md](./spec.md); PLT-D16 to PLT-D26 were added when the platform was built, PLT-D27 to PLT-D31 with the group facilitator (2026-12-02).
 
 ## How the code realises the spec
 
@@ -16,16 +16,22 @@ src/arkacademy/platform/       # layered like every context (PLT-D18)
 ├── domain/                    # pure: telemetry (allow-list by shape, error summaries), collector configuration, production checks,
 │                              #   scoped (scope helpers, reference models), rls (the lint), roles, migrations (plan, destructive
 │                              #   statements, role statements), outbox, model, routes, wire (the Messages API), recording, costs
-│                              #   (hour buckets, local days, cost lines, dollars), schedule (slots of an interval, a day, a week)
+│                              #   (hour buckets, local days, cost lines, dollars), schedule (slots of an interval, a day, a week);
+│                              #   (PLT-2026-12-02) class_prompt (the group prompt's context), room_transport (the room's types and failures,
+│                              #   the latency budget and its report), class_timers (a timer's states), console (the console's routes, errors, body)
 ├── application/               # Telemetry, the migrator, the outbox relay and its dead letters, the model gateway (Gateway, SyncGateway, Routes,
 │                              #   ledger, record and replay), the processor registry check, scope transactions, costs (the recorder
-│                              #   and the export), jobs (the scheduler)
+│                              #   and the export), jobs (the scheduler); (PLT-2026-12-02) room (the port, `LatencyMeter`, the class route),
+│                              #   class_timers (`ClassTimers`, `class_jobs` and their ports), console (`ConsoleHost`, the authenticator and backend ports)
 ├── adapters/                  # exporters; PostgreSQL: catalog, migration store and the `migrate` command, outbox store and the `outbox_admin`
 │                              #   command for dead letters, registry, the cost stores and the `costs_admin` command, the job store
 │                              #   and the `jobs_admin` command; the same stores in memory; the Messages API over httpx; fakes; recordings;
-│                              #   migrations/0001_platform.sql, 0002_platform_grants.sql, 0003_platform_costs.sql, 0004_platform_jobs.sql
+│                              #   migrations/0001_platform.sql, 0002_platform_grants.sql, 0003_platform_costs.sql, 0004_platform_jobs.sql,
+│                              #   0005_platform_class_timers.sql; (PLT-2026-12-02) fake_room, room_harness, memory_class_timers, pg_class_timers,
+│                              #   http_console, http_console_security, fake_console
 ├── contracts/                 # what contexts import: ModelPort, TelemetryPort, OutboxHandler, scope helpers, processors, CostExport, Job
-│                              #   and the schedules (flat re-exports)
+│                              #   and the schedules (flat re-exports); (PLT-2026-12-02) `contracts.room`, `contracts.class_prompt`,
+│                              #   `contracts.class_timers`, `contracts.console`
 └── model_gateway/             # the façade: build_gateway, build_sync_gateway (refuses where a capturing integration is on)
 tools/                         # check_invariants.py, run_mutants.py, run_mutmut.py, make_mutant.py, gate.py
 formal/<context>/              # TLA+ models (the runner is not built: T032)
@@ -107,7 +113,16 @@ data in telemetry; a region in Korea for storage and services; model inference p
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | PLT-P1 | `platform/domain/telemetry.py` (allow-list by shape, summaries), `shared/childdata.py`, `domain/collector.py`, `domain/production.py`, `adapters/exporters.py` | random emissions with child-data values, a vendor's own spans and logs, any environment, a gateway call, a relay delivery | `mu-1`…`mu-4` | canary audit on the real migrator, registry, gateway and relay on PostgreSQL with a simulated collector (the real collector is T020b) | — |
-| PLT-P2 | `platform/domain/{scoped,rls,roles}.py`, `application/scope.py`, `adapters/pg_catalog.py`, the contexts' repositories and policies, `LearnerContext` (001), caches, the migration lint | two households with siblings sharing two tablets, sessions, caches, the repository's reference model, the realizer's context, reports, migrations | `mu-1`…`mu-4` | forced RLS as a role that does not bypass it, the canary sweep of every schema, of prompts and of telemetry, the real SQL without the lint | — |
+| PLT-P2 | `platform/domain/{scoped,rls,roles}.py`, `application/scope.py`, `adapters/pg_catalog.py`, the contexts' repositories and policies, `LearnerContext` (001), caches, the migration lint | two households with siblings sharing two tablets, sessions, caches, the repository's reference model, the realizer's context, reports, migrations | `mu-1`…`mu-4`; (PLT-2026-12-02) `mu-5`…`mu-7`: group prompts, the room cache, a child repository taking a `ClassScope` | forced RLS as a role that does not bypass it, the canary sweep of every schema, of prompts and of telemetry, the real SQL without the lint; (PLT-2026-12-02) class tables under `app.class_id` and the class store in the sweep | — |
+
+## Built: PLT-2026-12-02
+
+Tasks T060 to T066 and T068 are done, T067 and T069 to T072 are open (tasks.md); decisions PLT-D27 to PLT-D31 in spec.md; contracts in `contracts/`. Where it landed: `shared/scope.py` (`ClassScope`, `OperatorScope`, `require_child_scope`:
+the `004` session's, read and used here), `platform/domain/{class_prompt, room_transport, class_timers, console}.py` and the class parts of `domain/{scoped, rls}.py`, `platform/application/{room, class_timers, console}.py`,
+`platform/adapters/{fake_room, room_harness, memory_class_timers, pg_class_timers, http_console, http_console_security, fake_console}.py` and `0005_platform_class_timers.sql`, and `platform/contracts/{room, class_prompt, class_timers,
+console}.py`. No new dependency: server-sent events are plain ASGI streaming over Starlette, which the portal already uses; a WebRTC or conference client library is adopted only with the real adapter (PLT-Q13) and after the
+licence check of the dependency rules. Constitution check: I (isolation of a room, no video ingestion by construction), II, III (PLT-P2 extended with proof and evidence), VIII (spans carry ids, enums and milliseconds only), IX
+(no new infrastructure: the scheduler and the database carry the timers), X (the budget's numbers are proposals).
 
 ## Constitution check
 
@@ -121,6 +136,28 @@ data in telemetry; a region in Korea for storage and services; model inference p
 - [x] Partner capabilities behind adapters with configuration hashes and benchmarks; costs measured per learner-month, not estimated (X)
 
 ## As built and measurements (newest first)
+
+### 2026-12-02 · PLT-2026-12-02 b (the platform of a facilitated class)
+
+**New tests**: 274 (217 unit: `test_class_scope`, `test_class_rls`, `test_room_transport`, `test_room_meter`, `test_class_timers`, `test_console_domain`, `test_console_host`, `test_console_http`, `test_group_contracts`; 15
+contract, `tests/contract/platform/test_room_transport.py`; 17 property, `test_group_isolation.py`; 25 integration on PostgreSQL 16, `test_class_timers_pg.py` and `test_class_isolation_pg.py`). The platform, kernel, architecture and
+infra suites passed together (2,220 passed, 1 skipped) before these last additions, with three failures that are other contexts' work in flight and not the platform's: `test_gate`'s list of the gate's contexts and
+`test_workflows`' nightly matrix lack `facilitation`, and the domain-imports architecture test finds `curriculum/domain` importing its own `contracts`.
+
+**Curated mutants** (`python3 tools/run_mutants.py --only PLT-P1 --only PLT-P2`): 11 of 11 killed, each by its own invariant's tests (PLT-P2 `mu-5` to `mu-7` are new, `mu-2` and `mu-4` were re-made because the code they patch changed).
+
+**Mutation** (`python3 tools/run_mutmut.py platform`, `shared`, `--max-children 2`): platform application 98.2 % (2,128 of 2,166), platform domain 98.2 % (3,282 of 3,343) (97.7 % application on the first complete run with the extension, before the tests below); the shared kernel
+98.3 % (586 of 596). The survivors of the new code were the default lease and batch of `class_jobs`, the validation's boundary at 1 and the arguments of one warning log: a test pins each, and the confirming run is the figure above. The earlier survivors are the reviewed equivalents of 2026-11-30. A first run measured 70 % because a test read `specs/` from the copy that the mutation run works in, where there is none:
+the test skips there now, and the lesson is that a test of this package reads no file outside `src` and `tests`.
+
+**What the evidence is**: PLT-P2's group extension has proof elements S6 to S8 and a world (`group_world.py`) of a class of three children from two households, a guest and a second class, with every record, nickname and spoken line a
+canary; `pt-step` runs from every world satisfying J, with the extension's counterexamples as `@example`s and as negative controls (a room cache keyed by the class, a prompt that accepts values read under another scope, a
+child-record repository that accepts a class scope, a class table the lint would have to refuse, a record in the class store or an operator view, a nickname or another class's words in the wrong place), and the PostgreSQL
+integration shows the same on real policies, as the application's role, through the migrator, with the sweep. The latency budget is measured on the fake room's virtual clock: nothing real was timed, so **no figure of the budget
+is a measurement of a real conference** (PLT-Q13, PLT-Q14).
+
+**Not built**: the real conference adapter, the Seoul hosting, the composition root (T053, T067), the operator's sign-in and the console's screen (T072), the retention of `job_runs` (T070), the hoisting of the guards (T071), the
+reconciliation of the timers with `011`'s outbox rows (T069).
 
 ### 2026-11-30 · PLT-2026-11-30
 

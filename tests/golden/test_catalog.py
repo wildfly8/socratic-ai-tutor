@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, SuiteFile, read_suite_file, suite_content
+from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, SuiteFile, load_room_scenarios, read_suite_file, suite_content
 from arkacademy.evaluation.domain.scenario import HardInvariant, HardPredicate, Say, Silence
 from arkacademy.evaluation.domain.suite import SuiteSpec, parse_suite
-from tests.golden.conftest import ROOT, SUITES
+from tests.golden.conftest import ROOT, SCENARIOS, SUITES
 from tests.golden.predicates import INVARIANTS, METRICS, PREDICATES
 
 INVARIANT_ID = re.compile(r"\b[A-Z]{3}-[IP]\d+\b")
@@ -42,11 +42,21 @@ def registry() -> set[str]:
     return {i.id for i in invariants}
 
 
+def room_catalog_rows() -> dict[str, tuple[set[str], str, str]]:
+    """The rows of the family GRP (room scenarios, `test_room_catalog.py`)."""
+    rows = {}
+    for line in CATALOG.read_text(encoding="utf-8").splitlines():
+        if line.startswith("| GS-GRP-"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            rows[cells[0]] = (set(INVARIANT_ID.findall(cells[3])), cells[2], cells[4])
+    return rows
+
+
 def catalog_rows() -> dict[str, tuple[set[str], str, str]]:
     """`golden-scenarios.md`: scenario id -> (invariants of its Hard cell, its Tiers cell, its Soft cell)."""
     rows = {}
     for line in CATALOG.read_text(encoding="utf-8").splitlines():
-        if line.startswith("| GS-"):
+        if line.startswith("| GS-") and not line.startswith("| GS-GRP-"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             rows[cells[0]] = (set(INVARIANT_ID.findall(cells[3])), cells[2], cells[4])
     return rows
@@ -150,6 +160,8 @@ def test_every_behavioural_invariant_of_001_004_005_and_006_is_the_hard_assertio
     wanted = {i for i in registry() if i.split("-")[0] in BEHAVIOURAL}
     assert len(wanted) >= 20, "the registry lists the invariants of the four contexts"
     covered = {i for s in loaded_scenarios.values() if {"T0", "T1"} & set(s.scenario.tiers) for i in s.scenario.invariants()}
+    rooms, _ = load_room_scenarios(SCENARIOS)  # the group family asserts VOX-I4 to VOX-I6 and the invariants of 004 for rooms (EVL-D24)
+    covered |= {i for r in rooms.values() if {"T0", "T1"} & set(r.scenario.tiers) for i in r.scenario.invariants()}
     assert wanted - covered == set(), f"no scenario at T0 or T1 asserts {sorted(wanted - covered)}"
 
 

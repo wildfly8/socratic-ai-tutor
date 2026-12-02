@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/session.py
++++ b/src/arkacademy/facilitation/domain/session.py
+@@ -204,7 +204,7 @@
+     if s.status not in _RUNNING or s.started_at is None:
+         return ()
+     p = s.plan.params
+-    if cmd.now >= s.started_at + _secs(p.budget_s):
++    if s.last_now >= s.started_at + _secs(p.budget_s):
+         return (ClassEnded(cmd.cmd_id, cmd.now, EndReason.TIME_BUDGET),)
+     if s.status is ClassStatus.RUNNING and cmd.now >= s.started_at + _secs(p.budget_s - p.wrap_up_reserve_s):
+         events: list[Event] = [ClosingEntered(cmd.cmd_id, cmd.now)]

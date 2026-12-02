@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/application/runner.py
++++ b/src/arkacademy/facilitation/application/runner.py
+@@ -251,7 +251,7 @@
+         if state is None or self.fenced:
+             return False
+         room = state.rooms.get(self.room)
+-        if room is None or room.floor.ref != move_id or room.floor.kind is not FloorKind.LUMI:
++        if room is None:
+             return False
+         stored = next((s for s in reversed(self._store.stored(self.class_id))
+                        if isinstance(s.event, MoveCommitted) and s.event.move.id == move_id), None)

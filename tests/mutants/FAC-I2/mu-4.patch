@@ -1,0 +1,11 @@
+--- a/src/arkacademy/facilitation/domain/envelope.py
++++ b/src/arkacademy/facilitation/domain/envelope.py
+@@ -104,7 +104,7 @@
+         return ()
+     if r.safe_pending is not None:  # E0
+         return (Choice(MoveKind.SAFE_RESPONSE, r.safe_pending),) if r.floor.kind is FloorKind.FREE else ()
+-    if r.mode is not RoomMode.LIVE or r.floor.kind is not FloorKind.FREE:  # E1
++    if r.mode is not RoomMode.LIVE:  # E1
+         return ()
+     out: list[Choice] = []
+     for choice in _rules(s, room):

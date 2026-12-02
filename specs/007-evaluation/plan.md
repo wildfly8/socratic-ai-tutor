@@ -61,9 +61,18 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 | EVL-I3 | `run.py` (`gate`) | attempt histories with flaky failures; missing or stale capability validations | `mu-1`…`mu-5` | full T0/T1 run | — |
 | EVL-I4 | `judge.py` (`eligible`) | configurations, calibrations, scores | `mu-1`…`mu-3` | calibration job | — |
 | EVL-I5 | `review.py` | batches with hidden fields, graded questions, marks and adjudications | `mu-1`…`mu-5` | review page fields; the marks and the summary through PostgreSQL | — |
-| EVL-I6 | `capability.py` | benchmarks with partial runs, foreign configurations, expiry edges | `mu-1`…`mu-4` | adapter reports its configuration hash; release pins validations | — |
+| EVL-I6 | `capability.py` | benchmarks with partial runs, foreign configurations, expiry edges; (EVL-2026-12-02, proposed) rooms inside and outside the coverage | `mu-1`…`mu-4`; proposed `mu-5`, `mu-6` | adapter reports its configuration hash; release pins validations; a requirement that names a room | — |
 | EVL-P1 | `verdict.py`, `009` deploy job | builds, runs, verdicts, suite versions | `mu-1`…`mu-3` | staging dry-run deploys | — |
 | EVL-P2 | runner, turn-graph state keys | shuffled parallel completions | `mu-1`…`mu-3` | T1 suite twice | — |
+
+## Planned work: EVL-2026-12-02 (proposed, not built)
+
+Where the group facilitator's evidence lands (tasks T060 to T068; decisions EVL-D24 to EVL-D28 in spec.md): `domain/room_scenario.py` and the GRP scenarios under `tests/golden/scenarios/GRP/`;
+`contracts/facilitation_harness.py` and `tests/golden/reference_room.py` (the room harness, the model of the tutoring harness's reference); `domain/capability.py` (`RoomFacts`, `Coverage`, S6.5);
+`application/room_simulator.py` (a generalization of `simulator.py`: personas from EVL-D13, a seeded turn-taking model, `RoomFault`); `application/long_horizon.py` (the virtual clock, drift, the
+report); `application/group_benchmarks.py` (metrics over synthetic room datasets); `tests/golden/predicates.py` (the room predicates). The runner stays the same pytest plugin (EVL-D9). No new
+dependency is planned: the metrics (diarization error, speaker-attributed word error) are computed in the standard library from the references; a benchmark library is adopted only after a
+licence check (constitution, dependency rules) and is then a decision here.
 
 ## Constitution check
 
@@ -77,6 +86,14 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 - [x] Partner claims count only as capability benchmarks of the exact configuration; three levels of evidence, none substituting for another (X)
 
 ## As built and measurements (newest first)
+
+### 2026-12-02: the group family (EVL-2026-12-02 b)
+
+New: `domain/room_scenario.py`, `domain/room_metrics.py`, `application/room_harness.py`, `room_runner.py`, `room_simulator.py`, `group_benchmarks.py`; `tests/golden/reference_room.py`,
+`room_predicates.py`, `scenarios/grp/`, `suites/grp@1.yaml`; curated mutants `EVL-I6/mu-5`, `mu-6`. All 30 curated mutants are killed (EVL-I6 now 6, EVL-I3 `mu-5` and EVL-I6
+`mu-2` re-made after their lines moved). **Tests** (collected): unit 1,320, property 45, integration 38, contract 11, golden 178 (105 skip until the two adapters are named), 1,592 in all; everything that runs passes.
+**Mutation** (`python3 tools/run_mutmut.py evaluation`, the run over the code of 2026-11-30, before the group family): application 3,064 of 3,149 detected (97.3 %), domain 6,869 of
+6,948 (98.9 %), targets 80 % and 90 % met; the re-run over the group modules is queued through `slot.sh` and is not recorded here.
 
 ### 2026-11-30: the echo after a reveal and the mutation survivors (EVL-2026-11-30)
 

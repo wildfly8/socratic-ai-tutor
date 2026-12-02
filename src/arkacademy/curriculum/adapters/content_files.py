@@ -269,8 +269,13 @@ def import_documents(
                 report.errors.append(str(problem))
     for name, document in documents:
         try:
-            if isinstance(document, dict) and "plan" in document:
-                plan_id, content = build_plan(document, items, name)
+            if isinstance(document, dict) and ("plan" in document or "group" in document):
+                if "group" in document:  # a group plan for a live class (CUR-D20): the same workflow, a different content
+                    from .group_files import build_group_plan
+
+                    plan_id, content = build_group_plan(document, items, name)
+                else:
+                    plan_id, content = build_plan(document, items, name)  # type: ignore[assignment]
                 latest = (plans.versions(plan_id) or [None])[-1]
                 if latest is not None and latest.content == content:
                     report.unchanged.append(plan_id)
@@ -287,7 +292,7 @@ def import_documents(
                 courses.save(course)
                 report.courses.append(course.course_id)
             elif not (isinstance(document, dict) and "item" in document):
-                report.errors.append(f"{name}: a content file starts with item, plan or course")
+                report.errors.append(f"{name}: a content file starts with item, plan, group or course")
         except ContentError as problem:
             report.errors.append(str(problem))
     return report

@@ -38,6 +38,25 @@ description: "Tasks of the evaluation context"
 - [ ] T043 Technical-track capability report for the fundraising review (SC-EVL-7): the rows are built (`capability_rows`), the measurements
   need the partners and the datasets (EVL-Q5)
 
+### Phase 6: The group facilitator's evidence (EVL-2026-12-02, proposed; spec first, `011-facilitation` is the subject)
+
+- [x] T060 The room scenario decoder (`domain/room_scenario.py`, total, closed vocabularies) and the loader for `tests/golden/scenarios/GRP/`, with the 16 scenarios of GS-GRP-01 to
+  GS-GRP-16 as YAML in the format of contracts/scenario-format.md; the suite (`mvp@3` or a suite of its own) frozen by content hash (EVL-D24, FR-EVL-15, EVL-I1) **Built (EVL-2026-12-02 b)**: `domain/room_scenario.py` (`parse_room_scenario`), `adapters/scenario_files.py` (`load_room_scenarios`; the directory is `grp/`, lower case like every family), the 16 files, the suite `tests/golden/suites/grp@1.yaml`; GS-GRP-07 carries no judged expectation (judges score T2 transcripts only).
+- [x] T061 The facilitation harness contract in `evaluation.contracts`, its conformance suite and the reference room harness `tests/golden/reference_room.py`; `011`'s adapter is `011`'s
+  task (contracts/facilitation-harness.md, EVL-D24) **Built**: `application/room_harness.py` (exported by `evaluation.contracts`, pinned by `tests/contract/evaluation/test_facilitation_contract.py`), `tests/golden/reference_room.py`, the conformance checks `tests/golden/test_room_harness_contract.py` (the adapter is named by `ARKACADEMY_GOLDEN_FACILITATION_HARNESS`; skipped until `011` writes it).
+- [x] T062 EVL-I6 evidence for the coverage (S6.5): `RoomFacts` and `Coverage` in `capability.py`, `validated(..., room)`, the property suite extended (rooms inside and outside the
+  coverage), the curated mutants `EVL-I6/mu-5` and `mu-6` written as patches and killed, the integration test with a requirement that names a room; `tools/check_invariants.py --code --only EVL` **Built**: `RoomFacts`, `Coverage`, `Define.rooms`, `validated(..., room)`, `CapabilityRequirement.room`, the gate reads it; unit and property evidence, curated mutants `mu-5` and `mu-6` killed; the PostgreSQL integration with a requirement that names a room is not written.
+- [x] T063 The room simulator (`RoomSimulator`, `TeacherOperator`, the seeded turn-taking model, `RoomFault`) and its realism study with educators (EVL-D25, FR-EVL-16); blocked on EVL-Q1 for
+  the study, not for the simulator **Built (simulator)**: `application/room_simulator.py`; the realism study with educators is blocked on EVL-Q1.
+- [x] T064 The long-horizon runner and `LongHorizonReport` (EVL-D26, FR-EVL-17): the virtual clock, drift injection, the metrics, the state-size-per-call check; the report in `RunReport` **Built**: `application/room_runner.py` (`run_room_attempt`), `domain/room_metrics.py` (`LongHorizonReport`); the state-size-per-call series is accepted but only the model gateway of `011`'s adapter can fill it (the reference has no model).
+- [x] T065 The group benchmark harness (EVL-D27, FR-EVL-18): the metrics (cross-credit, DER, speaker-attributed WER, overlap, echo, floor and invitation latency), synthetic room datasets with
+  declared coverage, the adapters' configuration hashes for the room path; the thresholds are EVL-Q11's (blocked), the real-room datasets EVL-Q13's (owner-only) **Built (scaffolding)**: `application/group_benchmarks.py` (the four definitions with proposed thresholds as a configuration value, values read from `006`'s bench report and `009`'s `LatencyReport.as_dict()`, `RoomFacts` of a fixture) and `domain/room_metrics.py` (cross-credit, DER, speaker-attributed WER, overlap, echo); thresholds EVL-Q11 and real datasets EVL-Q13 are the owner's.
+- [x] T066 The group predicates in `tests/golden/predicates.py` (`no_facilitator_speech_between`, the room log views of FAC, VOX-I4 to VOX-I6, FAM-P1 for the class store, SAF-P1 for rooms) and the
+  extension of `tests/golden/test_catalog.py` to the GRP coverage table (SC-EVL-1) **Built**: `tests/golden/room_predicates.py` reads FAC-I1, I2, I3, I4, I6 and VOX-I4 to VOX-I6 from the events and the predicate `no_facilitator_speech_between`; FAC-I5, FAC-P1 to P4, SAF-P1, FAM and the others are audited; `test_room_catalog.py` extends SC-EVL-1.
+- [x] T067 The release gate reads the group capabilities for a build whose deployed configuration includes class mode (EVL-I3 S4 unchanged; the requirement carries the room, EVL-D27) **Built**: the gate passes `need.room` to `validated`; thresholds `at_least`, `at_most` and `p95_at_most` for measured quantities.
+- [ ] T068 Open questions to the owner: EVL-Q11 (group thresholds and coverage), EVL-Q12 (long-horizon thresholds), EVL-Q13 (consented multi-speaker recordings); linked from the pilot protocol's
+  pre-registration (`008` OUT-D6)
+
 ### Final phase
 
 - [ ] T090 Rubric ratification session with educators and the first calibration (EVL-Q2, SC-EVL-2)

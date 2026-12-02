@@ -7,7 +7,11 @@
 - scheduled jobs: `Job`, `Every`, `Daily`, `Weekly` (`contracts.jobs`; a body raises `GiveUp` or `RetryLater` as an outbox handler does);
 - telemetry: `TelemetryPort`, `TelemetryAttributes`, `NullTelemetry` and the registries of keys and names (`contracts.telemetry`);
 - learner isolation: `bind_row`, `ScopedValue`, `ScopedCache`, `scoped_transaction`, `assert_rls_enforced` (`contracts.scope`);
-- the processor registry's startup check: `ProcessorDeclaration` (`contracts.processors`).
+- the processor registry's startup check: `ProcessorDeclaration` (`contracts.processors`);
+- (PLT-2026-12-02) the room transport port and its latency budget (`contracts.room`), the group prompt (`contracts.class_prompt`), class
+  timers and their jobs
+  (`contracts.class_timers`), and the teacher console's backend and operator authenticator (`contracts.console`); import these modules,
+  not the package's names.
 
 Composition roots wire the implementations (`platform.application`, `platform.adapters`, `platform.model_gateway`); a context depends on
 these names only.

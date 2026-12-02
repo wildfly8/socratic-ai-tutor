@@ -15,6 +15,7 @@ from functools import partial
 from typing import Any
 
 from .categories import EscalationCategory, PiiCategory, RedirectReason
+from .group_scripts import DEFAULT_GROUP_SCRIPTS, GroupScript, validate_group_scripts
 from .numbers import is_unit
 from .rule import CompiledRule, Rule, compile_rules
 from .rules_en import ESCALATION as _EN_ESCALATION
@@ -83,6 +84,7 @@ class GuardPolicy:
     output_groups: tuple[OutputGroup, ...]
     scripts: tuple[SafeResponseScript, ...]
     prompts: tuple[tuple[str, str], ...]  # (classifier prompt name, SHA-256 of its text), part of the version (SAF-D9)
+    group_scripts: tuple[GroupScript, ...] = ()  # the facilitator's scripts for a room, Korean first (SAF-D27)
 
     def group(self, name: str) -> OutputGroup:
         for group in self.output_groups:
@@ -121,6 +123,7 @@ def compile_policy(
     scripts: Sequence[SafeResponseScript],
     prompts: Sequence[tuple[str, str]],
     schools: Sequence[str],
+    group_scripts: Sequence[GroupScript] = DEFAULT_GROUP_SCRIPTS,
 ) -> GuardPolicy:
     """Validate the parts, compile their patterns and fix the version."""
     pii_by_category: dict[PiiCategory, tuple[Rule, ...]] = {category: tuple(rules) for category, rules in pii}
@@ -154,6 +157,7 @@ def compile_policy(
     for script_id in script_ids:
         if script_ids.count(script_id) > 1:
             raise ValueError(f"a script id is used twice: {script_id}")
+    validated_group_scripts = validate_group_scripts(group_scripts)
     for name, digest in prompts:
         if not name or not isinstance(digest, str) or not _SHA256.fullmatch(digest):
             raise ValueError("a prompt is a name and a SHA-256 hash")
@@ -167,6 +171,7 @@ def compile_policy(
         "pii": [[category.value, _pairs(rules)] for category, rules in pii_by_category.items()],
         "output": [[name, form, _pairs(rules)] for name, form, rules in output_groups],
         "scripts": [[s.script_id, s.language, s.text, s.urgent] for s in scripts],
+        "group_scripts": [[s.script_id, s.language, s.version, s.text] for s in validated_group_scripts],
         "prompts": sorted([name, digest] for name, digest in prompts),
         "schools": sorted(set(schools)),
     }
@@ -182,6 +187,7 @@ def compile_policy(
         output_groups=tuple(OutputGroup(name, form, compile_rules(rules)) for name, form, rules in output_groups),
         scripts=tuple(scripts),
         prompts=tuple(sorted(prompts)),
+        group_scripts=validated_group_scripts,
     )
 
 

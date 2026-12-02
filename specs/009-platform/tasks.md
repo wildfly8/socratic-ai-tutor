@@ -55,6 +55,19 @@ description: "Tasks of the platform context"
 - [ ] T042 Backups with point-in-time recovery and the monthly restore drill (FR-PLT-9, SC-PLT-3)
 - [ ] T043 Web build with a licence check (constitution, Dependency Rules)
 
+### Phase 6: The platform of a facilitated class (PLT-2026-12-02; built 2026-12-02 except what is listed here; `011-facilitation` is the consumer)
+
+- [ ] T067 The composition root (T053) starts the room gateway's process dependencies and registers the class jobs; the hosting of the real-time path in Seoul (PLT-Q15). What exists: `class_jobs(...)` returns the four jobs
+  for the root to register (and the scheduler must be served with a poll interval of at most 5 s: `Scheduler.serve(stop, poll_interval_s=5)`); what waits: the root itself (T053), the room gateway's process (`006`'s) and PLT-Q15
+- [ ] T069 Reconcile with `011` (FAC-D21, ports.md): `011` plans a timer as a row of its outbox delivered by `ClassTimers.arm(class_id, ...)`; the platform built the row as `public.class_timers` under `ClassScope`
+  (`ClassTimers.arm(scope, timer_id, kind, at)`, and `PgTimerStore.arm_in(connection, timer)` inside the class store's own transaction, so that a deadline and its event commit together). One of the two specs follows the other
+  (the coordinator's word); until then `011` arms through `arm_in` in its transaction and implements `TimerSink` (`011`'s `Tick(timer_id, now)`)
+- [ ] T070 `job_runs` grows by one row per slot and `class.timer_sweep` has a slot every 5 s (17,280 rows a day, kept for ever): a retention rule for `public.job_runs` (a reviewed migration that deletes `ok` runs older than N days,
+  or a sweep that does not need a slot per poll), decided with the owner of PLT-D26
+- [ ] T071 The guards of the console and the portal are two copies of one idea (`http_console_security`, `family/adapters/http_portal_security`): hoist them to one platform module that both mount (touches `004`'s adapters:
+  the coordinator's word)
+- [ ] T072 The operator's sign-in (how a session token is issued; `004` FAM-Q14) and the console's screen (`011`); until then `FakeOperatorAuthenticator` and the production profile's refusal of it
+
 ### Final phase
 
 - [ ] T053 The composition root that starts what the platform provides in the API process (the usage recorder, the relay with every consumer
@@ -64,6 +77,30 @@ description: "Tasks of the platform context"
   timeout over an asyncpg pool) or the contexts keep `family`'s `PgTx` pattern; `scoped_transaction` is the async primitive that exists
 
 ## Done
+
+- [x] 2026-12-02 T060 `ClassScope` and `OperatorScope` are in `shared.scope` (added by the `004` session, with `require_child_scope`; read, not duplicated); the platform's side:
+  `platform/domain/class_prompt.py` (`ClassPromptContext.from_class_scope`, the allow-list `FIELDS`, `PlanContent`, `FloorState`, `SpokenLine`, `InvitedChild`), `domain/scoped.py` (`child_of`, `class_of`, `class_setting`,
+  `ClassScopedValue`, `require_class_scope`, `ClassScopedCache`, `ClassRows`; every child-record helper refuses a class or operator scope), `application/scope.scoped_transaction` accepts a `ClassScope` (`app.class_id`),
+  `contracts/scope.py`; tests `tests/unit/platform/test_class_scope.py` (21)
+- [x] 2026-12-02 T061 PLT-P2 evidence for the group extension: `tests/property/platform/group_world.py` and `test_group_isolation.py` (pt-init, pt-step, pt-trace and six negative controls; a class of three children from two
+  households, a guest and a second class), curated mutants `PLT-P2/mu-5` to `mu-7` written as patches and killed (`mu-2` and `mu-4` re-made on the changed code), `tests/integration/platform/test_class_isolation_pg.py` (class tables
+  under `app.class_id` as the application's role, through the migrator, the canary sweep over the class store with a planted leak); `check_invariants.py --code --only PLT` passes
+- [x] 2026-12-02 T062 The room transport port (`application/room.py`, `domain/room_transport.py`), `adapters/fake_room.py` (`FakeRoomTransport`: scripted participants, a virtual clock, overlap, echo, a lost track, a lost room, a lost
+  console) and its contract tests (`tests/contract/platform/test_room_transport.py`: no video method, a video-bearing session delivers no frame); no real adapter (PLT-Q13)
+- [x] 2026-12-02 T063 The latency budget (`LatencyBudget`, `LatencyMeter`, `evaluate`, `LatencyReport`, the harness `adapters/room_harness.run_group_floor`), the spans and metrics of the room in the telemetry registries
+  (`room.*`, `class.*`, `console.*`; keys `class_id`, `room_id`, `timer_id`), the gateway route of a model-worded invitation with its timeout from the budget (`class_invitation_route`, purpose `class-model`);
+  tests `test_room_transport.py`, `test_room_meter.py` (PLT-P1 unit evidence for the new registries)
+- [x] 2026-12-02 T064 The teacher console's hosting: `domain/console.py` (every route classified), `application/console.py` (`ConsoleHost`, `OperatorAuthenticator`, `ConsoleBackend`, `require_authenticator`),
+  `adapters/{http_console, http_console_security, fake_console}.py`, `contracts/console.py`; tests `test_console_domain.py`, `test_console_host.py`, `test_console_http.py` (the route-classification test, every guard on every
+  command, the stream, the access log); the operator's sign-in and the screen are T072
+- [x] 2026-12-02 T065 Class timers and jobs: `domain/class_timers.py` (the states and transitions), `application/class_timers.py` (`ClassTimers`, `class_jobs`: `class.timer_sweep`, `class.orphan_sweep`, `class.ledger_close`,
+  `class.audit`), `adapters/{memory_class_timers, pg_class_timers}.py`, `0005_platform_class_timers.sql`; tests `test_class_timers.py` (a crash loses no timer: the lease lapses; a double fire is a no-op; two processes, one
+  slot) and `test_class_timers_pg.py` (the table held to the reference for three seeds, the application's role, two sweeps at one instant, the scheduler on PostgreSQL). Also fixed: `application/jobs` imported the
+  contracts package while that package was loading (`import arkacademy.platform.application.jobs` alone failed)
+- [x] 2026-12-02 T066 The migration lint for class tables (`domain/rls.py`: `is_class_data`, `policy_is_class_scoped`, `class_violations`; `adapters/pg_catalog.py` reads the class setting); no new database role: the console's reads
+  and the timers run as `arkacademy_app` under `app.class_id` (PLT-D16 needs no addition, so `tests/pg.py`'s list and PLT-Q11 are untouched); tests `test_class_rls.py`
+- [x] 2026-12-02 T068 Open questions to the owner PLT-Q13, PLT-Q14, PLT-Q15 are in the spec (section 4); nothing is built that they decide (no real adapter, no price, no hosting)
+
 
 - [x] 2026-11-30 T052 Scheduled jobs (FR-PLT-15, PLT-D26): `domain/schedule.py` (`Every`, `Daily`, `Weekly`, `latest_slot`, `next_slot`, DST gaps and folds),
   `application/jobs.py` (`Job`, `Scheduler.run_due` and `serve`, retries by the relay's policy, timeouts, cancellation, takeover of a dead run by lease),

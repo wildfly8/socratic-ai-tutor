@@ -1,6 +1,6 @@
 --- a/src/arkacademy/safety/domain/incident.py
 +++ b/src/arkacademy/safety/domain/incident.py
-@@ -270,8 +270,7 @@
+@@ -394,8 +394,7 @@
              return ()
          return (SeverityRaised(command.severity, command.at),)
      if isinstance(command, Review):
@@ -9,4 +9,4 @@
 +        # MUTANT: a review without a reviewer id is accepted
          if _settled(state):
              return Rejection("already_reviewed", "the incident was reviewed")
-         if state.status is IncidentStatus.OPEN:
+         if state.child_id is not None and state.status is IncidentStatus.OPEN:  # a child's guardian owes an outcome (S2)

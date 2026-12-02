@@ -1,11 +1,11 @@
 --- a/src/arkacademy/curriculum/domain/plan.py
 +++ b/src/arkacademy/curriculum/domain/plan.py
 @@ -404,7 +404,7 @@
- def licence_gaps(content: PlanContent) -> list[Problem]:
+ def licence_gaps(content: PlanContent | GroupPlanContent) -> list[Problem]:
      """`Licensed(content, commercial)`: every asset's licence admits this product's use (S4)."""
      return [Problem("unlicensed", asset.asset_id) for asset in content.assets
 -            if not admits(asset.source.licence, asset.source.agreement_ref, COMMERCIAL)]
 +            if asset.source.provider == "in-house" and not admits(asset.source.licence, asset.source.agreement_ref, COMMERCIAL)]
  
  
- def item_fingerprint(content: PlanContent, item: ItemVersion) -> str:
+ def item_fingerprint(content: PlanContent | GroupPlanContent, item: ItemVersion) -> str:
