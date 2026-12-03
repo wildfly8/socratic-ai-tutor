@@ -52,4 +52,4 @@ these boxes stay unticked.*
 - [ ] Unit, property (CI profile), integration and golden T0/T1 green; mutmut kill score ≥ 90 % on the changed domain modules; curated mutants killed
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The context spec's History, Current model, Decisions in force and invariants are amended; contracts and quickstart updated
-- [ ] No secrets and no real child data committed
+- [ ] No secrets and no real learner data committed

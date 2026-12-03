@@ -7,12 +7,12 @@ property-based tests and mutation tests. A technical PoC track measures a vision
 the build.
 
 **Status (2026-12-03)**: the scope change is being applied context by context (removals first, then the rename of the
-package, then the redefinition of each context). `docs/mvp-proposal.md` describes the earlier product and is superseded for
-the product definition by `docs/socratic-pivot-2026-12-03.md`.
+package, then the redefinition of each context). The product definition is `docs/mvp-proposal.md`, built from
+`docs/socratic-pivot-2026-12-03.md` (the owner's decisions) and `docs/socratic-redefinition-brief.md` (the design).
 
 | Where | What |
 |---|---|
-| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The earlier MVP proposal (superseded for the product definition): strategy and market, the two tracks, scope, architecture, AI evaluation framework, acceptance criteria, timeline, owner decisions |
+| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The product proposal: the problem, the product, a session on one page, content, architecture, evaluation, the pilot, risks, open questions |
 | [.specify/memory/constitution.md](.specify/memory/constitution.md) | The constitution: principles, the Invariant Evidence Standard, gates |
 | [specs/README.md](specs/README.md) | The context map (one spec per bounded context) and the invariant registry |
 | `src/socratic_ai_tutor/`, `tests/` | Product code and its tests: `uv run --extra dev pytest`  |

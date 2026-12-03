@@ -1,15 +1,19 @@
 # Invariants: Vision
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (VIS-2026-11-29: the swap to `004`'s contracts)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 b (VIS-2026-12-03 b: re-read for adult learners; ids, strengthenings and curated mutants kept; before: 2026-11-29, VIS-2026-11-29: the swap to `004`'s contracts)
 
 These invariants bind the PoC harness now (when it processes consented recordings) and the product later (if the gate
-opens). No code that touches a child's camera is merged before their evidence exists (SC-VIS-3).
+opens). No code that touches a learner's camera is merged before their evidence exists (SC-VIS-3). **Re-read on 2026-12-03 b** for the
+Socratic AI Tutor, whose learners are adults, who consent for themselves, and minors, whose guardian consents (`004`): the ids, the
+strengthenings and the curated mutants are kept and nothing is weakened; what changed is wording, the label set of `object_shown` and who
+holds the consent, as each entry's **Re-read** line says. The gate stays closed in every build and only the owner opens it (AGENTS.md); Nuance
+Lab stays a benchmark-only partner. No code, test or mutant patch changes with this re-read.
 
 ## The model
 
-**`VisionSession`** (in memory, one per lesson connection, in the vision route of the voice gateway process): `gate ∈
-{Closed, Open}` (the deployment's flag), `token` (the latest gate token of `004-family`: consent, scopes, consent epoch,
-disclosure), `connEpoch` (the connection's lesson epoch, `001` TUT-I2), `camera ∈ {Off, On}`, `buffer` (frames with their
+**`VisionSession`** (in memory, one per session connection, in the vision route of the voice gateway process): `gate ∈
+{Closed, Open}` (the deployment's flag, changed only by the owner's deploy), `token` (the latest gate token of `004-family`: consent, scopes, consent epoch,
+disclosure), `connEpoch` (the connection's session epoch, which the code still calls the lesson epoch, `001` TUT-I2), `camera ∈ {Off, On}`, `buffer` (frames with their
 capture time, capacity 4), `published` (observations), `now`.
 
 Actions:
@@ -51,6 +55,10 @@ second (outboxes of `004` and `001`), and every batch re-reads the gate anyway.
 **Rehydration and upcasting (O4, O5)**: nothing is persisted; a restart starts a new `VisionSession` with the camera off and
 an empty buffer, which is Init.
 
+**Re-read for adult learners (VIS-2026-12-03 b)**: the consent that the token carries is the learner's own for an adult and the guardian's for a
+minor (`004`); the model, the actions and the assumptions A1 to A3 are unchanged. The code still names `ChildGate`, `child_id` and `lesson_epoch`
+until the mechanical rename (`child_*` to `learner_*`), and this file says "learner" in prose.
+
 ---
 
 ### VIS-I1 · Observations are observable behaviours with confidence, never interpretations
@@ -58,6 +66,10 @@ an empty buffer, which is Init.
 - **Kind**: aggregate (`VisionSession`)
 - **Enforced by**: the anti-corruption layer's total `translate(payload) → list[Observation]`; `Publish`'s guard; the
   closed `ObservationKind` enumeration (no mental-state variant exists in the type)
+- **Re-read (VIS-2026-12-03 b)**: unchanged in meaning for adult learners. The taxonomy of VIS-D3 keeps its kinds; the label of an
+  `object_shown` observation comes from a closed list that the session is given, and the vocabulary design's list (the lesson's words) is
+  withdrawn, so the list is empty until the owner decides what, if anything, a learner may show (VIS-Q5): `translate` then drops every object
+  detection (dropped and counted, as S1.2 says of any detection the taxonomy does not admit). P, S1.1 to S1.4 and the three curated mutants stand.
 - **P**: every published observation has `kind` in the taxonomy of VIS-D3, a confidence in [0, 1] and a provenance
   (partner, model version, frame time); no published value names a mental state, an affect or a trait (confused, bored,
   sad, happy, attentive, frustrated, clever), whatever the partner returned.
@@ -91,9 +103,11 @@ an empty buffer, which is Init.
     partner client, a second importer)
   - *Unit*: "confused 0.81" is dropped and counted; "gaze_off_screen 0.7" is published with its provenance; a confidence of
     1.3 is rejected; a number too large for a float (a JSON integer of four hundred digits) is dropped and never an
-    `OverflowError` (S1.2, found 2026-11-28: `math.isfinite` of such an integer raised)
+    `OverflowError` (S1.2, found 2026-11-28: `math.isfinite` of such an integer raised); an `object_shown` whose label is not in the closed list the
+    session was given is dropped, and with the list empty, as it is until VIS-Q5 is answered, every object detection is dropped (the test of
+    the lesson's words in `tests/unit/vision/test_observation.py`, renamed with T061)
   - *Integration*: the route and the Nuance adapter against a fixture set of recorded partner response shapes (synthetic, in
-    `tests/fixtures/vision/partner_payloads.json`, no child images; the real shape waits for VIS-Q1); the import contract as a
+    `tests/fixtures/vision/partner_payloads.json`, no image of a person; the real shape waits for VIS-Q1); the import contract as a
     scan of every module of the context (an `.importlinter` contract for it is proposed in tasks T050)
   - *Golden*: GS-VIS-01
   - *Formal*: n/a
@@ -103,6 +117,9 @@ an empty buffer, which is Init.
 - **Kind**: aggregate (`VisionSession`)
 - **Enforced by**: `Expire` before every `Capture`, `Process` and `Batch`; the buffer's capacity; one partner call per frame,
   bounded by the frame's remaining life, and no retry queue; the route's lack of storage (A2)
+- **Re-read (VIS-2026-12-03 b)**: unchanged in meaning for adult learners: a frame of an adult is as ephemeral as a minor's. Other people in the
+  frame (a household member, a colleague) are a reason it matters, not a change of the property (VIS-Q6). P, S2.1 to S2.5 and the four curated
+  mutants stand.
 - **P**: no frame is held longer than 2 seconds after its capture, no more than 4 frames are ever buffered, and no frame is
   written to any storage, log, trace or message other than the single call to the disclosed partner endpoint (none at all
   when processing is on-device).
@@ -144,22 +161,26 @@ an empty buffer, which is Init.
 
 ### VIS-P1 · Camera only with the gate, the scope and a current connection
 
-- **Kind**: process (the client's camera, the vision route, `004-family`'s child gate, `009-platform`'s configuration,
+- **Kind**: process (the client's camera, the vision route, `004-family`'s learner gate, `009-platform`'s configuration,
   `001-tutoring`'s epochs)
 - **Enforced by**: `CameraOn` only under the capture guard; the per-batch re-check with a fresh gate token; revocation,
   scope, gate and fence events; the gate flag changed only by the owner's deploy
-- **P**: a frame of a child is captured or processed only while (a) the deployment's gate is open, (b) the child's consent
-  is `Granted` with the `vision` scope at the current consent epoch, and (c) the connection's lesson epoch is current;
-  after a revocation, a scope removal, a gate closure or a fence takes effect, no further frame is processed (a frame
+- **Re-read (VIS-2026-12-03 b)**: for adult learners the consent of (b) is the learner's own, for a minor the guardian's; (a) stays a conjunct of its
+  own, so that a learner's consent, an adult's included, never opens the camera while the deployment's gate is closed (the gate is the owner's, and
+  its opening is the owner's word: AGENTS.md); the epoch of (c) is the session epoch. P is restated with those words; S-P1.1 to S-P1.4, the proof's
+  steps and the ten curated mutants stand, none is weakened.
+- **P**: a frame of a learner is captured or processed only while (a) the deployment's gate is open, (b) the learner's consent (their own
+  for an adult, the guardian's for a minor) is `Granted` with the `vision` scope at the current consent epoch, and (c) the connection's session
+  epoch is current; after a revocation, a scope removal, a gate closure or a fence takes effect, no further frame is processed (a frame
   captured in the propagation window is dropped by the next batch check before `Process`).
-- **CTI**: a route that checks the scope once, when the connection opens. Before the guardian removes `vision`, P holds;
-  the guardian removes the scope during the lesson; the route keeps capturing and processing under the check made at the
-  start, violating (b).
+- **CTI**: a route that checks the scope once, when the connection opens. Before the learner (or, for a minor, the guardian) removes `vision`,
+  P holds; the consent is withdrawn during the session; the route keeps capturing and processing under the check made at the start,
+  violating (b).
 - **S**: **S-P1.1** the gateway sends `CameraOn` only when (a)–(c) hold, and `CameraOff` on any change (A1), and the buffer
   is cleared whenever the camera goes off, the tap on the indicator included (amended 2026-11-28: the tap used to leave up to
   two seconds of frames to be sent); **S-P1.2** every batch obtains a fresh gate token and re-checks (a)–(c) before any
   `Process`, a failed check clears the buffer, and a batch that cannot obtain a token fails the check (amended 2026-11-28); and
-  every partner call obtains a token of its own, in a transaction that stays open for the call and holds the child's gate row
+  every partner call obtains a token of its own, in a transaction that stays open for the call and holds the learner's gate row
   shared (a revocation, which takes it exclusively, waits for the call), and the adapter's `ProcessorGuard` asks it for the purpose
   `vision` before any byte leaves, so that a consent that holds `core` and the disclosure of the partner but not the `vision`
   scope sends nothing; the time to obtain the token counts against the frame's two seconds, and a call that cannot obtain one sends
@@ -186,26 +207,29 @@ an empty buffer, which is Init.
     flight; any frame, revocation, scope change, fence, gate change or crash, each input with its own budget of examples and
     gate views that fail in one conjunct only); `VIS-P1/pt-trace` (random interleavings of revocations racing batches, with a
     ghost record of the last passing batch, of every disarming event and of what the client was told)
-  - *Mutants*: `VIS-P1/mu-1` the scope checked once per connection; `VIS-P1/mu-2` the epoch not compared (a fenced tablet
+  - *Mutants*: `VIS-P1/mu-1` the scope checked once per connection; `VIS-P1/mu-2` the epoch not compared (a fenced device
     keeps streaming); `VIS-P1/mu-3` the gate flag ignored in a build profile that can reach the pilot; `VIS-P1/mu-4` (added
     2026-11-28) a token read before an event or before a newer batch is applied after it; `VIS-P1/mu-5` (added) a gate that
     cannot be read leaves the camera as it was; `VIS-P1/mu-6` (added) the tap on the indicator keeps the frames held;
     `VIS-P1/mu-7` (added) an applied batch does not make older tokens stale, so an older batch can undo a newer one;
-    `VIS-P1/mu-8` (added 2026-11-29) the adapter asks the permit for the default purpose, `lesson`, whose scope is `core`, so a
-    consent without `vision` permits the camera partner; `VIS-P1/mu-9` (added) the route does not name `ProcessorNotPermitted`,
+    `VIS-P1/mu-8` (added 2026-11-29) the adapter asks the permit for the default purpose, `lesson` today, whose scope is `core`, so a
+    consent without `vision` permits the camera partner (to be re-made with the code (2026-12-03) if `004` renames the default purpose); `VIS-P1/mu-9` (added) the route does not name `ProcessorNotPermitted`,
     which is not a `PartnerError`, so a refusal escapes `process_next`; `VIS-P1/mu-10` (added) the reader gives the gate row back
     before the call, so the token it hands over has ended and the revocation is not ordered after the call (clarified 2026-11-28: as built
     `mu-1` is a batch that, once armed, does not read the guard again, so the scope and everything else are checked once per
-    connection)
+    connection; the patches are made against today's lines, which name `ChildGate`, `child_id` and `lesson_epoch`: those that stop applying
+    after the rename are re-made with `tools/make_mutant.py`, to be re-made with the code (2026-12-03), and the counts stay)
   - *Unit*: `CameraOn` refused without the scope; a fence turns the camera off; a closed gate refuses every batch; a token that
     holds `core` and the partner's disclosure but not `vision` is refused by the client before any byte leaves, whatever else it
-    holds (`tests/contract/vision/test_nuance_contract.py`, 2026-11-29)
+    holds (`tests/contract/vision/test_nuance_contract.py`, 2026-11-29); a learner's own `vision` consent with the gate closed captures nothing, so
+    that an adult's consent never opens the camera, and consent withdrawn by the learner or by a minor's guardian stops the next batch (to be
+    written, T062)
   - *Integration*: the route with a gate that is read afresh at every batch, a fake client camera and a fake partner: a
     revocation, a scope removal, a gate closure or a fence racing frames processes no frame after the next batch, and a
     frame captured in the window is dropped by that batch before any partner call; events act at once; a token in flight
     cannot outlive an event; two overlapping batches apply the newer token; an unreadable gate closes the camera; the camera opens only after `camera_on`; a
     call takes a permit of its own from the gate, and gives it back when it ends, fails or is cut (`test_permit_scope.py`).
-    With PostgreSQL and `004`'s real child gate (T022b, done 2026-11-29: `test_capture_guard_real_gate.py` and
+    With PostgreSQL and `004`'s real gate (T022b, done 2026-11-29: `test_capture_guard_real_gate.py` and
     `test_family_gate_reader.py`, in memory and on PostgreSQL): a revocation, a scope removal and a deletion stop the camera at the
     next batch and no frame leaves after it; a call made before the batch is refused by the permit; a revocation that arrives during
     a call waits for it; a gate locked by a change in flight closes the camera. A client test that the camera opens only after

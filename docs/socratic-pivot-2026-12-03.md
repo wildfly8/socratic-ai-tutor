@@ -1,12 +1,12 @@
 # Socratic AI Tutor: the owner's scope change of 2026-12-03
 
 **Status**: decisions recorded from the owner's instructions of 2026-12-03 (Pacific); the work is in progress and tracked in
-each context's `tasks.md`. This note supersedes `docs/group-facilitation-analysis.md` (classroom mode, withdrawn) and, where
-they disagree, `docs/mvp-proposal.md` (written for the earlier product).
+each context's `tasks.md`. This note supersedes the withdrawn classroom analysis; `docs/mvp-proposal.md` has been rewritten to match it, and the
+design is in `docs/socratic-redefinition-brief.md`.
 
 ## 1. Decisions (the owner's words in quotes)
 
-1. **Brand.** "delete 'Socratic AI Tutor' or any similar trade mark in all files in this repo and rename them as 'Socratic AI Tutor'
+1. **Brand.** "delete [the former brand name] or any similar trade mark in all files in this repo and rename them as 'Socratic AI Tutor'
    brand". The product is the **Socratic AI Tutor**; the Python package becomes `socratic_ai_tutor`, environment variables
    `SOCRATIC_AI_TUTOR_*`, database roles `socratic_*`.
 2. **One-on-one only.** "require only one-on-one tutoring mode for this platform app, no more classroom multi-student setting
@@ -38,7 +38,7 @@ they disagree, `docs/mvp-proposal.md` (written for the earlier product).
 
 | Context | Change |
 |---|---|
-| Constitution | 2.0.0 (MAJOR: the product is redefined): Socratic dialogue for older learners, one-on-one only, English, own content; principle VII and the actors section restated; no classroom mode |
+| Constitution | 2.0.0 (MAJOR: the product is redefined): Socratic dialogue for older learners, one-on-one only, English, own content; principles I and VII restated; no classroom mode |
 | 001 tutoring | The lesson becomes an **inquiry session**: guiding questions, scaffolding, an honest reveal, no answer-giving before the learner's attempt; vocabulary elicitation, phonetic matching of words, leak specs and first-language lines are replaced by claim/concept/question handling. Resume, fencing, stop and budget, safe response and totality keep their invariants |
 | 002 progress | Mastery of words becomes evidence of understanding of concepts (independent, confident, spaced) |
 | 003 curriculum | Content units are **inquiries** derived from the owner's essays (concepts, claims, guiding questions, misconceptions), reviewed and published; sources: the owner's knowledge base only |

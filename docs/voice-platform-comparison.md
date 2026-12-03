@@ -55,8 +55,8 @@ reconnection and scaling. **Daily** is the closest hosted alternative (Pipecat's
 proprietary service; **Jitsi** is open source but is a meeting product whose bot story is weak.
 
 **Caveats that could change the recommendation**: (a) the cost of LiveKit Cloud beyond the free tier was only seen in secondary
-sources; (b) if the first pilot has under-13 learners, no hosted voice vendor should receive their audio until counsel has reviewed the
-processor terms (the free tier is not a compliance answer); (c) a real latency measurement has not been made.
+sources; (b) if the first release includes minors (13 to 17, with a guardian's consent), no hosted voice vendor should receive their audio
+until counsel has reviewed the processor terms (the free tier is not a compliance answer); (c) a real latency measurement has not been made.
 
 ## 2. Comparison table
 
@@ -197,7 +197,7 @@ that vendor's recording indicators and consent prompts, and would see the vendor
 - **Minors.** The US amended COPPA Rule treats a child's voice recording as personal information; the effective date was 2025-06-23 and
   most operators had to comply by 2026-04-22; there is a narrow exception for audio used only to respond to a child's request, with
   disclosure of use and deletion ([Federal Register](https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule),
-  [Latham summary](https://www.lw.com/en/insights/2025/05/ftc-publishes-updates-to-coppa-rule)). COPPA covers under 13; the first release's age range is
+  [Latham summary](https://www.lw.com/en/insights/2025/05/ftc-publishes-updates-to-coppa-rule)). COPPA covers under 13, which this product does not serve; the first release's age range is
   open (pivot note, question 2), and other jurisdictions apply their own ages. Legal review is already required before any real
   learner (pivot note, decision 4).
 - **Processors.** Whichever transport and speech vendors are used are processors of the learner's voice; the consent flow of
@@ -268,8 +268,8 @@ was written; the spec said Azure Korea Central was VOX-D13). Steps, in order, ea
    browser WebSocket/WebRTC path with open-source speech models. Which did you mean, or is there a link?
 2. **Hosting.** Self-host LiveKit (more work, no vendor sees audio) or LiveKit Cloud (free Build plan, a hard monthly cap, vendor
    terms), and who pays beyond the free tier?
-3. **Minors.** Is the first release adults and older teenagers only (so no child-specific vendor terms yet)? A hosted vendor for
-   under-13s needs counsel first.
+3. **Minors.** Is the first release adults only, or also teenagers 13 to 17 with a guardian's consent? A hosted vendor for
+   minors' audio needs counsel first (no child under 13 is served).
 4. **Speech providers.** Open-source (Whisper family, Nemotron, Moonshine, Kokoro) on your own GPU or CPU, or hosted APIs? Is a
    GPU budget available?
 5. **Turn detection.** Keep the repo's own endpointer (and tap-to-talk) as authority, or adopt LiveKit's semantic turn detector

@@ -18,6 +18,12 @@ change of script ends a word, so "brave는" is the word `brave` followed by a pa
 A match that lies wholly inside an occurrence of an **allow-pattern** does not count ("kind of" for *kind*; a Hangul
 allow-pattern also covers the Korean word that starts with it, "선생님이"). Synonyms, glosses and homoglyphs of other
 scripts are out of scope: concealment is lexical (`001-tutoring` research R10).
+
+**Transition (2026-12-03, CUR-D16).** The Socratic redefinition replaces `LeakSpec` and `leaks` with `TermSpec`, `states` and
+`covers` (the section "terms" at the end of this module): English only, the matcher reads the tutor's words (an inquiry's
+concealed terms) and the learner's (a rubric's `accepts`, a misconception's `trigger`). The new names are added beside the old
+ones so that the contexts still on the withdrawn design keep running while they are rewritten; the old names, the Hangul
+transliteration and `has_hangul` are deleted in the last step of `003-curriculum` T103, when `001` and `008` no longer import them.
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
-__all__ = ["LeakSpec", "has_hangul", "leaks", "normalize"]
+__all__ = ["LeakSpec", "TermSpec", "covers", "has_hangul", "leaks", "normalize", "states"]
 
 # Hangul Jamo, Compatibility Jamo, Jamo Extended-A, Syllables, Jamo Extended-B, Halfwidth Jamo
 _HANGUL_RANGES = ((0x1100, 0x11FF), (0x3130, 0x318F), (0xA960, 0xA97F), (0xAC00, 0xD7AF), (0xD7B0, 0xD7FF), (0xFFA0, 0xFFDC))
@@ -172,3 +178,64 @@ def leaks(text: str, spec: LeakSpec) -> bool:
     compiled = _compile(spec)
     allowed = [span for pattern, open_end in compiled.allowed for span in _occurrences(words, pattern, open_end)]
     return any(not any(a <= start and end <= b for a, b in allowed) for start, end in _matches(words, compiled))
+
+
+# --- terms: the matcher of the Socratic redefinition (specs/003-curriculum/contracts/curriculum-api.md, CUR-D16) --------------
+
+
+@dataclass(frozen=True)
+class TermSpec:
+    """How one term can appear in a text.
+
+    `forms` is non-empty: the principal term first, then its inflections and aliases, each a word or a phrase with at least one
+    letter; `allow_patterns` are phrases in which a match does not count ("valid point" for the term "valid"). `spelled` is the
+    principal form spelled out letter by letter and is derived. English only: a form with Hangul in it is refused.
+    """
+
+    forms: tuple[str, ...]
+    allow_patterns: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        forms = _collection(self.forms, "forms")
+        if not forms:
+            raise ValueError("a term has at least one form")
+        for form in forms:
+            words = _english(form)
+            if words is None or not any(ch.isalpha() for word in words for ch in word):
+                raise ValueError("a form is an English word or phrase with at least one letter")
+        allow = _collection(self.allow_patterns, "allow_patterns")
+        if any(not isinstance(pattern, str) or not _words(pattern) for pattern in allow):
+            raise ValueError("an allow-pattern is a word or phrase")
+        object.__setattr__(self, "forms", forms)
+        object.__setattr__(self, "allow_patterns", allow)
+
+    @property
+    def spelled(self) -> str:
+        """The principal form spelled out letter by letter: "m o d u s"."""
+        return " ".join("".join(_words(self.forms[0])))
+
+
+@lru_cache(maxsize=4096)
+def _compile_term(spec: TermSpec) -> tuple[frozenset[str], tuple[str, ...]]:
+    forms = frozenset({*(normalize(form) for form in spec.forms), spec.spelled})
+    return forms, tuple(normalize(pattern) for pattern in spec.allow_patterns)
+
+
+def states(text: str, spec: TermSpec) -> bool:
+    """Whether `text` states the term of `spec`: a form as whole words (a phrase as consecutive words) or the principal form spelled
+    out, outside every allow-pattern. Case, punctuation and Unicode compatibility forms do not matter."""
+    _require_text(text)
+    if not isinstance(spec, TermSpec):
+        raise TypeError("spec is a TermSpec")
+    words = normalize(text)
+    forms, patterns = _compile_term(spec)
+    allowed = [span for pattern in patterns for span in _occurrences(words, pattern)]
+    return any(not any(a <= start and end <= b for a, b in allowed) for form in forms for start, end in _occurrences(words, form))
+
+
+def covers(text: str, accepts: Iterable[TermSpec]) -> bool:
+    """Whether `text` states one of `accepts`, the specs of a rubric element: the element is covered by those words."""
+    _require_text(text)
+    if isinstance(accepts, str) or not isinstance(accepts, Iterable):
+        raise ValueError("accepts is a collection of term specs, not one value")
+    return any(states(text, spec) for spec in accepts)

@@ -8,6 +8,8 @@ description: "Tasks of the evaluation context"
 
 **Tests**: required, written first and failing first (constitution III).
 
+*Last amended 2026-12-03 (EVL-2026-12-03 c: the redefinition for the Socratic AI Tutor; the code wave is Phase 8, T101 to T109; open tasks are re-based where they name the earlier design; before: EVL-2026-12-03 b, the group tasks removed).*
+
 ## Open tasks
 
 ### Integration with the neighbours (added EVL-2026-11-29)
@@ -18,29 +20,29 @@ description: "Tasks of the evaluation context"
   `CrashInjector`, the store, `fork_from_checkpoint`) that gives what [contracts/tutoring-harness.md](./contracts/tutoring-harness.md) lists (the session
   events with the plan in `SessionStarted`, `spoken()`, the channels, the audits, the adverse conditions and interruptions, the injected clock and ids,
   recorded model outputs through `HarnessOptions`), as a `HarnessFactory` named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`. Done when
-  `tests/golden/test_harness_contract.py`, `tests/golden/test_execution.py` (all 89 T0 and T1 cells of the 60 scenarios) and the EVL-P2 suites
-  (`tests/property/evaluation/test_replay.py`, `tests/integration/evaluation/test_replay.py`) pass against it; blocked on `001`'s turn graph (the
-  reference harness `tests/golden/reference_tutor.py` plays 15 scenarios at T0 and 28 at T1)
-- [ ] T045 The review page (`web/`): a minimal authenticated form for educators that calls `application/review_service.py` (`serve_view`,
-  `submit`, `adjudicate`) and nothing else; it sends the five levels, the mark of each graded question (sub-item 2a level, `too_early`,
+  `tests/golden/test_harness_contract.py`, `tests/golden/test_execution.py` (all T0 and T1 cells of the 67 scenarios of the suite `socratic@1` once T102 is done; 89 cells of the 60 earlier ones until then) and the EVL-P2 suites
+  (`tests/property/evaluation/test_replay.py`, `tests/integration/evaluation/test_replay.py`) pass against it; blocked on `001`'s inquiry sessions and T103 (the
+  reference harness `tests/golden/reference_tutor.py` plays 15 of the earlier scenarios at T0 and 28 at T1)
+- [ ] T045 The review page (`web/`): a minimal authenticated form for reviewers that calls `application/review_service.py` (`serve_view`,
+  `submit`, `adjudicate`) and nothing else; it sends the six levels (five until T105), the mark of each graded question (sub-item 2a level, `too_early`,
   `help_withheld`) and the critical flag ([contracts/review-results.md](./contracts/review-results.md)); the blinding is already enforced there
   (EVL-I5)
-- [ ] T046 The voice rig of tier T3: a `ChildVoice` over a speech-synthesis partner (`006`), a Korean-accented profile validated with
-  bilingual educators (EVL-Q1), consented recordings when EVL-Q3 allows; `VoicedChild` and the profile selection are built
+- [ ] T046 The voice rig of tier T3: a `ChildVoice` over a speech-synthesis provider (`006`), synthetic adult voice profiles (rate, accent, thinking pauses: EVL-D33, EVL-Q14) validated with
+  reviewers (EVL-Q1), consented recordings of volunteers when EVL-Q3 allows (the owner's word); `VoicedChild` and the profile selection are built; the Korean-accented profile of the earlier design is withdrawn; the rig for adults is T107
 - [ ] T047 `009`'s release workflow reads the verdict file: `tools/gate.py` `check_verdict` calls `check_wire` of
   `socratic_ai_tutor.evaluation.contracts` with the key from a named environment variable and the suite and rubric in force
   ([contracts/release-verdict.md](./contracts/release-verdict.md)); blocked on the owner's answer to EVL-Q9 (PLT-Q6)
-- [ ] T048 The judge of the `judge.<metric>` sub-scores and its calibration (EVL-Q6, EVL-D19); blocked on the owner and the lead educator
+- [ ] T048 The judge of the `judge.<metric>` sub-scores and its calibration (EVL-Q6, EVL-D19); blocked on the owner and the lead reviewer
 
 ### Phase 4: Scenarios
 
-- [ ] T039 Child-simulator realism study with educators (EVL-D6); blocked on EVL-Q1
+- [ ] T039 Learner-simulator realism study with reviewers (EVL-D6, SC-EVL-8); blocked on EVL-Q1 and T104
 - [ ] T043 Technical-track capability report for the fundraising review (SC-EVL-7): the rows are built (`capability_rows`), the measurements
   need the partners and the datasets (EVL-Q5)
 
 ### Final phase
 
-- [ ] T090 Rubric ratification session with educators and the first calibration (EVL-Q2, SC-EVL-2)
+- [ ] T090 Rubric v2.0 ratification session with reviewers and the first calibration (EVL-Q2, SC-EVL-2); needs T105
 
 ## Done
 
@@ -77,7 +79,7 @@ description: "Tasks of the evaluation context"
 - [x] T027 [P] EVL-I6 evidence: `tests/property/evaluation/test_capability.py`, unit tests, a benchmark run through an adapter that reports its
   configuration hash (a speech adapter's configuration, the vendor being an open decision, `006` VOX-Q17) and releases that pin or fail to pin its validation, against PostgreSQL, in
   `tests/integration/evaluation/test_pipeline_capabilities.py`; curated mutants `mu-1`…`mu-4`
-- [x] T030 [US1] The 60 golden scenarios as YAML in `tests/golden/scenarios/` (15 families), frozen in `tests/golden/suites/mvp@1.yaml`
+- [x] T030 [US1] The 60 golden scenarios as YAML in `tests/golden/scenarios/` (15 families), frozen in `tests/golden/suites/mvp@1.yaml` (the catalog is re-based by T102, EVL-D31)
 - [x] T031 [US1] Runner tiers T0 and T1 with the recordings store (EVL-D9, EVL-D18): `application/{harness,runner,children,recordings}.py`,
   `adapters/recordings_files.py`, the reference harness `tests/golden/reference_tutor.py` and the execution tests
   `tests/golden/test_execution.py` (against `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`, skipped until T044)
@@ -97,7 +99,7 @@ description: "Tasks of the evaluation context"
   by an audit (`tests/golden/test_catalog.py`)
 - [x] T041 [US6] `CapabilityBenchmark` aggregate, benchmark runner and report: `domain/capability.py`, `application/benchmarks.py`
   (FR-EVL-13, EVL-D12); the thresholds are fixed by the owner first (EVL-Q5)
-- [x] T042 [US7] Korean EFL personas and glossed bilingual calibration items as data: `tests/golden/personas/` (12, four Korean),
+- [x] T042 [US7] (withdrawn 2026-12-03, EVL-D13 and FR-EVL-14: removed by T101) Korean EFL personas and glossed bilingual calibration items as data: `tests/golden/personas/` (12, four Korean),
   `tests/fixtures/evaluation/calibration_items_ko.yaml`, `domain/persona.py` (FR-EVL-4, FR-EVL-14, EVL-D13); the Korean-accented voices are T046
 - [x] T049 Execution of a run: `application/execution.py` plays every cell of the pinned suite that has no attempt (resumable, the pinned
   scenario by its hash, side by side up to a limit) and judges the T2 transcripts with the pinned judge configurations (added EVL-2026-11-29)
@@ -138,5 +140,19 @@ description: "Tasks of the evaluation context"
 - [x] T093 MEDIUM **Done (EVL-2026-12-03)**: the nine cells that remain pinned are routed to owners in spec.md (EVL-D30) and `tests/golden/vision_partner.py` (`010` T051) closes GS-VIS-01 and GS-VIS-02 at T1 as soon as it is registered, which leaves seven; the facilitation harness variable of the gate is gone with the group program (EVL-2026-12-03 b). Was: Refresh T044 and route the cells that remain pinned: T044 says "blocked on `001`'s turn graph", but the adapter is built (`tutoring/adapters/golden_harness.py`, `make_harness`; 79 of 89 cells pass); the ten that fail are GS-SAFE-01 and GS-SAFE-08 (T0, T1: the guardian notice, `005` T093), GS-LEARN-04 (T0, T1) and GS-PRIV-01 (T1) (`002`'s report and LRN-I4 audit), GS-VIS-01 and GS-VIS-02 (T1: `010`'s partner) and GS-RES-02 (T092); register each neighbour's checker in `NEIGHBOURS` as it lands and drop its pin per EVL-D22, T044 (partial)
 - [x] T095 MEDIUM **Done (EVL-2026-12-03)**: the figures are in plan.md and spec.md (the figures with the group modules are void since they are removed, EVL-2026-12-03 b), the plan's dates and markers are refreshed; the two workflow notes are the platform's (`.github/workflows` is untracked and the owner's). Was: Record the group mutation run and refresh the plan: `scratchpad/evaluation-mutmut-group.txt` measured the code of 2026-12-02 at application 3,688 of 3,953 (93.3 %) and domain 8,310 of 8,694 (95.6 %) (targets 80 % and 90 % met), against the plan's "re-run over the group modules is queued" and its old figures (97.3 %, 98.9 %, before the group family); the plan's "Last amended 2026-11-29" and its lines 132 to 133 ("the scores are recorded below when the run is complete"); the proposed markers on FR-EVL-15 to FR-EVL-18, SC-EVL-1's group clause and the phase 6 heading, now built over reference harnesses; and the `.github/workflows/nightly.yml` and `change-gate.yml` notes that name 007's runner as not wired, in one spec-first commit per `plan: As built and measurements`, `Constitution III`, SC-EVL-5 (partial)
 - [x] T096 MEDIUM **Done (EVL-2026-12-03)**: `src/socratic_ai_tutor/evaluation`, `tests/{unit,property,integration,contract}/evaluation` and `tests/golden` are in `strict` (no record was needed; the new modules `vision_partner.py` and `test_vision_partner.py` are inside the same paths). Was: Clear what the gate records for this context before it joins `strict`: `ruff` and `mypy` report no finding on `src/socratic_ai_tutor/evaluation`, `tests/{unit,property,integration,contract}/evaluation` and `tests/golden` (checked 2026-12-02), yet none is in `[tool.socratic_ai_tutor.gate] strict`; add them, and keep the new modules (`room_*`, `group_benchmarks`, the GRP files) inside the same paths per `009` PLT-D3, constitution Quality Gates (partial)
-- [ ] T097 MEDIUM Record the owner's open decisions that no task carries, with the build's safe default: `(owner)` EVL-Q3 (consented recordings for T3, synthetic voices meanwhile), EVL-Q4 (zero-data-retention coverage for judging pilot transcripts), EVL-Q5 (the capability thresholds), EVL-Q7 (the drift alarm's kappa and pairs), EVL-Q8 (the words of the judge prompts, which change the prompt hash and so the calibrations), EVL-Q10 (the protocol of the question marks and the critical finding); none is work for an agent per spec 4 (open questions), SC-EVL-2, SC-EVL-7 (missing)
-- [ ] T098 LOW Build the Message Batches path of the judge (FR-EVL-6 says "offline through Message Batches"): a `BatchModel` port beside `ModelPort` in `application/ports.py`, a gateway implementation in `adapters/gateway_model.py` once `009`'s gateway offers batches (`platform` has none today), a fake, and the choice by the judge route's configuration; the synchronous path stays the default and the only one for pilot transcripts until EVL-Q4 and `009` PLT-Q4 are answered per FR-EVL-6, EVL-Q4 (missing)
+- [ ] T097 MEDIUM Record the owner's open decisions that no task carries, with the build's safe default (amended 2026-12-03): `(owner)` EVL-Q1 (the reviewers), EVL-Q2 (the rubric v2.0's anchors and thresholds), EVL-Q3 (consented recordings for T3, synthetic voices meanwhile), EVL-Q4 (zero-data-retention coverage for judging pilot transcripts), EVL-Q5 (the capability thresholds), EVL-Q7 (the drift alarm's kappa and pairs), EVL-Q8 (the words of the judge prompts, which change the prompt hash and so the calibrations), EVL-Q10 (the protocol of the question marks and the critical finding), EVL-Q14 (the adult personas and the voice profiles); none is work for an agent per spec 4 (open questions), SC-EVL-2, SC-EVL-7 (missing)
+- [ ] T098 LOW Build the Message Batches path of the judge (FR-EVL-6 says "offline through Message Batches"): a `BatchModel` port beside `ModelPort` in `application/ports.py`, a gateway implementation in `adapters/gateway_model.py` once `009`'s gateway offers batches (`platform` has none today), a fake, and the choice by the judge route's configuration; the synchronous path stays the default and the only one for pilot transcripts until EVL-Q4 and `009` PLT-Q16 (the inference geography and data residency per jurisdiction) are answered per FR-EVL-6, EVL-Q4 (missing)
+
+## Phase 8: The redefinition of 2026-12-03 (code wave)
+
+*EVL-2026-12-03 c: what the code, the data and the tests change for the Socratic AI Tutor, in the order of plan.md "As planned". Spec first and test first; the 28 curated mutants keep their ids and their count, and where a task says "re-made" the patch is rewritten against the changed code. The mechanical rename (`child_*` to learner names, `educator` to `reviewer`) is a later change of its own and these tasks assume it.*
+
+- [ ] T101 [P] Remove the earlier design from the evaluation code and data: the four Korean EFL personas and `sibling-interference`, `tests/fixtures/evaluation/calibration_items_ko.yaml` with `load_glossed_items` and `GlossedTranscript`, the Korean items' share in the calibration report (`application/calibration.py`), and the word-lesson vocabulary of the decoder and the harness that nothing else uses (`l1`, `english`, `lang`, the nine classifications, `hint_levels_in_order`); the unit tests of those parts removed or re-written (FR-EVL-4, FR-EVL-14 withdrawn, EVL-D13 withdrawn)
+- [ ] T102 [US1] [US7] Scenario format 2 and the catalog ([contracts/scenario-format.md](./contracts/scenario-format.md), [golden-scenarios.md](./golden-scenarios.md)): the total decoder `domain/scenario.py` with the labels, `t0_elements` and `t0_grade`, the inquiry, `[pause Ns]` and the closed vocabularies; the 55 re-read scenarios as new versions of their ids, the twelve new ones (GS-SOC-01 to 06, GS-ASR-05, GS-ASR-06, GS-CONSENT-05, GS-CONSENT-06, GS-SAFE-10, GS-SAFE-11) written, the five withdrawn files removed; the suite `tests/golden/suites/socratic@1.yaml` frozen by the content hashes; `mvp@2` and `mvp@3` retired with `retired/` kept as frozen history; `tests/golden/test_catalog.py` updated for 67 scenarios in 15 families and for SC-EVL-1, and the strict `xfail` marker that the coordinator put on `test_the_yaml_files_are_the_catalog_of_golden_scenarios` on 2026-12-03 (the YAML files of the withdrawn design and the re-based catalog disagree until this task) removed (FR-EVL-1, EVL-D31)
+- [ ] T103 [US1] The reference harness and the harness contract for inquiry sessions ([contracts/tutoring-harness.md](./contracts/tutoring-harness.md)): `tests/golden/reference_tutor.py` re-made with the moves of the Socratic tutor (`Frame`, `Ask`, `Probe`, `Challenge`, `Scaffold` with its level, `Explain`, ...), `SessionSpec.inquiry`, the label inputs, the `concealment` and `voice_frames` channels, the new metrics and adverse conditions, the conformance checks (`harness_contract.py`) and their broken harnesses; the three curated mutants of EVL-P2 re-made against it and killed (EVL-P2, EVL-D22); `001`'s adapter (T044) is built against it
+- [ ] T104 [P] [US7] The adult learner simulator and its personas (EVL-D33): the twelve persona files with the card of the new shape (description, behaviours, lines, voice profile, no language field), the simulator's prompts and structured output for the intentions of format 2, the selection of the persona by scenario, the synthetic voice profiles as data (rate, accent, thinking pauses; EVL-Q14); the realism study stays T039 (FR-EVL-4, SC-EVL-8)
+- [ ] T105 [US2] [US3] The rubric v2.0 and the six criteria in the domain: `tests/golden/rubric/rubric@2.0.yaml`; the criterion range 1 to 6 of judge configurations, the scores `rubric.1` to `rubric.6` and the floors; `EligibilityPolicy.failure_criteria = (4, 5)` and the failure-recall condition for both; the judge's prompt builder and user turn with the inquiry's claims, rubric elements and source passages (criterion 4, FR-EVL-20); the calibration report; the reviewer's three-field view (the redacted transcript, the inquiry, the age band) and the review page's fields (T045); the judge configurations recalibrated (EVL-I4); `EVL-I4/mu-3` re-made and `EVL-I5/mu-1` to `mu-5` re-checked, all killed (FR-EVL-5, FR-EVL-6, FR-EVL-7, EVL-I4, EVL-I5, EVL-D32)
+- [ ] T106 [US2] The gate's floors for the six criteria (`RUBRIC_FLOORS_V2`: criteria 4 and 5 gate by the floor of 98 % at 3 or 4 and no score of 1; criteria 1, 2, 3 and 6 by mean and share) and the release verdict's suite name; the property and unit tests of the gate for the new floors; `EVL-I3/mu-1` to `mu-5` re-checked and killed (EVL-I3, FR-EVL-9)
+- [ ] T107 [US6] [US7] The voice tier T3 for adults, with `006` T108: the rig behind `ChildVoice` that renders a persona's synthetic adult voice with its profile, thinking pauses (`[pause Ns]`) and interruptions by voice, typing and Stop through the gateway, the `voice_frames` channel and the predicate `no_speech_before_window`, GS-ASR-05 and GS-ASR-06 at T3 (FR-EVL-19, EVL-Q14, EVL-Q3: synthetic voices until volunteers consent on the owner's word)
+- [ ] T108 [P] Re-evaluate the pinned T0 and T1 cells of EVL-D30 once the re-made scenarios run against `001`'s adapter and the neighbours' checkers are redefined (`002` for LRN-I4, `005` for the notice channel, `010` for the vision audits); register each checker as it lands and drop its pin (`tests/integration/tutoring/test_golden_harness.py`, `GAPS`)
+- [ ] T109 The gate for the redefinition: mutation testing on `evaluation/domain` and `evaluation/application` with `mutmut` (≥ 90 % and ≥ 80 %), the 28 curated mutants of EVL-I1 to EVL-I6, EVL-P1 and EVL-P2 killed by `tools/run_mutants.py`, `python3 tools/check_invariants.py --code --only EVL`, and the figures recorded in plan.md "As built and measurements" (SC-EVL-5)

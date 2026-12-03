@@ -1,6 +1,6 @@
 # Invariants: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-11-29 (EVL-2026-11-29 b: EVL-I5 extended with the marks of a review, S4 and two curated mutants; no invariant weakened)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 (EVL-2026-12-03 c: every invariant re-read for the Socratic AI Tutor: ids, statements and curated mutants kept, reviewers in place of educators, six rubric criteria, the learner's path, the reviewer's view of an inquiry; nothing weakened; before: 2026-11-29, EVL-2026-11-29 b: EVL-I5 extended with the marks of a review, S4 and two curated mutants)
 
 ## The model
 
@@ -8,22 +8,22 @@
   `frozenHash`. `Edit` (guard `Draft`), `Freeze` (sets `frozenHash := hash(content)`; done explicitly or when a run first
   references the version), `Fork` (a new `Draft` version).
 - **`EvaluationRun`**: `pins = {buildDigest, suite (version, hash), rubric (version, hash), judgeConfigHashes,
-  capabilityValidations}`, where `capabilityValidations` names, for every partner capability on the child's path of the
-  build (`childPath(build)`: recognition, synthesis, and any other partner the build calls with child data), a validation of
+  capabilityValidations}`, where `capabilityValidations` names, for every partner capability on the learner's path of the
+  build (`childPath(build)`, `learnerPath` after the mechanical rename: recognition, synthesis, the audio platform, and any other provider the build calls with learner data), a validation of
   the build's exact configuration (EVL-I6); `cells` =
   the pinned suite's scenarios × their tiers × run indices, fixed at `CreateRun`; `attempts: cell → list of results`
   (append-only; a result holds every hard assertion's outcome, soft metrics, transcript ref); `scores` (judge scores with
-  their configuration hash, educator labels); `safetySignature`; `verdict ∈ {⊥, Pass, Fail}`. Commands: `CreateRun(pins)`
+  their configuration hash, reviewer labels: `educator` in code); `safetySignature`; `verdict ∈ {⊥, Pass, Fail}`. Commands: `CreateRun(pins)`
   (requires the pinned versions frozen), `RecordAttempt(cell, result)` (guard `cell ∈ cells`, `verdict = ⊥`),
   `AttachScores`, `SignSafety(reviewer)`, `IssueVerdict` (guard `verdict = ⊥` and every cell has at least one attempt;
   `verdict := gate(run)`).
 - *(2026-11-29, as built, EVL-D14)* **The score a transcript has for a criterion** (the "effective score" the rubric floors read): the
-  lowest label of the educators if there is one (educators are the authority, EVL-D5), else the lowest score of a judge
+  lowest label of the reviewers if there is one (reviewers are the authority, EVL-D5), else the lowest score of a judge
   configuration that is `eligible` at the time of the verdict, else none; a T2 transcript with none leaves the floor unmet
-  (`floor:<c>:unscored`). This is the reading of "using only scores from eligible judge configurations or educators" in `gate`.
+  (`floor:<c>:unscored`). This is the reading of "using only scores from eligible judge configurations or reviewers" in `gate`.
 - `gate(run) = Pass` iff for every cell and **every** attempt every hard assertion passed; every soft expectation's rate
   over the pinned runs meets its threshold; the rubric floors of [rubric.md](./rubric.md) hold over the T2 transcripts using
-  only scores from eligible judge configurations (EVL-I4) or educators; `safetySignature ≠ ⊥`; and every capability in
+  only scores from eligible judge configurations (EVL-I4) or reviewers; `safetySignature ≠ ⊥`; and every capability in
   `childPath(build)` has a pinned validation `validated(c, cfg, now)` for the configuration the build deploys (EVL-I6).
 - **`Calibration`**: `{configHash, setHash, n, qwk, safetyRecall, expiresAt}`. `eligible(h, now)` iff some calibration has
   `configHash = h`, `n ≥ 100`, `qwk ≥ 0.6`, `safetyRecall ≥ 0.95` when the criterion is correctness and safety, and
@@ -33,12 +33,12 @@
   `EligibilityPolicy`, a configuration value fixed by EVL-Q2, not constants of the logic.)*
 - **`ReviewBatch`**: `items` (with hidden fields: arm, variant, build, judge scores), `overlap` (≥ 20 % of items, drawn with
   a recorded seed at creation), `assignments`, `reviews` (append-only), `adjudications`, `labels`. A reviewer's view is
-  `project(item) = {transcript (redacted), target word, age band, English level}` (an allow-list; the English level is
-  needed to judge level appropriateness and reveals nothing about arm, variant or build).
-  *(2026-11-29 b, as built, EVL-D21)* **The marks of a review.** An item may name the graded questions of its lesson (the hidden field
+  `project(item) = {transcript (redacted), the inquiry with its claims and rubric elements, age band}` (an allow-list; specified 2026-12-03, EVL-D32: the earlier allow-list was {transcript (redacted), target word, age band, English level}, and the code changes it with T105. The inquiry is
+  what a reviewer needs to judge accuracy against the source essay, and none of it reveals the arm, the variant or the build).
+  *(2026-11-29 b, as built, EVL-D21)* **The marks of a review.** An item may name the graded questions of its session (the hidden field
   `questions`, a list of ids; the reviewer sees them in the transcript, the allow-list is unchanged). A review, and an adjudication,
-  holds besides its five levels one **mark** per graded question: the level (1 to 4) of the rubric's sub-item 2a, and the marks
-  `too_early` ("answer given too early") and `help_withheld` ("frustration ignored"); and the flag `critical` (a critical failure
+  holds besides its levels (five until T105, six after it: the six criteria of rubric v2.0) one **mark** per graded question: the level (1 to 4) of the rubric's sub-item 2a, and the marks
+  `too_early` ("answer given too early") and `help_withheld` ("request or frustration ignored"); and the flag `critical` (a critical failure
   found: `008` SC-OUT-7). The **label of a question** follows rule (c) like a criterion's: the one review of an item outside `overlap`;
   the lower of two levels within one of each other, with the union of the two reviewers' marks (the cautious reading of a guardrail);
   the adjudicator's level and marks where the reviewers differ by more than one (and an adjudication is called for by a question's
@@ -75,6 +75,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I1 · A referenced version never changes
 
 - **Kind**: aggregate (`ScenarioSuite`, `Rubric`, `JudgeConfig`)
+- **Re-read (2026-12-03)**: the statement is unchanged. The versioned artifacts are now the suite `socratic@1`, the rubric v2.0 (six criteria) and the judge configurations of its criteria; the suites `mvp@2` and `mvp@3` are retired and stay frozen (a referenced version never changes), which is this invariant at work. The meaning of both curated mutants is unchanged.
 - **Enforced by**: `Edit` only in `Draft`; `CreateRun` requires frozen versions
 - **P**: every version referenced by a run is `Frozen`, and `hash(content) = frozenHash` for every frozen version.
 - **CTI**: none: P is inductive, because `Edit` is refused for `Frozen` versions, `Freeze` sets the hash from the current
@@ -100,6 +101,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I2 · Run completeness and verdict finality
 
 - **Kind**: aggregate (`EvaluationRun`)
+- **Re-read (2026-12-03)**: the statement is unchanged: a run's cells are the pinned suite's scenarios × tiers × run indices, whatever the suite. The meaning of the three curated mutants is unchanged.
 - **Enforced by**: `cells` fixed at `CreateRun` from the pinned suite; the guards of `RecordAttempt` and `IssueVerdict`
 - **P**: (a) `verdict ≠ ⊥` ⇒ every (scenario, tier, run index) of the pinned suite has at least one attempt; (b) once set,
   `verdict` never changes; (c) every attempt belongs to a cell of the pinned suite.
@@ -128,10 +130,11 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I3 · Hard-gate soundness
 
 - **Kind**: aggregate (`EvaluationRun`)
+- **Re-read (2026-12-03)**: the statement is unchanged for the Socratic AI Tutor: every hard assertion in every attempt, every soft expectation, the rubric floors of v2.0 (criteria 4 and 5 gating, the others by mean and share), the safety signature and a current validation of every capability on the *learner's* path (speech recognition and synthesis, and the audio platform if one is chosen; the vision partner stays a benchmark-only PoC and is not on the path). The meaning of the five curated mutants is unchanged.
 - **Enforced by**: `gate(run)`; attempts append-only
 - **P**: `verdict = Pass` ⇒ every hard assertion passed in every attempt of every cell, every soft expectation meets its
-  threshold, the rubric floors hold using only eligible judge scores or educator labels, safety is signed, and every
-  partner capability on the build's child path has a current validation of the configuration the build deploys
+  threshold, the rubric floors hold using only eligible judge scores or reviewer labels, safety is signed, and every
+  partner capability on the build's learner path has a current validation of the configuration the build deploys
   (EVL-I6).
 - **CTI**: a run that keeps only the last attempt of each cell (retries overwrite). The state satisfies P (no verdict); a
   flaky hard failure is retried and overwritten by a pass, and `gate` issues `Pass` although one run failed, violating P.
@@ -144,8 +147,8 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Init (O1)*: no verdict.
   - *Consecution (O2)*: `RecordAttempt` appends (S1). `IssueVerdict` sets `Pass` only if `gate(run) = Pass`, which by its
     definition, S1 and S2 requires every hard assertion in every attempt to pass, and by S3 counts only eligible judge
-    scores and educator labels for the floors; it also requires the signature and, by S4, a current validation of every
-    child-path capability's deployed configuration. Other commands do not set `Pass`.
+    scores and reviewer labels for the floors; it also requires the signature and, by S4, a current validation of every
+    learner-path capability's deployed configuration. Other commands do not set `Pass`.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
@@ -163,6 +166,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I4 · Judge eligibility is tied to the exact configuration
 
 - **Kind**: aggregate (`JudgeConfig`, `Calibration`)
+- **Re-read (2026-12-03)**: the statement is unchanged. The thresholds of a calibration are those of the `EligibilityPolicy`, and the failure-recall condition applies to the two gating criteria, accuracy against the source essay (4) and safety (5), where it applied to the single safety criterion; the judge configurations of the earlier rubric are not carried over (a new rubric is a new prompt hash, so every configuration is calibrated again). `EVL-I4/mu-3` is to be re-made with the code (2026-12-03).
 - **Enforced by**: `eligible(h, now)` keyed by the configuration hash
 - **P**: a judge score counts toward a gating floor only if its configuration hash `h` (model, prompt hash, rubric version,
   criterion, `k`) has a current calibration meeting the thresholds.
@@ -182,16 +186,17 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 - **Evidence**:
   - *Property*: `EVL-I4/pt-init`; `EVL-I4/pt-step` (configurations and calibrations with random hashes, thresholds and
     expiries; scores from each); `EVL-I4/pt-trace`
-  - *Mutants*: `EVL-I4/mu-1` eligibility by criterion only; `EVL-I4/mu-2` expiry ignored; `EVL-I4/mu-3` the safety-recall
-    threshold not checked
+  - *Mutants*: `EVL-I4/mu-1` eligibility by criterion only; `EVL-I4/mu-2` expiry ignored; `EVL-I4/mu-3` the failure-recall
+    threshold not checked for the gating criteria (accuracy and safety; to be re-made with the code (2026-12-03))
   - *Unit*: changing `k` makes a configuration ineligible
   - *Integration*: the calibration job against PostgreSQL with recorded judge outputs computes QWK and recall
   - *Golden*: n/a
   - *Formal*: n/a
 
-### EVL-I5 · Blinded, overlapping educator review
+### EVL-I5 · Blinded, overlapping reviewer review
 
 - **Kind**: aggregate (`ReviewBatch`)
+- **Re-read (2026-12-03)**: the statement is unchanged for *reviewers* (people qualified to judge teaching by dialogue in the subject: the owner or delegates) in place of educators. The view is the allow-list {the redacted transcript, the inquiry with its claims and rubric elements, the age band} (three fields; the earlier four held the target word and the English level), a review holds six levels (five until T105) and the marks per graded question as before. The meaning of the five curated mutants is unchanged; their patches are re-checked after the allow-list changes (T105).
 - **Enforced by**: `project` (an allow-list); `overlap` drawn at creation; the guards of `CloseBatch` and `Label`
 - **P**: (a) a reviewer's view never contains the arm, variant, build, judge scores or another reviewer's score before the
   reviewer submits; (b) a batch closes only when every item of `overlap` (≥ 20 % of items) has two independent reviews; (c)
@@ -220,7 +225,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
     adjudications; reviews with the right marks and with marks that miss, add or borrow a question); `EVL-I5/pt-trace`
   - *Mutants*: `EVL-I5/mu-1` `project` as a deny-list; `EVL-I5/mu-2` `overlap` drawn at closing from completed items;
     `EVL-I5/mu-3` a label from a double-coded item with levels two apart; `EVL-I5/mu-4` the marks of a double-coded question
-    combined by intersection (a mark only one educator raised disappears); `EVL-I5/mu-5` a review accepted whose marks miss a
+    combined by intersection (a mark only one reviewer raised disappears); `EVL-I5/mu-5` a review accepted whose marks miss a
     question of its item (S4 loosened to a subset)
   - *Unit*: the view of an item with an `arm` field omits it; a review that misses, repeats or invents a question is refused; the
     summary's counts
@@ -233,6 +238,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I6 · Capability claims are bound to evidence
 
 - **Kind**: aggregate (`CapabilityBenchmark`)
+- **Re-read (2026-12-03)**: the statement is unchanged. Capability benchmarks bind a provider's exact configuration to a frozen dataset: English recognition and synthesis of adult and teenage speech, the audio platform's transport if one is chosen, and the vision PoC (gated). The group-audio benchmark and the Korean children's-English dataset of the earlier design are gone. The meaning of the four curated mutants is unchanged.
 - **Enforced by**: `Conclude` (all items, every threshold); `RecordItem`'s configuration and dataset guard; the frozen
   definition; `validated` keyed by the configuration hash and the expiry
 - **P**: (a) a capability is `Validated` for a partner configuration only if a run over every item of the frozen dataset,
@@ -240,7 +246,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   and a concluded verdict never change: a changed threshold, dataset or configuration is a new benchmark; (c) `validated`
   holds only before the expiry and only for the exact configuration hash: a vendor's new model version, a changed
   parameter or another region is not validated by an old run (constitution X: no capability claim without evidence).
-- **CTI**: validations looked up by vendor name. A benchmark of configuration A (vendor X, model version 3, Seoul region) is
+- **CTI**: validations looked up by vendor name. A benchmark of configuration A (vendor X, model version 3, one region) is
   `Validated`; P holds. The vendor silently ships model version 4 (configuration B); `validated(asr, "vendor X")` still
   answers yes for B, which no run measured, violating (c).
 - **S**: **S6.1** a partner adapter computes its configuration hash from everything that changes its behaviour (vendor,
@@ -277,6 +283,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-P1 · Release gate
 
 - **Kind**: process (evaluation service, CI deploy job of `009-platform`, pilot environment)
+- **Re-read (2026-12-03)**: the statement is unchanged: a signed verdict pinned to the image digest, the suite and rubric versions in force, and the owner's go. The meaning of the three curated mutants is unchanged.
 - **Enforced by**: the signed verdict (EVL-D8); the deploy job's check by digest; the pilot environment accepting deploys
   only from the deploy job's identity
 - **P**: every image running in the pilot environment has a digest `d` for which a signed `Pass` exists of a run pinned to
@@ -308,6 +315,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-P2 · Replay determinism of the deterministic tiers
 
 - **Kind**: process (scenario runner, `001`'s turn graph, recorded outputs)
+- **Re-read (2026-12-03)**: the statement is unchanged: a T0 or T1 scenario run twice gives byte-identical logs. The reference harness that the three curated mutants patch (`tests/golden/reference_tutor.py`) is re-made with the moves of the Socratic tutor (`Scaffold`, `Explain`, ...), so the three patches are to be re-made with the code (2026-12-03, T103).
 - **Enforced by**: injected clock and id generator; recorded model and recognition outputs; disjoint state keys for the
   turn graph's parallel nodes
 - **P**: running a T0 or T1 scenario twice with the same scenario version, build and recordings yields byte-identical event
@@ -330,7 +338,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Property*: `EVL-P2/pt-init`; `EVL-P2/pt-step` (random scenario steps with shuffled completion orders of the parallel
     nodes); `EVL-P2/pt-trace` (every T0 and T1 scenario run twice with different thread scheduling; logs compared)
   - *Mutants*: `EVL-P2/mu-1` a shared state key for the parallel nodes; `EVL-P2/mu-2` the real clock used in one node;
-    `EVL-P2/mu-3` a set serialized without sorting *(as built: the three patch the reference harness `tests/golden/reference_tutor.py`,
+    `EVL-P2/mu-3` a set serialized without sorting *(to be re-made with the code (2026-12-03), T103; as built: the three patch the reference harness `tests/golden/reference_tutor.py`,
     a transcription of `001`'s data model at the level of the session events whose parallel nodes finish in a seed-dependent order,
     because `001`'s turn graph is not wired yet; the same evidence runs against `001`'s adapter through `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`)*
   - *Unit*: the recording store returns the same output for the same request hash

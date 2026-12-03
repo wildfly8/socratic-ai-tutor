@@ -10,26 +10,24 @@ description: "Tasks of the learner progress context"
 
 ## Open tasks
 
-The consumer, the stores and the reports are built and tested here; what is left needs a service that does not exist yet (the
-relay and the database of `009`, the gate and the portal of `004`), an amendment of another context, or an owner's decision.
+The consumer, the stores and the reports of the earlier design are built and tested here; the redefinition (phase 2 below) re-makes them for concepts. What is left outside this context needs a service that is not wired yet (the roles of `009`), an amendment of
+another context, or an owner's decision.
 
-- [ ] T036 Wire the consumer into the service: register `EvidenceConsumer.handle` with the outbox relay of `009` (FR-PLT-10)
-  for the topics `tutoring.evidence` and `tutoring.lifecycle`, and `ProgressPurgeTarget` into the deletion manifest of `004`'s
-  `PurgeService`; grant the application role (`socratic_ai_tutor_app`) what it needs on the schema `progress` (the migration grants
-  nothing yet; the tests grant by hand) and connect the nightly audits as a role that bypasses row-level security, or as a
-  cross-child role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles) ·
-  blocked on `009` (relay, roles) · the gate, the audit connection and the purge target are built (T036a)
-- [ ] T037 Schedule the weekly report job (`ReportService.render`, one report per child and week), the two nightly audits
-  (`audit_outbox`, `audit_reports`) and the weekly notice on the guardian's channel with a link, not the content (LRN-D7;
-  FR-LRN-7) · blocked on `009` (scheduled jobs), `004` (channel), and the wording of LRN-Q2
-- [ ] T038 `001`'s code for the amendment of its contract (LRN-Q3; `specs/001-tutoring/contracts/session-events.md`, amended
-  2026-11-28): the learner id on every outbox row and an additive optional `active_s` on `SessionClosed@v1`; until `001` emits
-  them lessons and minutes are not reported · `001-tutoring` (the contract is amended; the emitting code is `001`'s build)
-- [ ] T042 The report wording of LRN-Q2 reviewed by the owner and the lead educator, in Korean first · owner
+- [ ] T036 Wire the consumer into the service: register `EvidenceConsumer.handle` with the outbox relay of `009` (`platform.application.relay`, FR-PLT-10) for the topics `tutoring.evidence` and `tutoring.lifecycle`, and `ProgressPurgeTarget` into the deletion manifest of `004`'s
+  `PurgeService`; grant the application role (`socratic_ai_tutor_app`) what it needs on the schema `progress` (the migration grants nothing yet; the tests grant by hand) and connect the nightly audits as a role that bypasses row-level security, or as a
+  cross-child role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles; PLT-Q11) · blocked on `009` (the audit role) · the relay exists; the gate, the audit connection and the purge target are built (T036a) for the earlier design and re-made with T064
+- [ ] T037 Schedule the weekly report job (`ReportService.render`, one report per learner and week) with `009`'s scheduler (`platform.contracts.jobs`, PLT-D26), the two nightly audits (`audit_outbox`, `audit_reports`) and the weekly notice, a link and not the content, to the
+  learner and, for a minor, to the guardian (LRN-D7, LRN-D16; FR-LRN-7) · blocked on `004` (the channels, LRN-Q6) and the wording of LRN-Q2
+- [ ] T038 `001`'s code for the language of `@v2` (`specs/001-tutoring/contracts/session-events.md`, TUT-2026-12-03 b): `QuestionResolved@v2` with `concepts[]`, `claim` and `evidence`, `SessionClosed@v2` with `active_s`, the learner id on every outbox row (the earlier amendment of LRN-Q3 is built:
+  `001` emits `active_s` and the learner id) · `001-tutoring` (its code wave); until then the earlier consumer reads `@v1`
+- [ ] T042 [owner] The wording of the learner's report (LRN-Q2), in English, reviewed and approved by the owner before any learner or guardian sees a report (FR-LRN-6) · owner
 
 ## Done
 
-- [x] T041 The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7; `004` FAM-2026-11-29 b):
+*Note (2026-12-03 b): the tasks below were done for the earlier design, progress per word. The redefinition re-makes the code and the evidence of T001, T002, T010, T020 to T024, T030 to T035, T036a, T040, T043, T090 to T092 (phase 2, T052 to T066); T041 and the Korean
+templates of T024 and T033 describe withdrawn features and are marked withdrawn; T039 stands (the import contract on the report path is kept).*
+
+- [x] T041 WITHDRAWN 2026-12-03 b as built (the parent portal's Korean and English screen for a child's guardian; the screens are now `004`'s learner screen and guardian portal, FAM-D38, over `ReportView`): The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7; `004` FAM-2026-11-29 b):
   `GET /api/children/{id}/progress?lang=ko|en` (`family/adapters/http_portal_routes.py`) calls `GuardianReports.view` and `text` with the
   `GuardianScope` that `004` resolved from the session, never with an id that the request names for who the guardian is; a child of
   another household is a 404 before the report service is asked (and the service raises `ScopeError` as well); the words are named by
@@ -80,7 +78,7 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
   `test_evidence_delivery.py` (in memory) and `test_postgres_store.py` (consumer killed between statements and its connection
   terminated, a revocation waiting for the share lock, nothing written once consent ended, a redelivery after a purge, row-level
   security); mutants `mu-1`…`mu-3` killed
-- [x] T024 [P] LRN-I4 evidence: `tests/property/progress/test_reports.py` (render, then recompute every field from `E≤v` and
+- [x] T024 [P] (the golden Korean texts WITHDRAWN 2026-12-03 b) LRN-I4 evidence: `tests/property/progress/test_reports.py` (render, then recompute every field from `E≤v` and
   `Life≤v`; out-of-order evidence interleaved with rendering; the re-render audit at every step), unit tests of the templates
   (golden Korean and English texts, the closed set of lines, no feeling or praise words, the same facts in both languages),
   integration `test_reports.py` (a report rendered while evidence is applied, the audit finding a forged report, the guardian's
@@ -94,7 +92,7 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
   the relay is T036
 - [x] T032 [US4] `due_reviews` and `progress_view` in `src/socratic_ai_tutor/progress/application/queries.py` (FR-LRN-4), and the
   published `ProgressPort`, `ProgressView`, `ItemRef` in `src/socratic_ai_tutor/progress/contracts/`
-- [x] T033 [US5] The weekly report snapshot (`domain/report.py`), its service (`application/reports.py`), its Korean and
+- [x] T033 [US5] (the Korean templates WITHDRAWN 2026-12-03 b: English only; LRN-D6) The weekly report snapshot (`domain/report.py`), its service (`application/reports.py`), its Korean and
   English templates (`application/templates.py`, provisional wording: LRN-Q2) and the published `GuardianReports` and
   `GuardianReportView` (FR-LRN-6, FR-LRN-7, LRN-D6, LRN-D8); the screen and route are T041, the schedule T037
 - [x] T034 Purge on `family.deletion`: `EvidenceConsumer.handle_deletion` purges only when the gate says `Deleted` (S4) and the
@@ -119,14 +117,45 @@ these boxes stay unticked.*
 - [ ] Unit, property, integration green; mutmut ≥ 90 % on `progress/domain`; curated mutants killed
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
-- [ ] No secrets and no real child data committed
+- [ ] No secrets and no real learner data committed
 
 ## Phase 1: Convergence
 
 - [ ] T044 HIGH: Bring `progress` to the change gate's standard: ruff (35 recorded findings in `src/socratic_ai_tutor/progress` and its four test trees) and mypy strict on domain and application (9 recorded) to zero, then delete the records from `[tool.socratic_ai_tutor.gate]` in pyproject.toml and add the paths to `strict` per Constitution Quality Gates (partial)
-- [ ] T045 HIGH: Add a cross-context integration test that feeds the real outbox rows of `001`'s committer (`PgOutbox`, `topic_of`, real `SessionStarted`, `QuestionResolved`, `SessionClosed` with `active_s` and `learner_id`) through the relay port into `EvidenceConsumer`, and replace the hand-written rows of `tests/fixtures/progress/session_events/` by recorded ones; `001` emits the fields now, so lessons and minutes are reportable per LRN-Q3, T092, FR-LRN-1, FR-LRN-6 (partial)
-- [ ] T046 Publish a golden-harness checker for the guardian report (a function over `ReportService` and `audit_reports` that answers `audit(LRN-I4)` and the report channel of `007`'s tutoring harness) so that `001`'s GS-LEARN-04 and GS-PRIV-01 stop being pinned as `not_audited`, with a contract test per LRN-I4 (Golden: GS-LEARN-04), contracts/tutoring-harness.md (missing)
-- [ ] T047 Record the delay from a lesson event to its application through the platform's telemetry port (a histogram without learner ids) and add the nightly check that p95 stays within 60 s per SC-LRN-1, Constitution VIII (missing)
+- [ ] T045 HIGH (re-scoped 2026-12-03 b: the rows are `@v2`, with T059): Add a cross-context integration test that feeds the real outbox rows of `001`'s committer (`PgOutbox`, `topic_of`, real `SessionStarted`, `QuestionResolved`, `SessionClosed` with `active_s` and `learner_id`) through the relay port into `EvidenceConsumer`, and replace the hand-written rows of `tests/fixtures/progress/session_events/` by recorded ones; `001` emits the fields now, so lessons and minutes are reportable per LRN-Q3, T092, FR-LRN-1, FR-LRN-6 (partial)
+- [ ] T046 (the report is now the learner's, with the guardian's copy for a minor) Publish a golden-harness checker for the guardian report (a function over `ReportService` and `audit_reports` that answers `audit(LRN-I4)` and the report channel of `007`'s tutoring harness) so that `001`'s GS-LEARN-04 and GS-PRIV-01 stop being pinned as `not_audited`, with a contract test per LRN-I4 (Golden: GS-LEARN-04), contracts/tutoring-harness.md (missing)
+- [ ] T047 Record the delay from a session event to its application through the platform's telemetry port (a histogram without learner ids) and add the nightly check that p95 stays within 60 s per SC-LRN-1, Constitution VIII (missing)
 - [x] T048 REMOVED 2026-12-03: the decision on group-practice evidence from the withdrawn group program no longer exists (the owner's scope change of 2026-12-03)
 - [ ] T049 Write the TLA+ model of LRN-P1 (redelivery, crash between statements, revocation racing the apply) and its Apalache and TLC runs through `formal/progress/run.sh`; running the checkers is the owner's call, as for TUT-P2 per Constitution III (process invariant with crashes, SHOULD), plan: "the TLA+ model of the relay (a SHOULD)" (missing)
-- [ ] T050 Amend the stale statements: spec.md "Current model" says the progress screen in `web/` is not built (T041 built it), LRN-Q3 says it is open until `001` emits `active_s` and `learner_id` (it does), the T036, T037 and T038 blockers name a relay and a scheduler of `009` that now exist (`platform.application.relay`, `platform.contracts.jobs`; PLT-D26), and plan.md "Last amended" per Constitution II (contradicts)
+- [x] T050 DONE in LRN-2026-12-03 b (corrected in the rewritten spec.md, plan.md and tasks.md: LRN-Q3 closed, the relay and the scheduler exist, the progress screen is `004`'s): Amend the stale statements: spec.md "Current model" says the progress screen in `web/` is not built (T041 built it), LRN-Q3 says it is open until `001` emits `active_s` and `learner_id` (it does), the T036, T037 and T038 blockers name a relay and a scheduler of `009` that now exist (`platform.application.relay`, `platform.contracts.jobs`; PLT-D26), and plan.md "Last amended" per Constitution II (contradicts)
+
+## Phase 2: The Socratic redefinition (LRN-2026-12-03 b)
+
+*Specification only so far: nothing below is built. The order is that of plan.md, "As planned". Tests first: each evidence task writes its tests before the code of the task that enforces the invariant.*
+
+- [ ] T051 [owner] Confirm or change the decisions LRN-D14 to LRN-D16 proposed by LRN-2026-12-03 b, and answer LRN-Q1 (the review intervals for adult learners), LRN-Q4 (the source of the learner's time zone, with `004`), LRN-Q6 (the notice channels) and LRN-Q7 (a "to revisit" line in the report) · owner · blocks the code wave from T052
+- [ ] T052 Evidence first: strategies and independent oracles for concepts in `tests/property/progress/{strategies,oracles}.py`: `F`-states and J-states built from the oracles' fold (not the implementation's); the oracles read LRN-I2's P (a) and (b) and LRN-I4's P (a) to (d) from the evidence alone; events of
+  several concepts and sessions facts on several days; contract tests of intake against rows written from `001`'s `@v2` language in `tests/contract/progress/` and `tests/fixtures/progress/session_events/` (LRN-I1, LRN-I2, LRN-I3, LRN-I4, LRN-P1; data-model §4)
+- [ ] T053 The domain: `evidence.py` (the four outcomes, the concept, the inquiry, the claim), `concept.py` (`step`, `fold`, the confidence; replaces `word.py`), `progress.py` (`ApplyEvidence` keyed by `(event, concept)`, `ApplySession`, `as_of`, `rehydrate`, `due`, the claims resolved, `Purge`), `report.py` (`ProgressReport`) in
+  `src/socratic_ai_tutor/progress/domain/` (FR-LRN-2, FR-LRN-3, LRN-D14, LRN-D15)
+- [ ] T054 [P] LRN-I1 evidence re-made: `pt-init`, `pt-step` (new, duplicate, early and late records; the records of one event), `pt-trace` (permuted and duplicated replay) in `tests/property/progress/test_fold.py`; unit tests of the named examples; integration through the consumer and the store (in memory)
+  and against PostgreSQL (the unique key, rehydration, the differential test of the two stores); the four curated mutants `LRN-I1/mu-1` to `mu-4` re-made, all killed
+- [ ] T055 [P] LRN-I2 evidence re-made: `tests/property/progress/test_understanding.py` (J-states with one more record of every outcome; unverified articulations; the confidence; the converse of P; the two-sessions-two-days cases), integration `test_understanding_delivery.py`; the four curated mutants
+  `LRN-I2/mu-1` to `mu-4` re-made, all killed
+- [ ] T056 [P] LRN-I3 evidence re-made: `tests/property/progress/test_schedule.py` (snapshots with every box, state and outcome); integration `test_queries.py` (the due-review query returns exactly the concepts with `nextAt ≤ now`) in memory and against PostgreSQL; the three curated mutants `LRN-I3/mu-1` to
+  `mu-3` re-made, all killed
+- [ ] T057 [P] LRN-P1 evidence re-made: `tests/property/progress/test_evidence_delivery.py` (J-states built directly through the store: any applied subset, any gate status, a purge done or pending; deliveries duplicated and reordered, crashes at every statement and between the records of one
+  event, revocation, re-consent, deletion, purge; a ghost model of what must have been applied); integration (in memory and against PostgreSQL: the consumer killed between statements, a revocation waiting for the share lock, nothing written once consent ended, a redelivery after a purge, row-level security);
+  the six curated mutants `LRN-P1/mu-1` to `mu-6` re-made, all killed
+- [ ] T058 [P] LRN-I4 evidence re-made: `tests/property/progress/test_reports.py` (render, then recompute every field from `E≤v` and `Life≤v`; out-of-order evidence interleaved with rendering; the re-render audit at every step; both audiences), unit tests of the templates (golden English texts, the closed set of
+  lines, no feeling, difficulty or praise words, the same facts for both audiences), integration `test_reports.py` and `test_week_scenario.py` (GS-LEARN-03, GS-LEARN-04 and GS-ASR-04 as far as progress goes) and PostgreSQL (repeatable read; round trip of the report); the four curated mutants `LRN-I4/mu-1` to `mu-4` re-made, all killed
+- [ ] T059 Intake for `@v2` in `application/intake.py`: the total decoder (one evidence record for each distinct concept of a resolved question, the session fact, the drop codes of data-model §4), the learner's zone through a port with a configured default of UTC (LRN-D9, LRN-Q4), no grade, label, scaffold level or words kept
+  (S4.4; FR-LRN-1)
+- [ ] T060 The consumer: all the records of one event applied in one transaction with the processed row (A5), the crash test between two records of one event, the drop for lack of consent without the learner; `application/ports.py` and the stores follow the new keys (FR-LRN-1, LRN-D5, LRN-D9)
+- [ ] T061 Queries and views: `due_reviews` as `ConceptRef`s, `progress_view` with `ConceptProgress` and `resolved_claims`, `ProgressView.for_curriculum()` (FR-LRN-4, LRN-D12); `tests/contract/progress/test_conformity.py` and `tests/integration/cross/test_progress_curriculum.py` re-made against `003`'s inquiry language
+- [ ] T062 Reports: both audiences of the report, the closed English catalogue of `templates.py` (provisional wording, LRN-Q2), the weekly job's render, the audits over the new record; the Korean catalogue and the `ko` language are deleted (FR-LRN-6, FR-LRN-7, LRN-D6, LRN-D16)
+- [ ] T063 The published language: `progress.contracts` replaced by the types and ports of contracts/progress-api.md; the import contract `no-model-on-the-report-path` stays; `001`, `003` and `004` adopt the names in their own tasks
+- [ ] T064 The adapters: `0001_progress.sql` rewritten for concepts (data-model §5), `adapters/memory.py` and `adapters/pg_progress.py` re-made, `adapters/family.py` and the integration tests on `004`'s real gate kept (names after the mechanical rename); the migration policy for undeployed migrations is confirmed with `009`
+- [ ] T065 The 21 curated mutant patches re-made against the new code (`tests/mutants/LRN-I1/mu-1` to `mu-4`, `LRN-I2/mu-1` to `mu-4`, `LRN-I3/mu-1` to `mu-3`, `LRN-I4/mu-1` to `mu-4`, `LRN-P1/mu-1` to `mu-6`: ids and counts unchanged), `python3 tools/run_mutants.py --only LRN-I1 --only LRN-I2 --only LRN-I3
+  --only LRN-I4 --only LRN-P1` reports every one KILLED, `python3 tools/run_mutmut.py progress` reaches at least 90 % on the domain and 80 % on the application, and `python3 tools/check_invariants.py --code --only LRN` passes; the figures go into plan.md "As built"
+- [ ] T066 Delete the code, tests, fixtures and golden texts of the withdrawn design in the commits that replace them: `domain/word.py`, the introduction and recall kinds, `WordLabels` and `ItemRef` uses, the Korean templates and their golden files, the lesson-fact names, the earlier default zone and the caller-named completed plans

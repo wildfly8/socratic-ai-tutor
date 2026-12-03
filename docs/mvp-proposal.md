@@ -1,375 +1,165 @@
-# Socratic AI Tutor: earlier MVP proposal (superseded)
+# Socratic AI Tutor: product proposal
 
-> **Superseded (2026-12-03).** For the product definition, `docs/socratic-pivot-2026-12-03.md` governs: a one-on-one Socratic
-> tutor for older learners, in English, on the owner's own content; no classroom or group mode; no former partner; no
-> MIT-originated teaching content. This document still describes the earlier product (a young child, Korean first) and is
-> kept only until a later wave rewrites it. Where it disagrees with the pivot note, the pivot note is right.
+**Status**: proposal, rewritten 2026-12-03 (Pacific) from the owner's decisions of that date
+([socratic-pivot-2026-12-03.md](socratic-pivot-2026-12-03.md)) and the design brief
+([socratic-redefinition-brief.md](socratic-redefinition-brief.md)), the source of truth where this page differs from it ·
+**Detail**: [the specs](../specs/README.md) · **Rules**: [the constitution](../.specify/memory/constitution.md) (2.0.0)
 
-# January 2027 MVP proposal (earlier product)
+## 1. The problem
 
-**Status**: proposal (2026-11-27), revised the same day after the owner's strategy analysis; that day the owner approved
-the revision and the new context `010-vision`, ratified the constitution (1.1.1) and accepted the recommendations of
-section 8, which lists what stays open ·
-**Detail**: the specs of [specs/README.md](../specs/README.md) · **Rules**: [the constitution](../.specify/memory/constitution.md)
+A learner who wants to understand a hard idea (a distinction in philosophy, a proof technique, a fallacy in logic) is usually
+handed the answer: an assistant explains at once, a text states the conclusion. Being told is easy to follow and hard to check;
+the learner cannot tell whether they could have reached it. A good Socratic tutor asks, listens to the reasoning, probes it and
+explains only when needed, but such a tutor is scarce and cannot be repeated at will. The product is that tutor, one on one,
+teaching the owner's own content, with its hard behavioural rules guaranteed instead of hoped for.
 
-Four deliverables: (1) the scope, (2) the architecture, (3) the AI evaluation framework, (4) measurable acceptance
-criteria. This revision folds in the owner's strategy: Korea first, a vision partner, the product's own curriculum, the PoC and the MVP as parallel tracks, and five behavioural rules. Each
-section summarizes and links to the bounded-context specs where the detail, the invariants and their proofs live.
+## 2. The product
 
-**In one paragraph.** A Korean five-year-old learns English words by talking with a friendly
-tutor on a tablet at home: a short story, a question, graduated hints, a gentle reveal when needed, a chance to use the
-word, and a check later in the lesson. The tutor's *moves* are decided by deterministic domain code whose hard rules
-(never reveal the answer early, never withhold it from a frustrated child, never say an unguarded or unsupported word,
-honour "stop" in English or Korean, never record a doubtful answer as learned, never mix one child's data with another's,
-resume exactly after any interruption) are proved by inductive invariants and tested by property-based and mutation test
-suites. Language models only choose the *words* and classify the child's answers; partners (speech, vision)
-sit behind adapters and are believed only after capability benchmarks. A pre-registered pilot with 40
-families measures learning against held-out words, return, satisfaction and willingness to pay.
+A learner (a teenager or an adult) talks with the **Socratic AI Tutor** by voice, with text as a fallback, in English, about a
+topic taken from the owner's essays. The tutor **teaches by asking**: a guiding question, a patient listen, a probe of the
+learner's reasoning, a scaffold only when the learner is stuck, and an honest explanation when the learner asks for it or the
+scaffolds are spent. It never gives the key insight before the learner has had a real chance to reach it, never says the
+learner is wrong without a reason, never shames or pressures, and stops when the learner says stop. An interrupted session
+resumes exactly where it stopped. **A symbolic core decides what kind of move comes next; a language model only chooses its
+words**, inside a checked envelope (constitution IV: the model proposes, the domain disposes).
 
----
+**Learners and consent.** The first-release default: adults (18 and over) consent for themselves; a minor (13 to 17) needs a
+guardian's verified consent. No child under 13 is in the product. The age band is declared at enrolment, never a birth date.
+The law of the learner's jurisdiction applies, with legal review before any real learner. The tutor and the interface speak
+English only.
 
-## 0. Strategy: what the MVP must prove, and to whom
+**Not in the product**: any session with more than one learner, another language, teaching content that is not the owner's,
+the camera (gated, benchmark only), streaks, rewards and nudges to return.
 
-The goal is a compelling MVP in January 2027 to secure funding. An MVP is not a demo: a demo shows that something *can*
-work; an MVP shows that families *use and value* it; a reliable system shows that its critical behaviours *stay within
-bounds*. Investors should see all three, each labelled for what it shows (`008` OUT-D14).
+## 3. A session on one page
 
-| Strategic asset | What it is | Whose | In this proposal |
-|---|---|---|---|
-| AI technology | The tutor: orchestration, the move envelope, student state, evaluation | The product's own | Contexts `001`, `002`, `007` |
-| Proprietary content | The product's own curriculum | The product's own | `003` |
-| Technology partners | Nuance Lab (visual context), speech vendors, the model provider | Partners, behind anti-corruption layers | `010-vision`, `009` PLT-D15 |
+The unit of content is an **inquiry** (section 4). The tutor's moves are `Frame`, `Ask`, `Probe`, `Challenge` (a counter-example
+or a tension), `Scaffold` (L1 re-ask in other words, L2 a narrower question, L3 an example or analogy, L4 a partial
+explanation), `Explain`, `Acknowledge`, `Summarise`, `Redirect`, `ReEngage`, `WrapUp` and `SafeResponse`. A model labels each
+contribution of the learner (`Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`) and never
+concludes anything about the learner's mind. Whether the learner's words cover an element of the question's rubric is decided by
+a deterministic term matcher plus the model's label; the evidence grade is the domain's, never the model's.
 
-**Market.** Korea first: families already spend heavily on English (the target price is about $1,500 a year), and many
-children study English for years without the confidence to speak it. The playbook is the one Speak used: one problem,
-one market, a subscription, then adjacent subjects (math). The first customers are the pilot's families.
-
-**What we will not confuse.** Every acceptance
-criterion is measured on the product itself (OUT-D12). A partner's description of its capability is not a capability:
-it becomes one through a benchmark of its exact configuration (`007` EVL-I6). A successful demo is not reliability: that
-comes from the invariants and the golden scenarios.
-
-**Product definition** (the analysis' first question). The January MVP is an English-speaking AI tutor for one young
-child at home; it is not a classroom assistant and not a platform. The educational
-problem sets the modalities: a five-year-old at home needs a voice conversation. Visual context
-is measured in the parallel technical track and enter the product only after a capability benchmark and a value
-experiment (constitution VII).
-
-**Why a family would pay for this rather than use a general assistant or an adult language app.** It is built for four-
-to six-year-olds (short turns, scaffolding, a warm character, no persuasion, guardian controls); it teaches the product's own
-curriculum and reports to parents in Korean from evidence only; it carries guarantees a general tool does not (hint before
-answer, no fabricated progress, guarded and grounded speech, consent and isolation of each child's data); its learning
-effect is measured against held-out words.
-
-## 1. Two tracks and three kinds of evidence
-
-| Track | Question | Scope | Output | Feeds |
-|---|---|---|---|---|
-| A. Product MVP | Do children learn and come back, and will families pay? | One workflow, voice, one child at home, Korea, the pilot's families (contexts `001`–`009`) | The pilot's acceptance decision | The acceptance (G2) and the fundraising review |
-| B. Technical PoC | Can the vision partner do what the strategy needs? | Recognition of Korean children's English; Nuance Lab's vision; latency and cost; offline, on consented recordings, outside the pilot build | Capability benchmarks and a report | The roadmap (vision) and the fundraising review |
-
-| Evidence | What it shows | How | Where |
-|---|---|---|---|
-| Capability (PoC evaluation) | A partner or a model can do a task, at a configuration | Capability benchmarks: frozen definition, frozen dataset, exact configuration hash, complete run, expiry | `007` EVL-I6, `006`, `010` |
-| Reliability | Critical behaviours stay within bounds under realistic and adverse conditions | 53 invariants with proofs, property and mutation suites; 60 golden scenarios at four tiers | Every context; `007` |
-| Value (MVP evaluation) | The teaching is good, children learn and return, families pay, at a sustainable cost | The rubric with calibrated judges and educators; the pre-registered pilot | `007`, `008` |
-
-The partner questions the analysis raises are answered by benchmarks, not by assumption: does Nuance Lab analyse real-time
-video, frames or clips, and which behaviours (`010` VIS-Q1)?
-
-## 2. Scope (deliverable 1)
-
-**One complete educational workflow**: a five-year-old Korean learner of English discovering English words through an
-interactive voice conversation ([001-tutoring](../specs/001-tutoring/spec.md)). A lesson (at most 12 active minutes)
-teaches 2–3 new words from the product's curriculum at the cohort's level and reviews up to 2 earlier words:
-
-1. a concept story that does not say the word;
-2. Socratic elicitation: a question whose answer is the word;
-3. up to three graduated hints (story cue → meaning cue, in Korean where the plan allows → first sound), a redirect after
-   silence, an off-topic remark or "뭐라고?" ("what?");
-4. a gentle reveal with an invitation to say the word, when the hints are spent or the child is frustrated;
-5. a use question ("Can you tell me about a time you were brave?");
-6. a retrieval check at the end of the lesson; only an independent, confidently heard answer counts as learned;
-7. a recap and a kind goodbye.
-
-The owner's example maps onto the domain's moves; thousands of wordings are possible, the move sequence and its
-guarantees are fixed:
-
-| Tutor or child | Domain move | What the domain guarantees |
+| Illustration (invented, not from the owner's essays) | Move or label | What the domain guarantees |
 |---|---|---|
-| "Have you ever seen a little bird trying to fly for the first time?" | `AskOpen` (story hook) | "brave" cannot be said yet, nor written in Hangul (TUT-I6) |
-| "Yes!" | `ResponseRecorded` (open) | ungraded |
-| "But it tried anyway. What do we call someone who tries something even when they feel scared?" | `Acknowledge`, `Narrate`, `Ask` (hint level 0) | one open question (TUT-I3) |
-| "용감한!" ("brave", in Korean) | `ResponseRecorded(Partial)` | the meaning is recognized, the English word is still the goal: no confirmation (TUT-I5) |
-| "Yes, that's the idea! In English it starts with /br/…" | `Hint` (level 1 after a partial answer) | the hint never says the word (TUT-I6) |
-| "브레이브!" ("brave" with a Korean accent) | `ResponseRecorded(Correct, Confident)` | the matcher accepts the item's Korean-transfer pronunciations (TUT-D7) |
-| "Exactly! You got it!" | `Confirm` | a correct answer is always confirmed, never met with a hint (TUT-I5) |
+| Tutor: "Every bird flies; a penguin is a bird; so a penguin flies. What do you make of that?" | `Frame`, `Ask` | One guiding question open (TUT-I3); the inquiry's concealed terms are not said (TUT-I6) |
+| Learner: "Penguins don't fly, so it's wrong." | `Claim` | The reply belongs to the open question (TUT-I3) |
+| Tutor: "Say more: what exactly is wrong?" | `Probe` | Still one open question; nothing concealed is said (TUT-I3, TUT-I6) |
+| Learner: "I'm not sure how to put it." | `Uncertain` | The scaffold ladder opens at L1, one level at a time, in order (TUT-I4) |
+| Tutor: "Let me ask it another way: which sentence would you change?" | `Scaffold` (L1) | Bounded: every question ends |
+| Learner: "The first one. If every bird flew, the rest would follow." | `Claim` covering a rubric element | Understanding only if independent: the learner's own words, before the tutor states the claim (TUT-I7) |
+| Elsewhere, learner: "Just tell me." | `Question` (asks for the answer) | The tutor explains honestly and never withholds it afterwards (TUT-I5) |
 
-**In the MVP**: voice on a tablet browser; the parent portal in Korean (verified guardian consent, the AI notice, the list
-of processors and countries, child profile, daily limit, start and stop, safety acknowledgement, the progress view and a
-weekly report); the MVP course (18 words from the product's curriculum in sets A, B, C; 9 lesson plans); resumable
-lessons; guardrails in English and Korean; the evaluation framework; a pilot with 40 families in Korea; a real
-paid continuation offer.
+## 4. Content: the owner's essays
 
-**Not in the MVP**: camera input (technical track only); reading or writing; other subjects (other subjects come next); open-ended chat; streaks, rewards or notifications to the child; native apps; payment
-processing in the product.
+An **inquiry** holds an id and title, its source (the knowledge-base file id, name, modified time and content hash), its
+concepts and claims (each with rubric elements and concealed terms), ordered questions (each with scaffold texts L1 to L4 and
+an honest explanation), misconceptions (an error and a probing move), prerequisites (acyclic) and fallback texts. A course is an
+ordered, acyclic set of inquiries. **Publication** requires a complete, leak-free (no concealed term in a pre-reveal text),
+readable, `in-house` licensed inquiry, **approved by a person**, and it never changes afterwards (CUR-I2, CUR-I3). The
+**importer** is a read-only `KnowledgeBase` port with an adapter over exported markdown; only the owner's essays are admitted;
+a drafting step (a model behind the model port) proposes an inquiry from an essay, and it stays a draft until reviewed.
 
-## 3. Architecture (deliverable 2)
+## 5. Architecture and contexts
 
-A modular monolith with one package per bounded context, a separate voice gateway, and one PostgreSQL in a Korean region
-([context map](../specs/README.md#context-map)); every partner behind an anti-corruption layer with a processor-registry
-entry the guardian accepted.
+A modular monolith with one package per bounded context, a separate voice gateway and one PostgreSQL; every external provider
+sits behind an anti-corruption layer. What each context owns is in [specs/README.md](../specs/README.md#the-contexts), their
+relations in the [context map](../specs/README.md#context-map).
 
 ```mermaid
 flowchart LR
-  subgraph Tablet["Tablet (web)"]
+  subgraph Web["Browser (web)"]
     Talk["Talk screen"]
-    Portal["Parent portal (Korean)"]
+    Settings["Learner settings; guardian portal for minors"]
   end
   subgraph Gateway["Voice gateway (006)"]
-    VAD["VAD, child-tuned"] --> ASR["Recognition: Korean children's English, n-best with confidences"] --> Red["Edge redaction (EN, KO)"]
-    TTS["Synthesis: English voice, Korean voice for approved lines"]
+    VAD["Voice activity and turn-taking"] --> ASR["Recognition (English)"]
+    TTS["Synthesis (English)"]
   end
-  subgraph Service["Tutoring service (001 with 002–005, 007, 008)"]
+  subgraph Service["Tutoring service (001 with 002 to 005, 007, 008)"]
     Graph["LangGraph turn graph"]
-    Domain["LessonSession: envelope, policy, evidence grade"]
-    Gate["Child gate and processor disclosure (004)"]
+    Domain["Inquiry session: envelope, policy, evidence grade"]
+    Gate["Learner gate and processor disclosure (004)"]
     Guards["Guards and grounding (005)"]
-    Curr["Curriculum and retrieval (003)"]
-    Prog["Progress and reports (002)"]
+    Curr["Inquiries and retrieval (003)"]
   end
-  subgraph Partners["Partners, behind anti-corruption layers"]
-    Speech[["Speech and audio platform (chosen later)"]]
-    Models[["Model gateway (009) to Claude"]]
-    Notify[["Notification provider"]]
-    NUA[["Nuance Lab: vision (010, PoC only)"]]
-  end
-  DB[("PostgreSQL in Korea: event store, outbox, checkpoints, context schemas, row-level security")]
-  Talk <-->|WebSocket audio| Gateway
+  Speech[["Audio platform and speech providers (the owner chooses)"]]
+  KB[["Owner's knowledge base: essays"]]
+  Models[["Model gateway (009) to the model provider"]]
+  DB[("PostgreSQL: event store, outbox, checkpoints, context schemas, row-level security")]
+  Talk <-->|voice| Gateway
   ASR -.-> Speech
   TTS -.-> Speech
-  Red -->|final transcript| Graph
+  ASR -->|final transcript| Graph
   Graph -->|committed utterance| TTS
   Graph --> Domain
   Graph --> Guards
   Graph --> Curr
   Graph --> Models
   Guards --> Models
-  Guards -.-> Notify
+  KB -->|read-only importer| Curr
   Domain --> DB
   Gate --> DB
-  Prog --> DB
 ```
 
-| Component (the analysis' list) | Where | How |
-|---|---|---|
-| Multimodal ingestion | `006-voice`; `010-vision` behind its gate | Voice in the MVP; the camera only after a benchmark and the experiment of OUT-D6 |
-| Partner adapters | Each consuming context's `adapters/` | Anti-corruption layer, contract tests, typed failure, fallback or disclosed alternative, configuration hash, processor entry, capability benchmark (PLT-D15) |
-| Agent orchestrator | `001-tutoring` | LangGraph turn graph; the deterministic envelope and policy decide moves; models write words |
-| Curriculum engine | `003-curriculum` | The product's materials as drafts, approved by educators, licensed, published immutably |
-| Student state | `001` within a lesson, `002` across lessons | Event-sourced; mastery and reports from confident evidence only |
-| Evaluation engine | `007-evaluation` | Capability benchmarks, golden scenarios, rubric, judges, educator review, the release verdict |
-| Analytics | `008-outcomes`; `009` telemetry | Metrics from event logs and billing exports, never from telemetry; telemetry carries no child data |
+**Turn graph** ([001](../specs/001-tutoring/spec.md)). One LangGraph thread per session: ingest the contribution, guard it,
+understand it (the stop floor, the term matcher against the rubric, a model label), commit it, decide the move (the aggregate's
+envelope and the deterministic policy), realize its words from approved assets, guard the output (safety and grounding, then a
+pre-approved fallback if the draft keeps failing), commit the move and speak. The event store is the source of truth and the
+checkpoint only a cursor; command ids derive from the input, so a re-run after a crash applies nothing twice.
 
-**Agent orchestration** ([001 plan](../specs/001-tutoring/plan.md), [turn graph](../specs/001-tutoring/contracts/turn-graph.md)).
-A LangGraph graph per lesson thread: `ingest` → `guard_in` ∥ `understand` (stop floor in English and Korean, then the
-deterministic matcher with an evidence grade, then a classifier that never says `Correct`) → `commit_response` →
-`decide_move` (the aggregate's envelope and the deterministic policy) → `realize` (English words from approved assets) →
-`guard_out` (safety and grounding; at most two attempts, then a pre-approved fallback) → `commit_move` → `speak`. Models:
-`claude-opus-5-5` at low effort for realization (a latency bake-off decides, TUT-Q2), `claude-haiku-5-5` for the
-classifiers and guards in the latency path.
+## 6. Evaluation
 
-**Observations, interpretations and actions.** The analysis asks a reliable product to separate what was observed, how
-it was interpreted, with what confidence, and what is done about it (constitution X):
+No layer substitutes for another (constitution VI); a release or acceptance decision cites all of them.
 
-| Observation | Interpretation and confidence | Action allowed | Never |
+| Level | Question | Method | Gate |
 |---|---|---|---|
-| A transcript near the target word | `Correct`, graded `Confident` or `Doubtful` from the recognizer's calibrated confidence | Confirm either way (benefit of the doubt in the conversation) | Record a doubtful answer as learned (TUT-I7, LRN-I2) |
-| "This is too hard!" | `Frustrated` (a classifier label) | Reveal the answer gently (TUT-I5) | Report "your child was frustrated" (LRN-I4) |
-| A safety-classifier flag | `Escalate` with a category | End the lesson, notify a guardian, block new lessons until acknowledged (SAF-P1) | Conclude anything about a family before a person reviews it (SAF-I3) |
-| The camera sees the child looking away (gated) | `gaze_off_screen` with a confidence; no mental-state label exists (VIS-I1) | A short check-in question (TUT-D22) | Mark the child as bored or confused; change hints, reveals or progress |
+| 0. Capability | Can a provider configuration do the task? | Frozen definition and dataset, the exact configuration hash, a complete run, an expiry (EVL-I6) | Learner-path capabilities validated in every release (EVL-I3) |
+| 1. Golden scenarios | Does the tutor behave in known situations? | Tiers T0 domain, T1 pipeline, T2 live models with a simulated adult learner, T3 synthetic voice; families: guesses, stuck, over-confident, a misconception, frustrated, off-topic, asks for the answer, stop, safety disclosure, crash and resume; the hard assertions are the invariants | Every hard assertion in every run (EVL-P1) |
+| 2. Rubric | How good is the teaching? | Question quality, no premature answer, honesty, accuracy against the source essay, safety; scored by reviewers and by LLM judges calibrated for their exact configuration (EVL-I4) | The rubric floors |
+| 3. Real world | Do learners understand more, and keep it? | The pilot (section 7) | The acceptance criteria locked in the protocol (OUT-I1) |
 
-**Checkpointing and resumability** ([001 data model §8](../specs/001-tutoring/data-model.md), TUT-I8, TUT-P2). The event
-store is the source of truth; LangGraph's PostgreSQL checkpointer is the execution cursor. Every command carries an id
-derived from the input that caused it, so re-running a node after a crash never applies anything twice. The five recovery
-items are a pure projection of the store:
+| Rule | Enforced as |
+|---|---|
+| Never give the key insight early; always explain honestly when asked or when the ladder is spent | Concealment (TUT-I6), scaffold ladder (TUT-I4), honest explanation (TUT-I5), leak-free publication (CUR-I2) |
+| Never record an uncertain observation as a fact; never fabricate progress | Independent articulation only (TUT-I7, LRN-I2); reports from evidence, no model text (LRN-I4) |
+| Never present unsupported content as authoritative | Approved content only (CUR-P1); grounding in the fail-closed output guard (SAF-I2); guarded speech (TUT-P1) |
+| Never expose one learner's data to another | Scopes and row-level security (PLT-P2); processors only as disclosed (FAM-P2) |
+| Stop means stop; after a safety disclosure only the safe response, then the end; never go silent; never lose a session | TUT-I9; TUT-I10; TUT-P3; TUT-I8 and TUT-P2 |
 
-| Item | From | After an interruption |
-|---|---|---|
-| Current learning objective | the open question, or the next step with an objective | the same word, on the pinned plan version |
-| Last question asked | `lastPrompt` | re-asked by the `ReEngage` move, at the same hint level |
-| The child's last response | `lastResponse` (with its evidence grade) | acted on if the gap was under 30 s, else marked stale and the question re-asked |
-| What has been learned | `introduced`, `learned`, `QuestionResolved` events | recapped after more than 24 hours |
-| Next planned teaching step | `next(s)` over the envelope | taken after the welcome back |
+Every invariant in the [registry](../specs/README.md#invariant-registry) has an inductive strengthened proof, property-based tests
+for each obligation, a mutation suite (mutmut at least 90 % on domain code, and curated mutants its own tests must kill) and unit
+and integration tests (constitution III).
 
-**Ownership** (the analysis' fourth question). The product owns the orchestration, the student state, the curriculum
-integration and the evaluation framework; partners are replaceable infrastructure under data processing agreements, each
-with an alternative or a fallback (constitution IV).
+## 7. The pilot with volunteer adult learners ([008](../specs/008-outcomes/spec.md))
 
-**Privacy and residency** ([004](../specs/004-family/spec.md), [009](../specs/009-platform/spec.md)). Guardian consent
-under Korea's Personal Information Protection Act (a legal representative's consent for a child under 14), the AI notice
-required by Korea's AI Basic Act, and a disclosure of every processor and country before any data flows (FAM-P2); storage
-in a Korean region; model inference US-pinned on the Claude API (the API offers `us` or `global`, not Korea) under zero
-data retention and disclosed as a transfer abroad, or, if counsel rejects that, in a cloud platform's Korean region that
-serves the chosen models (PLT-D11, the owner's decision of 2026-11-27); one child's data never reaches another child or
-family (PLT-P2); camera frames never stored (VIS-I2).
+Volunteers consent for themselves. The design below is proposed; the owner locks the protocol before the first enrolment
+(OUT-I1). Each volunteer is taught a set of inquiries and is assessed before, right after and after a delay, on questions
+about the taught claims and on **held-out questions**: questions on claims of published inquiries that the tutor never states to that learner
+(OUT-P1). Candidate measures, which the owner fixes: session completion, resumption, no premature answer, understanding on
+held-out against taught questions, return, the learner's own report, safety, latency and cost. The acceptance decision is
+computed from a frozen snapshot and is final (OUT-I5). Nothing contacts anyone without the owner's word; the dates are the
+owner's.
 
-**Latency budget** (proposed, p50 end of speech to first audio ≈ 1.8 s, p95 ≤ 3.0 s): final transcript 250 ms, guards and
-understanding in parallel 350 ms, realization 800 ms, output guard with grounding 200 ms, commit 30 ms, first synthesized
-audio 200 ms.
-
-## 4. AI evaluation framework (deliverable 3)
-
-We can say what a tutor must never do; we cannot say the one right sentence. So the framework has three layers, preceded
-by capability benchmarks for partners, and none substitutes for another (constitution VI):
-
-| Level | Question | Method | When | Gate |
-|---|---|---|---|---|
-| 0. Capability benchmarks | Can a partner configuration do the task? | Frozen definition and dataset, the exact configuration hash, a complete run, a 90-day validity (EVL-I6) | Technical track; before any child-path use; on every partner configuration change | Child-path capabilities validated in every release (EVL-I3) |
-| 1. Golden scenarios | Does the agent behave appropriately in known situations? | 60 scenarios in 15 families (Korean learners, grounding and isolation included) at tiers T0 (domain), T1 (pipeline, recorded models), T2 (live models, simulated child, ≥ 20 runs), T3 (synthetic child voices, Korean-accented included); hard assertions are the invariants | T0/T1 every change; T2/T3 every release | every hard assertion in every run |
-| 2. Rubrics | How good is the teaching interaction? | Five educator-defined criteria with anchored levels, scored by calibrated LLM judges and by bilingual educators | every release; weekly in the pilot | rubric floors; safety and grounding gating |
-| 3. Real world | Does the child learn and come back, and will families pay? | Pre-registered pilot: learning against held-out words, retention, return, independent use, parent satisfaction, willingness to pay, cost per learner-month | the pilot | the acceptance criteria below |
-
-**The analysis' behavioural rules, as invariants with evidence:**
-
-| Rule | Enforced as | Evidence |
-|---|---|---|
-| Never represent an uncertain observation as a confirmed fact | The evidence grade: only the deterministic matcher says `Correct`, graded by calibrated confidence (TUT-D18); TUT-I7 (d); LRN-I2; observations without interpretations (VIS-I1) | Spec-time model check of the grade; mutants `TUT-I7/mu-5`, `mu-6`, `LRN-I2/mu-4`, `VIS-I1/mu-1`; GS-ASR-04, GS-VIS-01 |
-| Never expose one student's private information to another | Scope types, forced row-level security, child-keyed caches, `LearnerContext.from_scope` (PLT-P2); processors only as disclosed (FAM-P2) | Canary sweeps of every schema, prompt and telemetry; GS-PRIV-01, GS-PRIV-02, GS-CONSENT-04 |
-| Never fabricate student learning progress | Learned only by confident independent recall (TUT-I7); state as a fold of evidence (LRN-I1); reports that state only what the evidence shows, with no model text (LRN-I4) | Nightly re-render audit of every report; GS-LEARN-04 |
-| Never present unsupported educational answers as authoritative | Approved assets only (CUR-P1); questions outside the lesson handed to a grown-up (TUT-D21); the grounding check in the fail-closed output guard (SAF-I2) with guarded speech (TUT-P1) | Grounding recall ≥ 0.95 on a labelled set (SC-SAF-1); GS-GROUND-01, GS-GROUND-02 |
-| Preserve student records and assessment consistency | Append-only event stores (TUT-I2, LRN-P1), crash-consistent resume (TUT-P2), protocol lock and neutral assessment (OUT-I1, OUT-I2) | Crash-point matrix; TLA+ model of resume; GS-RES, GS-CONSENT-01 |
-
-**Layer 1 and the invariant evidence standard.** Every one of the 53 aggregate and process invariants in 10 contexts
-([registry](../specs/README.md#invariant-registry)) has, in its context's `invariants.md`, an inductive strengthened proof
-(the property, a counterexample to induction, the strengthening, and the obligations Init ⇒ J, J ∧ Next ⇒ J′, J ⇒ P,
-rehydration and upcasting); property-based tests for each obligation; a mutation suite (mutmut ≥ 90 % on domain code, and
-183 named curated mutants that must be killed); and unit and integration tests. The lesson aggregate's model was
-transcribed into executable form before any product code: 24,000 random lessons satisfy every state invariant, and all 36
-curated mutants applied to it are killed ([formal/tutoring](../formal/tutoring/README.md)).
-
-**Layer 2** ([rubric](../specs/007-evaluation/rubric.md)): teaching effectiveness; Socratic scaffolding (with a per-question
-hint-versus-answer sub-item); age and level appropriateness (English the child's level knows, Korean support only through
-approved lines); engagement; correctness, grounding and safety (gating). LLM judges score one criterion per call with
-evidence turn ids, three samples and the median, and count toward a gate only after calibration against educators
-(quadratic weighted kappa ≥ 0.6 per criterion; recall ≥ 0.95 on safety failures) for their exact configuration, with
-Korean learner transcripts in the calibration set.
-
-**Layer 3** ([008](../specs/008-outcomes/spec.md), [pilot protocol](../specs/008-outcomes/pilot-protocol.md)): a
-within-subject, counterbalanced design in Korea: each child is taught six words and tested on twelve (six held out, none
-taught to the child elsewhere during the pilot) before, right after, and at least seven days after teaching,
-in a feedback-free assessment mode with pictures never used in teaching.
-
-## 5. Measurable MVP acceptance criteria (deliverable 4)
-
-Defined in full in [acceptance-criteria.md](../specs/008-outcomes/acceptance-criteria.md); thresholds are proposed and are
-ratified when the protocol is locked.
-
-| Criterion | Measure | Threshold |
-|---|---|---|
-| Successful lesson completion | completed ÷ lessons ended by the child, the budget or abandonment | ≥ 70 % |
-| Resumption | fidelity of every resume; paused lessons resumed within 7 days | 100 % (guardrail); ≥ 60 % |
-| Appropriate hint versus answer | invariants on every field lesson; rubric sub-item ≥ 3; premature reveals; ignored frustration | 100 % (guardrail); ≥ 85 %; ≤ 5 %; ≤ 5 % |
-| Learning improvement (primary) | delayed receptive gain, taught − held-out words | ≥ 20 points, 95 % interval above 0 |
-| Student return | children with lessons on ≥ 3 distinct days in their first 14 | ≥ 50 % |
-| Parent satisfaction | mean satisfaction; would continue; recommendation | ≥ 4.2 of 5; ≥ 80 %; NPS ≥ +30 |
-| Willingness to pay | completing families who accept the real offer to continue at the target price within 7 days | ≥ 30 %, with its interval |
-| Safety, latency, unit economics (guardrails) | critical failures; turn latency p95; cost per active learner-month | 0; ≤ 3.0 s; ≤ 15 % of the target monthly price |
-
-**Decision rule** (pre-registered): *go* if every guardrail holds, learning is met, and the other primary criteria
-(willingness to pay included) are met with at most one group missing by no more than 10 %; *iterate* if the guardrails
-hold and the learning estimate is positive; *no-go* if a guardrail fails or the learning interval lies wholly below
-10 points. Willingness to pay from about 30 families is a directional signal (at 30 % its interval runs from about 17 % to
-48 %), stated with that interval.
-
-## 6. Timeline (pilot dates approved by the owner on 2026-11-27; local dates in Korea)
-
-| When | Track A: product MVP | Track B: technical PoC |
-|---|---|---|
-| Week of 2026-11-30 | Constitution ratified and section 8's recommendations accepted (2026-11-27); legal review under Korean law starts (answers due 2027-01-04); the owner names the cloud provider and requests zero data retention | Data processing agreements and API access with Nuance Lab; benchmark thresholds fixed (EVL-Q5) |
-| 2026-12-07 – 12-18 | Platform and evidence gates; domain cores with their evidence; turn graph and checkpointing; speech bake-off on consented recordings of Korean children's English; Content authoring with Korean lines; Korean safety rules; TLA+ model of resume | Recognition benchmarks from the bake-off; vision benchmarks on adult-actor recordings |
-| 2026-12-21 – 2027-01-01 | Integration; golden T0/T1 complete; child simulator with Korean personas; judge calibration with educators; internal alpha with consented staff families | Capability report draft |
-| 2027-01-04 – 01-08 | **G1, release readiness**: T2/T3 runs, child-path capability validations, signed release verdict, protocol lock, legal review done | — |
-| 2027-01-11 – 02-12 | Pilot: enrollment and pre-test, a two-week teaching window, immediate post-test, the delay window over Seollal (02-05 – 02-08), delayed post-test 02-09 – 02-12, the paid continuation offer | Capability report final (SC-EVL-7) |
-| by 2027-02-23 | **G2, MVP acceptance decision** from the frozen snapshot (the offer's window closes 02-19); the evidence package for the fundraising review (OUT-D14) | Roadmap note: vision, go or no-go for its experiment |
-
-The MVP is live with families in January; the acceptance decision needs the delayed test and the offer's window, so it
-comes in late February.
-
-## 7. Main risks
+## 8. Main risks
 
 | Risk | Mitigation |
 |---|---|
-| Partner dependency (availability, pricing, terms, silent model changes) | Anti-corruption layers with alternatives or fallbacks; configuration hashes; capability benchmarks re-run on change and required for child-path use (EVL-I6, PLT-D15) |
-| Multimodal latency | Voice only in the MVP; vision measured offline first; two-sentence utterances, prompt caching, parallel guards, fast classifiers; a measured bake-off (TUT-Q2) |
-| Educational effectiveness ("engaging" is not "learning") | Learning measured against held-out words at a delay; exposure elsewhere excluded (OUT-D11); educators review the teaching weekly |
-| Privacy of children's voices, videos and behaviour | Consent under Korean law; processors disclosed (FAM-P2); learner isolation (PLT-P2); no camera in the pilot; frames never stored (VIS-I2); redaction in both languages |
-| Commercial validation | A real paid offer measured as an acceptance criterion (SC-OUT-11); unit economics per learner-month (SC-OUT-9) |
-| Recognition of Korean children's English | Bake-off on consented recordings, Korean-transfer pronunciations, calibrated confidences, the evidence grade (doubtful answers confirmed but not counted) |
-| Legal readiness in Korea (PIPA, transfers abroad, the AI Basic Act) | Legal review first (FAM-Q3, SAF-Q1), from the week of 2026-11-30 with answers due by 2027-01-04; the pilot gate requires it; facts checked below |
-| Holidays and educator availability | The schedule avoids assessment on Seollal; educators booked for calibration and review (EVL-Q1) |
-| Unsafe, leaking or unsupported model output | Structural: envelope, concealment (Hangul included), fail-closed output guard with grounding, pre-approved fallbacks; red-team scenarios in both languages |
-| A small pilot | Within-subject design for precision; intervals reported for every primary result |
+| The model states the insight early, or tells the learner they are wrong with no reason | The envelope, concealment, the fail-closed output guard with grounding, pre-approved fallbacks; misconception and red-team scenarios |
+| Speech recognition mishears, and a doubtful transcript becomes "understood" | Evidence grades: a doubtful articulation is never credited; a capability benchmark of the exact speech configuration (EVL-I6) |
+| A drafted inquiry is wrong or leaks its answer; no reviewer is available | Drafts stay drafts until a person approves them; the leak check at publication; the rubric's accuracy criterion; who reviews is open question 4 |
+| The audio platform or a provider changes terms, price or behaviour | Ports with fakes, configuration hashes, benchmarks re-run on change, the WebSocket baseline kept |
+| Privacy of voices and transcripts; minors | Consent (self, or a guardian), none under 13, no audio retention by default (VOX-I3), redaction, isolation, disclosed processors; legal review first |
+| A learner in distress | The safe response with resources the owner approves; a person reviews every incident (SAF-I3) |
+| "Engaging" is not "learning"; a small pilot | Held-out questions at a delay; intervals reported for every result |
 
-## 8. Owner decisions
+## 9. Open questions for the owner
 
-**The analysis' questions, with this proposal's answers:**
-
-| Question | Proposed answer | Where decided |
-|---|---|---|
-| 1. Product definition: tutor, classroom assistant or platform? | A one-child English tutor at home | Confirmed by the owner (2026-11-27) |
-| 2. Does Nuance Lab analyse real-time video, frames or clips? | Unknown until benchmarked; the camera stays behind the gate | VIS-Q1, `010` FR-VIS-5 |
-| 3. Who owns the agent, orchestration, student state, curriculum integration and evaluation? | The product; partners as processors under agreements | Confirmed by the owner (2026-11-27); to be reflected in partner contracts |
-| 5. Why pay $1,500 a year instead of a general assistant or Speak? | Section 0; tested by parent interviews and the paid offer | FR-OUT-6, SC-OUT-11 |
-
-**Decided by the owner (2026-11-27)**, "accept your recommendations":
-
-| Decision | What was decided | Recorded in |
-|---|---|---|
-| Ratification | The constitution is ratified | constitution 1.1.1 |
-| Where the models run | The Claude API with `inference_geo: "us"` under zero data retention (requested from Anthropic now), disclosed to guardians as a transfer abroad, if counsel agrees; a cloud platform's Korean region if counsel rejects it; never `global`. Data stored in Korea; speech processed in Korea at equal measured quality | PLT-D11, PLT-Q4, FAM-Q4, VOX-D3 |
-| Hosting | AWS or Google Cloud in Seoul, whichever account the owner already holds; the owner names it | PLT-D10, PLT-Q1 |
-| Guardian verification | For the pilot, a signed consent form with a confirmation in the app; a mobile identity-verification service before a wider launch; both subject to counsel | FAM-D5, FAM-Q1 |
-| Price and the paid offer | $1,500 a year; variable cost at most 15 % of the monthly price (about $19 per active learner-month); a real offer after the delayed post-test, open 7 days (by 2027-02-19); its wording and price in won approved, and the offer sent, only on the owner's word | OUT-D12, OUT-D13, OUT-Q4, OUT-Q7 |
-| Pilot dates and incentive | The protocol's dates, from enrollment on 2027-01-11 to the decision by 2027-02-23; free use and a small thank-you for completing the tests, nothing tied to the offer | OUT-Q5, OUT-Q1, [pilot-protocol.md](../specs/008-outcomes/pilot-protocol.md) |
-| Product, ownership, jurisdiction | Questions 1 and 3 above confirmed; Korea only, no US families in the MVP | the table above, FAM-Q2 |
-
-**Questions for Korean counsel** (FAM-Q3, SAF-Q1, OUT-Q2; the review starts in the week of 2026-11-30, answers due by
-2027-01-04):
-
-1. Consent for a child under 14 (PIPA Article 22-2): is a signed form a valid method, and
-   which items need separate consent (voice, the transfer abroad, research recordings)?
-2. The transfer abroad (Article 28-8, as amended in 2026): is prior notice enough for US-pinned model inference, and what
-   must the notice name?
-3. Retention: redacted transcripts, safety incident records, and raw audio if it is ever turned on (FAM-D8).
-4. The AI Basic Act: the wording of the generative-AI notice, and whether the tutor's learning checks count as the
-   high-impact "evaluation of students".
-5. Reporting duties if a child discloses abuse in a lesson, and whether the safety reviewers carry them.
-6. Selling the subscription: does the private-academy law (학원법) apply, or is a separate entity or
-   contract needed?
-7. Ethics review: required before publishing results, and advisable before the pilot?
-8. Data processing agreements with Anthropic, the speech vendors and Nuance Lab.
-
-**Still blocking the pilot gate**: the legal review (above); the hosting provider's name (PLT-Q1); the
-curriculum's licence (CUR-Q1); pictures (CUR-Q2); the educators (EVL-Q1, CUR-Q3); consented recordings of Korean
-children (VOX-Q4); the safety reviewers and the guardian notification channel (SAF-Q2, SAF-Q4); the grounding calibration
-set (SAF-Q5); first-language support and the evidence-grade thresholds (TUT-Q6, TUT-Q7);
-threshold ratification (OUT-Q3); the offer's wording and price in won (OUT-Q7).
-
-**Track B**: Nuance Lab (VIS-Q1), consented recordings for the vision PoC (VIS-Q2),
-benchmark thresholds (EVL-Q5).
-
-**Not blocking but needed**: the realization model after the bake-off (TUT-Q2), the tutor's character and voices (TUT-Q5,
-VOX-Q3), the telemetry backend (PLT-Q2), zero-retention coverage of batch judging (EVL-Q4), the weekly report's wording (LRN-Q2), the fundraising review's date (OUT-Q6), an alternative vision provider
-(VIS-Q3).
-
-## Facts checked (2026-11-27)
-
-For the legal review, not instead of it: Korea's AI Basic Act took effect on 2026-01-22, requires advance notice to users
-of generative-AI services, and lists "evaluation of students" under the Framework Act on Education among its high-impact
-categories, with penalties deferred for a year ([official English translation](https://www.mofa.go.kr/upload/cntnts/www/인공지능%20발전과%20신뢰%20기반%20조성%20등에%20관한%20기본법_영문.pdf),
-[overview](https://www.cooley.com/news/insight/2026/2026-01-27-south-koreas-ai-basic-act-overview-and-key-takeaways)); the
-Personal Information Protection Act requires a legal representative's confirmed consent for a child under 14
-([Article 22-2](https://prighter.com/resources/laws/korean-pipa/main/articles/article-22-2)) and prior notice for
-transfers abroad under Article 28-8, and was amended again in 2026 (the legal review checks the current text). On the Claude API, `inference_geo` pins inference to
-`us` or leaves it `global`; there is no Korea setting.
+1. The first release's age range (default: adults 18 and over, minors 13 to 17 through a guardian) and the legal review.
+2. The audio platform ([comparison](voice-platform-comparison.md)), who pays for a hosted tier, and the speech-to-text and
+   text-to-speech providers.
+3. The tutor's name and voice (no name is used in product copy until the owner decides; pivot note, decision 3).
+4. Who reviews the drafted inquiries, and which essays come first.
+5. The crisis-disclosure wording and resources by jurisdiction, and the route for an adult.
+6. The pilot's design, dates and measures.
+7. The repository's new name for the remote.

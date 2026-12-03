@@ -8,6 +8,8 @@ description: "Tasks of the voice context"
 
 **Tests**: required, written first and failing first (constitution III).
 
+*Last amended 2026-12-03 (VOX-2026-12-03 b: the redefinition for the Socratic AI Tutor; the code wave is Phase 8, T101 to T109; tasks of withdrawn features are listed under "Withdrawn tasks"; before: VOX-2026-12-03, the group program and the Azure adapter removed, T099 and T100).*
+
 ## Open tasks
 
 ### Phase 1: Setup
@@ -21,53 +23,58 @@ None open (T010 is done).
 
 ### Phase 3: Invariant evidence (tests first)
 
-None open (T022 and T022b are done).
+None open (T022 and T022b are done). The redefinition re-runs the evidence of VOX-I1 and VOX-I2 for the new inputs (T104) and re-checks all nine patches (T109).
 
 ### Phase 4: Scenarios
 
-- [ ] T031 [US1] [US2] The Pipecat and Silero adapters behind the `Vad` port (FR-VOX-2, FR-VOX-5, VOX-D15); the logic they
+- [ ] T031 [US1] [US3] The Pipecat and Silero adapters behind the `Vad` port (FR-VOX-2, FR-VOX-5, VOX-D15), or the platform's agent framework in their place if the owner chooses one (VOX-Q17); the logic they
   drive and the FastAPI endpoint are built (T039)
-- [ ] T031b The Pipecat pipeline repeats the integration tests of VOX-I1 (T020) with its own VAD and frame processors
-- [ ] T032 [US3] [US4] The internal channel's real transport (an authenticated WebSocket client behind `TutoringLink`) against
+- [ ] T031b The pipeline framework's adapter (Pipecat, or the platform's) repeats the integration tests of VOX-I1 (T020) with its own VAD and frame processors
+- [ ] T032 [US4] [US5] The internal channel's real transport (an authenticated WebSocket client behind `TutoringLink`) against
   the tutoring service (FR-VOX-6); the codecs, routing, retries and fencing are built (T039)
-- [ ] T033 [P] [US1] Recognition and synthesis adapters for the vendors of the platform that VOX-Q17 chooses, in
+- [ ] T033 [P] [US1] Recognition and synthesis adapters in English for the providers that VOX-Q17 chooses, in
   `src/socratic_ai_tutor/voice/adapters/` (FR-VOX-3, VOX-D3); the Azure adapter (T033a) was removed 2026-12-03; blocked on VOX-Q17
-- [ ] T036 [US1] Keyterm biasing and low-latency recognition on the vendor that VOX-Q17 chooses: phrase lists from the `keyterms` message, the final transcript within 250 ms of the end of speech (FR-VOX-3, FR-VOX-8); blocked on VOX-Q17 (the Azure route of VOX-Q6 is withdrawn)
-- [ ] T040 [P] [US1] [US2] [US6] Test the talk screen on the pilot's tablets (iPad Safari, Android Chrome) and note what differs: the
-  AudioWorklet and `connect-src 'self'` for the WebSocket under Safari, the audio context's resume, the browser's echo
+- [ ] T036 [US1] Keyterm biasing and low-latency recognition on the provider that VOX-Q17 chooses: phrase lists from the `keyterms` message, the final transcript within 250 ms of the end of speech (FR-VOX-3, FR-VOX-8); blocked on VOX-Q17 (the Azure route of VOX-Q6 is withdrawn)
+- [ ] T040 [P] [US1] [US3] [US9] Test the talk screen on the devices and browsers of the first release (VOX-Q2, VOX-Q19: laptop and phone browsers, tablets if named) and note what differs: the
+  AudioWorklet and `connect-src 'self'` for the WebSocket under WebKit, the audio context's resume, the browser's echo
   cancellation against the Web Audio output, the voice detector's threshold on a real microphone (`web/src/audio/voice.ts`), the
-  lead before the first chunk; blocked on VOX-Q2 (a tablet and a browser to test on)
-- [ ] T041 [US2] Measure barge-in on those tablets, then decide whether the gateway paces `audio_out` at about real time (a lead of
-  at most 250 ms, so that `listening` and the end of the audible sentence coincide) and whether a tablet-side hint shortens the
+  lead before the first chunk; blocked on VOX-Q2 and VOX-Q19 (a device and a browser to test on)
+- [ ] T041 [US3] Measure barge-in on those devices, then decide whether the gateway paces `audio_out` at about real time (a lead of
+  at most 250 ms, so that `listening` and the end of the audible sentence coincide) and whether a client-side hint shortens the
   300 ms decision (VOX-D17, voice-protocol.md); needs T040
-- [ ] T042 [US1] The talk screen's credential: how the API's start or resume hands the tablet its token, and renewal (VOX-Q8);
+- [ ] T042 [US1] The talk screen's credential: how the API's start or resume hands the browser its token, and renewal (VOX-Q8);
   blocked on `001` and `004`'s API and the owner
-- [ ] T043 [US1] The picture card's pictures: where they are served and how an asset id maps to an address (VOX-Q9); blocked on
-  `001` TUT-Q3 and T076, and `003`'s assets
-- [ ] T044 The tutor's character replaces the placeholder drawing in `web/src/ui/Character.tsx` (`001` TUT-Q5); blocked on the owner
-  and the educators
 - [ ] T045 [P] The build gate of `009-platform` runs the client: `npm ci`, `npm run check` (typecheck, vitest, licences), the build,
   and the end-to-end test (`tests/e2e/test_talk_screen.py`, which needs Node, Playwright and Chromium)
-- [ ] T046 [US1] Keep the tablet's screen awake during a lesson: a lesson of twelve minutes in which the child talks and does not
-  touch the screen would reach a tablet's screen timeout (30 seconds to a few minutes), and the page, hidden, would stop the lesson by its
+- [ ] T046 [US1] Keep the learner's screen awake during a session on a phone or a tablet: a session in which the learner talks and does not
+  touch the screen would reach the device's screen timeout (30 seconds to a few minutes), and the page, hidden, would stop the session by its
   own rule (VOX-D16); request the Screen Wake Lock in the live phases, release it outside them, ask for it again when the page is
   visible; needs T040 to see what each browser does
-- [ ] T037 Before any learner's audio reaches a speech vendor: its processor entry in the registry (`009` T015; the registry holds a generic placeholder row marked open until VOX-Q17 is decided) and the disclosure (`004` FAM-D11, on the owner's word), and the vendor's data protection terms (VOX-Q17); the gate token in place of `ProcessorPermit` and the guard are done (T037a)
-- [ ] T047 The gateway's gate parts in the composition root (with T001, `009`): `permit_for(session)` is `GatePermits(GateService.audio_gate(child
-  of the session))`, `audio_for(session, connection)` is `audio_store_for(gate, ChildObjectStore(objects, child), granted_at_connect=
+- [ ] T037 Before any learner's audio reaches a speech provider or the platform: its processor entry in the registry (`009` T015; the registry holds a generic placeholder row marked open until VOX-Q17 is decided) and the disclosure (`004` FAM-D11, on the owner's word), and the provider's data protection terms (VOX-Q17); the gate token in place of `ProcessorPermit` and the guard are done (T037a)
+- [ ] T047 The gateway's gate parts in the composition root (with T001, `009`): `permit_for(session)` is `GatePermits(GateService.audio_gate(learner
+  of the session))`, `audio_for(session, connection)` is `audio_store_for(gate, ChildObjectStore(objects, learner), granted_at_connect=
   <the gate's answer at connect>)`, and `AudioPurgeTarget(objects, GateService.audio_gate)` is registered with `PurgeService`; the
   object store's real `put` and `delete_prefix` (`009`, VOX-Q10); `acquire_timeout_s`, `max_hold_s` and `release_wait_s` of `GatePermits` from configuration; the
-  child of a session comes from the API that minted the tablet's credential (`001`, `004`; VOX-Q8). The tests of these parts run
+  learner of a session comes from the API that minted the browser's credential (`001`, `004`; VOX-Q8). The tests of these parts run
   today with the family's in-memory and PostgreSQL storage (`tests/integration/cross`), not with the platform's unit of work
 
 ### Final phase
 
-- [ ] T090 Speech bake-off on the target learners' English and report, with calibration curves (VOX-D3, VOX-D10, SC-VOX-1,
-  SC-VOX-5); blocked on VOX-Q4 (consented recordings)
-- [ ] T093 Korean synthesis voice for approved lines (FR-VOX-9, VOX-D12)
+- [ ] T090 Speech bake-off on adult and teenage English speech, with thinking pauses, interruptions and noise, and report, with calibration curves (VOX-D3, VOX-D10, SC-VOX-1,
+  SC-VOX-5); blocked on VOX-Q4 (consented recordings; synthetic voices until then) and VOX-Q17
 - [ ] T091 Latency spans for the gateway's stages (FR-VOX-8, SC-VOX-2)
 
+## Withdrawn tasks (2026-12-03)
+
+*Tasks of features that the owner's scope change withdrew. They stay listed so that nothing is silently dropped; none is work.*
+
+- T043 (the picture card's pictures: where they are served and how an asset id maps to an address, VOX-Q9) · withdrawn: the product has no picture cards (the `display` message and VOX-Q9 are withdrawn).
+- T044 (the tutor's character replaces the placeholder drawing in `web/src/ui/Character.tsx`) · withdrawn: the talk screen for adults has no character (VOX-D25); the file is removed by T105.
+- T093 (a Korean synthesis voice for approved lines, FR-VOX-9 as written, VOX-D12) · withdrawn: English only, one voice (VOX-D12 withdrawn, FR-VOX-9 rewritten).
+
 ## Done
+
+*The scenario labels [US1] to [US6] in the entries below are those of the earlier spec (US1 the learner talks, US2 a barge-in, US3 a flaky network, US4 a second window, US5 audio consent, US6 a noisy room); they are scenarios 1, 3, 4, 5, 6 and 9 of the spec of 2026-12-03.*
 
 - [x] T022b VOX-I3 against `004`'s real child gate (VOX-2026-11-29): `tests/integration/voice/test_audio_scope_real_gate.py` runs the audio
   store over `GateService.audio_gate` in memory and on a throwaway PostgreSQL 16 with an object store that records what the gate said at
@@ -134,7 +141,7 @@ these boxes stay unticked.*
 - [ ] Unit, property, integration green; mutmut ≥ 90 % on `voice/domain`; curated mutants killed
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
-- [ ] No secrets and no real child data committed
+- [ ] No secrets and no real learner data committed
 
 ## Phase 6: Convergence
 
@@ -142,9 +149,23 @@ these boxes stay unticked.*
 
 - [ ] T095 MEDIUM Make the gateway's static handler serve only the talk screen: `_ClientFiles` in `adapters/fastapi_gateway.py` serves everything in the build directory with the page's headers on `index.html` alone, so a shared `web/dist` (which holds `portal.html`, built by the same Vite config) would serve the portal from the voice origin without their own policy; restrict it to an allowlist (`index.html`, `assets/`, `favicon.svg`, `/pictures/`), refuse the other pages with 404, add a test over a directory that holds both pages, and note in the entry point (T001) that each server has its own page plus the assets per VOX-D18, FR-VOX-1 (partial)
 - [ ] T096 MEDIUM Bring the context back to the gate's records: `ruff` on `src/socratic_ai_tutor/voice` reports 10 findings against a record of 9 (`gateway.py` E501, RUF009, B008, SIM102, BLE001, `runner.py` BLE001, `domain/connection.py` RUF005) and `mypy` 32 errors against a record of 30 (`application/gateway.py` 13, `domain/speech.py` 12, `protocol.py` 5, `fastapi_gateway.py` 1; `azure_speech.py` is removed, 2026-12-03); fix them (the `Exception` catches get a `noqa: BLE001` with their reason as `safety` does) and lower the records in `[tool.socratic_ai_tutor.gate]` (`tests/integration/voice` is at 6 against 10, `tests/unit/voice` 1, `tests/property/voice` 1), then add the context to `strict` per `009` PLT-D3, constitution Quality Gates (partial)
-- [ ] T097 MEDIUM Record the owner's open decisions that no task carries, with the build's safe default: `(owner)` VOX-Q7 (the endpointing numbers), VOX-Q3 (the tutor's voice), VOX-Q1 and VOX-Q17 (the vendors and the platform), VOX-Q10 (the object store); none is work for an agent per spec 4 (open questions) (missing)
+- [ ] T097 MEDIUM Record the owner's open decisions that no task carries, with the build's safe default (amended 2026-12-03): `(owner)` VOX-Q7 (the endpointing numbers), VOX-Q18 (the endpointing policy of VOX-D23 and the learner's choice), VOX-Q19 (the browser client's scope), VOX-Q20 (a transcript the learner can keep), VOX-Q3 (the tutor's voice and name), VOX-Q1 and VOX-Q17 (the providers and the platform), VOX-Q10 (the object store); none is work for an agent per spec 4 (open questions) (missing)
 
 ## Phase 7: Removal of 2026-12-03
 
 - [x] T099 Remove the room and group-audio program (`RoomConnection`, attribution, floor and yield, echo exclusion, the room runner, protocol, ports, store and fakes, the group-audio benchmark and its fixtures, `contracts/room-protocol.md`, the room invariants and the group mutants of VOX-I1 and VOX-I3), restore VOX-I1 and VOX-I3 to their statements of 2026-11-29, and withdraw VOX-D11, FR-VOX-10 and SC-VOX-6 (owner's decision of 2026-12-03) (done)
 - [x] T100 Remove the Azure AI Speech adapter, its contract and live tests and its fixtures; the speech vendor becomes the open decision VOX-Q17 (owner's decision of 2026-12-03; `docs/voice-platform-comparison.md`) (done)
+
+## Phase 8: The redefinition of 2026-12-03 (code wave)
+
+*VOX-2026-12-03 b: what the code, the client and the tests change for the Socratic AI Tutor, in the order of plan.md "As planned". Spec first and test first; nothing here runs before the owner has the answers that a task names. The mechanical rename (`child_*` to learner names, `tablet` to `client`) is a later change of its own and these tasks assume it.*
+
+- [ ] T101 [P] Remove the earlier design from the voice code and the client: the Korean-transfer and distractor keyterms (the `keyterms` message carries the open question's concept names and rubric terms, VOX-D4), `languages_detected` and the language fields of `Recognition`, the second synthesis voice and its configuration, the Korean strings of `web/src/i18n/messages.ts` (one English catalog), the five-year-old comments, fixtures and tests; the architecture tests still pass (FR-VOX-3, FR-VOX-9, VOX-D3, VOX-D4; VOX-D12 and T093 withdrawn)
+- [ ] T102 [US1] [US2] The endpointer for adult speech and thinking pauses: `end_silence_ms` as configuration (provisional default 2000 ms, bounds 800 to 6000 ms, VOX-D23), the start thresholds of VOX-D14, the 60-second cap, hold-to-talk; property tests in `tests/property/voice/` that a silence shorter than the window never ends an utterance, that a longer one ends it exactly once, that a change of window applies from the next utterance and that the tutor never speaks between the last word and the decision; the gateway's configuration; unit and integration tests with scripted audio that includes a three-second thinking pause (FR-VOX-2, VOX-D14, VOX-D23, SC-VOX-7); the owner's numbers wait for VOX-Q7 and VOX-Q18
+- [ ] T103 [US1] [US7] [US8] The protocol of 2026-12-03 in both languages ([contracts/voice-protocol.md](./contracts/voice-protocol.md)): `text`, `stop` and `caption` messages, `modality` and `pasted` on a contribution, `display` and `languages_detected` removed; the codecs of `application/protocol.py` and `web/src/protocol/`, the shared fixtures (`tests/fixtures/voice/web_protocol.json`), the hub's routing and the internal channel's `transcript_final` (FR-VOX-13, FR-VOX-14, FR-VOX-16, VOX-D24; the internal channel is shared with `001`)
+- [ ] T104 [US2] [US3] `VoiceConnection`'s inputs `Type` and `Control` (barge-in, then finalize, VOX-D24) and the evidence of VOX-I1 and VOX-I2 for them: the generators and oracles of `tests/property/voice/strategies.py` and `oracles.py` extended, `pt-step` over every new input, unit tests (a typed message and Stop while the tutor speaks stop the stream before the contribution is finalized; a typed message and a control keep their ids on retry), the integration test of the runner, and the three curated mutants of each invariant re-checked (FR-VOX-5, FR-VOX-13, VOX-I1, VOX-I2, SC-VOX-8)
+- [ ] T105 [US1] [US7] [US8] The talk screen for adults in `web/`: the calm layout in English with text labels, `Character.tsx` and `PictureCard.tsx` removed, the transcript option (a live region), typed input, the Stop control, the silence-window selector when the account holds the choice (VOX-Q18), hold-to-talk with a key, keyboard and screen-reader operation, reduced motion; the reducer's guarantees and its model restated for the new inputs and the `blocked` phase that offers typed input; vitest (reducer, controller, components, hygiene), the end-to-end test in Chromium (FR-VOX-14, FR-VOX-15, VOX-D16, VOX-D25)
+- [ ] T106 The transport as a port: `TabletTransport` becomes `ClientTransport`, the FastAPI WebSocket endpoint is its first adapter, and a contract test that every adapter passes states the assumption A4 of invariants.md (one learner per connection, the token's session, `hello` or the room token first, typed and control messages only from that participant, fencing closes it) (FR-VOX-1, VOX-D22, VOX-I1)
+- [ ] T107 The platform adapter behind `ClientTransport`: the agent worker around the existing gateway core, one room per session with the learner and the tutor only, the product's backend issuing the audio-only, short-lived token after the learner's gate says yes, the platform's own recording, egress and observability off and its turn detection advice only (it may extend a hold, never end an utterance early, VOX-D23), the platform's client SDK in `web/` behind the same reducer, the page's policy gaining exactly that origin (VOX-D18), `010`'s tripwire re-run, the integration tests of VOX-I1 and VOX-I2 repeated through it, a registry entry for the platform (T037), and T3 through it; blocked on VOX-Q17 (FR-VOX-1, VOX-D22)
+- [ ] T108 [US2] [US3] The voice tier's gateway side, with `007`'s T3 rig: a loopback client that plays a synthetic adult voice through the gateway with scripted thinking pauses, interruptions and noise, and measures FR-VOX-8, SC-VOX-7 and SC-VOX-8 (GS-ASR-05, GS-ASR-06, GS-STOP-01 at T3); the synthetic voices are `007`'s (EVL-Q3 until consented recordings exist)
+- [ ] T109 The gate for the redefinition: mutation testing on `voice/domain` and `voice/application` with `mutmut` (≥ 90 % and ≥ 80 %), the nine curated mutants of VOX-I1, VOX-I2 and VOX-I3 re-checked with `git apply --check` and killed by `tools/run_mutants.py`, `python3 tools/check_invariants.py --code --only VOX`, and the figures recorded in plan.md "As built and measurements" (SC-VOX-4)

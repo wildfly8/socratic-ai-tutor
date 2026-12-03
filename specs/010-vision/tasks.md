@@ -6,7 +6,7 @@ description: "Tasks of the vision context (gated)"
 
 **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Invariants**: [invariants.md](./invariants.md)
 
-**Tests**: required, written first and failing first (constitution III). Nothing here is in the pilot build; the PoC
+**Tests**: required, written first and failing first (constitution III). Nothing here is in any build; the PoC
 tasks belong to the parallel technical track. Running anything that sends a frame or a recording to a partner is the
 owner's word only (AGENTS.md).
 
@@ -103,7 +103,7 @@ these boxes stay unticked.*
 - [ ] Unit, property, integration green; mutmut ≥ 90 % on `vision/domain`; curated mutants killed
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
-- [ ] No secrets, no real child data and no images committed
+- [ ] No secrets, no real learner data and no images committed
 
 ## Phase 5: Convergence
 
@@ -112,5 +112,33 @@ these boxes stay unticked.*
 - [x] T051 HIGH Provide the vision partner of the golden harness for GS-VIS-01 and GS-VIS-02 at T1: a checker, registered from `tests/` and never imported by the pilot build (VIS-D1, the tripwire of T034), that drives `VisionRoute` over `tests/fixtures/vision/partner_payloads.json` and canary frames with the adverse conditions `malformed_partner_scores`, `partner_outage` and `partner_scope_removed` and a lesson fence, and answers the records VIS-I1, VIS-I2 and VIS-P1 (only taxonomy observations with confidence and provenance, no frame held past 2 s, nothing after the removal or the fence, no canary bytes in storage, logs or traces); `001`'s adapter answers `not_audited` for both scenarios today and their four T1 cells are pinned failures (`tests/integration/tutoring/test_golden_harness.py`), so no neighbour's registration can close them until this exists. Synthetic data only per spec scenarios 2 and 3, `007` golden-scenarios.md rows GS-VIS-01 and GS-VIS-02, Constitution VI (missing)
 - [x] T052 MEDIUM The gate-closed tripwire: `tests/unit/vision/test_gate_closed.py` scans `src/socratic_ai_tutor/voice` and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`), and asserts that no module outside `vision` imports `socratic_ai_tutor.vision` per FR-VIS-1, VIS-D1 (partial; the room-code part REMOVED 2026-12-03)
 - [x] T053 MEDIUM Clear the type and lint findings of the context: `mypy` reports 2 errors in the strict domain package (`domain/observation.py:92` `Pattern.fullmatch` on `str | None`, `:127` `Mapping.get` on `Any | None`) and `ruff` 16 (B905 in `application/poc.py:231`; in the tests B905, SIM102, RUF059 and RUF005 in `tests/unit/vision`, `tests/property/vision` and `tests/integration/vision`); fix them and delete the records of `src/socratic_ai_tutor/vision`, `tests/unit/vision`, `tests/property/vision` and `tests/integration/vision` from `[tool.socratic_ai_tutor.gate]`, then add the paths to `strict` per Constitution Quality Gates (mypy strict on domain and application), PLT-D22 (partial)
-- [ ] T054 MEDIUM (owner) Record the owner's open decisions that carry no task of their own: VIS-Q1 (Nuance Lab's capabilities, terms and a data processing agreement), VIS-Q2 (consented recordings; children's only with guardians' research consent), VIS-Q3 (the alternative provider), VIS-Q4 (the cue configuration and the metrics' parameters, fixed by the first capability benchmark), and the owner's word to send any recording or frame to a partner and to open the vision gate for any deployment (AGENTS.md); they block T002, T030b, T031b, T032, T033 and T040, and none is work for an agent per section 4 (open questions), (missing)
+- [ ] T054 MEDIUM (owner) Record the owner's open decisions that carry no task of their own: VIS-Q1 (Nuance Lab's capabilities, terms and a data processing agreement), VIS-Q2 (consented recordings and where they are kept; a minor's only with the guardian's research consent), VIS-Q3 (the alternative provider), VIS-Q4 (the cue configuration and the metrics' parameters, fixed by the first capability benchmark), VIS-Q5 (what, if anything, a learner may show to the camera, and whether minors are ever offered it), VIS-Q6 (bystanders in an adult's frame), and the owner's word to send any recording or frame to a partner and to open the vision gate for any deployment (AGENTS.md); they block T002, T030b, T031b, T032, T033 and T040, and none is work for an agent per section 4 (open questions), (missing)
 - [x] T055 LOW Refresh the statements that the 2026-12-02 build made stale (spec-first, one commit): spec.md says "Last amended 2026-11-29" and "Current model (as of 2026-11-29)" and its History has no VIS-2026-12-02 entry, and its History has no VIS-2026-12-02 entry; add the entry (the voice tripwire, T052) and the dates here and in plan.md per Constitution II
+
+## Phase 6: Redefinition for the Socratic AI Tutor (VIS-2026-12-03 b)
+
+*Written 2026-12-03 b from `docs/socratic-pivot-2026-12-03.md` and `docs/socratic-redefinition-brief.md`. The gate stays closed in every build: none of
+these tasks opens it, sends a recording or a frame to a partner, or admits an age band (the owner's word, AGENTS.md). Every task is spec first and in
+the same commit as its code and tests. Tasks marked `(owner)` are the owner's words and are not work for an agent.*
+
+- [ ] T060 MEDIUM The mechanical rename in `vision`: `ChildGate`, `child_id`, `lesson_epoch` and the docstrings that speak of the child and the
+  guardian follow `004`'s and `001`'s rename (`learner_*`, "session epoch"); no behaviour changes; the curated-mutant patches that stop applying are
+  re-made (T063) (VIS-P1, VIS-I2)
+- [ ] T061 MEDIUM The label set of `object_shown`: rename `word_list` to `labels` in `domain/observation.py`, `domain/session.py`,
+  `application/route.py` and `application/poc.py` and say in the docstrings that it is the closed list the session is given, empty until the owner
+  answers VIS-Q5; a test that an empty list drops every object detection and makes no object cue; rename the test of the lesson's words in
+  `tests/unit/vision/test_observation.py` (VIS-I1, VIS-D3, FR-VIS-6)
+- [ ] T062 HIGH VIS-I1, VIS-I2 and VIS-P1 evidence re-read for adult learners, tests first: the unit tests of VIS-P1 gain "a learner's own `vision`
+  consent with the gate closed captures nothing" (an adult's consent never opens the camera) and "consent withdrawn by the learner or by a minor's
+  guardian stops the next batch"; the integration tests of the real gate (`test_capture_guard_real_gate.py`) name both cases; the fixtures stay
+  synthetic and no image of a real person is added; all three invariants keep their curated mutants, all killed (`python3 tools/run_mutants.py --only
+  VIS-I1 --only VIS-I2 --only VIS-P1`); `python3 tools/check_invariants.py --code --only VIS` passes (VIS-I1, VIS-I2, VIS-P1, FR-VIS-8)
+- [ ] T063 MEDIUM Re-make the curated-mutant patches whose lines the rename (T060) or the label set (T061) moves, with `tools/make_mutant.py`
+  (`python3 tools/check_invariants.py --code --only VIS` says which; likely `VIS-P1/mu-2` and `mu-8`): the counts stay 3, 4 and 10, and each is killed
+  by its own invariant's tests (VIS-I1, VIS-I2, VIS-P1)
+- [ ] T064 LOW The PoC's recordings: the docstring of `RecordingSource` and the manifest say adult actors or adult volunteers with their own research
+  consent first, and a minor's only with the guardian's consent and the owner's word; where they are kept and in which region is the owner's (VIS-D7,
+  VIS-Q2); nothing is run (FR-VIS-5, FR-VIS-8)
+- [ ] T065 LOW The gate-closed tripwire after the redesign of the talk screen (`006`): `tests/unit/vision/test_gate_closed.py` keeps scanning `voice`
+  and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`); if the redesigned screen adds a module, the scanned paths and
+  the tokens are re-read, and any amendment of the tripwire needs the owner's word (T040) (FR-VIS-1, VIS-D1)

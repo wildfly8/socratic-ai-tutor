@@ -57,8 +57,8 @@ markers; `pytest --invariant <ID>` runs one invariant's tests). The kinds:
 `tests/pg.py` (loaded by `tests/conftest.py`) gives two fixtures: `pg_server` (one throwaway PostgreSQL 16 per test session,
 on a Unix socket in a temporary directory; no Docker, no port) and `pg_database` (a fresh empty database per test;
 `await pg_database.connect()` returns an `asyncpg` connection, `.dsn` a DSN). Tests that use them are skipped when
-PostgreSQL 16 is not installed (`apt install postgresql`). Repositories use `asyncpg` (Apache-2.0); `psycopg` is LGPL and
-Dependency Rule 4 excludes it. Row-level security, `FOR UPDATE SKIP LOCKED` and forced RLS are exercised in
+PostgreSQL 16 is not installed (`apt install postgresql`). Repositories use `asyncpg` (Apache-2.0); `psycopg` is LGPL-3.0 and
+Dependency Rule 4 excludes it except for the one exception the owner accepted on 2026-12-03 (the LangGraph checkpointer of `001-tutoring`). Row-level security, `FOR UPDATE SKIP LOCKED` and forced RLS are exercised in
 `tests/infra/test_postgres_harness.py`: copy its way of setting a scope (`select set_config('app.child_id', $1, true)` in the
 transaction) and of connecting as a non-superuser role, because a superuser bypasses row-level security.
 
@@ -88,9 +88,10 @@ equivalent mutant disappears, or leave it. A real behavioural survivor is a miss
 
 ## Rules that every line obeys
 
-- A child's words, a guardian's contact, a token, audio or a frame never reach a log line, an exception message, a
-  `repr`, a metric or a test fixture: use `shared.childdata` types, hide `repr`, count instead of quote. Test data is
-  synthetic (invented words and learners); never real child data (`AGENTS.md`).
+- A learner's words, a guardian's contact, a token, audio or a frame never reach a log line, an exception message, a
+  `repr`, a metric or a test fixture: use `shared.childdata` types (the module keeps its name until the mechanical rename of
+  the `child` identifiers), hide `repr`, count instead of quote. Test data is synthetic (invented essays, concepts and
+  learners); never real learner data (`AGENTS.md`).
 - No secret in code, tests, fixtures or docs. Names of environment variables, not values.
 - Typed failures at every boundary (a timeout and a typed failure, never an escaping exception); counts, not content.
 - Decide on facts, not on facts inferred from other facts (`voice.domain.connection`'s guards test `tts is None`, not

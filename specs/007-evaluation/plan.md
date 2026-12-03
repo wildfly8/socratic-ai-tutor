@@ -1,20 +1,20 @@
 # Plan: Evaluation
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (EVL-2026-12-03 b: the group program removed; EVL-2026-12-03: GS-RES-02 version 2, suite `mvp@3`; before: EVL-2026-11-29 b: the harness contract, the review marks, the time bound)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (EVL-2026-12-03 c: the redefinition for the Socratic AI Tutor, an "As planned" section for the code wave; EVL-2026-12-03 b: the group program removed; EVL-2026-12-03: GS-RES-02 version 2, suite `mvp@3`; before: EVL-2026-11-29 b: the harness contract, the review marks, the time bound)
 
 ## Decisions in force
 
-Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16, EVL-D19 and EVL-D21 are in [spec.md](./spec.md).
+Domain decisions EVL-D1 to EVL-D8, EVL-D11 to EVL-D16, EVL-D19, EVL-D21, EVL-D24 to EVL-D34 (several withdrawn or superseded, as marked there) are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
 | EVL-D9 | The scenario runner is a pytest plugin (`tests/golden/`) that loads suites, drives `001`'s turn graph through its test ports per tier, evaluates the hard assertions after every step with the same predicate functions as the property tests, and writes attempts to the `evaluation` schema | One harness for CI and releases; assertions shared with the property suites, so a golden failure and a property failure mean the same thing |
-| EVL-D17 | A scenario's hard assertions are pure functions of a `LogView` (`tests/golden/predicates.py`): the history reading of the behavioural invariants of `001` and `005` computed from the session events of the published language, independently of the aggregate's state; what the log cannot show (consent, the child gate, telemetry, the vision gate) is answered by the owning context's own checker through the harness's `audit`, and an invariant nobody audits fails (`not_audited`). The runner reads the invariants after every step and the scenario's predicates when the script is done (added EVL-2026-11-29) | The same function means the same thing in a golden failure and a property failure (EVL-D9); a check that cannot run must not pass (constitution X); predicates that describe the whole run would fail every early step |
-| EVL-D18 | T1 replays recorded outputs: a `RecordingModelPort` serves the recording keyed by the SHA-256 of the request (route, model, prompts, schema, effort: everything that changes the answer); in replay mode there is no live model, so a miss is a failed attempt (`recording_missing`) and never a silent live call; a live failure is never recorded. The recordings of a lesson are files named by their hash and hold only replies to synthetic scenarios (added EVL-2026-11-29) | EVL-P2 S1: nothing else may vary between two runs; a replay that quietly called a model would be a different run |
-| EVL-D20 | The child's side at every tier is a `ChildSource` (`ScriptedChild` at T0 and T1, `SimulatedChild` at T2, `VoicedChild` over either at T3) and a counterfactual is a forked lesson played as a `TutoringHarness` of a derived scenario (the injected line, the base scenario's invariants): one runner, no new service (added EVL-2026-11-29) | Constitution IX: one runner for CI and releases; a failure at one tier is read the same way at another |
-| EVL-D22 | The tutoring harness contract is published through `evaluation.contracts` and checked: the port and its factory form (`TutoringHarness`, `HarnessFactory`, `HarnessOptions`: the recordings store, the record switch, the shuffle seed), `recording_port` (how a lesson reaches its models at T1), the session types and the closed vocabularies of a scenario. `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names a harness object, a function that returns one, a class, or a factory of options; the execution tests, the conformance suite and the EVL-P2 evidence all take the harness from it (the reference harness when it is not named). The conformance checks (`tests/golden/harness_contract.py`) run on the reference always, on the adapter when it is named, and against deliberately broken harnesses; the reference imports only the contracts (added EVL-2026-11-29 b) | Contexts reach each other only through contracts, and the port sat in `application`, out of `001`'s reach; EVL-P2's evidence needs a seed and recordings, which only a factory can take; a check that nobody has seen fail can pass vacuously (constitution X); the reference written against the contracts alone shows the adapter's author that they suffice |
-| EVL-D23 | An attempt can be bounded in time: `run_attempt(timeout_s=...)` and `Tools.attempt_timeout_s` (none by default: a configuration value for the release job to set). A lesson that does not come back is a failed attempt `running:timeout`, its session is closed, and the run goes on (added EVL-2026-11-29 b) | A live model or a voice that never answers must not hold a release's evaluation (20 runs of 29 scenarios at T2) for ever; typed failures at every boundary (docs/implementing-a-context.md) |
-| EVL-D10 | Judging and calibration run as offline jobs over stored transcripts through the model gateway (Message Batches when EVL-Q4 allows, synchronous otherwise); the review page is a minimal authenticated web page for educators | Judging is not latency-sensitive; educators need a simple blinded form, not a product |
+| EVL-D17 | A scenario's hard assertions are pure functions of a `LogView` (`tests/golden/predicates.py`): the history reading of the behavioural invariants of `001` and `005` computed from the session events of the published language, independently of the aggregate's state; what the log cannot show (consent, the learner gate, telemetry, the vision gate) is answered by the owning context's own checker through the harness's `audit`, and an invariant nobody audits fails (`not_audited`). The runner reads the invariants after every step and the scenario's predicates when the script is done (added EVL-2026-11-29) | The same function means the same thing in a golden failure and a property failure (EVL-D9); a check that cannot run must not pass (constitution X); predicates that describe the whole run would fail every early step |
+| EVL-D18 | T1 replays recorded outputs: a `RecordingModelPort` serves the recording keyed by the SHA-256 of the request (route, model, prompts, schema, effort: everything that changes the answer); in replay mode there is no live model, so a miss is a failed attempt (`recording_missing`) and never a silent live call; a live failure is never recorded. The recordings of a session are files named by their hash and hold only replies to synthetic scenarios (added EVL-2026-11-29) | EVL-P2 S1: nothing else may vary between two runs; a replay that quietly called a model would be a different run |
+| EVL-D20 | The learner's side at every tier is a `ChildSource` (code names until the rename: `ScriptedChild` at T0 and T1, `SimulatedChild` at T2, `VoicedChild` over either at T3) and a counterfactual is a forked session played as a `TutoringHarness` of a derived scenario (the injected line, the base scenario's invariants): one runner, no new service (added EVL-2026-11-29) | Constitution IX: one runner for CI and releases; a failure at one tier is read the same way at another |
+| EVL-D22 | The tutoring harness contract is published through `evaluation.contracts` and checked: the port and its factory form (`TutoringHarness`, `HarnessFactory`, `HarnessOptions`: the recordings store, the record switch, the shuffle seed), `recording_port` (how a session reaches its models at T1), the session types and the closed vocabularies of a scenario. `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names a harness object, a function that returns one, a class, or a factory of options; the execution tests, the conformance suite and the EVL-P2 evidence all take the harness from it (the reference harness when it is not named). The conformance checks (`tests/golden/harness_contract.py`) run on the reference always, on the adapter when it is named, and against deliberately broken harnesses; the reference imports only the contracts (added EVL-2026-11-29 b) | Contexts reach each other only through contracts, and the port sat in `application`, out of `001`'s reach; EVL-P2's evidence needs a seed and recordings, which only a factory can take; a check that nobody has seen fail can pass vacuously (constitution X); the reference written against the contracts alone shows the adapter's author that they suffice |
+| EVL-D23 | An attempt can be bounded in time: `run_attempt(timeout_s=...)` and `Tools.attempt_timeout_s` (none by default: a configuration value for the release job to set). A session that does not come back is a failed attempt `running:timeout`, its session is closed, and the run goes on (added EVL-2026-11-29 b) | A live model or a voice that never answers must not hold a release's evaluation (20 runs of 29 scenarios at T2) for ever; typed failures at every boundary (docs/implementing-a-context.md) |
+| EVL-D10 | Judging and calibration run as offline jobs over stored transcripts through the model gateway (Message Batches when EVL-Q4 allows, synchronous otherwise); the review page is a minimal authenticated web page for reviewers | Judging is not latency-sensitive; reviewers need a simple blinded form, not a product |
 
 ## How the code realises the spec
 
@@ -29,26 +29,26 @@ src/socratic_ai_tutor/evaluation/
 ├── adapters/      # pg_evaluation.py + migrations/0001_evaluation.sql, memory.py, scenario_files.py, persona_files.py, rubric_files.py,
 │                  # recordings_files.py, gateway_model.py (the ModelPort over 009's gateway)
 └── contracts/     # the verdict and the release check, the run report, the capability benchmark ports
-tests/golden/      # scenarios/<family>/<id>.yaml (60), suites/mvp@3.yaml (mvp@2 retired, kept as frozen) and retired/mvp@2/, personas/, rubric/rubric@1.1.yaml, predicates.py, logs.py, reference_tutor.py, conftest.py,
+tests/golden/      # scenarios/<family>/<id>.yaml (60 until T102, then 67), suites/mvp@3.yaml (mvp@2 retired, kept as frozen) and retired/mvp@2/ until T102, then suites/socratic@1.yaml, personas/ (12; adult personas after T104), rubric/rubric@1.1.yaml (rubric@2.0.yaml after T105), predicates.py, logs.py, reference_tutor.py, conftest.py,
                    # test_catalog.py, test_execution.py (against the harness named in SOCRATIC_AI_TUTOR_GOLDEN_HARNESS), harness_under_test.py (which harness),
                    # harness_contract.py + test_harness_contract.py (the conformance checks and the broken harnesses they must fail)
 ```
 
 **The release pipeline**: build → T0, T1 (CI) → T2 and T3 on the candidate digest → judging of T2 transcripts by eligible
-configurations → educator spot review of the run's flagged transcripts → safety signature → pinning of the child-path
+configurations → reviewer spot review of the run's flagged transcripts → safety signature → pinning of the learner-path
 capability validations (EVL-I6) → `IssueVerdict` → signed verdict → `009`'s deploy job (EVL-P1).
 
-**The technical track** (parallel, December–January): capability benchmarks for recognition on Korean children's English
-(the bake-off, `006`) and Nuance Lab's observations (`010` FR-VIS-5),
+**The technical track** (parallel to the build; no dates until the owner sets them): capability benchmarks for speech recognition and synthesis on adult and teenage English speech
+(the bake-off, `006`), the audio platform's transport once it is chosen (`006` VOX-Q17), and Nuance Lab's observations (`010` FR-VIS-5, gated),
 with thresholds fixed first (EVL-Q5); a capability report for the fundraising review (SC-EVL-7).
 
-**The pilot loop**: nightly judging of the day's lessons; weekly educator review batch (FR-EVL-8); the overlap feeds the
+**The pilot loop**: nightly judging of the day's sessions; weekly reviewer review batch (FR-EVL-8); the overlap feeds the
 drift alarm of FR-EVL-7.
 
 ## Technical context
 
 **Language/runtime**: Python 3.12 · **Storage**: PostgreSQL 16, schema `evaluation`; transcripts referenced by session
-id (they stay in `001`'s store) · **Models**: `claude-opus-5-5` for the child simulator and judges (effort high for
+id (they stay in `001`'s store) · **Models**: `claude-opus-5-5` for the learner simulator and judges (effort high for
 judges), through the model gateway; no sampling parameters · **Testing**: pytest, Hypothesis, mutmut (≥ 90 % on
 `evaluation/domain`) · **Constraints**: judges never see build, variant or arm; pilot transcripts redacted
 
@@ -67,8 +67,8 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 
 ## Constitution check
 
-- [x] Redacted transcripts; judges blind; no child data in the repository (I)
-- [x] Context created on the owner's request of 2026-11-27 (II)
+- [x] Redacted transcripts; judges blind; no learner data in the repository; the owner's source passages stay in the private scope (I)
+- [x] Context created on the owner's request of 2026-11-27, redefined on the owner's scope change of 2026-12-03 (II)
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] Models judge and simulate; the gate is a deterministic function (IV)
 - [x] Counterfactual scenarios and the crash matrix test resumption (V)
@@ -76,7 +76,25 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 - [x] Vision is evaluated only as a PoC capability, never in the pilot build (VII); judge prompts hold no identities (VIII); one runner, no new services (IX)
 - [x] Partner claims count only as capability benchmarks of the exact configuration; three levels of evidence, none substituting for another (X)
 
+## As planned (2026-12-03): the redefinition for the Socratic AI Tutor
+
+*What the code wave changes, in order. Each step is spec first and test first, and its own change; the evidence of the invariants is re-run at the steps that touch them. Nothing here is built; the tasks are T101 to T109 in [tasks.md](./tasks.md).*
+
+1. **The mechanical rename** (a later change, not this context's): `child_*` to the learner names (`ChildInput`, `ChildSource`, `ScriptedChild`, `SimulatedChild`, `VoicedChild`, `ChildVoice`, `childPath`), the `educator` source of a score to `reviewer`. The 28 patches of the curated mutants are re-checked afterwards (T109).
+2. **Remove the earlier design from the code and the data** (T101): the Korean EFL personas and the glossed bilingual calibration items (`calibration_items_ko.yaml`, `load_glossed_items`, `GlossedTranscript`), the share of Korean items in the calibration report, the vocabulary of the harness and the scenario decoder that only the word lessons used (`l1`, `english`, `lang`, the nine classifications, the plan of words).
+3. **Scenario format 2, the 67 scenarios and the suite `socratic@1`** (T102): the decoder `domain/scenario.py` with the labels, the covered elements, the inquiry, `[pause Ns]` and the new closed vocabularies; the 55 re-read scenarios as new versions, the twelve new ones written, the five withdrawn files removed, the catalog test (`tests/golden/test_catalog.py`) updated for 67 and for SC-EVL-1; the suite frozen by the content hashes; `mvp@2` and `mvp@3` retired as frozen history.
+4. **The reference harness and the harness contract** (T103): `tests/golden/reference_tutor.py` re-made with the moves of the Socratic tutor, `SessionSpec.inquiry`, the label inputs, the `concealment` and `voice_frames` channels, the new metrics and adverse conditions; the conformance checks; the three EVL-P2 patches re-made; `001`'s adapter (T044) is built against it.
+5. **The adult learner simulator and its personas** (T104): the twelve personas of EVL-D33 as data (a persona card with no language field and a voice profile), the simulator's prompts for the intentions of format 2, the persona selection by scenario; the realism study (T039) needs reviewers.
+6. **The rubric v2.0 and the gate's floors** (T105, T106): `rubric@2.0.yaml`; the criterion range of judge configurations, scores and floors from five to six; the failure-recall condition for criteria 4 and 5 (`EligibilityPolicy.failure_criteria`); the judge's prompt builder and user turn with the inquiry's claims, rubric elements and source passages; the calibration report; the reviewer's three-field view and the review page's fields (T045); `EVL-I4/mu-3` re-made, `EVL-I5/mu-1` to `mu-5` re-checked.
+7. **The voice tier T3** (T107, with `006` T108): the rig that renders synthetic adult voices with their profiles, thinking pauses and interruptions through the gateway, the `voice_frames` channel, GS-ASR-05 and GS-ASR-06.
+8. **The pinned cells** (T108): re-evaluate the nine pinned T0 and T1 cells of EVL-D30 once the neighbours' checkers are redefined (`002`, `005`, `010`), and register each checker as it lands.
+9. **The gate** (T109): mutation testing on `evaluation/domain` and `evaluation/application`, the 28 curated mutants, `python3 tools/check_invariants.py --code --only EVL`, T0 and T1 on every change with `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` set (T091), the figures recorded in "As built and measurements".
+
 ## As built and measurements (newest first)
+
+### 2026-12-03: the redefinition (EVL-2026-12-03 c)
+
+Specification only. No code, test, scenario file or measurement changed. Every figure below was measured on the earlier design (the 60 scenarios, the five-criterion rubric, the Korean personas); the mutation figures cover the domain and the application, whose meaning does not change, and are to be taken again after steps 2 to 6 of "As planned" (T109).
 
 ### 2026-12-03: the group program removed (EVL-2026-12-03 b)
 
@@ -120,12 +138,12 @@ and `tests/golden`.
 
 **Mutation (mutmut, `python3 tools/run_mutmut.py evaluation`)**, the run of 2026-11-29 (10,124 mutants) scored application 97.3 % and domain 98.9 %, targets 80 % and 90 % met. A run of 2026-12-03 that included the group modules (93.3 % and 95.6 %) is void: those modules are removed (EVL-2026-12-03 b) and the run is to be repeated over what remains.
 
-**Defects and gaps found and amended** (spec.md, History, EVL-2026-11-29 b): the harness port was out of `001`'s reach (EVL-D22); the educators' review lacked
-the marks `008` reads (EVL-D21, EVL-Q10); SC-EVL-1 was not met by the catalog (VOX-I3, LEAK at T3; suite `mvp@2`); a lesson that never comes back held a
+**Defects and gaps found and amended** (spec.md, History, EVL-2026-11-29 b): the harness port was out of `001`'s reach (EVL-D22); the reviewers' review lacked
+the marks `008` reads (EVL-D21, EVL-Q10); SC-EVL-1 was not met by the catalog (VOX-I3, LEAK at T3; suite `mvp@2`); a session that never comes back held a
 run for ever (EVL-D23); the proof's S1 of EVL-I5 said three fields; the adapter was to live in the wrong context (T044).
 
 **Not built, and why**: `001`'s harness adapter (T044: `001`'s turn graph is being wired; its part B writes `src/socratic_ai_tutor/tutoring/adapters/golden_harness.py`
-against the contract); the review page (T045); the voice rig and Korean-accented voices (T046); `009`'s release workflow reading the signed verdict (T047:
+against the contract); the review page (T045); the voice rig and synthetic adult voices (T046, T107); `009`'s release workflow reading the signed verdict (T047:
 the owner's answer to EVL-Q9); the judge of the `judge.<metric>` sub-scores (T048, EVL-Q6); the educators' sessions, the realism study, the rubric ratification
 and the fundraising report (T039, T090, T043); Message Batches for judging (EVL-Q4: the synchronous gateway call is the fallback).
 

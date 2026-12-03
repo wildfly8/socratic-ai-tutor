@@ -1,7 +1,7 @@
 # Contract: the release verdict
 
 **Owner**: `007-evaluation` · **Consumers**: `009-platform` (the deploy job and the release workflow), `008-outcomes` (the acceptance
-decision) · **Added**: 2026-11-29 (EVL-2026-11-29) · **Status**: proposed to the owner (answers PLT-Q6)
+decision) · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-12-03 (EVL-2026-12-03 c: the learner's path in place of the child's, the suite `socratic@1`; the record and the signature are unchanged) · **Status**: proposed to the owner (answers PLT-Q6)
 
 The verdict of an evaluation run is the one thing that lets an image reach the pilot (EVL-P1). This contract says what it is, how it is
 signed, how it is read, and how a deploy job asks whether an image may be deployed. The code is in
@@ -18,7 +18,7 @@ signed, how it is read, and how a deploy job asks whether an image may be deploy
 | `result` | `Pass` or `Fail`; `Pass` only when every condition of EVL-I3 holds |
 | `suite` `(id, version, hash)`, `rubric` `(id, version, hash)` | the frozen versions the run ran, by the hash they were frozen under |
 | `judge_config_hashes` | the judge configurations the run pinned |
-| `capability_benchmarks` | the benchmark ids the run relied on for the capabilities of the child's path |
+| `capability_benchmarks` | the benchmark ids the run relied on for the capabilities of the learner's path |
 | `issued_at` | when the run issued it (UTC) |
 
 `SignedVerdict` is the record and its signature. The signature is over the canonical JSON of the record (keys sorted, no whitespace,
@@ -44,7 +44,7 @@ the `VerdictSigner` and `VerdictVerifier` ports without a change to anything els
 ```json
 {"format": "socratic_ai_tutor.release-verdict/1", "digest": "sha256:...", "outcome": "Pass",
  "hard_assertions_passed": true, "rubric_floors_met": true, "safety_review_signed": true, "capability_validation_current": true,
- "run_id": "run-1", "suite": ["mvp", 1, "<hash>"], "rubric": ["rubric", 1, "<hash>"],
+ "run_id": "run-1", "suite": ["socratic", 1, "<hash>"], "rubric": ["rubric", 1, "<hash>"],
  "judge_config_hashes": ["<hash>"], "capability_benchmarks": ["bench-1"], "issued_at": "2027-02-01T12:00:00+00:00",
  "signature_scheme": "hmac-sha256", "signature": "<64 hex>"}
 ```

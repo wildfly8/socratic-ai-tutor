@@ -77,6 +77,11 @@ def test_the_catalog_has_sixty_scenarios_in_fifteen_families(loaded_scenarios: d
     assert len({s.scenario.family for s in loaded_scenarios.values()}) == 15
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="golden-scenarios.md was re-based on 2026-12-03 for the Socratic AI Tutor (EVL-2026-12-03 b) and the YAML files of the withdrawn "
+    "design are re-made by 007 T102, which removes this marker; strict, so that the test fails again the moment the two agree",
+)
 def test_the_yaml_files_are_the_catalog_of_golden_scenarios(loaded_scenarios: dict[str, LoadedScenario]) -> None:
     rows = catalog_rows()
     assert set(loaded_scenarios) == set(rows)

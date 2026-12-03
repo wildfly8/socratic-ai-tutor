@@ -1,6 +1,6 @@
 # Plan: Vision (gated)
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (VIS-2026-12-03: REMOVED the room mentions; before: VIS-2026-12-02: the golden partner)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 b (VIS-2026-12-03 b: re-read for the Socratic AI Tutor; before: VIS-2026-12-03: REMOVED the room mentions; VIS-2026-12-02: the golden partner)
 
 ## Decisions in force
 
@@ -8,15 +8,15 @@ Domain decisions VIS-D1 to VIS-D6 and VIS-D9 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
-| VIS-D7 | The PoC harness is a batch runner (`python -m socratic_ai_tutor.vision.poc`) over a manifest of consented recordings stored in Korea outside the repository; it calls the partner through `vision.adapters.nuance` under a processor entry (FAM-P2) and writes only metrics to `007`'s capability benchmarks | The technical track needs evidence, not a product path; no frame or label of a child is kept |
+| VIS-D7 | The PoC harness is a batch runner (`python -m socratic_ai_tutor.vision.poc`) over a manifest of consented recordings (adult actors, or adult volunteers with their own research consent, first) stored outside the repository in a place and a region the owner names (VIS-Q2, amended VIS-2026-12-03 b); it calls the partner through `vision.adapters.nuance` under a processor entry (FAM-P2) and writes only metrics to `007`'s capability benchmarks | The technical track needs evidence, not a product path; no frame or label of a person is kept |
 | VIS-D8 | When the gate opens, vision runs as a route of the voice gateway process (`006`), with its own `VisionSession` per connection; no new service | One real-time process, one place for frames (constitution IX) |
-| VIS-D11 | A partner call takes its permit from the gate, for the length of that call: `GateReader` has `read()`, the view of a batch (a transaction of the gate's own that ends at once, no lock left), and `permit()`, a block in which the gate's transaction stays open and holds the child's gate row shared; the token of a batch is not kept, because a `GateToken` is bound to its transaction and permits nothing once it has ended (FAM-P1 S2). `ProcessorGuard.call(token, VISION, send)` runs in the block, so a revocation, which takes the row exclusively, is ordered after the call (at most two seconds: the frame's own life bounds it) and the call that follows says no. Obtaining the permit is inside the frame's two seconds, and a call that cannot obtain one sends nothing and closes the camera | `004` T043 asked `read()` to return the view and the token together, which hands the adapter a token whose transaction is over; holding the share lock from one batch to the next would keep every `FOR UPDATE` writer of the gate (the lesson's close, an unsafe response) waiting for the camera; a check followed by a send outside the transaction leaves a frame in flight after the revocation. The other adapters of the vision context take the token as the contract says |
+| VIS-D11 | A partner call takes its permit from the gate, for the length of that call: `GateReader` has `read()`, the view of a batch (a transaction of the gate's own that ends at once, no lock left), and `permit()`, a block in which the gate's transaction stays open and holds the learner's gate row shared; the token of a batch is not kept, because a `GateToken` is bound to its transaction and permits nothing once it has ended (FAM-P1 S2). `ProcessorGuard.call(token, VISION, send)` runs in the block, so a revocation, which takes the row exclusively, is ordered after the call (at most two seconds: the frame's own life bounds it) and the call that follows says no. Obtaining the permit is inside the frame's two seconds, and a call that cannot obtain one sends nothing and closes the camera | `004` T043 asked `read()` to return the view and the token together, which hands the adapter a token whose transaction is over; holding the share lock from one batch to the next would keep every `FOR UPDATE` writer of the gate (the session's close, an unsafe response) waiting for the camera; a check followed by a send outside the transaction leaves a frame in flight after the revocation. The other adapters of the vision context take the token as the contract says |
 | VIS-D10 | The PoC harness's metrics are pure functions whose definitions are written once (the docstring of `application/poc.py`) and frozen with their parameters in the capability benchmark: per behaviour, precision (true positives over predictions) and recall (labelled intervals found over intervals), where a prediction is a true positive if it falls in a labelled interval of the same behaviour and word in the same recording widened by a tolerance; calibration in equal bins with the expected calibration error; nearest-rank latency percentiles over the frames the partner answered, and a separate summary for the frames it failed on; a share without a denominator is `None`. `tolerance_s` and the number of bins have no defaults. The runner takes recordings from a `RecordingSource` port, offers each frame once and never again, and stops when the consent does not permit the partner; the command line of VIS-D7 is not built | A benchmark is as good as its definitions: written once, tested on invented data, carried with the result (EVL-I6); a measurement taken under a consent that does not permit the partner is not evidence, and only the owner may share a recording with a partner (AGENTS.md) |
 
 ## How the code realises the spec
 
 ```text
-src/socratic_ai_tutor/vision/                 # the technical PoC core; no route in the pilot build, nothing imports it (VIS-D1)
+src/socratic_ai_tutor/vision/                 # the technical PoC core; no route in any build, nothing imports it (VIS-D1)
 ├── domain/observation.py              # ObservationKind (closed enumeration), Provenance, Observation, translate (VIS-I1)
 ├── domain/session.py                  # VisionSession: the capture guard, the frame buffer, publish; effects (VIS-I1, VIS-I2, VIS-P1)
 ├── application/ports.py               # PartnerPort, GateReader (read, permit), CameraPort, typed failures; 004's types are family.contracts
@@ -43,23 +43,39 @@ tutoring service except as counts
 |---|---|---|---|---|---|
 | VIS-I1 | `observation.py` `translate`, `session.py` `publish` | partner payloads of every shape, against a reference translation | `mu-1`…`mu-3` | recorded response shapes through the adapter and the route; import scan | — |
 | VIS-I2 | `session.py` `expire`, buffer, `process`; `route.py` pixel store and call bound | buffers with random ages, partner outages | `mu-1`…`mu-4` | canary frames in process (files, logs, output, route state); outages; container audit later | — |
-| VIS-P1 | `session.py` guard and events; `route.py` `tick`, `on_event` | gate, consent, epochs, camera, batches, one failing conjunct at a time | `mu-1`…`mu-7` | revocation, scope, gate and fence racing frames through the route; PostgreSQL and the client camera test later | SHOULD (stream mode) |
+| VIS-P1 | `session.py` guard and events; `route.py` `tick`, `on_event` | gate, consent, epochs, camera, batches, one failing conjunct at a time | `mu-1`…`mu-10` | revocation, scope, gate and fence racing frames through the route; PostgreSQL with `004`'s real gate (T022b, done); the client camera test later (T041) | SHOULD (stream mode) |
 
 ## Constitution check
 
-- [x] Child images never stored; a separate `vision` scope off by default; frames only to a disclosed processor (I)
+- [x] A learner's images never stored; a separate `vision` scope off by default (an adult's own, a minor's guardian's); frames only to a disclosed processor (I)
 - [x] Context created on the owner's request of 2026-11-27 ("improve ALL your SpecKit artifacts"), approved by the owner
-  the same day, inside its boundary (II)
-- [x] Every invariant has its proof and evidence plan before any code touches a child's camera (III)
+  the same day, inside its boundary; re-read on the owner's instructions of 2026-12-03 (II)
+- [x] Every invariant has its proof and evidence plan before any code touches a learner's camera (III)
 - [x] The partner behind an anti-corruption layer with an alternative benchmarked; cues cannot decide moves (IV)
 - [x] Nothing persisted; a restart is Init (V)
 - [x] Capability benchmarks (PoC evaluation) and GS-VIS scenarios (VI)
 - [x] The gate is closed; camera input enters only after `008`'s experiment (VII)
 - [x] Observations reach telemetry only as counts (VIII)
 - [x] No new service; a route of the voice gateway when admitted (IX)
-- [x] Observations are evidence with a confidence, never interpretations or facts about the child (X)
+- [x] Observations are evidence with a confidence, never interpretations or facts about the learner (X)
+
+## As planned: the redefinition (2026-12-03 b)
+
+No code, test, fixture or mutant patch changes with this amendment (specs only), and the gate stays closed. What the code changes, in what order,
+spec first and with the gate green:
+
+| Area | Today | Becomes | Task |
+|---|---|---|---|
+| Names | `ChildGate`, `child_id`, `lesson_epoch`; docstrings about the child and the guardian | `learner_*` and "session epoch", with the mechanical rename (`004`'s gate, `001`'s epoch); no behaviour changes | T060 |
+| Label set of `object_shown` | `word_list: frozenset[str]` in `domain/observation.py`, `domain/session.py`, `application/route.py` and `application/poc.py`; the test "an object is shown only if it is a word of the lesson" | `labels`: the closed list the session is given, empty until the owner answers VIS-Q5; an empty list drops every object detection and makes no object cue; the test is renamed and an empty-list case added | T061 |
+| Evidence of VIS-I1, VIS-I2, VIS-P1 | written for a child and a guardian | re-read for adult learners: an adult's own consent with the gate closed captures nothing; consent withdrawn by the learner or by a minor's guardian stops the next batch; synthetic data only | T062 |
+| Curated mutants | patches against today's lines (3, 4 and 10 of them) | those that the rename or the label set stops applying are re-made with `tools/make_mutant.py`; the counts stay | T063 |
+| PoC recordings | `RecordingSource`'s docstring: "adult actors first; children only with guardians' research consent" | adult actors or adult volunteers with their own research consent first, a minor's only with the guardian's consent and the owner's word; the place and region are the owner's (VIS-Q2); nothing is run | T064 |
+| Gate tripwire | `VOICE_CODE_TOKENS` scan `voice` and `web/` for a camera, a screen or an automatic subscription | unchanged; re-read if the redesigned talk screen (`006`) adds a module; amending it needs the owner's word | T065 |
 
 ## As built and measurements (newest first)
+
+- **2026-12-03 b** (VIS-2026-12-03 b), re-read for adult learners: no code changed. Run on 2026-12-03 b: `tests/{unit,property,integration,contract}/vision`, **572 passed in 20 seconds** (559 on 2026-11-29; the real-gate tests ran on PostgreSQL 16); the gate's `ruff` step reports no finding under `src/socratic_ai_tutor/vision` or its test trees. Nothing else was re-run, so the curated-mutant results and the mutation scores below stand as measured on 2026-11-29 and 2026-12-03, and the code still names `ChildGate`, `child_id`, `lesson_epoch` and `word_list`.
 
 - **2026-12-03** (VIS-2026-12-02), convergence T051 to T053: `tests/unit/vision/test_gate_closed.py` scans `voice` and `web/` for a camera and has the test that no module outside `vision` imports it. `tests/golden/vision_partner.py`: the checkers
   `vis_i1`, `vis_i2`, `vis_p1` over `VisionRoute` (a thread of their own when called from the harness's running loop), the log tap and

@@ -1,144 +1,225 @@
 # Plan: Tutoring
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (TUT-2026-11-29: part A finished and measured; before: TUT-2026-11-28 b, the domain built)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (TUT-2026-12-03 c: the turn graph is a LangGraph `StateGraph`, TUT-D39, "As planned" amended; before: TUT-2026-12-03 b, the plan for the redefinition as the Socratic inquiry session; nothing is built by either; before: TUT-2026-11-30, part B of the withdrawn design built)
 
-The plan of a bounded context is amended, not replaced: a change adds a dated entry to "As built and measurements" and
-updates "Decisions in force".
+The plan of a bounded context is amended, not replaced: a change adds a dated entry to "As built and measurements" and updates "Decisions in force". The redefinition of 2026-12-03 b changes the code in ways
+that are not built yet, so it adds an "As planned" section (what the code changes, in what order) and a first "As built" entry that says plainly that nothing was built; the entries of the withdrawn design
+below it are history.
 
 ## Decisions in force
 
-The domain decisions TUT-D1 to TUT-D11 are in [spec.md](./spec.md); research and alternatives in [research.md](./research.md).
+The domain decisions TUT-D1 to TUT-D11 and TUT-D18 to TUT-D39 are in [spec.md](./spec.md); research and alternatives in [research.md](./research.md).
 
 | Label | Decision | Why |
 |---|---|---|
-| TUT-D12 | **Amended TUT-2026-11-30: no framework.** The turn graph of [contracts/turn-graph.md](./contracts/turn-graph.md) is run by `application/runner.py` (`TurnRunner`): the same nodes, a checkpoint (`TurnState`, JSON) written after every node and read back after a restart, one runner per connection, the child's turn handed in by `submit`. Written as: one thread per session, `PostgresSaver` on `tutoring_cp`, durability `sync`, the child's turn the resume value of an `interrupt()` in the `ingest` node (LangGraph) | The checkpoint package of LangGraph (`langgraph-checkpoint-postgres`) is LGPL, which Dependency Rule 4 excludes; the library's value here was the checkpointed turn-taking, which is a hundred lines of nodes and a JSON object once the ids are derived from the input (TUT-D3). Whether the owner approves the library anyway is TUT-Q9; the graph's contract does not change either way |
-| TUT-D13 | Repository = decide-in-transaction: load the stream at its version, `decide`, append with an expected-version check and the unique `(session_id, cmd_id)`, write the outbox rows, all in one transaction (with the child gate's share lock, FAM-P1) | A1 and A2 of the proofs; outbox atomicity (LRN-P1, SAF-P1) |
-| TUT-D14 | Checkpoints are an operational cache: a job (`delete_closed_checkpoints`) deletes a session's checkpoint 24 hours after `SessionClosed`; deletion of a child's data purges the `tutoring` schema, which holds them (amended TUT-2026-11-30: `tutoring.checkpoints`, not a schema `tutoring_cp`) | Checkpoints hold drafts and redacted fragments the store does not keep; minimization (constitution I) |
-| TUT-D15 | Model routing through `platform.model_gateway`: realization `claude-opus-5-5`, `output_config.effort` `low`, structured output `{text}`, the session's stable prefix (persona, rules, frozen plan assets) prompt-cached, server-side refusal fallbacks on, then the domain fallback; understanding and its classifiers `claude-haiku-5-5` with thinking disabled and structured output, prompted for English and Korean input; no sampling parameters (not supported by current models); the inference geography and processor of `009-platform` PLT-D11 (US-pinned on the Claude API with zero data retention by default, disclosed to Korean guardians as a transfer abroad, FAM-P2); no message threads on child-data routes | The default model of the constitution, at the effort level that fits a two-sentence turn; the cheaper model only where a classifier sits in the latency path; the bake-off of TUT-Q2 decides whether Opus keeps the realization |
+| TUT-D12 | **Restored TUT-2026-12-03 c by TUT-D39: LangGraph.** The turn graph of [contracts/turn-graph.md](./contracts/turn-graph.md) is a LangGraph `StateGraph` in `application/graph.py`: one thread per session (`thread_id` = session id), the PostgreSQL checkpointer (`langgraph-checkpoint-postgres`) in schema `tutoring_cp`, durability `sync`, the learner's turn the resume value of an `interrupt()` in the `ingest` node. *Withdrawn*: the amendment of TUT-2026-11-30 (no framework: `application/runner.py`'s `TurnRunner` with its own checkpoint table), made while the LGPL-3.0 licence of `psycopg` was excluded by Dependency Rule 4 | The owner approved the library on 2026-12-03 ("I want LangGraph"; TUT-Q9 answered), accepting the LGPL-3.0 of the checkpointer's dependency `psycopg` for a server-side service that is not distributed (any distribution of the software needs legal review first). The semantics of the runner (a checkpoint after every node with the attempt counter, fencing by epoch, held utterances, the silence timer, the attempt loop, commit before speak) are the graph's contract, and the event store stays the single source of truth |
+| TUT-D13 | Repository = decide-in-transaction: load the stream at its version, `decide`, append with an expected-version check and the unique command id, write the outbox rows, all in one transaction (with the learner gate's share lock, FAM-P1) | A1 and A2 of the proofs; outbox atomicity (LRN-P1, SAF-P1) |
+| TUT-D14 | Checkpoints are an operational cache and a resume accelerator, in the checkpointer's own schema `tutoring_cp`: a job (`delete_closed_checkpoints`) deletes a session's thread (`delete_thread`) 24 hours after `SessionClosed`; deletion of a learner's data purges both schemas, `tutoring` and `tutoring_cp` (amended TUT-2026-12-03 c by TUT-D39: the table `tutoring.checkpoints` of TUT-2026-11-30 is withdrawn) | Checkpoints hold drafts and redacted fragments the store does not keep; minimization (constitution I) |
+| TUT-D15 | Model routing through `platform.model_gateway`: realization `claude-opus-5-5`, `output_config.effort` `low`, structured output `{text}`, the session's stable prefix (persona, rules, the plan's approved assets) prompt-cached, server-side refusal fallbacks on, then the domain fallback; the classifier of a contribution `claude-haiku-5-5` with thinking disabled and structured output, prompted for English input and the labels of data-model §1; no sampling parameters (not supported by current models); the processors and the inference geography of `009-platform` (configuration per route, the build offering `us` only: PLT-D33; residency per jurisdiction is the owner's: PLT-Q16), disclosed to the learner or the guardian (FAM-P2); no message threads on learner-data routes (amended TUT-2026-12-03 b: English only, the labels of the inquiry session) | The default model of the constitution, at the effort level that fits a short spoken turn; the cheaper model only where a classifier sits in the latency path; the bake-off of TUT-Q2 decides whether Opus keeps the realization |
 | TUT-D16 | `guard_in` runs in parallel with `understand`; the output guard runs on the whole draft before the commit | Hides the input guard's latency; TUT-P1 at utterance granularity |
-| TUT-D17 | An inactivity job pauses a lesson after two silent prompts (FR-TUT-11) and ends a paused lesson after 7 days (`Abandoned`) | FR-TUT-10, FR-TUT-11; lessons do not stay open forever |
+| TUT-D17 | An inactivity job pauses a session after two silent prompts (FR-TUT-11) and ends a paused session after 7 days (`Abandoned`) | FR-TUT-10, FR-TUT-11; sessions do not stay open forever |
 
-## How the code realises the spec
+## How the code realises the spec (as planned)
 
 ```text
 src/socratic_ai_tutor/tutoring/
-├── domain/                  # pure; imports only the standard library and socratic_ai_tutor.shared (built, TUT-2026-11-28 b)
-│   ├── values.py            # enumerations (wire words), Phase, ObjectiveId, VerdictRef, the frustration weights
-│   ├── plan.py              # SessionPlan, Step, Word, PlanParams, Fallback, WF1–WF5, hidden_objectives, required_fallbacks
+├── domain/                  # pure; imports only the standard library and socratic_ai_tutor.shared (re-read in the code wave)
+│   ├── values.py            # Label, Band, Reading, Grade, Evidence, Outcome, MoveType, StepKind (Frame, Guide, Summarise), Phase, the weights, LADDER = 4, STATES_FROM = 3
+│   ├── plan.py              # SessionPlan, Step, Claim, Element, Misconception, HeldOut, PlanParams, Fallback, WF1–WF5, hidden terms, required_fallbacks
 │   ├── commands.py, events.py  # the six commands and the seven events (every event carries its command's id and time)
 │   ├── state.py             # LessonSession, Question, Prompt, Response
-│   ├── session.py           # decide, evolve, rehydrate
+│   ├── session.py           # decide (the reading, the evidence), evolve, rehydrate
 │   ├── envelope.py          # envelope(), reaction() (rules 7 to 8d), allowed(), forbidden(), the policy, fallback_for()
 │   ├── resume.py            # resume(s), next_step(s)
-├── application/             # built, TUT-2026-11-30 (part B); no vendor, no framework; synchronous except `LessonService.start` (TUT-D27)
-│   ├── ids.py               # deterministic command ids (TUT-D3): start, response, move, resume, pause, end, the silence's utterance
-│   ├── stop_floor.py        # the bilingual stop-phrase floor (TUT-D20)
-│   ├── phonetics.py, matching.py   # child-tolerant sound keys and the matcher with the evidence grade (TUT-D7, TUT-D18)
-│   ├── understanding.py     # the stop floor, then the matcher, then the classifier (`Classifier`, `ModelClassifier`); a failure leaves `OffTopic`
-│   ├── realization.py       # move intents, the request (cached prefix, volatile turn), the draft checks, `ModelRealizer` (TUT-D9, TUT-D15, TUT-D19)
+├── application/             # no vendor SDK; LangGraph only in `graph.py`, `nodes.py`, `turn_state.py` and `parallel.py` (import contracts); synchronous except `LessonService.start` (TUT-D27)
+│   ├── ids.py               # deterministic command ids (TUT-D3)
+│   ├── stop_floor.py        # the English stop-phrase floor (TUT-D20)
+│   ├── understanding.py     # the stop floor, then the classifier (`Classifier`, `ModelClassifier`) for the label; the band; the low-band rule (FR-TUT-4)
+│   ├── realization.py       # move intents, the request (cached prefix, volatile turn), the draft checks, `ModelRealizer` (TUT-D9, TUT-D15)
 │   ├── learner_context.py   # `LearnerContext`, constructible only from the session's scope (PLT-P2 S4)
-│   ├── ports.py, stored.py  # the storage ports (`SessionStore`, `StoreTx`, `CheckpointStore`, `SessionIndex`), speech, acknowledgement, permits
+│   ├── ports.py, stored.py  # the storage ports (`SessionStore`, `StoreTx`, `SessionIndex`; the checkpointer is LangGraph's `BaseCheckpointSaver`), speech, acknowledgement, permits, `LearnerProfiles`, `InquirySource`
 │   ├── speakable.py         # `SpeakableUtterance`: constructible only from an event read back from the store (TUT-P1 S-P1.1)
 │   ├── committer.py         # `SessionCommitter`: decide in the transaction, adopt, outbox, the gate's co-transactions (TUT-D13, FAM-D3)
-│   ├── assembler.py         # `LessonAssembler`: course (003), due reviews (002), held-out (008) → the domain's `SessionPlan`
-│   ├── service.py           # `LessonService`: start (with the child gate), attach (the epoch), pause, end
-│   ├── checkpoint.py        # `TurnState`: the execution cursor, a cache (TUT-D2)
-│   ├── parallel.py          # the pair `guard_in` and `understand` in any order (sequential, shuffled, threaded; TUT-D16)
-│   ├── runner.py            # `TurnRunner`: the nodes, the attempts, the fallback, the silence timer, the held utterances, the fencing
-│   └── inactivity.py        # the inactivity and abandonment job, the retention of checkpoints (TUT-D14, TUT-D17)
+│   ├── assembler.py         # `LessonAssembler`: the next inquiry (003), due reviews (002), held-out claims (008), the audience (004) → the domain's `SessionPlan`
+│   ├── service.py           # `LessonService`: start (with the learner gate), attach (the epoch), pause, end
+│   ├── turn_state.py        # `TurnState`: the graph's state schema, the checkpointed fields (a resume accelerator, TUT-D2, TUT-D39)
+│   ├── graph.py             # `build_turn_graph`: the LangGraph `StateGraph` (nodes, edges, the `interrupt()` in `ingest`), compiled with the checkpointer, durability `sync` (TUT-D39)
+│   ├── nodes.py             # the nodes: thin glue over the domain, the committer, the realizer, the guards and speech; the attempt loop (`count_attempt`, `call_model`), the fencing check, commit before speak
+│   ├── parallel.py          # the pair `guard_in` and `understand` as two branches with an order-independent join, and the shuffle hook of EVL-P2 (TUT-D16)
+│   ├── turn_driver.py       # `TurnDriver`: what is not a node: the held utterances, the silence and budget timers, the entry on a connection, feeding the graph, re-arming the timers from the store after a restart
+│   └── inactivity.py        # the inactivity and abandonment job, the retention of checkpoints by `delete_thread` (TUT-D14, TUT-D17)
 ├── adapters/
-│   ├── migrations/0001_tutoring.sql   # `events` (append-only), `session_index`, `checkpoints`, `outbox`; forced row-level security
-│   ├── pg_event_store.py    # `PgSessionStore`, `PgSessionIndex`, `PgCheckpoints`, `PgOutbox` over the family context's database object
-│   ├── memory.py            # the in-memory reference of the same ports (what the unit and mutation runs use)
+│   ├── migrations/          # `events` (append-only), `session_index`, `outbox`; forced row-level security (no DDL change is expected for version 2); the schema `tutoring_cp` is the platform migrator's (T163)
+│   ├── pg_event_store.py    # `PgSessionStore`, `PgSessionIndex`, `PgOutbox` over the family context's database object
+│   ├── checkpointer.py      # `make_checkpointer`: LangGraph's `PostgresSaver` over a psycopg connection in the learner's scope, schema `tutoring_cp`; `delete_thread` for retention
+│   ├── memory.py            # the in-memory reference of the same ports, with LangGraph's `InMemorySaver` (what the unit and mutation runs use)
+│   ├── purge.py             # `TutoringPurgeTarget` (T097)
 │   └── golden_harness.py    # the `TutoringHarness` of the golden scenarios (`make_harness`; specs/007-evaluation contracts/tutoring-harness.md)
 ├── testing/                 # not an adapter (the family scan reads `adapters/`): fakes of the neighbours, scripted and stand-in models, `TutoringWorld`
-└── contracts/               # published: events.py (built: the codec, the upcaster, the outbox topics; session-events.md), ports (ports.md)
+└── contracts/               # published: events.py (the version 2 codec; session-events.md), ports (ports.md)
 ```
 
-The tests are laid out by kind: `tests/unit/tutoring/` (one module per concern), `tests/property/tutoring/` (`factories.py`,
-`oracles.py` written from the spec's text, `strategies.py`, `machine.py`, one module per invariant, the differential test
-against `formal/tutoring/lesson_model.py`, the domain's share of the process invariants), `tests/integration/tutoring/` (an
-in-memory event store with the repository's guarantees, `IT-TUT-RH`, the seed plans) and `tests/mutants/TUT-*/` (the curated
-mutants as patches).
+The tests are laid out by kind: `tests/unit/tutoring/` (one module per concern), `tests/property/tutoring/` (`factories.py`, `oracles.py` written from the spec's text, `strategies.py`, `machine.py`, one module per
+invariant, the domain's share of the process invariants), `tests/integration/tutoring/` (an in-memory event store with the repository's guarantees, `IT-TUT-RH`, the seed inquiries) and `tests/mutants/TUT-*/` (the
+curated mutants as patches). The differential test against `formal/tutoring/lesson_model.py` is withdrawn with that model until it is re-derived (T155).
 
-**A turn** (details and ids in [contracts/turn-graph.md](./contracts/turn-graph.md)): `006-voice` delivers a final
-transcript with its `utteranceId` → `ingest` (the interrupt's resume value) → `guard_in` ∥ `understand` →
-`commit_response` (`RecordResponse`) → `decide_move` (envelope and policy on the rehydrated state) → `realize` →
-`guard_out` (≤ 2 attempts, then the fallback) → `commit_move` (`CommitMove`) → `speak` (`SpeakableUtterance` to `006`)
-→ next move or back to `ingest`. Moves that need no answer (`Narrate`, `Confirm` followed by the next step) chain without
+**A turn** (details and ids in [contracts/turn-graph.md](./contracts/turn-graph.md); each arrow is a node boundary of the graph with a checkpoint): `006-voice` delivers a final transcript with its `utteranceId` → `ingest` → `guard_in` ∥ `understand` (the label and the band) →
+`commit_response` (`RecordResponse`: the aggregate reads the words against the rubric) → `decide_move` (envelope and policy on the rehydrated state) → `realize` → `guard_out` (≤ 2 attempts, then the fallback) →
+`commit_move` (`CommitMove`) → `speak` (`SpeakableUtterance` to `006`) → next move or back to `ingest`. Moves that need no answer (`Frame`, `Summarise`, an `Acknowledge` that goes on to the next step) chain without
 waiting.
 
-**Start and resume.** `service.start` runs the assembler, then the co-transaction of FAM-D3 (gate and `SessionStarted`),
-then starts the thread. A reconnection from `006` (a new `connectionId`) calls `service.resume`, which commits
-`ResumeSession` (epoch + 1, the old connection fenced) and runs the graph from its checkpoint; `ReEngage` comes first.
+**Start and resume.** `service.start` runs the assembler, then the co-transaction of FAM-D3 (gate and `SessionStarted`), then starts the thread. A reconnection from `006` (a new `connectionId`) calls
+`service.resume`, which commits `ResumeSession` (epoch + 1, the old connection fenced) and runs the graph from its checkpoint when the checkpoint is usable, else from the store (the graph's `entry` node); `ReEngage` comes first.
 
-**Data.** Schema `tutoring` as in [data-model.md](./data-model.md) §10; schema `tutoring_cp` owned by `PostgresSaver`.
-The application role has `INSERT` and `SELECT` on `tutoring.events` and no `UPDATE` or `DELETE` (A1); deletion of a
-child's data runs as the owner role (`004-family` FAM-P1).
+**Data.** Schema `tutoring` as in [data-model.md](./data-model.md) §10; schema `tutoring_cp` is the checkpointer's (its tables are created by the platform's migrator, never by the library at run time: T163). The application role has `INSERT` and `SELECT` on `tutoring.events` and no `UPDATE` or `DELETE` (A1); deletion of a learner's data runs as the
+purge role (`004-family` FAM-P1).
+
+## As planned (TUT-2026-12-03 b): what the code changes, in what order
+
+Nothing below is built. The repository holds the code of the withdrawn design (the "As built" entries at the end); the code wave re-reads it against [data-model.md](./data-model.md) and
+[invariants.md](./invariants.md), tests first, in the order below. Sizes are those of [tasks.md](./tasks.md), Phase 9.
+
+### What each module becomes
+
+| Module | Fate | What changes |
+|---|---|---|
+| `domain/values.py` | re-read | `Label`, `Band`, `Reading`, `Grade`, `Evidence`, `Outcome`, the new `MoveType`, `StepKind` (`Frame`, `Guide`, `Summarise`), `Phase` with `AwaitAnswer`, `Audience`, the weights (`Uncertain` 1, `Silence` 1, `Frustrated` 3), the ladder constants |
+| `domain/plan.py` | re-read | `Claim`, `Element`, `Misconception`, `HeldOut`, the plan's `audience`, `jurisdiction` and `sources`; `PlanParams` gains `follow_ups` and loses `l1_support` and `hint_levels`; WF1 to WF5 as in data-model §2 (an empty rubric refused; concealed forms disjoint; the required fallbacks by step kind, a `Scaffold` for each level, a generic `Probe` and a `Probe` and a `Challenge` for each misconception); the static hidden terms along the plan; `Word`, the leak-spec mapping and `L1Lines` are removed |
+| `domain/commands.py`, `events.py`, `state.py` | re-read | `RecordResponse(pid, text, label, band, meta)`; the events' fields of [session-events.md](./contracts/session-events.md); `Question` gains `claim`, `ladder`, `follow`; the state gains `released` and `articulated` in place of `introduced` and `learned` |
+| `domain/session.py` | re-read | `decide` computes `found`, `misconception`, `reading` and `grade` from the words (data-model §5a) and the evidence of a resolution (§5b); `evolve` as §7; a log `decide` could not have written still raises `ValueError` |
+| `domain/envelope.py` | re-read | rules 1 to 8d with `nudge`, `ladder`, `followups`; `forbidden` over unreleased claims and held-out terms; `fallback_for` keyed by step, scaffold level and misconception; the reasons of TUT-D26 |
+| `domain/resume.py` | re-read | the five items over the new state |
+| `contracts/events.py` | re-written | the version 2 codec and plan codec; `@v1` is `Undecodable("unknown_type")`; no upcaster |
+| `application/ids.py`, `speakable.py` | kept | no change of substance (names); the id of a move derives from the last command of the log (S-P2.6) |
+| `application/parallel.py`, `inactivity.py` | re-read | the pair `guard_in` and `understand` as two parallel branches of the graph with an order-independent join and the shuffle hook; the retention job deletes a thread of the checkpointer |
+| `application/stop_floor.py` | re-read | an English phrase list, configuration approved by the owner or a delegate (TUT-Q16) |
+| `application/understanding.py` | re-read | the label from the stop floor then the classifier (English; the labels of data-model §1); the band from how the contribution arrived (the recognizer's confidence for speech, `High` for a typed message unless pasted, a Stop control as the label `Stop`); the low-band rule of FR-TUT-4; a failure leaves `OffTopic` |
+| `application/phonetics.py`, `matching.py` | **removed** | the phonetic matcher of children's mispronunciations and its tolerance bands are replaced by the shared term matcher (`003`), which the domain calls |
+| `application/realization.py` | re-written | intents for `Frame`, `Ask`, `Probe`, `Challenge`, `Scaffold`, `Explain` (with its check-in), `Acknowledge` (credit, tentative credit, plain), `Summarise`, `Redirect`, `ReEngage`; the request with its cached prefix; the draft checks; no approved first-language line |
+| `application/learner_context.py`, `ports.py`, `stored.py` | re-read | the display name and the audience; `LearnerGate`, `InquirySource`, `LearnerProfiles`; no interests; `CheckpointStore` is removed (the graph takes LangGraph's saver) |
+| `application/assembler.py` | re-written | from the next published inquiry, the due reviews (concept refs mapped to published questions), the held-out claims, the audience and the jurisdiction to a `SessionPlan` (an inquiry not published for minors is never planned for a minor); the placement of reviews; a colliding review left out and reported; the fallbacks with their verdicts; WF1 to WF5 before the start |
+| `application/service.py`, `committer.py` | re-read | the learner gate under its new name; the audience (the grant's band) and the jurisdiction (the learner's profile) recorded in `SessionStarted`, the local day from the profile's time zone passed to the gate; a start without an approved safe-response script for the audience is refused; the safety row carries the audience |
+| `application/graph.py`, `nodes.py`, `turn_state.py` | **new, replacing `runner.py` and `checkpoint.py`** | the LangGraph `StateGraph` of [contracts/turn-graph.md](./contracts/turn-graph.md): the nodes of the withdrawn runner as graph nodes (the attempt split into `count_attempt` and `call_model`), the state schema with the store version, the `entry` node that validates the checkpoint against the store; `label` and `band` in the state; the realizer's intents |
+| `application/turn_driver.py` | **new** | the held utterances (at most 3), the silence and budget timers (the silence's default, TUT-Q11, always longer than `006`'s silence window, TUT-D6), the entry on a connection, feeding the graph, re-arming the timers from the store after a restart: what the runner did that is not a graph node |
+| `adapters/checkpointer.py` | **new** | `make_checkpointer` over `langgraph-checkpoint-postgres`; `PgCheckpoints` and `MemoryCheckpoints` are removed |
+| `adapters/*` (the rest) | re-read | names; the golden adapter is re-written for `007`'s amended harness contract (the moves, the labels, the channels of claims and concealed terms) and drives the graph; the events migration needs no new column; the table `tutoring.checkpoints` is dropped |
+| `testing/*` | re-read | scripted models for labels and drafts; fakes of the neighbours under their new names |
+
+### Order of work (the code wave)
+
+0. **Prerequisites in other contexts** (their own waves; this context's tasks wait on them where they say so): `003` publishes `TermSpec`, the term matcher in the shared kernel and the published inquiry; `004` the
+   learner gate and the audience; `005` the safe response by audience; `007` the amended harness contract and the re-made scenarios; **`009` the dependency pins, the licence gate's named exception for the
+   LGPL-3.0 `psycopg`, the import contracts for `langgraph` and `psycopg`, and the checkpointer's schema in the migrator with its grants and row-level security (T160, T163: first of this context's work)**.
+1. **The domain, tests first** (T110 to T115): oracles and strategies written from [invariants.md](./invariants.md) and [data-model.md](./data-model.md), not from the code; then values and plan (WF1 to WF5), commands,
+   events and state, `decide` and `evolve`, the envelope and policy, `resume`; every invariant's `pt-init`, `pt-step` over J-states drawn from the conjuncts alone, and `pt-trace`.
+2. **The codec** (T116), then **the application layer** in this order: ids, stop floor and understanding (T120, T121) → realization (T122) → assembler (T123) → committer, service and the learner context (T124, T126)
+   → **the graph, its state, its nodes and its driver, replacing the runner** (T161, T162, T125) → the checkpointer adapter (T163), with its threads' lifecycle and the version pin (T167).
+3. **The adapters**: the in-memory and PostgreSQL stores (T130), the fakes (T132), the golden adapter (T131, after `007`'s contract).
+4. **The evidence, re-made** (T140 to T154, T164 to T166): for each invariant the curated mutants re-made with `tools/make_mutant.py` and killed by that invariant's own tests (`tools/run_mutants.py`), the unit and
+   integration tests of its entry, TUT-P1 to TUT-P3 against the real graph (the crash matrix with the checkpoint intact, deleted and rewound), the contract test that the graph and the domain agree (T164),
+   mutation on the graph's glue code (T165), the spans (T166), the mutation scores (domain ≥ 90 %, application ≥ 80 %), `tools/check_invariants.py --code --only TUT`.
+5. **The formal model** (T155): `formal/tutoring/` re-derived from the new data model and run; the TLA+ model of TUT-P2 (T033) gains the loss and the rewinding of the checkpoint among its actions.
+6. **The integration step** (T102 and its neighbours): the composition root and the adapters over the neighbours' contracts, with the real model gateway and speech.
+7. **The plan's "As built" entry** with the measurements, when the wave ends (T156).
+
+The wave does not touch real learners, a pilot, a partner, a price, the processor disclosure, the vision gate or any text that needs the owner's approval (the safe-response scripts, the stop-phrase list, the
+persona).
+
+### The domain interface as planned (names for the wave)
+
+| Name | Signature or shape | Note |
+|---|---|---|
+| `decide` | `(state \| None, command) -> tuple[Event, ...] \| Rejection` | pure and total as before; the rejection codes lose `grade_mismatch` and gain `label_text_mismatch` (a text exactly when the label is not `Silence`) and `unknown_element` |
+| `evolve`, `rehydrate` | as before | `evolve` never calls the term matcher |
+| `read_response` | `(plan, q, text, label, band) -> Reading` | the pure rule of data-model §5a (the elements found, the misconception, the reading, the grade) that `decide` applies and an oracle can restate |
+| `allowed`, `policy`, `forbidden`, `fallback_for` | as before | over the new envelope; `Choice(move, reason)` with the reasons of TUT-D26 |
+| `resume`, `next_step` | as before | the five items of §8 |
+| `RecordResponse` | `(cmd_id, epoch, now, pid, text, label, band, meta)` | `text` is `None` exactly when `label` is `Silence` |
+| `CommitMove` | `(cmd_id, epoch, now, move, text, verdict, revoked_policies, meta)` | the level, the counters and the misconception are derived from the state, not given |
+| `MoveType` | `Frame, Ask, Probe, Challenge, Scaffold, Explain, Acknowledge, Summarise, Redirect, ReEngage, WrapUp, SafeResponse` | |
+| `StepKind` | `Frame, Guide, Summarise` | |
+| `Label` | `Claim, Question, Uncertain, OffTopic, Stop, Frustrated, Disclosure, Silence` | |
 
 ## Technical context
 
 **Language/runtime**: Python 3.12 (uv)
 
-**Orchestration**: LangGraph with `langgraph-checkpoint-postgres`, only in `application/` and `adapters/`
+**Orchestration**: LangGraph (a `StateGraph`) with its PostgreSQL checkpointer, in `application/` and `adapters/` only (TUT-D12 restored, TUT-D39); no domain package imports LangGraph
 
-**Storage**: PostgreSQL 16, schemas `tutoring`, `tutoring_cp`
+**Storage**: PostgreSQL 16, schemas `tutoring` and `tutoring_cp`
 
-**Models and partners**: realizer and classifier ports over `platform.model_gateway` (TUT-D15); guards over
-`safety.contracts.Guard`; speech through `006-voice`
+**Models and partners**: realizer and classifier ports over `platform.model_gateway` (TUT-D15); guards over `safety.contracts.Guard`; speech through `006-voice`; the term matcher is the shared kernel's (`003`)
 
-**Testing**: pytest; Hypothesis stateful machines for the aggregate and for the turn graph with crash injection; mutmut on
-`tutoring/domain` (≥ 90 %) and `tutoring/application` (≥ 80 %); PostgreSQL through testcontainers; golden T0–T3
+**Testing**: pytest; Hypothesis stateful machines for the aggregate and for the turn graph with crash injection; mutmut on `tutoring/domain` (≥ 90 %) and `tutoring/application` (≥ 80 %); PostgreSQL through
+testcontainers; golden T0–T3
 
-**Constraints**: latency budget below; no transcript in telemetry; whole utterances only (TUT-D5); English realization
-with approved Korean lines only (TUT-D19); every read of learner data under the session's `LearnerScope` (PLT-P2); every
-model call to a processor disclosed in the guardian's consent (FAM-P2)
+**Constraints**: latency budget below; no transcript in telemetry; whole utterances only (TUT-D5); English only; every read of learner data under the session's `LearnerScope` (PLT-P2); every model call to a processor
+disclosed to the learner or guardian (FAM-P2)
 
-**Latency budget** (proposed, p50, from the end-of-speech decision to the first audio; measured per turn as
-`turn.latency` spans, `009-platform`):
+**Latency budget** (proposed, p50, from the end-of-speech decision to the first audio; measured per turn as `turn.latency` spans, `009-platform`):
 
 | Stage | Budget | Note |
 |---|---|---|
 | Final transcript after end of speech | 250 ms | streaming recognition (`006`) |
-| `guard_in` ∥ `understand` | 350 ms | the matcher answers `Correct` in milliseconds; otherwise the `claude-haiku-5-5` classifier |
-| `decide_move` + `realize` | 800 ms | `claude-opus-5-5`, effort low, about 40 output tokens, cached prefix |
+| `guard_in` ∥ `understand` | 350 ms | the stop floor answers in microseconds; otherwise the `claude-haiku-5-5` classifier |
+| `decide_move` + `realize` | 800 ms | `claude-opus-5-5`, effort low, a short spoken turn, cached prefix |
 | `guard_out` | 200 ms | deterministic checks + classifier |
-| `commit_move` | 30 ms | one transaction |
+| `commit_move` | 30 ms | one transaction (the term matcher runs here, in `decide`: microseconds) |
 | First synthesized audio | 200 ms | streaming synthesis (`006`) |
 | **Total** | **≈ 1.8 s** | p95 target 3.0 s; the bake-off (TUT-Q2) measures it before the pilot |
 
 ## Invariant evidence plan
+
+All 55 curated mutants keep their ids and are re-made with the code (2026-12-03); the formal column is empty until the model is re-derived (T155).
 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | TUT-I1 | `session.py` (§5 rule 2, `evolve`) | plan + coherent cursor, phase, question and resolution log | `mu-1`…`mu-3` | `IT-TUT-RH`, append after close refused | — |
 | TUT-I2 | `session.py` (§5 rules 1, 3–5), unique index | logs with arbitrary applied ids; commands with fresh, duplicate, stale and early values | `mu-1`…`mu-4` | concurrent same-id commits; version conflicts | — |
 | TUT-I3 | `session.py` (`RecordResponse` guard), `envelope.py` | every phase × prompt kind; matching and foreign `pid` | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
-| TUT-I4 | `envelope.py` (8c, 8d), `evolve` | `q.hint ∈ 0..H`, `q.redirects ∈ 0..R`, any pending classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
-| TUT-I5 | `envelope.py` (8a–8d order) | the grid hint × redirects × frustration × classification | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
-| TUT-I6 | `envelope.py` (`forbidden`), `shared.lexicon.leaks` | introduced sets consistent with the log; texts with injected variants and Hangul transliterations | `mu-1`…`mu-6` | WF5 over the published seed plans | — |
-| TUT-I7 | `evolve` (`Confirm`), `RecordResponse` grade guard, `plan.py` (WF2) | every step of plans with review words; responses of both grades | `mu-1`…`mu-6` | outbox equals log evidence, with grades; upcaster of pre-grade events | `formal/tutoring/` spec-time model |
+| TUT-I4 | `envelope.py` (8c, 8d), `evolve` | `q.ladder ∈ 0..H`, `q.redirects ∈ 0..R`, `q.follow ∈ 0..K`, any pending label | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
+| TUT-I5 | `envelope.py` (8a–8d order) | the grid ladder × redirects × follow × frustration × label × reading | `mu-1`…`mu-4` | `IT-TUT-RH` | — |
+| TUT-I6 | `envelope.py` (`forbidden`), the shared term matcher | `released` sets consistent with the log; texts with injected forms, phrases and allow-pattern contexts | `mu-1`…`mu-6` | WF5 over the published seed inquiries | — |
+| TUT-I7 | `session.py` (`RecordResponse` reading, `evolve` of `Acknowledge`), `plan.py` (WF1) | every step of plans with review questions; rubrics of one to four elements; every label, band and grade | `mu-1`…`mu-6` | outbox equals log evidence, with evidence labels | — |
 | TUT-I8 | `evolve`, `resume.py` | every phase, before and after resumes | `mu-1`…`mu-4` | projection of the stored log | — |
 | TUT-I9 | `envelope.py` (rule 2), §5 time | near and past the budget, pending stops | `mu-1`…`mu-4` | budget timer with a fake clock | — |
-| TUT-I10 | `evolve`, `envelope.py` (rule 1) | an unsafe response pending in every phase | `mu-1`…`mu-3` | gate safety block in the same transaction | — |
+| TUT-I10 | `evolve`, `envelope.py` (rule 1) | a disclosure pending in every phase | `mu-1`…`mu-3` | gate safety block in the same transaction; the script by audience | — |
 | TUT-P1 | `CommitMove` verdict guard, `SpeakableUtterance`, gateway hash check | protocol states with drafts, events and messages | `mu-1`…`mu-4` | recording synthesizer across crashes; import contract | — |
-| TUT-P2 | ids, repository, epoch fencing, `resume` | protocol states (store, checkpoint, drafts, connections) | `mu-1`…`mu-5` | crash-point matrix; device switch | `formal/tutoring/ResumeProtocol.tla` (MUST) |
+| TUT-P2 | ids, repository, epoch fencing, `resume`, the graph's validation of its checkpoint | protocol states (store, checkpoint absent, equal, behind, rewound or beyond, drafts, connections) | `mu-1`…`mu-5` | crash-point matrix over the graph with the checkpoint intact, deleted and rewound; device switch | `formal/tutoring/ResumeProtocol.tla` (MUST, T033) |
 | TUT-P3 | turn graph attempts and fallback; WF5 | a response with attempts `0..k` | `mu-1`…`mu-4` | record/replay gateway, guard timeouts | — |
 
 ## Constitution check
 
-- [x] Child data only with consent (FAM-D3 at start) and only to disclosed processors (FAM-P2); minimization (redacted transcripts, checkpoint deletion TUT-D14); learner isolation of the realizer's context (PLT-P2); every utterance guarded (TUT-P1); fail-closed output guard with grounding (SAF-I2); no persuasion to continue (TUT-I9) (I)
-- [x] Context created on the owner's request of 2026-11-27, inside its boundary; other contexts reached through their contracts (II)
-- [x] Every invariant has its proof and evidence plan; `tools/check_invariants.py` passes on the artifacts (III)
+Against the principles as the brief restates them; to be re-checked against constitution 2.0.0 when that amendment is ratified (it is the registry owner's, not this context's).
+
+- [x] Learner data only with consent (FAM-D3 at start: an adult's own, a minor's guardian's) and only to disclosed processors (FAM-P2); minimization (redacted transcripts, checkpoint deletion TUT-D14); learner isolation of the realizer's context (PLT-P2); every utterance guarded (TUT-P1); fail-closed output guard with grounding (SAF-I2); no persuasion to continue (TUT-I9) (I)
+- [x] The redefinition is a dated amendment inside its own context; other contexts are reached through their contracts (II)
+- [x] Every invariant has its proof and evidence plan (this wave); the curated mutants and the tests are re-made with the code, and `tools/check_invariants.py` passes on the artifacts (III)
 - [x] Moves decided by the deterministic envelope and policy; models behind ports with timeouts and fallbacks (IV)
 - [x] Event store authoritative; deterministic command ids; crash-point matrix (V)
-- [x] Golden scenarios listed per invariant and in `007-evaluation` (VI)
-- [x] Voice only; the picture card is optional output, not a new input modality; the camera stays behind `010-vision`'s gate (VII)
+- [x] Golden scenarios listed per invariant, and in `007-evaluation` (VI)
+- [x] Voice only; no picture; the camera stays behind `010-vision`'s gate (VII)
 - [x] Telemetry carries ids and timings, no transcript (VIII)
-- [x] One service, one database; LangGraph is the only orchestration framework (IX)
-- [x] Evidence before authority: only the deterministic matcher says `Correct`, with an evidence grade; only confident, independent recall is learned (TUT-I7); no improvised answers outside the lesson (TUT-D21); perception cues can only prompt a question (TUT-D22) (X)
+- [x] One service, one database; LangGraph is the only orchestration framework, with its one owner-approved licence exception (IX, Dependency Rule 4, TUT-D39)
+- [x] Evidence before authority: only the deterministic term matcher, in the domain, says what a contribution covers; only an independent, confident articulation counts (TUT-I7); no improvised answers (TUT-D21); perception cues can only prompt a question (TUT-D22) (X)
 
 ## As built and measurements (newest first)
+
+*The entries from 2026-11-30 down describe the code built for the withdrawn vocabulary design (words, hints, reveals, a five-year-old Korean learner of English). They are the record of that build and its
+measurements; they are **not true of the redefined model**, and the figures are not evidence of the invariants as restated. The code wave re-takes them (T156).*
+
+### 2026-12-03 · TUT-2026-12-03 c (specs only: nothing built)
+
+The owner's decision to use LangGraph as the turn graph runtime ([spec.md](./spec.md), History, 2026-12-03 c; TUT-D39). Nothing was built: the repository still holds the framework-free `TurnRunner`, `PgCheckpoints` and the
+table `tutoring.checkpoints` of the withdrawn design's build, which the code wave replaces by the graph, its driver and the library's checkpointer (T160 to T167). `python3 tools/check_invariants.py` and its `--code --only TUT`
+mode pass, because the markers and the curated-mutant patches of the old code are present and apply; that says nothing about TUT-P2, whose restated proof and evidence are still to be built against the graph.
+
+### 2026-12-03 · TUT-2026-12-03 b (specs only: nothing built)
+
+The redefinition as the Socratic inquiry session ([spec.md](./spec.md), History, 2026-12-03). No code, no test and no curated-mutant patch was touched; `tests/mutants/TUT-*` still patches the withdrawn design's source, and
+`python3 tools/check_invariants.py` passes on the artifacts. `python3 tools/check_invariants.py --code --only TUT` also still passes, because the markers and the patches of the old code are present and apply: that
+result says nothing about the restated invariants until the patches are re-made. What was written: the data model, the invariants with their proofs and evidence plans, the published language version 2, the ports, the
+turn graph, the quickstart, the research notes, the tasks of the code wave and the note in `formal/tutoring/README.md` that the executable model must be re-derived.
 
 ### 2026-11-30 · TUT-2026-11-30 (part B built: the application layer, the adapters, the golden adapter, the process invariants' evidence)
 
@@ -185,7 +266,7 @@ in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D
   of TUT-P1 says the node "falls back", which would speak the step's fallback under a policy that was not revoked: stronger than P and kept out of the build until `005` publishes the revoked versions
   (`RevokedPolicies` is the port that stands for it). (2) T082 asks that the input guard runs on a held utterance at once and an escalation is acted on without waiting; here the held utterance is read
   when the lesson next waits, which is the end of the reaction to the previous one, so an unsafe disclosure that arrives in that window waits a few seconds (TUT-Q8).
-- **Open.** T033 (TLA+, unchecked on purpose), T076 (TUT-Q3), T090 (the bake-off, TUT-Q2), TUT-Q9, TUT-Q10.
+- **Open.** T033 (TLA+, unchecked on purpose), T076 (TUT-Q3), T090 (the bake-off, TUT-Q2), TUT-Q9 (answered 2026-12-03 c: LangGraph, TUT-D39), TUT-Q10.
 
 ### 2026-11-29 · TUT-2026-11-29 (part A finished: measured on the final code, and the interface part B builds on)
 
@@ -367,4 +448,5 @@ kill defects that keep the code self-consistent. `formal/tutoring/mutants.py`: 3
 
 | Violation | Why needed | Simpler alternative rejected because |
 |---|---|---|
-| Two persistence mechanisms for one lesson (event store and LangGraph checkpoints) | LangGraph's checkpoints give interrupts, re-execution of a crashed node and time travel for debugging and counterfactual evaluation; the event store gives one provable source of truth | Checkpoints alone cannot carry the cross-context outbox atomically; the event store alone would mean re-implementing the graph runtime |
+| Two persistence mechanisms for one session (the event store and LangGraph's checkpoints) | LangGraph's checkpoints give interrupts, the re-execution of a crashed node and time travel (forking a thread for counterfactual scenarios, `007`); the event store gives one provable source of truth | Checkpoints alone cannot carry the cross-context outbox atomically; the event store alone would mean re-implementing the graph runtime |
+| A dependency under LGPL-3.0 (`psycopg`, through the checkpointer), the one exception to Dependency Rule 4 | The owner's decision of 2026-12-03 (TUT-D39): a server-side service that is not distributed; any distribution needs legal review first | A checkpointer of our own over `asyncpg` (Apache-2.0) would be a second implementation of the library's schema and serialization to maintain; the framework-free runner stayed the owner's to keep, and the owner chose LangGraph |

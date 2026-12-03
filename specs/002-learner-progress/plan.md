@@ -1,69 +1,92 @@
 # Plan: Learner progress
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (LRN-2026-11-29)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Data model**: [data-model.md](./data-model.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: the redefinition for the Socratic tutor, "As planned"; the stale statements of T050 corrected; before: LRN-2026-11-29)
 
 ## Decisions in force
 
-Domain decisions LRN-D1 to LRN-D4, LRN-D6 to LRN-D9 and LRN-D11 to LRN-D13 are in [spec.md](./spec.md).
+Domain decisions LRN-D1 to LRN-D4, LRN-D6 to LRN-D9 and LRN-D11 to LRN-D16 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
-| LRN-D5 | The consumer is a handler of `009-platform`'s in-process outbox relay for the topics `tutoring.evidence` and `tutoring.lifecycle`; each event is applied in one transaction: gate share lock (FAM-P1), the learner's row lock (A4), `ApplyEvidence` or `ApplyLesson`, `processed_events` row | At-least-once delivery with an idempotent, gate-checked apply (LRN-P1); no broker (constitution IX) |
+| LRN-D5 | The consumer is a handler of `009-platform`'s in-process outbox relay (`platform.application.relay`) for the topics `tutoring.evidence` and `tutoring.lifecycle`, whose events are `@v2` (`001` TUT-2026-12-03 b); each event is applied in one transaction: gate share lock (FAM-P1), the learner's row lock (A4), `ApplyEvidence` for every record of the event (A5) or `ApplySession`, `processed_events` row (restated 2026-12-03 b) | At-least-once delivery with an idempotent, gate-checked apply (LRN-P1); no broker (constitution IX) |
 | LRN-D10 | The ports of the application layer are asynchronous (asyncpg is the only permitted PostgreSQL driver: Dependency Rule 4, `pyproject.toml`) and the domain is synchronous and pure; the in-memory store and the PostgreSQL store implement the same unit-of-work port, and the integration tests run the same consumer over both, a differential test comparing them | The relay and the repositories of `009` are asynchronous; the in-memory store is the fast oracle for the property and mutation tests, and the real database is checked against it, not the other way round |
 
 ## How the code realises the spec
 
+The tree below is the **planned** one; "kept" says a module survives in shape. Nothing in it is built.
+
 ```text
 src/socratic_ai_tutor/progress/
-├── domain/evidence.py        # Evidence, LessonFact, Kind, Outcome: the closed record that intake keeps (built)
-├── domain/word.py            # F: WordSnapshot σ, step, fold; the boxes and intervals (built)
-├── domain/progress.py        # LearnerProgress: E, Life, σ, version, ApplyEvidence, ApplyLesson, as_of, rehydrate, due, Purge (built)
-├── domain/report.py          # GuardianReport, ReportPeriod, build_report: the closed record of LRN-I4 (built)
-├── application/ports.py      # ProgressUnitOfWork, ProgressTransaction, GateAccess, drop_reason (the gate's types are family.contracts') (built)
-├── application/intake.py     # the anti-corruption layer for QuestionResolved and SessionClosed (built; LRN-D6, S4.4)
-├── application/consumer.py   # the outbox handler and the deletion handler (built; LRN-D5)
-├── application/queries.py    # due_reviews (FR-LRN-4), progress_view (built)
-├── application/reports.py    # the weekly job and the guardian's view and text (built; LRN-D6, FR-LRN-7)
-├── application/templates.py  # the fixed Korean and English wording (built; provisional, LRN-Q2)
-├── application/audit.py      # the nightly outbox and report audits (built; SC-LRN-2, SC-LRN-4)
-├── adapters/memory.py        # the in-memory store (built)
-├── adapters/pg_progress.py   # PgProgressStore on asyncpg, with the audit connection (built)
-├── adapters/family.py        # FamilyGate (GateAccess over family.contracts.ChildGate), ProgressPurgeTarget (built; LRN-D11, LRN-D13)
-├── adapters/migrations/0001_progress.sql   # schema progress (built; checked against PostgreSQL 16)
-└── contracts/__init__.py     # ProgressPort, ProgressView (+ for_curriculum), ItemRef (curriculum's), GuardianReports, GuardianReportView (built)
+├── domain/evidence.py        # Evidence (concept, inquiry, claim, outcome), SessionFact, Outcome: the closed record that intake keeps (re-made)
+├── domain/concept.py         # F: ConceptSnapshot σ, step, fold, confidence; the boxes and intervals (re-made; replaces word.py)
+├── domain/progress.py        # LearnerProgress: E, Life, σ, version, ApplyEvidence, ApplySession, as_of, rehydrate, due, resolved_claims, Purge (re-made)
+├── domain/report.py          # ProgressReport, ReportPeriod, build_report: the closed record of LRN-I4 (re-made)
+├── application/ports.py      # ProgressUnitOfWork, ProgressTransaction, GateAccess, drop_reason (the gate's types are family.contracts'); a port for the learner's zone (kept, extended)
+├── application/intake.py     # the anti-corruption layer for QuestionResolved@v2 and SessionClosed@v2 (re-made; LRN-D6, LRN-D14, S4.4)
+├── application/consumer.py   # the outbox handler and the deletion handler; all records of an event in one transaction (kept, extended; LRN-D5, A5)
+├── application/queries.py    # due_reviews as ConceptRefs, progress_view with the claims resolved per inquiry (re-made; FR-LRN-4)
+├── application/reports.py    # the weekly job and the learner's and the guardian's view and text (re-made; LRN-D6, LRN-D16, FR-LRN-7)
+├── application/templates.py  # the fixed English wording; the Korean catalogue is deleted (re-made; provisional, LRN-Q2)
+├── application/audit.py      # the nightly outbox and report audits (kept; SC-LRN-2, SC-LRN-4)
+├── adapters/memory.py        # the in-memory store (re-made for concepts)
+├── adapters/pg_progress.py   # PgProgressStore on asyncpg, with the audit connection (re-made for concepts)
+├── adapters/family.py        # FamilyGate (GateAccess over family.contracts.ChildGate), ProgressPurgeTarget (kept; names after the mechanical rename; LRN-D11, LRN-D13)
+├── adapters/migrations/0001_progress.sql   # schema progress, rewritten for concepts (nothing was deployed); checked against PostgreSQL 16
+└── contracts/__init__.py     # ProgressPort, ProgressView (+ for_curriculum), ConceptProgress, ReportView, LearnerReports (re-made; contracts/progress-api.md)
 ```
 
-The progress view is a screen of the parent portal in `web/`, served by a read-only API route.
+The route that serves the progress view and the report is read-only and is called by `004`'s learner screen and guardian portal (FAM-D38); the screens are not this context's.
 
 ## Technical context
 
-**Language/runtime**: Python 3.12 or later (run here on 3.13) · **Storage**: PostgreSQL 16, schema `progress`, through asyncpg ·
-**Testing**: pytest, Hypothesis, mutmut (≥ 90 % on `progress/domain`, ≥ 80 % on `progress/application`), the throwaway PostgreSQL 16
-of `tests/pg.py` (a real server on a Unix socket; the tests skip where it is not installed) · **Constraints**: no performance scores
-shown to guardians (FR-LRN-6); the domain is pure and synchronous, the application's ports are asynchronous (LRN-D10)
+**Language/runtime**: Python 3.12 or later (run here on 3.13) · **Storage**: PostgreSQL 16, schema `progress`, through asyncpg · **Testing**: pytest, Hypothesis, mutmut (≥ 90 % on `progress/domain`, ≥ 80 % on `progress/application`), the throwaway PostgreSQL 16 of
+`tests/pg.py` (a real server on a Unix socket; the tests skip where it is not installed) · **Constraints**: no scores, rankings, comparisons or feelings in any report (FR-LRN-6); no model on the report path; the domain is pure and synchronous, the application's ports are asynchronous
+(LRN-D10); no learner words and no grade are kept (S4.4)
 
 ## Invariant evidence plan
 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
-| LRN-I1 | `domain/progress.py` (`apply_evidence`), `domain/word.py` | `F` of random evidence sets built by the oracles; new, duplicate, early, late records | `mu-1`…`mu-4` | unique index; rehydration; in-memory against PostgreSQL | — |
-| LRN-I2 | `domain/word.py` (recall steps) | snapshots `F(E)`, one more record of each outcome (incl. unverified); the converse of P | `mu-1`…`mu-4` | rehydration; mastery through the consumer in every delivery order | — |
-| LRN-I3 | `domain/word.py` (box, schedule) | snapshots with every box and state, every outcome | `mu-1`…`mu-3` | due-review query in memory and against PostgreSQL | — |
-| LRN-I4 | `domain/report.py`, `application/reports.py`, `templates.py`, intake | stores whose reports the oracle built; render at any cut-off and recompute | `mu-1`…`mu-4` | report during evidence application; nightly re-render audit; guardian's scope (the endpoint is T041, built in `004`'s parent portal: FAM-2026-11-29 b) | — |
-| LRN-P1 | `application/consumer.py`, gate lock, unique `processed_events` | stores built through the port: any applied subset, any gate status, a purge done or pending | `mu-1`…`mu-3` | consumer crash; revoke race; redelivery after purge, in memory and against PostgreSQL | SHOULD |
+| LRN-I1 | `domain/progress.py` (`apply_evidence`), `domain/concept.py` | `F` of random evidence sets built by the oracles; new, duplicate, early, late records; records of one event | `mu-1`…`mu-4` (re-made) | unique index; rehydration; in-memory against PostgreSQL | — |
+| LRN-I2 | `domain/concept.py` (the outcome steps) | snapshots `F(E)`, one more record of each outcome (unverified included); the confidence; the converse of P | `mu-1`…`mu-4` (re-made) | rehydration; understanding through the consumer in every delivery order | — |
+| LRN-I3 | `domain/concept.py` (box, schedule) | snapshots with every box and state, every outcome | `mu-1`…`mu-3` (re-made) | due-review query in memory and against PostgreSQL | — |
+| LRN-I4 | `domain/report.py`, `application/reports.py`, `templates.py`, intake | stores whose reports the oracle built; render at any cut-off and recompute; both audiences | `mu-1`…`mu-4` (re-made) | report during evidence application; nightly re-render audit; the learner's and the guardian's scope (the route is `004`'s) | — |
+| LRN-P1 | `application/consumer.py`, gate lock, unique `processed_events` | stores built through the port: any applied subset, any gate status, a purge done or pending, events of several records | `mu-1`…`mu-6` (re-made) | consumer crash, between the records of one event too; revoke race; redelivery after purge, in memory and against PostgreSQL | SHOULD |
 
 ## Constitution check
 
-- [x] Evidence applied only with active consent; purge on deletion (I)
-- [x] Context created on the owner's request of 2026-11-27 (II)
+- [x] Evidence applied only with active consent; purge on deletion; no learner words kept (I)
+- [ ] A dated amendment in the owning context's spec before code (II): LRN-2026-12-03 b is written; the owner's confirmation of the proposed decisions LRN-D14 to LRN-D16 precedes the code wave
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] No model in this context (IV)
 - [x] State recomputable from evidence (V)
-- [x] GS-LEARN-03 and GS-CONSENT-01 cover it (VI)
+- [x] GS-LEARN-01 to GS-LEARN-04, GS-ASR-04, GS-PRIV-01 and GS-CONSENT-01 cover it (VI)
 - [x] No new modality (VII); no learner data in telemetry (VIII); no new infrastructure (IX)
-- [x] Reports state only what the evidence shows; unverified recall is not learned; no model in the report path (X)
+- [x] Reports state only what the evidence shows; an unverified articulation is not understanding; no model in the report path (X)
 
-## As built and measurements (newest first)
+## As planned (2026-12-03 b): what code changes, and in what order
+
+The redefinition is **specification only** in this change. The code follows in the order below, test first, one step per working-tree-green stopping point; each step is a task of phase 2 of [tasks.md](./tasks.md). The owner's confirmation of the proposed decisions
+(LRN-D14 to LRN-D16) comes before step 1.
+
+0. **Preconditions across contexts.** `001` publishes `QuestionResolved@v2` and `SessionClosed@v2` as specified (its code wave); `003` publishes `ConceptRef`, `ConceptLabels` and the `ProgressView` of `next_inquiry` (CUR-D37); `004` publishes the learner's declared time
+   zone to this consumer (LRN-Q4; until then one configured zone, UTC by default) and its report routes follow `ReportView` (FAM-D38). The mechanical rename (`child_*` to `learner_*`, `word_*` to `concept_*`) is a separate change after the behaviour.
+1. **Evidence first** (T052): strategies and independent oracles for concepts (the oracles read LRN-I2's P and LRN-I4's P (a) to (d) from the evidence alone), contract tests of intake against rows written from `001`'s `@v2` language.
+2. **The domain** (T053): `evidence.py` (the four outcomes, the concept, the inquiry and the claim), `concept.py` (the fold, the confidence), `progress.py` (`ApplyEvidence` keyed by `(event, concept)`, `ApplySession`, the claims resolved), `report.py` (`ProgressReport`); `word.py` is deleted.
+3. **The five invariants' evidence** (T054 to T058): `pt-init`, `pt-step`, `pt-trace`, unit and integration tests re-made for concepts, with the 21 curated mutants re-made against the new code (ids and counts unchanged).
+4. **Intake and the consumer** (T059, T060): the total decoder for `@v2`, one record for each concept of a question's claim, the zone port; all the records of an event in one transaction, with a crash test between two of them (A5).
+5. **Queries, reports and contracts** (T061 to T063): `due_reviews` as `ConceptRef`s, `progress_view` with `resolved_claims` and `for_curriculum()`, both audiences of the report and the English catalogue, `progress.contracts` replaced and contract-tested.
+6. **Adapters** (T064): `0001_progress.sql` rewritten for concepts (the tables of data-model §5; nothing was deployed, so the earlier tables are replaced and not migrated: the migration policy of `009` for undeployed migrations is to be confirmed), the in-memory and PostgreSQL stores, the family adapter, the integration tests on `004`'s real gate.
+7. **Wiring** (T036, T037, T038): registration with the relay, the deletion manifest, the grants and the audit role, the weekly job and its notice, `001`'s emitting code; the relay and the scheduler exist (`platform.application.relay`, `platform.contracts.jobs`, PLT-D26), the open points are the roles (PLT-Q11) and the channel (LRN-Q6).
+8. **Measure and close** (T065, T066): mutation (`tools/run_mutmut.py progress`: ≥ 90 % on the domain), `python3 tools/check_invariants.py --code --only LRN`, the figures into "As built", the earlier tests and fixtures deleted in the commits that replace them.
+
+**Kept**: the consumer's structure and the gate integration (LRN-D11), the purge target (LRN-D13), the audits, the report's cut-off (LRN-D8), the two-store differential test. **Deleted**: `word.py` and `WordSnapshot`, the introduction and recall kinds, the Korean templates and the
+`ko` language, the lesson-fact name, `WordLabels` and `ItemRef` (replaced by the concept types), the default zone of the earlier pilot, the caller-named completed plans, and the tests, fixtures and golden Korean texts that covered them (the 21 patches are re-made, not deleted: their ids stay).
+**Not decided here**: the intervals (LRN-Q1), the wording (LRN-Q2), the zone's source (LRN-Q4), the notice channels (LRN-Q6).
+
+## As built and measurements (the earlier design, newest first; kept as the record, re-made by phase 2 of tasks.md)
+
+*The entries below describe the build of progress per word (2026-11-28 and 2026-11-29). The code, the 545 tests, the 21 curated mutants and the measurements are those of that design; the redefinition re-makes them ("As planned" above) and measures again.*
 
 - **2026-11-29** (LRN-2026-11-29), `004`'s real gate and `003`'s types (INTEGRATION 1, T036a, T040): the stand-ins of
   `application/ports.py` are gone (`GateToken`, `ConsentStatus`, `ChildGate`, `WordLabels`; `ItemRef` of `contracts`): the tokens are
