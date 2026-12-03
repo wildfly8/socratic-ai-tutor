@@ -9,10 +9,10 @@ import logging
 
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter, JsonLinesExporter, StdlibLogBridge, install_log_bridge
-from arkacademy.platform.application.telemetry import DropReason, Telemetry
-from arkacademy.platform.contracts.telemetry import NullTelemetry
-from arkacademy.platform.domain.telemetry import (
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter, JsonLinesExporter, StdlibLogBridge, install_log_bridge
+from socratic_ai_tutor.platform.application.telemetry import DropReason, Telemetry
+from socratic_ai_tutor.platform.contracts.telemetry import NullTelemetry
+from socratic_ai_tutor.platform.domain.telemetry import (
     KEYS,
     MAX_ATTRIBUTES,
     Level,
@@ -22,8 +22,8 @@ from arkacademy.platform.domain.telemetry import (
     TelemetryAttributes,
     TelemetryRefused,
 )
-from arkacademy.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import FailingExporter
 
 CANARY = "xylophone canary 93"

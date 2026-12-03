@@ -14,11 +14,11 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.safety.application.ports import OutboundNotice
-from arkacademy.safety.contracts import TOPIC, Escalation
-from arkacademy.safety.domain.categories import Channel, EscalationCategory
-from arkacademy.safety.domain.notice import AttemptOutcome, begin_attempt, finish_attempt, new_notice, render_notice
-from arkacademy.shared.childdata import GuardianContact
+from socratic_ai_tutor.safety.application.ports import OutboundNotice
+from socratic_ai_tutor.safety.contracts import TOPIC, Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel, EscalationCategory
+from socratic_ai_tutor.safety.domain.notice import AttemptOutcome, begin_attempt, finish_attempt, new_notice, render_notice
+from socratic_ai_tutor.shared.childdata import GuardianContact
 from tests.property.safety.oracles import p1, p1_start
 from tests.property.safety.world import CHILDREN, EscalationWorld
 

@@ -18,19 +18,19 @@ from fractions import Fraction
 
 from hypothesis import strategies as st
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.draft_protocol import draft_content, draft_endpoints
-from arkacademy.outcomes.domain.enrollment import (
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content, draft_endpoints
+from socratic_ai_tutor.outcomes.domain.enrollment import (
     ConsentFacts,
     Enroll,
     Enrollment,
     EnrollmentRegister,
     EnrollmentStatus,
 )
-from arkacademy.outcomes.domain.exposure import SessionFact
-from arkacademy.outcomes.domain.owner import OwnerAction, OwnerWord
-from arkacademy.outcomes.domain.protocol import (
+from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction, OwnerWord
+from socratic_ai_tutor.outcomes.domain.protocol import (
     Amend,
     Amendment,
     Close,
@@ -42,10 +42,10 @@ from arkacademy.outcomes.domain.protocol import (
     ProtocolState,
     Status,
 )
-from arkacademy.outcomes.domain.rows import SnapshotTables
-from arkacademy.outcomes.domain.schedule import DateWindow
-from arkacademy.outcomes.domain.words import WordRef, WordSets
-from arkacademy.shared.lexicon import LeakSpec
+from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
+from socratic_ai_tutor.outcomes.domain.schedule import DateWindow
+from socratic_ai_tutor.outcomes.domain.words import WordRef, WordSets
+from socratic_ai_tutor.shared.lexicon import LeakSpec
 from tests.property.outcomes import oracles
 
 UTC = UTC
@@ -287,7 +287,7 @@ def expressive_item(n: int) -> A.Item:
 
 def answer_for(item: A.Item, index: int, *, kind: str = "answered") -> A.Response:
     """A response of the given kind that fits the item: `answered` (right), `wrong`, `doubtful`, `refused` or `none`."""
-    from arkacademy.shared.childdata import RedactedText
+    from socratic_ai_tutor.shared.childdata import RedactedText
 
     if kind == "refused":
         return A.Response(index, A.Outcome.REFUSED)
@@ -541,7 +541,7 @@ def pilot_specs(draw, *, max_learners: int = 4) -> PilotSpec:
 def snapshot_tables(draw, *, children: int | None = None) -> SnapshotTables:
     """Random pilot data for a snapshot: completers with receptive results before and after the delay, lessons, latencies, incidents, reviews,
     surveys and offers. Every row names a participant key, never a child."""
-    from arkacademy.outcomes.domain.rows import (
+    from socratic_ai_tutor.outcomes.domain.rows import (
         AssessmentRow,
         CostRow,
         EndKind,
@@ -574,15 +574,3 @@ def snapshot_tables(draw, *, children: int | None = None) -> SnapshotTables:
         surveys=tuple(SurveyRow(key, "end", draw(st.integers(1, 5)), draw(st.booleans()), draw(st.integers(0, 10)), None, None) for key in keys),
         offers=tuple(OfferRow(key, "accepted", True) for key in keys if draw(st.booleans())),
         costs=(CostRow("lesson", "model-vendor", "model", draw(st.integers(10_000, 5_000_000)), date(2027, 1, 20)),))
-
-
-# --- the class pilot (OUT-2026-12-02) ---------------------------------------------------------------------------------------------
-
-
-def synthetic_class_content(*, size: int = 3, blocks: tuple[str, ...] = ("ABBA", "BAAB") * 2, target: int = 8, seed: int = 11):
-    """A complete, lockable class protocol: the draft's design with a ratified admission rule, the synthetic words and a list of classes."""
-    from arkacademy.outcomes.domain.draft_class_protocol import draft_admission_rule, draft_class_content
-
-    return dataclasses.replace(
-        draft_class_content(), word_sets=synthetic_sets(size), randomization=tuple("".join(blocks)), randomization_seed=seed,
-        target_classes=target, admission=dataclasses.replace(draft_admission_rule(), ratified=True))

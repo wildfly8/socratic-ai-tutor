@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.review_service import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.review_service import (
     adjudicate,
     assign,
     close_batch,
@@ -19,9 +19,9 @@ from arkacademy.evaluation.application.review_service import (
     submit,
     usable_summary,
 )
-from arkacademy.evaluation.application.sampling import LessonSummary, plan_assignments, plan_sample, review_items
-from arkacademy.evaluation.domain.review import QuestionMark, ReviewBatch, ReviewSummary, project
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.sampling import LessonSummary, plan_assignments, plan_sample, review_items
+from socratic_ai_tutor.evaluation.domain.review import QuestionMark, ReviewBatch, ReviewSummary, project
+from socratic_ai_tutor.shared.result import Rejection
 
 AT = datetime(2027, 2, 8, 9, 0, tzinfo=UTC)
 QUESTIONS = ("q-2", "q-1")  # in the lesson's order: the item keeps them sorted

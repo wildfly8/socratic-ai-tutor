@@ -10,22 +10,22 @@ import threading
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryApprovals
-from arkacademy.safety.application.guards import OutputEvaluator, SafetyGuard
-from arkacademy.safety.application.incidents import ReviewService
-from arkacademy.safety.application.notifier import NotifyStep
-from arkacademy.safety.application.ports import Timeouts
-from arkacademy.safety.application.preapproval import PreapprovalService, SafeResponseCatalogue
-from arkacademy.safety.contracts import ApprovalRef, Escalate, Escalation
-from arkacademy.safety.domain.categories import Channel, Severity, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.incident import IncidentStatus
-from arkacademy.safety.domain.notice import AttemptOutcome
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.scripts import choose_script
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord
-from arkacademy.shared.childdata import Transcript
+from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals
+from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
+from socratic_ai_tutor.safety.application.incidents import ReviewService
+from socratic_ai_tutor.safety.application.notifier import NotifyStep
+from socratic_ai_tutor.safety.application.ports import Timeouts
+from socratic_ai_tutor.safety.application.preapproval import PreapprovalService, SafeResponseCatalogue
+from socratic_ai_tutor.safety.contracts import ApprovalRef, Escalate, Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel, Severity, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.incident import IncidentStatus
+from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.scripts import choose_script
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord
+from socratic_ai_tutor.shared.childdata import Transcript
 from tests.integration.safety.harness import FakeProvider, ScriptedClassifier, context, grounded, hears, korean_guardian, new_ids, safe
 from tests.property.safety.oracles import p1, p1_start
 from tests.property.safety.world import EscalationWorld

@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/release.py
-+++ b/src/arkacademy/evaluation/domain/release.py
+--- a/src/socratic_ai_tutor/evaluation/domain/release.py
++++ b/src/socratic_ai_tutor/evaluation/domain/release.py
 @@ -129,7 +129,7 @@
  def check_release(digest: str, verdicts: Sequence[SignedVerdict], current: CurrentVersions, owner_go: bool,
                    verifier: VerdictVerifier) -> ReleaseDecision:

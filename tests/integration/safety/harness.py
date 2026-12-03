@@ -12,20 +12,20 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from arkacademy.safety.application.ports import (
+from socratic_ai_tutor.safety.application.ports import (
     GatewayFailure,
     GatewayReply,
     NoticeTarget,
     OutboundNotice,
     RawReply,
 )
-from arkacademy.safety.contracts import GuardContext, ProcessorEntry
-from arkacademy.safety.domain.categories import Channel
-from arkacademy.safety.domain.classifiers import ClassifierFailure, FailureKind
-from arkacademy.safety.domain.notice import AttemptOutcome
-from arkacademy.shared.childdata import GuardianContact
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.safety.contracts import GuardContext, ProcessorEntry
+from socratic_ai_tutor.safety.domain.categories import Channel
+from socratic_ai_tutor.safety.domain.classifiers import ClassifierFailure, FailureKind
+from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
+from socratic_ai_tutor.shared.childdata import GuardianContact
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 
 START = datetime(2027, 1, 18, 17, 0, tzinfo=UTC)
 
@@ -56,12 +56,12 @@ def new_ids(prefix: str = "id") -> SequentialIds:
 class AllowAll:
     """A permit for tests whose text is synthetic: no child's data reaches a processor (FAM-P2)."""
 
-    def permits(self, entry: ProcessorEntry) -> bool:
+    def permits(self, entry: ProcessorEntry, purpose: str) -> bool:
         return True
 
 
 class DenyAll:
-    def permits(self, entry: ProcessorEntry) -> bool:
+    def permits(self, entry: ProcessorEntry, purpose: str) -> bool:
         return False
 
 
@@ -150,8 +150,10 @@ class ScriptedGateway:
         self._answers = list(answers) or [GatewayReply("{}")]
         self.requests: list[dict[str, Any]] = []
 
-    def complete_structured(self, *, route: str, system: str, user: str, schema: Mapping[str, object], timeout_s: float) -> Any:
-        self.requests.append({"route": route, "system": system, "user": user, "schema": schema, "timeout_s": timeout_s})
+    def complete_structured(
+        self, *, route: str, system: str, user: str, schema: Mapping[str, object], timeout_s: float, permit: object = None
+    ) -> Any:
+        self.requests.append({"route": route, "system": system, "user": user, "schema": schema, "timeout_s": timeout_s, "permit": permit})
         answer = self._answers.pop(0) if len(self._answers) > 1 else self._answers[0]
         if isinstance(answer, BaseException):
             raise answer

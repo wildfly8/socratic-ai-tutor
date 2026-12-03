@@ -6,10 +6,10 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.tutoring.application.speakable import NotSpeakable, SpeakableUtterance
-from arkacademy.tutoring.application.stored import StoredEvent
-from arkacademy.tutoring.domain import MoveCommitted, ResponseRecorded
-from arkacademy.tutoring.domain.values import text_hash
+from socratic_ai_tutor.tutoring.application.speakable import NotSpeakable, SpeakableUtterance
+from socratic_ai_tutor.tutoring.application.stored import StoredEvent
+from socratic_ai_tutor.tutoring.domain import MoveCommitted, ResponseRecorded
+from socratic_ai_tutor.tutoring.domain.values import text_hash
 from tests.fixtures.tutoring.world import events, lesson, say
 
 

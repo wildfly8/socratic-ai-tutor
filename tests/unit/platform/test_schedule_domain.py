@@ -7,7 +7,7 @@ from datetime import UTC, datetime, time, timedelta, timezone
 
 import pytest
 
-from arkacademy.platform.domain.schedule import Daily, Every, Weekly, check_name, latest_slot, next_slot
+from socratic_ai_tutor.platform.domain.schedule import Daily, Every, Weekly, check_name, latest_slot, next_slot
 
 SEOUL, PACIFIC = "Asia/Seoul", "America/Los_Angeles"
 

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from arkacademy.family.application.revocation import END_REASON, OutboxRelay, RevocationHandler
-from arkacademy.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, ChildDeleted, ConsentChanged, GateGrant
-from arkacademy.family.domain.child_gate import Consent, GrantConsent, RequestDeletion, RevokeConsent
+from socratic_ai_tutor.family.application.revocation import END_REASON, OutboxRelay, RevocationHandler
+from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, ChildDeleted, ConsentChanged, GateGrant
+from socratic_ai_tutor.family.domain.child_gate import Consent, GrantConsent, RequestDeletion, RevokeConsent
 from tests.fixtures.family.world import CHILD, World
 
 
@@ -52,7 +52,7 @@ def test_a_message_about_the_epoch_the_lesson_started_under_does_not_end_it() ->
 
 
 def test_a_change_of_consent_that_outdates_the_lesson_ends_it_whatever_the_kind() -> None:
-    from arkacademy.family.domain.child_gate import UpdateConsent
+    from socratic_ai_tutor.family.domain.child_gate import UpdateConsent
 
     world = World()
     with_open_lesson(world)

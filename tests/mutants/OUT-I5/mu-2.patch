@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/decision.py
-+++ b/src/arkacademy/outcomes/domain/decision.py
+--- a/src/socratic_ai_tutor/outcomes/domain/decision.py
++++ b/src/socratic_ai_tutor/outcomes/domain/decision.py
 @@ -144,7 +144,7 @@
  
  def derive_seed(content: ProtocolContent, snapshot_hash: str) -> int:

@@ -12,8 +12,8 @@ import hashlib
 
 from hypothesis import strategies as st
 
-from arkacademy.voice.domain.connection import Mode, PendingTranscript, Transcript, VoiceConnection
-from arkacademy.voice.domain.speech import SpeakMessage, VerifiedSpeech
+from socratic_ai_tutor.voice.domain.connection import Mode, PendingTranscript, Transcript, VoiceConnection
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage, VerifiedSpeech
 
 ENGLISH_LINES = ("Brave!", "Can you say brave?", "Great job!", "Let's try again.", "Hello!", "Who tries even when scared?")
 KOREAN_LINES = ("잘했어요!", "다시 해볼까요?")

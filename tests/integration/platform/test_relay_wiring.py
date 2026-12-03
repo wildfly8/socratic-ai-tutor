@@ -9,11 +9,11 @@ import asyncio
 from datetime import datetime
 from typing import Any
 
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.progress.application.intake import EVIDENCE_TOPIC, LIFECYCLE_TOPIC, Delivery
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.progress.application.intake import EVIDENCE_TOPIC, LIFECYCLE_TOPIC, Delivery
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.progress.harness import KST, World, closed_row, evidence_row
 from tests.property.progress.strategies import LEARNER
 from tests.unit.platform.doubles import MemoryRelayStore
@@ -58,7 +58,7 @@ def wire(world: World, handler: ProgressHandler) -> tuple[Relay, MemoryRelayStor
 
 
 def test_a_redelivery_and_a_different_order_leave_progress_as_one_in_order_delivery_would() -> None:
-    from arkacademy.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
+    from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
 
     first = Evidence("evt-1", "sess-1", "item-brave", 1, Kind.INTRODUCTION, Outcome.ANSWERED, datetime.fromisoformat("2027-01-18T03:00:00+00:00"),
                      datetime.fromisoformat("2027-01-18T03:00:00+00:00").astimezone(KST).date())
@@ -105,7 +105,7 @@ def test_a_row_that_cannot_be_read_is_given_up_on_and_a_row_the_consumer_drops_i
 
 
 def _sample():
-    from arkacademy.progress.domain.evidence import Evidence, Kind, Outcome
+    from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, Outcome
 
     at = datetime.fromisoformat("2027-01-18T03:00:00+00:00")
     return Evidence("evt-x", "sess-1", "item-kind", 1, Kind.INTRODUCTION, Outcome.ANSWERED, at, at.astimezone(KST).date())

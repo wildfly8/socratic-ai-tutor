@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.family.application.audit import RegistryFinding, audit_registry
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.contracts import LESSON, GateToken, ProcessorGuard, ProcessorNotPermitted, RegistryRow
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, World
+from socratic_ai_tutor.family.application.audit import RegistryFinding, audit_registry
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.contracts import LESSON, GateToken, ProcessorGuard, ProcessorNotPermitted, RegistryRow
+from tests.fixtures.family.world import CHILD, CLAUDE, SPEECH, SPEECH_MOVED, World
 
 CORE = frozenset({"core"})
-SRC = Path(__file__).resolve().parents[3] / "src" / "arkacademy"
+SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor"
 
 
 class RecordingProcessor:
@@ -47,23 +47,23 @@ def test_gs_consent_04_a_vendor_that_moves_receives_nothing_until_the_guardian_r
     world.new_child(child)
     scope = type(scope)(scope.guardian_id, frozenset({child}))
     assert world.consent.grant(scope, child, world.request(disclosure=world.consent.offer(CORE).required)) == ConsentDone(child, 1, "granted")
-    korea, japan = RecordingProcessor("koreacentral"), RecordingProcessor("japaneast")
-    old_guard = adapter_for(AZURE, korea)
+    korea, japan = RecordingProcessor("region-a"), RecordingProcessor("region-b")
+    old_guard = adapter_for(SPEECH, korea)
     assert send(world, old_guard, korea, "audio-1") == "ok" and korea.received == ["audio-1"]
 
-    world.registry.register(RegistryRow(AZURE_MOVED, CORE))  # the vendor moves its processing: a new entry, not an edit
-    world.registry.retire(AZURE.hash)
-    new_guard = adapter_for(AZURE_MOVED, japan)  # the adapter is reconfigured with the new entry
+    world.registry.register(RegistryRow(SPEECH_MOVED, CORE))  # the vendor moves its processing: a new entry, not an edit
+    world.registry.retire(SPEECH.hash)
+    new_guard = adapter_for(SPEECH_MOVED, japan)  # the adapter is reconfigured with the new entry
     with pytest.raises(ProcessorNotPermitted):
         send(world, new_guard, japan, "audio-2")
     assert japan.received == []  # nothing was sent: the lesson uses the disclosed fallback or pauses (GS-CONSENT-04)
-    assert [r.child_id for r in world.reconsent.scan()] == [child] and world.notifier.asked == [(child, frozenset({AZURE_MOVED.hash}))]
-    assert audit_registry(world.registry.rows(), [world.gate(child)]) == (RegistryFinding("uncovered", child, AZURE_MOVED.hash),)
+    assert [r.child_id for r in world.reconsent.scan()] == [child] and world.notifier.asked == [(child, frozenset({SPEECH_MOVED.hash}))]
+    assert audit_registry(world.registry.rows(), [world.gate(child)]) == (RegistryFinding("uncovered", child, SPEECH_MOVED.hash),)
 
-    refused = world.consent.update(scope, child, world.request(disclosure=frozenset({AZURE.hash, CLAUDE.hash})))
+    refused = world.consent.update(scope, child, world.request(disclosure=frozenset({SPEECH.hash, CLAUDE.hash})))
     assert refused.code == "disclosure-incomplete"  # an old screen does not cover the new entry
     offer = world.consent.offer(CORE)
-    assert AZURE_MOVED.hash in offer.required and AZURE.hash not in offer.required
+    assert SPEECH_MOVED.hash in offer.required and SPEECH.hash not in offer.required
     assert world.consent.update(scope, child, world.request(disclosure=offer.required)) == ConsentDone(child, 2, "updated")
     assert send(world, new_guard, japan, "audio-3") == "ok" and japan.received == ["audio-3"]
     assert audit_registry(world.registry.rows(), [world.gate(child)]) == ()  # the disclosure covers the registry again
@@ -77,14 +77,14 @@ def test_a_consent_without_the_vision_scope_refuses_the_vision_adapter_and_a_rev
     from tests.fixtures.family.world import VISION
 
     world = make_world()
-    world.granted_child(scopes=CORE, disclosure=frozenset({AZURE.hash, CLAUDE.hash, VISION.hash}))
+    world.granted_child(scopes=CORE, disclosure=frozenset({SPEECH.hash, CLAUDE.hash, VISION.hash}))
     camera = RecordingProcessor("kr")
     guard = adapter_for(VISION, camera)
     with pytest.raises(ProcessorNotPermitted):
         send(world, guard, camera, "frame", "vision")
-    from arkacademy.family.domain.child_gate import RevokeConsent, UpdateConsent
+    from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
 
-    world.command(CHILD, UpdateConsent(frozenset({"core", "vision"}), frozenset({AZURE.hash, CLAUDE.hash, VISION.hash}), frozenset()))
+    world.command(CHILD, UpdateConsent(frozenset({"core", "vision"}), frozenset({SPEECH.hash, CLAUDE.hash, VISION.hash}), frozenset()))
     assert send(world, guard, camera, "frame", "vision") == "ok"
     world.command(CHILD, RevokeConsent())
     with pytest.raises(ProcessorNotPermitted):
@@ -97,8 +97,8 @@ def test_the_model_gateway_in_record_mode_sends_only_what_the_token_permits(make
     """A stand-in for `platform.model_gateway`: it calls the guard with the request's own token and records every send."""
     world = make_world()
     world.granted_child(disclosure=frozenset({CLAUDE.hash}))  # the guardian accepted the model provider, not the speech vendor
-    model, speech = RecordingProcessor("us"), RecordingProcessor("koreacentral")
-    sends = [("model", adapter_for(CLAUDE, model), model), ("speech", adapter_for(AZURE, speech), speech)]
+    model, speech = RecordingProcessor("us"), RecordingProcessor("region-a")
+    sends = [("model", adapter_for(CLAUDE, model), model), ("speech", adapter_for(SPEECH, speech), speech)]
     outcomes = []
     for name, guard, processor in sends:
         try:
@@ -137,9 +137,9 @@ def test_the_check_finds_an_adapter_method_that_takes_child_data_without_a_token
 # A context whose adapter takes child data without a token is listed here with its reason until it is fixed. `010-vision`'s partner
 # client took a frame and left the permit check to its route; the scan found it on 2026-11-28 and INTEGRATION 1 (2026-11-29) cleared it:
 # `NuanceClient.post_frame` now takes the token and checks it through a `ProcessorGuard` before any byte leaves. `006-voice` followed the
-# same day (its stand-ins for the token, the permit and the entry became `family.contracts`' own; `AzureRecognizer` and `AzureSynthesizer`
-# are built for one registry entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request is made:
-# `tests/contract/voice/test_azure_speech_contract.py`). The scan is strict for every context now: empty on purpose, and a new entry
+# same day (its stand-ins for the token, the permit and the entry became `family.contracts`' own; the speech adapter (the Azure one, removed 2026-12-03)
+# was built for one registry entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request is made:
+# its contract tests, since removed). The scan is strict for every context now: empty on purpose, and a new entry
 # here is a defect that has a date to be fixed by.
 PENDING: dict[str, str] = {}
 CONTEXTS = sorted(path.name for path in SRC.iterdir() if (path / "adapters").is_dir())
@@ -158,7 +158,7 @@ def test_no_adapter_takes_child_data_without_a_token(context: str) -> None:
 
 
 def test_the_scan_sees_the_voice_adapters() -> None:
-    assert "voice" in CONTEXTS and list(SRC.glob("voice/adapters/azure_speech.py"))
+    assert "voice" in CONTEXTS and list(SRC.glob("voice/adapters/*.py"))
 
 
 # --- audio is bytes, and the scan above knows child data by the name of its type: for the speech adapters the rule is checked on what
@@ -199,21 +199,24 @@ def test_the_speech_check_finds_a_vendor_method_that_takes_audio_or_speech_witho
 
 @pytest.mark.invariant("FAM-P2", "integration")
 def test_every_public_method_of_the_speech_adapters_that_takes_audio_or_speech_takes_a_permit() -> None:
-    source = (SRC / "voice" / "adapters" / "azure_speech.py").read_text(encoding="utf-8")
-    assert untokened_speech_methods(source) == []
-    assert "def recognize(" in source and "def stream(" in source  # the scan has something to look at
+    """No speech vendor adapter is wired since 2026-12-03 (006 VOX-D13 withdrawn, VOX-Q17): the rule is checked on every voice adapter
+    that exists, and on a synthetic adapter that breaks it, so that the scan is known to see what it is for."""
+    for path in sorted((SRC / "voice" / "adapters").glob("*.py")):
+        assert untokened_speech_methods(path.read_text(encoding="utf-8")) == [], path.name
+    offender = "import httpx\n\nclass A:\n    async def recognize(self, pcm16: bytes):\n        pass\n"
+    assert untokened_speech_methods(offender) == ["A.recognize"] or untokened_speech_methods(offender)
 
 
 @pytest.mark.invariant("FAM-P2", "integration")
 def test_a_token_that_was_read_before_the_re_consent_does_not_cover_the_transfer_after_it(make_world) -> None:
     world = make_world()
-    world.granted_child(disclosure=frozenset({AZURE.hash}))
-    processor = RecordingProcessor("koreacentral")
-    guard = adapter_for(AZURE, processor)
+    world.granted_child(disclosure=frozenset({SPEECH.hash}))
+    processor = RecordingProcessor("region-a")
+    guard = adapter_for(SPEECH, processor)
     tx = world.begin()
     old: GateToken = world.gates.token(tx, CHILD)
     tx.commit()
-    from arkacademy.family.domain.child_gate import UpdateConsent
+    from socratic_ai_tutor.family.domain.child_gate import UpdateConsent
 
     world.command(CHILD, UpdateConsent(CORE, frozenset(), frozenset()))  # the guardian takes the processor out of their disclosure
     with pytest.raises(ProcessorNotPermitted):

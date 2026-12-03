@@ -5,7 +5,7 @@
 
 `008`'s acceptance reads three criteria from "`007` review": SC-OUT-3b (graded questions whose rubric sub-item 2a is at least 3, over the graded
 questions of the educator-reviewed sample), SC-OUT-3c ("answer given too early" and "frustration ignored", each over the graded questions) and
-SC-OUT-7 (critical failures found by review). This is how they leave this context. The code is in `src/arkacademy/evaluation/contracts/` (the only
+SC-OUT-7 (critical failures found by review). This is how they leave this context. The code is in `src/socratic_ai_tutor/evaluation/contracts/` (the only
 module other contexts import), over `domain/review.py` and `application/review_service.py`.
 
 ## What an educator records

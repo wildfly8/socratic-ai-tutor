@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -332,7 +332,7 @@
  def _on_resumed(s: LessonSession, e: SessionResumed) -> LessonSession:
      """The connection that resumed is the writer now; its first move is `ReEngage`. A discard returns the lesson to waiting

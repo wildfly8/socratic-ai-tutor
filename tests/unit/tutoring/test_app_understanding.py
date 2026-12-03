@@ -6,11 +6,11 @@ import json
 
 import pytest
 
-from arkacademy.platform.contracts import FailureKind, ModelFailure, ModelReply, Usage
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.tutoring.application.matching import AsrHypothesis, ItemSpec, MatchConfig
-from arkacademy.tutoring.application.stop_floor import PhraseStopFloor
-from arkacademy.tutoring.application.understanding import (
+from socratic_ai_tutor.platform.contracts import FailureKind, ModelFailure, ModelReply, Usage
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.tutoring.application.matching import AsrHypothesis, ItemSpec, MatchConfig
+from socratic_ai_tutor.tutoring.application.stop_floor import PhraseStopFloor
+from socratic_ai_tutor.tutoring.application.understanding import (
     CLASSIFIER_LABELS,
     CLASSIFIER_ROUTE,
     FALLBACK_LABEL,
@@ -25,8 +25,8 @@ from arkacademy.tutoring.application.understanding import (
     classifier_request,
     parse_label,
 )
-from arkacademy.tutoring.domain import Classification as C
-from arkacademy.tutoring.domain import Grade
+from socratic_ai_tutor.tutoring.domain import Classification as C
+from socratic_ai_tutor.tutoring.domain import Grade
 
 BRAVE = ItemSpec(("brave", "braver", "bravest"), ("brave", "브레이브"))
 QUESTION = QuestionView("Who tries even when scared?", "brave", "trying even when you are scared")
@@ -176,8 +176,8 @@ def test_a_question_view_has_the_prompt_and_says_whether_it_is_graded() -> None:
 
 
 def test_the_model_classifier_makes_one_call_on_its_route_with_the_permit_and_gives_the_label_and_the_model() -> None:
-    from arkacademy.platform.adapters.fake_model import ScriptedSyncModel
-    from arkacademy.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
+    from socratic_ai_tutor.platform.adapters.fake_model import ScriptedSyncModel
+    from socratic_ai_tutor.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
 
     class Allowing:
         def permits(self, entry: object, purpose: str) -> bool:
@@ -194,8 +194,8 @@ def test_the_model_classifier_makes_one_call_on_its_route_with_the_permit_and_gi
 
 
 def test_the_model_classifier_turns_a_failure_or_a_reply_outside_the_contract_into_a_typed_failure() -> None:
-    from arkacademy.platform.adapters.fake_model import ScriptedSyncModel
-    from arkacademy.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
+    from socratic_ai_tutor.platform.adapters.fake_model import ScriptedSyncModel
+    from socratic_ai_tutor.tutoring.application.understanding import CLASSIFIER_ROUTE, ModelClassifier
 
     failing = ScriptedSyncModel(default=ModelFailure(FailureKind.TIMEOUT, CLASSIFIER_ROUTE))
     assert ModelClassifier(failing).classify(RedactedText("x"), None, timeout_s=1.0) == ClassificationFailure("timeout")

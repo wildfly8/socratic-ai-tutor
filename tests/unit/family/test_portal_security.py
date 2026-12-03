@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.family.adapters.http_portal_security import CSRF_COOKIE, CSRF_HEADER, MAX_BODY_BYTES, SESSION_COOKIE
+from socratic_ai_tutor.family.adapters.http_portal_security import CSRF_COOKIE, CSRF_HEADER, MAX_BODY_BYTES, SESSION_COOKIE
 from tests.unit.family.portal_support import ORIGIN, OTHER_ORIGIN, SKIP_IN_MUTATION_RUNS, Guardian, PortalRig, make_rig
 
 pytestmark = SKIP_IN_MUTATION_RUNS
@@ -254,7 +254,7 @@ def test_a_preflight_from_another_site_gets_no_permission_to_read_anything(rig: 
 
 
 def test_without_a_list_of_origins_the_origin_that_the_request_came_to_is_the_one_allowed_in_development(site: Path) -> None:
-    from arkacademy.family.adapters.http_portal import PortalConfig
+    from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 
     rig = make_rig(config=PortalConfig(profile="development"), static_dir=site)
     g = rig.guardian("alpha", children=0)

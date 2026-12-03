@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.domain.capability import (
     CapabilityBenchmark,
     Conclude,
     Define,
@@ -21,8 +21,8 @@ from arkacademy.evaluation.domain.capability import (
     evaluate,
     parse_definition,
 )
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import CONFIG_A, DEFINITION, MANIFEST, NOW, accepted, apply_all
 
 METRIC = {"name": "wer", "aggregate": "ratio", "field": "errors", "per": "words", "op": "<=", "threshold": 0.3}

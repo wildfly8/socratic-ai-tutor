@@ -7,21 +7,21 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
-from arkacademy.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, VersionConflict
-from arkacademy.evaluation.application.rubric_text import JudgePrompt
-from arkacademy.evaluation.application.runs import create_run, draft_artifact, load_run, record_attempt
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.judge import JudgeConfigSpec
-from arkacademy.evaluation.domain.results import Score
-from arkacademy.evaluation.domain.suite import Cell
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
+from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, VersionConflict
+from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
+from socratic_ai_tutor.evaluation.application.runs import create_run, draft_artifact, load_run, record_attempt
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.judge import JudgeConfigSpec
+from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.domain.suite import Cell
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.result import Rejection
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 from tests.unit.evaluation.builders import DIGEST, result, rubric_content, sha

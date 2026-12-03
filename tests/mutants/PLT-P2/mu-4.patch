@@ -1,7 +1,7 @@
---- a/src/arkacademy/platform/domain/scoped.py
-+++ b/src/arkacademy/platform/domain/scoped.py
-@@ -88,9 +88,7 @@
-     refuse_class_scopes(scope)
+--- a/src/socratic_ai_tutor/platform/domain/scoped.py
++++ b/src/socratic_ai_tutor/platform/domain/scoped.py
+@@ -51,9 +51,7 @@
+     refused, whoever it names: the child of a write is the scope's (S1)."""
      if not isinstance(scope, LearnerScope):
          raise ScopeError("a write is made under a LearnerScope")
 -    if child_column in values:

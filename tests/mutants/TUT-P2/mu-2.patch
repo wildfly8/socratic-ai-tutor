@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql
-+++ b/src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql
+--- a/src/socratic_ai_tutor/tutoring/adapters/migrations/0001_tutoring.sql
++++ b/src/socratic_ai_tutor/tutoring/adapters/migrations/0001_tutoring.sql
 @@ -36,7 +36,7 @@
      PRIMARY KEY (session_id, version),
      UNIQUE (event_id)

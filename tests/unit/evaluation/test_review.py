@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.review import (
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.review import (
     ALLOWED_VIEW,
     CRITERIA,
     Adjudicate,
@@ -18,7 +18,7 @@ from arkacademy.evaluation.domain.review import (
     draw_overlap,
     project,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import accepted, apply_all
 
 

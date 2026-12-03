@@ -11,12 +11,12 @@ from fractions import Fraction
 
 import pytest
 
-from arkacademy.outcomes.domain.canonical import _text, canonical, digest, sha256_hex, to_jsonable
-from arkacademy.outcomes.domain.draft_protocol import draft_schedule
-from arkacademy.outcomes.domain.owner import OwnerAction, OwnerWord, reference_for
-from arkacademy.outcomes.domain.schedule import AssessmentKind, DateWindow
-from arkacademy.outcomes.domain.words import WordRef, WordSets
-from arkacademy.shared.childdata import RedactedText
+from socratic_ai_tutor.outcomes.domain.canonical import _text, canonical, digest, sha256_hex, to_jsonable
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_schedule
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction, OwnerWord, reference_for
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind, DateWindow
+from socratic_ai_tutor.outcomes.domain.words import WordRef, WordSets
+from socratic_ai_tutor.shared.childdata import RedactedText
 
 
 class Colour(Enum):
@@ -123,8 +123,7 @@ def test_a_malformed_owners_word_cannot_be_made(action, reference, given_at, mes
 
 
 def test_every_owner_only_transition_has_its_own_action() -> None:
-    assert {a.value for a in OwnerAction} == {"lock_protocol", "enroll", "record_offer", "import_acceptance", "issue_decision", "lock_class_protocol",
-                                          "enroll_class"}
+    assert {a.value for a in OwnerAction} == {"lock_protocol", "enroll", "record_offer", "import_acceptance", "issue_decision"}
 
 
 # --- word sets -----------------------------------------------------------------------------------------------------------------
@@ -221,7 +220,7 @@ def test_the_draft_calendar_keeps_the_seven_days_and_the_order_of_its_steps() ->
 def test_the_teaching_window_is_the_fourteen_days_that_the_return_metric_counts() -> None:
     from dataclasses import replace
 
-    from arkacademy.outcomes.domain.schedule import TEACHING_DAYS
+    from socratic_ai_tutor.outcomes.domain.schedule import TEACHING_DAYS
 
     rules = draft_schedule()
     assert TEACHING_DAYS == 14 and (rules.teaching.end - rules.teaching.start).days + 1 == TEACHING_DAYS

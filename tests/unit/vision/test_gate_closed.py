@@ -44,23 +44,23 @@ def vision_imports_in(source: str) -> list[str]:
     found: list[str] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
-            found += [a.name for a in node.names if a.name.split(".")[:2] == ["arkacademy", "vision"]]
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and (node.module or "").split(".")[:2] == ["arkacademy", "vision"]:
+            found += [a.name for a in node.names if a.name.split(".")[:2] == ["socratic_ai_tutor", "vision"]]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and (node.module or "").split(".")[:2] == ["socratic_ai_tutor", "vision"]:
             found.append(node.module or "")
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "arkacademy" and any(a.name == "vision" for a in node.names):
-            found.append("arkacademy.vision")
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == "socratic_ai_tutor" and any(a.name == "vision" for a in node.names):
+            found.append("socratic_ai_tutor.vision")
     return found
 
 
 def test_the_scan_sees_every_way_to_import_the_vision_context() -> None:
-    assert vision_imports_in("import arkacademy.vision.application.route") == ["arkacademy.vision.application.route"]
-    assert vision_imports_in("from arkacademy.vision.contracts import Cue") == ["arkacademy.vision.contracts"]
-    assert vision_imports_in("from arkacademy import vision") == ["arkacademy.vision"]
-    assert vision_imports_in("from arkacademy.voice import x\nimport asyncio\nfrom . import vision") == []
+    assert vision_imports_in("import socratic_ai_tutor.vision.application.route") == ["socratic_ai_tutor.vision.application.route"]
+    assert vision_imports_in("from socratic_ai_tutor.vision.contracts import Cue") == ["socratic_ai_tutor.vision.contracts"]
+    assert vision_imports_in("from socratic_ai_tutor import vision") == ["socratic_ai_tutor.vision"]
+    assert vision_imports_in("from socratic_ai_tutor.voice import x\nimport asyncio\nfrom . import vision") == []
 
 
 def test_the_voice_gateway_has_no_vision_route_while_the_gate_is_closed() -> None:
-    voice = ROOT / "src" / "arkacademy" / "voice"
+    voice = ROOT / "src" / "socratic_ai_tutor" / "voice"
     files = list(voice.rglob("*.py"))
     assert files, "the scan would pass vacuously"
     offenders = {p.relative_to(ROOT).as_posix(): vision_imports_in(p.read_text(encoding="utf-8")) for p in files}
@@ -141,24 +141,25 @@ def test_an_unbalanced_call_is_read_to_a_limit_and_still_judged() -> None:
     assert camera_requests_in("getUserMedia({ video: true") != []
 
 
-# --- the room's adapter code (006-voice VOX-2026-12-02, FAC-P3, VOX-D29): audio only ---------------------------------------------------
-# The room connection subscribes to audio tracks and to nothing else. In the Python of the voice context no way to a camera, a screen or
-# a frame exists: the tokens below are the ones that the client's scan lists, plus the ways an SDK subscribes by itself.
-ROOM_CODE_TOKENS = (*CAMERA_TOKENS, "auto_subscribe", "autoSubscribe", "subscribe_all", "SubscribeAll", "VideoFrame", "video_frame", "screen_share")
+# --- the voice context's adapter code: audio only ---------------------------------------------------------------
+# The voice connection carries audio and nothing else. In the Python of the voice context no way to a camera, a screen or a frame
+# exists: the tokens below are the ones that the client's scan lists, plus the ways an SDK subscribes by itself.
+VOICE_CODE_TOKENS = (*CAMERA_TOKENS, "auto_subscribe", "autoSubscribe", "subscribe_all", "SubscribeAll", "VideoFrame", "video_frame", "screen_share")
 
 
 def test_the_voice_context_has_no_way_to_a_camera_a_screen_or_an_automatic_subscription() -> None:
-    voice = ROOT / "src" / "arkacademy" / "voice"
+    voice = ROOT / "src" / "socratic_ai_tutor" / "voice"
     files = list(voice.rglob("*.py"))
-    assert len(files) > 20, "the scan would pass vacuously"
-    assert any(p.name == "room_runner.py" for p in files) and any(p.name == "room_fake.py" for p in files)
-    offenders = {p.relative_to(ROOT).as_posix(): found for p in files if (found := [t for t in ROOM_CODE_TOKENS if t in p.read_text(encoding="utf-8")])}
+    assert len(files) > 5, "the scan would pass vacuously"
+    offenders = {p.relative_to(ROOT).as_posix(): found for p in files if (found := [t for t in VOICE_CODE_TOKENS if t in p.read_text(encoding="utf-8")])}
     assert offenders == {}, "the voice context names a camera, a screen or an automatic subscription: the gate is the owner's to open (AGENTS.md)"
 
 
-def test_the_room_ports_define_no_type_for_anything_but_audio() -> None:
-    tree = ast.parse((ROOT / "src" / "arkacademy" / "voice" / "application" / "room_ports.py").read_text(encoding="utf-8"))
-    names = [n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
-    assert names, "the scan would pass vacuously"
-    assert [n for n in names if any(word in n.lower() for word in ("video", "screen", "camera", "image", "picture"))] == []
-    assert [n for n in names if "frame" in n.lower()] == ["AudioFrame"]
+def test_no_module_outside_the_vision_context_imports_it() -> None:
+    """VIS-D1: the vision route is composed by the owner at the deployment that opens the gate, never imported by another context.
+    Tests and the vision context itself are the only readers."""
+    source_root = ROOT / "src" / "socratic_ai_tutor"
+    files = [p for p in source_root.rglob("*.py") if p.relative_to(source_root).parts[0] != "vision"]
+    assert len(files) > 100, "the scan would pass vacuously"
+    offenders = {p.relative_to(ROOT).as_posix(): found for p in files if (found := vision_imports_in(p.read_text(encoding="utf-8")))}
+    assert offenders == {}, "a context imports the vision context: opening the gate is the owner's word (AGENTS.md)"

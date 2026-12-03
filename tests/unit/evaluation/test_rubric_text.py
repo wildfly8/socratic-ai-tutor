@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.adapters.scenario_files import read_data
-from arkacademy.evaluation.application.rubric_text import (
+from socratic_ai_tutor.evaluation.adapters.scenario_files import read_data
+from socratic_ai_tutor.evaluation.application.rubric_text import (
     CONTRACT,
     CRITERIA,
     LEVELS,
@@ -23,8 +23,8 @@ from arkacademy.evaluation.application.rubric_text import (
     build_prompt,
     parse_rubric_text,
 )
-from arkacademy.evaluation.domain.canonical import sha256_hex
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
 
 FILE = Path(__file__).resolve().parents[2] / "golden" / "rubric" / "rubric@1.1.yaml"
 

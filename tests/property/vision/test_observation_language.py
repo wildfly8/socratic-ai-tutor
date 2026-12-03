@@ -12,8 +12,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.vision.domain.observation import Observation, ObservationKind, Provenance, translate
-from arkacademy.vision.domain.session import Refused, VisionSession
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance, translate
+from socratic_ai_tutor.vision.domain.session import Refused, VisionSession
 from tests.property.vision.oracles import TAXONOMY, is_valid_observation, j_i1, reference_translation
 from tests.property.vision.strategies import (
     COMMANDS,

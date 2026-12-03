@@ -6,7 +6,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from arkacademy.evaluation.domain.session_log import LogView, SpokenUtterance, Violation
+from socratic_ai_tutor.evaluation.domain.session_log import LogView, SpokenUtterance, Violation
 from tests.golden import predicates as P
 from tests.golden.logs import LogBuilder, brave_lesson, revealed_lesson, sha
 

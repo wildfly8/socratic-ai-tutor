@@ -14,11 +14,10 @@ from datetime import date, timedelta
 
 from hypothesis import strategies as st
 
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     AcquireLease,
     ChildGate,
-    ClassLimitSet,
     Consent,
     ConsentGranted,
     ConsentRevoked,
@@ -29,7 +28,6 @@ from arkacademy.family.domain.child_gate import (
     GrantConsent,
     Lease,
     LeaseAcquired,
-    LeaseKind,
     LeaseReleased,
     LedgerDay,
     PurgeGate,
@@ -38,15 +36,14 @@ from arkacademy.family.domain.child_gate import (
     RevokeConsent,
     SafetyAcknowledged,
     SafetyBlockSet,
-    SetClassLimit,
     SetDailyLimit,
     SetSafetyBlock,
     UpdateConsent,
     handle,
 )
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope
-from tests.property.family.oracles import TRANSITIONS, class_remaining, remaining
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope
+from tests.property.family.oracles import TRANSITIONS, remaining
 
 CHILD = "child-synthetic-1"
 OTHER_CHILD = "child-synthetic-2"
@@ -56,15 +53,12 @@ SESSIONS = ["session-synthetic-1", "session-synthetic-2", "session-synthetic-3"]
 CAUSES = ["cause-synthetic-1", "cause-synthetic-2", "cause-synthetic-3"]
 HASHES = [f"entry-hash-{n}" for n in range(1, 5)]
 REFS = ["form-synthetic-1", "form-synthetic-2"]
-SCOPE_NAMES = ["core", "audio", "research", "vision", "group_session"]
+SCOPE_NAMES = ["core", "audio", "research", "vision"]
 OWN_GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
 FOREIGN_GUARDIAN = GuardianScope("guardian-synthetic-2", frozenset({OTHER_CHILD}))
 
 scope_sets = st.frozensets(st.sampled_from(SCOPE_NAMES))
-scope_sets_with_core = st.frozensets(st.sampled_from(["audio", "research", "vision", "group_session"])).map(lambda s: s | {"core"})
-scope_sets_without_group = scope_sets.map(lambda s: s - {"group_session"})  # what a gate that is not granted may hold (FAM-I1 (e))
-lease_kinds = st.sampled_from(list(LeaseKind))
-class_limits = st.sampled_from([900, 1800, 3600, 7200])
+scope_sets_with_core = st.frozensets(st.sampled_from(["audio", "research", "vision"])).map(lambda s: s | {"core"})
 hash_sets = st.frozensets(st.sampled_from(HASHES))
 days = st.sampled_from(DAYS)
 sessions = st.sampled_from(SESSIONS)
@@ -83,14 +77,13 @@ consent_commands = st.one_of(
     st.just(PurgeGate()),
 )
 lease_commands = st.one_of(
-    st.builds(AcquireLease, sessions, st.sampled_from([1, 60, 180, 600, 720, 1200, 4000]), days, lease_kinds),
+    st.builds(AcquireLease, sessions, st.sampled_from([1, 60, 180, 600, 720, 1200, 4000]), days),
     st.builds(ReleaseLease, sessions, st.sampled_from([0, 60, 600, 900, 1500, 5000])),
 )
 block_commands = st.one_of(
     st.builds(SetSafetyBlock, causes),
     st.builds(AcknowledgeSafety, guardians, causes),
     st.builds(SetDailyLimit, guardians, st.sampled_from([0, 599, 600, 1200, 3000, 3600, 3601]), days),
-    st.builds(SetClassLimit, guardians, st.sampled_from([0, 899, 900, 1800, 3600, 7200, 7201]), days),
 )
 commands = st.one_of(consent_commands, lease_commands, lease_commands, block_commands)
 
@@ -120,17 +113,11 @@ def accepting_commands(gate: ChildGate):
         options.append(st.builds(ReleaseLease, st.just(gate.lease.session_id), st.sampled_from([0, 60, 900, 1500, 5000])))
     if gate.blocks:
         options.append(st.builds(AcknowledgeSafety, st.just(OWN_GUARDIAN), st.sampled_from(sorted(gate.blocks))))
-    if consent is not Consent.DELETED:
-        options.append(st.builds(SetClassLimit, st.just(OWN_GUARDIAN), class_limits, days))
     if consent is Consent.GRANTED and "core" in gate.scopes and not gate.blocks and gate.lease is None:
         usable = [d for d in DAYS if remaining(gate, d) >= 180]
         if usable:
             options.append(st.builds(AcquireLease, sessions, st.sampled_from([1, 180, 720, 1200, 4000]),
                                      st.sampled_from(usable)))
-        usable_class = [d for d in DAYS if class_remaining(gate, d) >= 180]
-        if usable_class and "group_session" in gate.scopes:
-            options.append(st.builds(AcquireLease, sessions, st.sampled_from([1, 180, 720, 1200, 4000]),
-                                     st.sampled_from(usable_class), st.just(LeaseKind.CLASS)))
     return st.one_of(*options)
 
 
@@ -138,7 +125,7 @@ def faulty_commands(gate: ChildGate):
     """Commands that break exactly one guard that depends on the command's own arguments (no `core`, a disclosure that
     leaves a required entry out, a limit out of range, a stranger or an unknown cause, the wrong session), plus
     well-formed grants and updates whatever the state: so the state guards are exercised in isolation too."""
-    without_core = st.frozensets(st.sampled_from(["audio", "research", "vision", "group_session"]))
+    without_core = st.frozensets(st.sampled_from(["audio", "research", "vision"]))
     uncovered = hash_sets.map(lambda d: (d, d | {"entry-hash-9"}))
     valid = _covered_disclosures()
     options = [
@@ -152,9 +139,6 @@ def faulty_commands(gate: ChildGate):
         st.tuples(scope_sets_with_core, valid).map(lambda a: UpdateConsent(a[0], a[1][0], a[1][1])),
         st.builds(SetDailyLimit, st.just(OWN_GUARDIAN), st.sampled_from([0, 599, 3601, 100000]), days),
         st.builds(SetDailyLimit, st.just(FOREIGN_GUARDIAN), st.sampled_from([600, 1200, 3600]), days),
-        st.builds(SetClassLimit, st.just(OWN_GUARDIAN), st.sampled_from([0, 899, 7201, 100000]), days),
-        st.builds(SetClassLimit, st.just(FOREIGN_GUARDIAN), class_limits, days),
-        st.builds(AcquireLease, sessions, st.just(720), days, st.just(LeaseKind.CLASS)),
         st.builds(AcknowledgeSafety, st.just(OWN_GUARDIAN), st.just("cause-synthetic-unknown")),
     ]
     if gate.blocks:
@@ -178,10 +162,8 @@ def with_commands(states):
 # --- events used as noise in a log ---------------------------------------------------------------------------------------
 
 noise_events = st.one_of(
-    st.builds(LeaseAcquired, sessions, days, st.integers(1, 1200), st.sampled_from([600, 1200, 3600]), st.integers(0, 6),
-              lease_kinds),
-    st.builds(LeaseReleased, sessions, days, st.integers(0, 1200), lease_kinds),
-    st.builds(ClassLimitSet, class_limits, days, st.none() | st.just(3600)),
+    st.builds(LeaseAcquired, sessions, days, st.integers(1, 1200), st.sampled_from([600, 1200, 3600]), st.integers(0, 6)),
+    st.builds(LeaseReleased, sessions, days, st.integers(0, 1200)),
     st.builds(SafetyBlockSet, causes),
     st.builds(SafetyAcknowledged, st.just("guardian-synthetic-1"), causes),
     st.builds(DailyLimitSet, st.sampled_from([600, 1200, 3600]), days, st.none() | st.just(1200)),
@@ -195,23 +177,13 @@ noise_events = st.one_of(
 def _leases(draw) -> Lease | None:
     if not draw(st.booleans()):
         return None
-    return Lease(draw(sessions), draw(days), draw(st.integers(0, 1500)), draw(st.integers(0, 6)), draw(lease_kinds))
+    return Lease(draw(sessions), draw(days), draw(st.integers(0, 1500)), draw(st.integers(0, 6)))
 
 
 @st.composite
 def _arbitrary_ledgers(draw) -> tuple[LedgerDay, ...]:
     chosen = draw(st.lists(days, unique=True, max_size=3))
-    return tuple(LedgerDay(d, draw(st.none() | st.integers(0, 4000)), draw(st.integers(0, 4000)),
-                           draw(st.none() | st.integers(0, 8000)), draw(st.integers(0, 8000))) for d in sorted(chosen))
-
-
-@st.composite
-def _pair(draw, present: bool) -> tuple[int | None, int]:
-    """One pair of a ledger day that satisfies P and S1: its limit and the time used (no limit, no time used, when absent)."""
-    if not present:
-        return None, 0
-    limit = draw(st.integers(0, 4000))
-    return limit, draw(st.integers(0, limit))
+    return tuple(LedgerDay(d, draw(st.integers(0, 4000)), draw(st.integers(0, 4000))) for d in sorted(chosen))
 
 
 @st.composite
@@ -220,15 +192,12 @@ def _ledger_and_lease_satisfying_j2(draw) -> tuple[tuple[LedgerDay, ...], Lease 
     lease = None
     entries = []
     leased_day = draw(st.sampled_from(chosen)) if chosen and draw(st.booleans()) else None
-    kind = draw(lease_kinds)
     for d in chosen:
-        lesson_limit, lesson_used = draw(_pair(draw(st.booleans()) or (d == leased_day and kind is LeaseKind.LESSON)))
-        class_limit, class_used = draw(_pair(draw(st.booleans()) or (d == leased_day and kind is LeaseKind.CLASS)))
+        limit = draw(st.integers(0, 4000))
+        used = draw(st.integers(0, limit))
         if d == leased_day:
-            limit, used = (lesson_limit, lesson_used) if kind is LeaseKind.LESSON else (class_limit, class_used)
-            assert limit is not None
-            lease = Lease(draw(sessions), d, draw(st.integers(0, limit - used)), draw(st.integers(0, 6)), kind)
-        entries.append(LedgerDay(d, lesson_limit, lesson_used, class_limit, class_used))
+            lease = Lease(draw(sessions), d, draw(st.integers(0, limit - used)), draw(st.integers(0, 6)))
+        entries.append(LedgerDay(d, limit, used))
     return tuple(entries), lease
 
 
@@ -260,7 +229,7 @@ def _legal_consent_history(draw) -> dict:
     for noise in draw(st.lists(noise_events, max_size=3)):
         log.insert(draw(st.integers(0, len(log))), noise)
     if status != "granted" and draw(st.booleans()):
-        scopes, ref, disclosure = draw(scope_sets_without_group), draw(st.none() | st.sampled_from(REFS)), draw(hash_sets)  # leftovers: J says nothing but (e)
+        scopes, ref, disclosure = draw(scope_sets), draw(st.none() | st.sampled_from(REFS)), draw(hash_sets)  # leftovers: J says nothing
     return {"consent": Consent(status), "scopes": scopes, "vpc_ref": ref, "disclosure": disclosure,
             "epoch": consent_events, "log": tuple(log)}
 
@@ -289,16 +258,14 @@ def _arbitrary_lease_and_block_fields(draw) -> dict:
 @st.composite
 def j1_gates(draw) -> ChildGate:
     return ChildGate(CHILD, **draw(_legal_consent_history()), **draw(_arbitrary_lease_and_block_fields()),
-                     ledger=draw(_arbitrary_ledgers()), limit_setting_s=draw(st.integers(0, 5000)),
-                     class_limit_setting_s=draw(st.integers(0, 9000)))
+                     ledger=draw(_arbitrary_ledgers()), limit_setting_s=draw(st.integers(0, 5000)))
 
 
 @st.composite
 def j2_gates(draw) -> ChildGate:
     ledger, lease = draw(_ledger_and_lease_satisfying_j2())
     return ChildGate(CHILD, **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
-                     lease=lease, ledger=ledger, limit_setting_s=draw(st.integers(0, 5000)),
-                     class_limit_setting_s=draw(st.integers(0, 9000)))
+                     lease=lease, ledger=ledger, limit_setting_s=draw(st.integers(0, 5000)))
 
 
 @st.composite
@@ -309,8 +276,7 @@ def j3_gates(draw) -> ChildGate:
     fields = draw(_arbitrary_consent_fields())
     fields.update(consent=consent, scopes=draw(scope_sets_with_core | scope_sets))
     return ChildGate(CHILD, **fields, **draw(_arbitrary_lease_and_block_fields()), ledger=draw(_arbitrary_ledgers()),
-                     limit_setting_s=draw(st.sampled_from([600, 1200, 3600])),
-                     class_limit_setting_s=draw(st.sampled_from([900, 3600, 7200])))
+                     limit_setting_s=draw(st.sampled_from([600, 1200, 3600])))
 
 
 arbitrary_gates = st.one_of(j1_gates(), j2_gates(), j3_gates())
@@ -333,16 +299,13 @@ def j2_boundary_gates(draw) -> ChildGate:
     left = draw(st.sampled_from([0, 1, 179, 180, 181, 600]))
     left = min(left, limit)
     reserve = draw(st.booleans())
-    kind = draw(lease_kinds)
     if reserve:
-        lease = Lease(draw(sessions), day, draw(st.integers(0, left)), draw(st.integers(0, 6)), kind)
+        lease = Lease(draw(sessions), day, draw(st.integers(0, left)), draw(st.integers(0, 6)))
         used = limit - left
     else:
         lease, used = None, limit - left
-    entry = LedgerDay(day, limit, used) if kind is LeaseKind.LESSON else LedgerDay(day, None, 0, limit, used)
     return ChildGate(CHILD, **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
-                     lease=lease, ledger=(entry,), limit_setting_s=draw(st.integers(0, 5000)),
-                     class_limit_setting_s=draw(st.integers(0, 9000)))
+                     lease=lease, ledger=(LedgerDay(day, limit, used),), limit_setting_s=draw(st.integers(0, 5000)))
 
 
 @st.composite
@@ -354,47 +317,35 @@ def startable_gates(draw) -> ChildGate:
     ledger, _ = draw(_ledger_and_lease_satisfying_j2())
     log = (ConsentGranted(scopes, "form-synthetic-1", disclosure), *draw(st.lists(noise_events, max_size=2)))
     return ChildGate(CHILD, Consent.GRANTED, scopes, "form-synthetic-1", disclosure, 1, frozenset(), None, ledger,
-                     draw(st.sampled_from([600, 1200, 3600])), draw(st.sampled_from([900, 3600, 7200])), log)
-
-
-def _set_pair(ledger: tuple[LedgerDay, ...], day, kind: LeaseKind, limit: int, used: int) -> tuple[LedgerDay, ...]:
-    """The ledger with `day`'s pair of `kind` set to `(limit, used)`, the other pair of the day as it was."""
-    base = next((e for e in ledger if e.day == day), LedgerDay(day, None, 0))
-    entry = replace(base, limit_s=limit, used_s=used) if kind is LeaseKind.LESSON else \
-        replace(base, class_limit_s=limit, class_used_s=used)
-    return _insert_day(tuple(e for e in ledger if e.day != day), entry)
+                     draw(st.sampled_from([600, 1200, 3600])), log)
 
 
 @st.composite
 def near_start_attempts(draw) -> tuple[ChildGate, AcquireLease]:
-    """A gate and a start (a lesson's or a class's) that breaks at most one of the guards of the start gate (consent, the
-    `core` scope, for a class the `group_session` scope, a safety block, a lease in use, three minutes left of the pair's
-    limit), or sits exactly on the edge (180 or 181 seconds left) and is accepted. The states satisfy J2 and J3 (not J1: the
-    consent fault leaves a log that no history explains)."""
+    """A gate and a start that breaks at most one of the five guards of the start gate (consent, the `core` scope, a safety
+    block, a lease in use, three minutes left), or sits exactly on the edge (180 or 181 seconds left) and is accepted. The
+    states satisfy J2 and J3 (not J1: the consent fault leaves a log that no history explains)."""
     gate = draw(startable_gates())
     day = draw(days)
-    kind = draw(lease_kinds)
-    if kind is LeaseKind.CLASS:
-        gate = replace(gate, scopes=gate.scopes | {"group_session"})
-    fault = draw(st.sampled_from(["none", "consent", "scope", "group", "block", "lease", "lesson-lease", "minutes", "edge"]))
+    fault = draw(st.sampled_from(["none", "consent", "scope", "block", "lease", "minutes", "edge"]))
     if fault == "consent":
         gate = replace(gate, consent=draw(st.sampled_from([Consent.REVOKED, Consent.NONE, Consent.DELETED])))
     elif fault == "scope":
         gate = replace(gate, scopes=gate.scopes - {"core"})
-    elif fault == "group":
-        gate = replace(gate, scopes=gate.scopes - {"group_session"})
     elif fault == "block":
         gate = replace(gate, blocks=frozenset(draw(st.sets(st.sampled_from(CAUSES), min_size=1))))
-    elif fault in ("lease", "lesson-lease"):  # a lease of either kind holds the one slot
-        held_on, held_kind = draw(days), draw(lease_kinds)
-        ledger = _set_pair(gate.ledger, held_on, held_kind, 1200, 0)
-        gate = replace(gate, ledger=ledger, lease=Lease(draw(sessions), held_on, draw(st.integers(0, 1200)),
-                                                        draw(st.integers(0, 6)), held_kind))
+    elif fault == "lease":
+        held_on = draw(days)
+        ledger = gate.ledger if gate.entry(held_on) else _insert_day(gate.ledger, LedgerDay(held_on, 1200, 0))
+        entry = next(e for e in ledger if e.day == held_on)
+        gate = replace(gate, ledger=ledger, lease=Lease(draw(sessions), held_on, draw(st.integers(0, entry.limit_s - entry.used_s)),
+                                                        draw(st.integers(0, 6))))
     elif fault in ("minutes", "edge"):
         limit = draw(st.sampled_from([600, 1200, 3600]))
         left = draw(st.sampled_from([0, 1, 179] if fault == "minutes" else [180, 181]))
-        gate = replace(gate, ledger=_set_pair(gate.ledger, day, kind, limit, limit - left))
-    return gate, AcquireLease(draw(sessions), draw(st.sampled_from([180, 720, 4000])), day, kind)
+        others = tuple(e for e in gate.ledger if e.day != day)
+        gate = replace(gate, ledger=_insert_day(others, LedgerDay(day, limit, limit - left)))
+    return gate, AcquireLease(draw(sessions), draw(st.sampled_from([180, 720, 4000])), day)
 
 
 def _insert_day(ledger: tuple[LedgerDay, ...], entry: LedgerDay) -> tuple[LedgerDay, ...]:
@@ -461,10 +412,10 @@ def p2_gates(draw) -> ChildGate:
 
 
 def _processor_operations():
-    from arkacademy.family.contracts import AUDIO_REVIEW, GUARDIAN_NOTICE, LESSON, RESEARCH, VISION
+    from socratic_ai_tutor.family.contracts import AUDIO_REVIEW, GUARDIAN_NOTICE, LESSON, RESEARCH, VISION
     from tests.property.family.protocol import VENDOR_REGIONS
 
-    adapters = st.sampled_from(["speech", "model", "vision", "speech-japaneast", "speech-westeurope", "speech-koreacentral",
+    adapters = st.sampled_from(["speech", "model", "vision", "speech-region-b", "speech-region-c", "speech-region-a",
                                 "rogue", "nobody"])
     purposes = st.sampled_from([LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION, "marketing"])
     return st.one_of(

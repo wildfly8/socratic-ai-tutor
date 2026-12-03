@@ -14,11 +14,11 @@ import json
 
 import pytest
 
-from arkacademy.platform.domain.collector import check_collector_config, render_collector_config, to_text
-from arkacademy.platform.domain.model import ModelRequest, PromptBlock, request_hash
-from arkacademy.platform.domain.outbox import outbox_ddl
-from arkacademy.platform.domain.routes import ADAPTER_VERSION, Route
-from arkacademy.platform.domain.wire import API_VERSION, BETA_FALLBACKS, build_wire
+from socratic_ai_tutor.platform.domain.collector import check_collector_config, render_collector_config, to_text
+from socratic_ai_tutor.platform.domain.model import ModelRequest, PromptBlock, request_hash
+from socratic_ai_tutor.platform.domain.outbox import outbox_ddl
+from socratic_ai_tutor.platform.domain.routes import ADAPTER_VERSION, Route
+from socratic_ai_tutor.platform.domain.wire import API_VERSION, BETA_FALLBACKS, build_wire
 
 HOST, VERSION = "api.anthropic.com", "2026-10-21"
 
@@ -32,7 +32,7 @@ def sha256(text: str) -> str:
 
 @pytest.mark.invariant("PLT-P1", "unit")
 def test_the_collectors_configuration_is_exactly_this_for_an_allow_list() -> None:
-    redaction = {"allow_all_keys": False, "allowed_keys": ["ark.count", "ark.node"], "summary": "silent"}
+    redaction = {"allow_all_keys": False, "allowed_keys": ["socratic.count", "socratic.node"], "summary": "silent"}
     log_body = {
         "error_mode": "ignore",
         "log_statements": [{
@@ -57,7 +57,7 @@ def test_the_collectors_configuration_is_exactly_this_for_an_allow_list() -> Non
             },
         }},
     }
-    config = render_collector_config(["ark.node", "ark.count"])
+    config = render_collector_config(["socratic.node", "socratic.count"])
     assert config == expected and check_collector_config(config) == ()
 
 
@@ -143,7 +143,7 @@ def test_the_request_on_the_wire_is_exactly_this_for_an_opus_route_with_fallback
     )
     assert wire.headers == (
         ("content-type", "application/json"), ("accept", "application/json"), ("anthropic-version", API_VERSION),
-        ("user-agent", "arkacademy-platform/0.1"), ("anthropic-beta", BETA_FALLBACKS),
+        ("user-agent", "socratic_ai_tutor-platform/0.1"), ("anthropic-beta", BETA_FALLBACKS),
     )
     assert (wire.timeout_s, wire.connect_timeout_s) == (2.0, 1.0)  # the request's timeout, as it is shorter than the route's
     assert "x-api-key" not in dict(wire.headers) and "authorization" not in dict(wire.headers)  # the transport adds the key

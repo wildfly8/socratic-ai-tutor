@@ -7,17 +7,17 @@ from __future__ import annotations
 import dataclasses
 from datetime import date, timedelta
 
-from arkacademy.outcomes.application.exposure import DeliveryResult, Handled, LifecycleDelivery
-from arkacademy.outcomes.application.window_job import WindowResult, WindowStatus
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import metrics as M
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain import survey as S
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import CostRow, IncidentRow, ReviewRow
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.application.exposure import DeliveryResult, Handled, LifecycleDelivery
+from socratic_ai_tutor.outcomes.application.window_job import WindowResult, WindowStatus
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import metrics as M
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import CostRow, IncidentRow, ReviewRow
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import lesson_row
 from tests.integration.outcomes.harness import DELAYED_DAY, PRE_DAY, World, child, delayed_ready, ready, run, sit
 from tests.integration.outcomes.pilot import WINDOW_DAY, run_pilot

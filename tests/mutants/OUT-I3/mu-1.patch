@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/enrollment.py
-+++ b/src/arkacademy/outcomes/domain/enrollment.py
+--- a/src/socratic_ai_tutor/outcomes/domain/enrollment.py
++++ b/src/socratic_ai_tutor/outcomes/domain/enrollment.py
 @@ -270,7 +270,7 @@
          return Rejection("not_eligible", "the child does not meet the eligibility of the protocol")
      if not content.schedule.enrollment.contains(content.schedule.local_day(command.at)):

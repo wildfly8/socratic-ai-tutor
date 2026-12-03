@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/connection.py
-+++ b/src/arkacademy/voice/domain/connection.py
+--- a/src/socratic_ai_tutor/voice/domain/connection.py
++++ b/src/socratic_ai_tutor/voice/domain/connection.py
 @@ -185,7 +185,7 @@
  
      def deliver(self) -> Step:

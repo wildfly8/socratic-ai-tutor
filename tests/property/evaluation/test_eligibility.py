@@ -17,7 +17,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.evaluation.domain.judge import (
+from socratic_ai_tutor.evaluation.domain.judge import (
     DEFAULT_POLICY,
     Calibration,
     CalibrationLog,

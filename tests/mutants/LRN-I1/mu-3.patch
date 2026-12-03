@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/evidence.py
-+++ b/src/arkacademy/progress/domain/evidence.py
+--- a/src/socratic_ai_tutor/progress/domain/evidence.py
++++ b/src/socratic_ai_tutor/progress/domain/evidence.py
 @@ -80,7 +80,7 @@
  
      @property

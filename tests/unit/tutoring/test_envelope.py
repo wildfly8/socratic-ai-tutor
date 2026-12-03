@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     LessonSession,
     MoveType,
@@ -18,8 +18,8 @@ from arkacademy.tutoring.domain import (
     allowed,
     policy,
 )
-from arkacademy.tutoring.domain.envelope import choose, envelope, pending_objective
-from arkacademy.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, READY, responded
+from socratic_ai_tutor.tutoring.domain.envelope import choose, envelope, pending_objective
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, READY, responded
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, Lesson, brave_plan, two_words_plan
 

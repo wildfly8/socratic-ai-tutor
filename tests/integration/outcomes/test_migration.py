@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "outcomes" / "adapters" / "migrations" / "0001_outcomes.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "outcomes" / "adapters" / "migrations" / "0001_outcomes.sql"
 T0 = datetime(2027, 1, 11, 1, 0, tzinfo=UTC)
 
 pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",

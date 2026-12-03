@@ -6,7 +6,7 @@ from fractions import Fraction
 
 import pytest
 
-from arkacademy.evaluation.application.sampling import (
+from socratic_ai_tutor.evaluation.application.sampling import (
     LOW_SCORE,
     RANDOM,
     SAFETY,
@@ -16,8 +16,8 @@ from arkacademy.evaluation.application.sampling import (
     plan_sample,
     review_items,
 )
-from arkacademy.evaluation.domain.review import ALLOWED_VIEW, ReviewItem, project
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.review import ALLOWED_VIEW, ReviewItem, project
+from socratic_ai_tutor.shared.result import Rejection
 
 
 def lesson(ref: str, learner: str = "child-a", *, flagged: bool = False, scores: dict[int, int] | None = None, arm: str | None = None) -> LessonSummary:

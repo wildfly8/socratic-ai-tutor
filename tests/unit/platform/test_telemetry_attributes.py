@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from arkacademy.platform.domain.telemetry import (
+from socratic_ai_tutor.platform.domain.telemetry import (
     ERROR_KEYS,
     EVENTS,
     KEYS,
@@ -36,9 +36,9 @@ from arkacademy.platform.domain.telemetry import (
     wire_form,
     wire_key,
 )
-from arkacademy.shared.childdata import Frame as ChildFrame
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
-from arkacademy.shared.ids import SequentialIds, Uuid7Generator
+from socratic_ai_tutor.shared.childdata import Frame as ChildFrame
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator
 
 CANARY = "xylophone canary 93"  # words with spaces, like what a child says: not shaped like an id or a name
 
@@ -416,12 +416,12 @@ def test_the_exported_form_of_each_record_holds_scalars_and_the_error_keys_only(
 
 
 def test_every_attribute_leaves_the_process_under_the_prefix_the_collector_allows() -> None:
-    assert wire_key("node") == "ark.node" and {f"ark.{key}" for key in (*KEYS, *ERROR_KEYS)} == WIRE_KEYS and len(WIRE_KEYS) == len(KEYS) + 3
+    assert wire_key("node") == "socratic.node" and {f"socratic.{key}" for key in (*KEYS, *ERROR_KEYS)} == WIRE_KEYS and len(WIRE_KEYS) == len(KEYS) + 3
     error = ErrorSummary("ValueError", (Frame("a.py", 3, "run"),), (), "realize")
     span = SpanRecord("graph.node", TelemetryAttributes.of(count=1, node=Node.REALIZE), 10.0, 2.5, False, error)
     form = wire_form(span)
-    assert form["attributes"] == {"ark.count": 1, "ark.node": "realize", "ark.error.type": "ValueError", "ark.error.frames": "a.py:3:run", "ark.error.node": "realize"}
+    assert form["attributes"] == {"socratic.count": 1, "socratic.node": "realize", "socratic.error.type": "ValueError", "socratic.error.frames": "a.py:3:run", "socratic.error.node": "realize"}
     assert {key: value for key, value in form.items() if key != "attributes"} == {key: value for key, value in exported_form(span).items() if key != "attributes"}
     assert set(form["attributes"]) <= WIRE_KEYS  # type: ignore[arg-type]
     assert wire_form(LogRecord(Level.INFO, "stdlib.log", TelemetryAttributes()))["attributes"] == {}
-    assert wire_form(MetricRecord("model.calls", 1, TelemetryAttributes.of(ok=True)))["attributes"] == {"ark.ok": True}
+    assert wire_form(MetricRecord("model.calls", 1, TelemetryAttributes.of(ok=True)))["attributes"] == {"socratic.ok": True}

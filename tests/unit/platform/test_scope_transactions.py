@@ -6,8 +6,8 @@ import asyncio
 
 import pytest
 
-from arkacademy.platform.application.scope import RlsNotEnforced, assert_rls_enforced, scoped_transaction
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.platform.application.scope import RlsNotEnforced, assert_rls_enforced, scoped_transaction
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.unit.platform.doubles import FakeConnection
 
 

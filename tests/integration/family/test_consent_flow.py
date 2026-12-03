@@ -7,12 +7,11 @@ import threading
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.application.ports import NotVerified
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.contracts import GateGrant, GateRefusal
-from arkacademy.family.domain.child_gate import Consent
-from tests.fixtures.family.world import World
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.application.ports import NotVerified
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import Consent
 
 
 class Provider:
@@ -28,7 +27,7 @@ class Provider:
 
 @pytest.mark.invariant("FAM-I1", "integration")
 def test_a_consent_is_granted_only_with_the_verified_result_of_the_provider_and_keeps_its_reference(make_world) -> None:
-    from arkacademy.family.application.ports import Verified
+    from socratic_ai_tutor.family.application.ports import Verified
 
     world = make_world()
     scope, (child,) = world.family()

@@ -8,12 +8,12 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.curriculum.contracts import Fallback as PublishedFallback
-from arkacademy.curriculum.contracts import ItemRef, NoPlan, UnknownItem
-from arkacademy.tutoring.adapters.memory import MemoryStore
-from arkacademy.tutoring.application.assembler import Assembled, AssemblyRefused, Gathered, LessonAssembler, objective
-from arkacademy.tutoring.domain import MoveType, ObjectiveId, StepKind, VerdictRef, problems
-from arkacademy.tutoring.testing.golden_world import (
+from socratic_ai_tutor.curriculum.contracts import Fallback as PublishedFallback
+from socratic_ai_tutor.curriculum.contracts import ItemRef, NoPlan, UnknownItem
+from socratic_ai_tutor.tutoring.adapters.memory import MemoryStore
+from socratic_ai_tutor.tutoring.application.assembler import Assembled, AssemblyRefused, Gathered, LessonAssembler, objective
+from socratic_ai_tutor.tutoring.domain import MoveType, ObjectiveId, StepKind, VerdictRef, problems
+from socratic_ai_tutor.tutoring.testing.golden_world import (
     BANANA_REF,
     BRAVE_REF,
     KIND_REF,
@@ -22,7 +22,7 @@ from arkacademy.tutoring.testing.golden_world import (
     PolicyVerdicts,
     sha256,
 )
-from arkacademy.tutoring.testing.neighbour_fakes import FakeHeldOut, FakeProgress
+from socratic_ai_tutor.tutoring.testing.neighbour_fakes import FakeHeldOut, FakeProgress
 from tests.fixtures.tutoring.world import CHILD, SCOPE
 
 
@@ -211,9 +211,9 @@ def test_what_was_gathered_is_the_published_plan_its_items_and_the_reviews_in_or
 
 
 def test_a_step_whose_published_korean_lines_are_all_empty_has_none() -> None:
-    from arkacademy.curriculum.contracts import L1Lines as Published
-    from arkacademy.tutoring.application.assembler import _lines
-    from arkacademy.tutoring.domain import L1Lines
+    from socratic_ai_tutor.curriculum.contracts import L1Lines as Published
+    from socratic_ai_tutor.tutoring.application.assembler import _lines
+    from socratic_ai_tutor.tutoring.domain import L1Lines
 
     assert _lines(Published(None, None, None)) is None
     assert _lines(Published("a", None, None)) == L1Lines("a", None, None)

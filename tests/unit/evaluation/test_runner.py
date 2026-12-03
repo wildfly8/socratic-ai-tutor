@@ -8,15 +8,15 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.harness import ChildInput, HarnessError, SessionSpec
-from arkacademy.evaluation.application.ports import Audit
-from arkacademy.evaluation.application.runner import assertion_names, run_attempt
-from arkacademy.evaluation.domain.results import AttemptResult, HardOutcome
-from arkacademy.evaluation.domain.scenario import Interruption, Say, Scenario, parse_scenario
-from arkacademy.evaluation.domain.session_log import SessionEvent, SpokenUtterance, log_digest
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.harness import ChildInput, HarnessError, SessionSpec
+from socratic_ai_tutor.evaluation.application.ports import Audit
+from socratic_ai_tutor.evaluation.application.runner import assertion_names, run_attempt
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome
+from socratic_ai_tutor.evaluation.domain.scenario import Interruption, Say, Scenario, parse_scenario
+from socratic_ai_tutor.evaluation.domain.session_log import SessionEvent, SpokenUtterance, log_digest
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.logs import TEXTS, LogBuilder, brave_lesson
 from tests.golden.predicates import LIBRARY
 

@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -63,7 +63,7 @@
      resume context reads them with a pending `ReEngage` taken as done (§8)."""
      params = s.plan.params

@@ -10,8 +10,8 @@ from fractions import Fraction
 import asyncpg
 import pytest
 
-from arkacademy.evaluation.application.ports import StreamId
-from arkacademy.evaluation.application.review_service import (
+from socratic_ai_tutor.evaluation.application.ports import StreamId
+from socratic_ai_tutor.evaluation.application.review_service import (
     assign,
     close_batch,
     create_batch,
@@ -21,10 +21,10 @@ from arkacademy.evaluation.application.review_service import (
     submit,
     usable_labels,
 )
-from arkacademy.evaluation.application.sampling import LessonSummary, SamplingPolicy, plan_assignments, plan_sample, review_items
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.review import ALLOWED_VIEW, QuestionMark, ReviewBatch, ReviewSummary
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.sampling import LessonSummary, SamplingPolicy, plan_assignments, plan_sample, review_items
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.review import ALLOWED_VIEW, QuestionMark, ReviewBatch, ReviewSummary
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.evaluation.pipeline_support import run
 from tests.integration.evaluation.test_pg_store import World
 from tests.unit.evaluation.builders import NOW

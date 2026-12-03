@@ -7,14 +7,14 @@ import json
 
 import pytest
 
-from arkacademy.platform.contracts import FailureKind, ModelFailure, ModelReply, ScopedValue, Usage
-from arkacademy.safety.contracts import ApprovedAsset, Turn
-from arkacademy.shared.childdata import Interests, Nickname, RedactedText
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.scope import LearnerScope, ScopeError
-from arkacademy.tutoring.application.learner_context import LearnerContext, LearnerProfile, recent_turns
-from arkacademy.tutoring.application.realization import (
+from socratic_ai_tutor.platform.contracts import FailureKind, ModelFailure, ModelReply, ScopedValue, Usage
+from socratic_ai_tutor.safety.contracts import ApprovedAsset, Turn
+from socratic_ai_tutor.shared.childdata import Interests, Nickname, RedactedText
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.scope import LearnerScope, ScopeError
+from socratic_ai_tutor.tutoring.application.learner_context import LearnerContext, LearnerProfile, recent_turns
+from socratic_ai_tutor.tutoring.application.realization import (
     LONG_GAP_S,
     MAX_SENTENCES,
     MAX_WORDS,
@@ -34,9 +34,9 @@ from arkacademy.tutoring.application.realization import (
     realization_request,
     sentences,
 )
-from arkacademy.tutoring.application.stored import StoredEvent
-from arkacademy.tutoring.domain import Classification as C
-from arkacademy.tutoring.domain import Grade, MoveType, fallback_for
+from socratic_ai_tutor.tutoring.application.stored import StoredEvent
+from socratic_ai_tutor.tutoring.domain import Classification as C
+from socratic_ai_tutor.tutoring.domain import Grade, MoveType, fallback_for
 from tests.fixtures.tutoring.lesson import (
     BRAVE,
     INSTRUCTION,

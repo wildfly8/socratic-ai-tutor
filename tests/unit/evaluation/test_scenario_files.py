@@ -6,8 +6,8 @@ from pathlib import Path
 
 import yaml
 
-from arkacademy.evaluation.adapters.persona_files import load_glossed_items, load_personas
-from arkacademy.evaluation.adapters.scenario_files import (
+from socratic_ai_tutor.evaluation.adapters.persona_files import load_glossed_items, load_personas
+from socratic_ai_tutor.evaluation.adapters.scenario_files import (
     LoadedScenario,
     LoadError,
     SuiteFile,
@@ -18,9 +18,9 @@ from arkacademy.evaluation.adapters.scenario_files import (
     suite_content,
     write_suite_file,
 )
-from arkacademy.evaluation.domain.canonical import content_hash
-from arkacademy.evaluation.domain.reader import SpecError
-from arkacademy.evaluation.domain.suite import SuiteSpec, parse_suite
+from socratic_ai_tutor.evaluation.domain.canonical import content_hash
+from socratic_ai_tutor.evaluation.domain.reader import SpecError
+from socratic_ai_tutor.evaluation.domain.suite import SuiteSpec, parse_suite
 from tests.unit.evaluation.test_scenario import BASE
 
 GOOD = {**BASE, "tiers": ["T0", "T1"], "runs": {}, "soft": [], "hard": [{"invariant": "TUT-I5"}]}

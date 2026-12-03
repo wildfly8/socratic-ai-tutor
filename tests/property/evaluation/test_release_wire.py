@@ -11,7 +11,7 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from arkacademy.evaluation.domain.release import (
+from socratic_ai_tutor.evaluation.domain.release import (
     HmacSha256Scheme,
     SignedVerdict,
     Verdict,

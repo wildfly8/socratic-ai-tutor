@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.evaluation.domain.artifacts import (
+from socratic_ai_tutor.evaluation.domain.artifacts import (
     Artifact,
     ArtifactKind,
     ArtifactRef,
@@ -12,9 +12,9 @@ from arkacademy.evaluation.domain.artifacts import (
     Edit,
     Freeze,
 )
-from arkacademy.evaluation.domain.canonical import canonical_json, sha256_hex
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json, sha256_hex
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import accepted, apply_all, frozen, rubric_content
 
 REF = ArtifactRef(ArtifactKind.SUITE, "mvp", 1)

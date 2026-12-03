@@ -49,7 +49,7 @@ computed from the log independently of the state's fields; S-P3.1; and O4 (repla
 applies the curated mutants of this file to the model, and each must be killed. This is evidence about the model, not about the code: the code's own
 property and mutation suites (Phase 3 of [tasks.md](./tasks.md)) are still required, with the model as their oracle.
 
-**Build-time check (TUT-2026-11-28 b).** The domain (`src/arkacademy/tutoring/domain`) was built against these proofs, and its
+**Build-time check (TUT-2026-11-28 b).** The domain (`src/socratic_ai_tutor/tutoring/domain`) was built against these proofs, and its
 `pt-step` tests generate J-states directly, from the conjuncts of each J alone (the fields a J does not constrain are drawn
 arbitrarily: `tests/property/tutoring/strategies.py`, `WILD`), not from reachable runs. They found two gaps that the model check of
 reachable states could not: **S9.4** (a recorded stop must not be lost: TUT-I9) and the concealment of the word of a `Check` at its

@@ -7,10 +7,10 @@ import dataclasses
 
 import pytest
 
-from arkacademy.family.contracts import GateToken
-from arkacademy.progress.application.consumer import DeletionResult, DeliveryResult
-from arkacademy.progress.application.intake import Delivery
-from arkacademy.progress.application.ports import Handled, ProcessedRecord, drop_reason
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.progress.application.consumer import DeletionResult, DeliveryResult
+from socratic_ai_tutor.progress.application.intake import Delivery
+from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord, drop_reason
 from tests.integration.progress.fakes import DELETED, GRANTED, NONE, REVOKED
 from tests.integration.progress.harness import World, closed_row, evidence_row, run
 from tests.property.progress.strategies import LEARNER, intro, lesson, recall

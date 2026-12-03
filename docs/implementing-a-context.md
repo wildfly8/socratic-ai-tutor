@@ -1,6 +1,6 @@
 # Implementing a bounded context
 
-How a context's code is built here, written from the voice context (`specs/006-voice`, `src/arkacademy/voice`,
+How a context's code is built here, written from the voice context (`specs/006-voice`, `src/socratic_ai_tutor/voice`,
 `tests/**/voice`), which is the worked example. Read the constitution's principles II and III and `AGENTS.md` first.
 
 ## Order of work
@@ -15,10 +15,10 @@ How a context's code is built here, written from the voice context (`specs/006-v
 ## Layout
 
 ```text
-src/arkacademy/<ctx>/domain/        pure: the standard library and arkacademy.shared only; no I/O, no clock, no randomness
-src/arkacademy/<ctx>/application/   use cases, ports (Protocols), orchestration; no vendor client, no framework
-src/arkacademy/<ctx>/adapters/      anti-corruption layers, repositories, vendor clients: the only place they appear
-src/arkacademy/<ctx>/contracts/     what other contexts may import from this one (types and Protocols, standard library only)
+src/socratic_ai_tutor/<ctx>/domain/        pure: the standard library and socratic_ai_tutor.shared only; no I/O, no clock, no randomness
+src/socratic_ai_tutor/<ctx>/application/   use cases, ports (Protocols), orchestration; no vendor client, no framework
+src/socratic_ai_tutor/<ctx>/adapters/      anti-corruption layers, repositories, vendor clients: the only place they appear
+src/socratic_ai_tutor/<ctx>/contracts/     what other contexts may import from this one (types and Protocols, standard library only)
 tests/unit/<ctx>/   tests/property/<ctx>/ (strategies.py, oracles.py, test_*.py)   tests/integration/<ctx>/
 tests/contract/<ctx>/ (adapters against recorded fixtures)   tests/fixtures/<ctx>/   tests/mutants/<ID>/mu-<n>.patch
 ```
@@ -73,13 +73,13 @@ python3 tools/run_mutmut.py <ctx> --python .venv/bin/python --show     # >= 90 %
 python3 tools/check_invariants.py                           # artifact mode: the specs stay consistent
 ```
 
-`run_mutmut.py` works in a copy of `src` and `tests` kept under `~/.cache/arkacademy-mutmut/<contexts>` (not in the working tree),
+`run_mutmut.py` works in a copy of `src` and `tests` kept under `~/.cache/socratic_ai_tutor-mutmut/<contexts>` (not in the working tree),
 so several contexts can be measured at once, and a run that is killed (a restart of the machine, a usage limit) RESUMES where it
 stopped: only functions whose source changed are mutated again, and the survivors of earlier runs are tested again against the
 current tests (mutmut alone remembers a result and would not). Each run rebuilds the map from functions to tests first (about a
 minute). `--fresh` starts over, `--ephemeral` uses a throwaway directory, and two runs cannot share one copy. Run it through
 `slot.sh` when several workers share the machine (at most two mutation runs at a time).
-`python3 tools/run_mutmut.py shared` measures the shared kernel (`src/arkacademy/shared`, tests `tests/unit/shared`) as a domain
+`python3 tools/run_mutmut.py shared` measures the shared kernel (`src/socratic_ai_tutor/shared`, tests `tests/unit/shared`) as a domain
 package (>= 90 %). `tools/run_mutants.py` collects only the test modules that carry the invariant's marker, so a half-written
 module elsewhere does not stop it. The tools' own tests (`python3 -m unittest discover -s tools -p 'test_*.py'`) belong to the gate. Survivors are usually error
 messages nobody pinned (assert them: `pytest.raises(..., match="^exact message$")`), counters nobody checked twice, state

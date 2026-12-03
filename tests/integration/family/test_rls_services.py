@@ -17,13 +17,13 @@ from datetime import UTC, datetime
 import pytest
 from asyncpg import exceptions as pg
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest, UnknownChild
-from arkacademy.family.contracts import Entitlement, GateRefusal
-from arkacademy.family.domain.child_gate import ChildGate, Consent, RevokeConsent
-from arkacademy.family.domain.household import Guardian
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest, UnknownChild
+from socratic_ai_tutor.family.contracts import Entitlement, GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, RevokeConsent
+from socratic_ai_tutor.family.domain.household import Guardian
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.fixtures.family.pg import APP, pg_storage
 from tests.fixtures.family.world import World
 
@@ -261,15 +261,15 @@ def test_the_notifier_reaches_the_guardians_of_a_child_in_any_household_and_a_de
 
 
 def test_the_nightly_scan_and_the_purge_work_across_children_with_the_roles_that_read(world: World) -> None:
-    from arkacademy.family.contracts import ProcessorEntry, RegistryRow
-    from tests.fixtures.family.world import AZURE, AZURE_MOVED
+    from socratic_ai_tutor.family.contracts import ProcessorEntry, RegistryRow
+    from tests.fixtures.family.world import SPEECH, SPEECH_MOVED
 
     one, (a,) = world.family()
     two, (c,) = world.family()
     for scope, child in ((one, a), (two, c)):
         world.consent.grant(scope, child, world.request())
-    world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"core"})))
-    world.registry.retire(AZURE.hash)
+    world.registry.register(RegistryRow(SPEECH_MOVED, frozenset({"core"})))
+    world.registry.retire(SPEECH.hash)
     assert sorted(r.child_id for r in world.reconsent.scan()) == sorted([a, c])  # every child, each renewed in its own scope
     assert world.reconsent_request(a) is not None and world.reconsent_request(c) is not None
     assert world.reconsent.scan() == world.reconsent.scan() and len(world.notifier.asked) == 2  # a guardian is asked once
@@ -299,13 +299,13 @@ def test_a_login_that_may_only_be_the_application_cannot_run_a_job_that_needs_an
 
 
 def test_a_transaction_takes_one_of_the_roles_of_the_context_and_no_other(world: World) -> None:
-    for role in ("arkacademy_reviewer", "postgres", "x; DROP SCHEMA family", ""):
+    for role in ("socratic_ai_tutor_reviewer", "postgres", "x; DROP SCHEMA family", ""):
         with pytest.raises(ValueError, match="roles"):
             world.db.begin(role=role)
-    with world.db.begin(role="arkacademy_purge") as tx:
-        assert tx.fetchval("SELECT current_user") == "arkacademy_purge"
+    with world.db.begin(role="socratic_ai_tutor_purge") as tx:
+        assert tx.fetchval("SELECT current_user") == "socratic_ai_tutor_purge"
     with world.db.begin() as tx:
-        assert tx.fetchval("SELECT current_user") == "arkacademy_app" and tx.fetchval("SELECT current_setting('is_superuser')") == "off"
+        assert tx.fetchval("SELECT current_user") == "socratic_ai_tutor_app" and tx.fetchval("SELECT current_setting('is_superuser')") == "off"
     with world.begin(child_id="child-synthetic-1") as tx:
         assert tx.fetchval("SELECT current_setting('app.child_id', true)") == "child-synthetic-1"
         assert tx.fetchval("SELECT coalesce(current_setting('app.guardian_id', true), '')") == ""

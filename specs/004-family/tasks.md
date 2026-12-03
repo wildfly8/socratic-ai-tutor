@@ -12,8 +12,8 @@ description: "Tasks of the family and consent context"
 
 ### Phase 4: Scenarios
 
-- [ ] T031 [US1] [US7] The real guardian-verification adapter `src/arkacademy/family/adapters/verification.py` (the pilot's
-  signed forms from Ark Academy, FAM-Q6), the consent screen and the AI notice in Korean with the processors, countries,
+- [ ] T031 [US1] [US7] The real guardian-verification adapter `src/socratic_ai_tutor/family/adapters/verification.py` (signed
+  forms, FAM-Q6), the consent screen and the AI notice in Korean with the processors, countries,
   purposes, data categories and retention (FR-FAM-8, FR-FAM-9); blocked on FAM-Q3 (counsel confirms FAM-D5's method and the
   disclosure of FAM-Q4) and on FAM-Q6; the flow, the offer, the notice-version check and the port with its fake are built
   (T031a)
@@ -25,12 +25,6 @@ description: "Tasks of the family and consent context"
   three service methods that `http_portal_services.py` holds as Protocols (FAM-D23) moved into `family.application` if the context's
   owner wants them there, and a key for the CSRF tokens from the platform's secrets when the service runs in more than one process
   (FAM-D21)
-
-### Phase 6: Lumi as a facilitator in live classes (FAM-2026-12-02; built except what is the owner's, `011-facilitation` is the consumer)
-
-- [ ] T109 Open questions to the owner: FAM-Q12 (the disclosure of the conference platform and the diarization processor, the class
-  limit), FAM-Q13 (the scope's wording, the classmate notice, guests' voices), FAM-Q14 (the teacher in the data model and the law);
-  recorded with the legal review (T091)
 
 ### Phase 5: Beyond this environment
 
@@ -69,42 +63,6 @@ description: "Tasks of the family and consent context"
 
 ## Done
 
-- [x] T100 `child_gate.py` (FR-FAM-11, FR-FAM-12, FAM-D27, FAM-D28; FAM-2026-12-02 b): `group_session` in the scope set, `LeaseKind` and
-  `Lease.kind`, the ledger's class pair (`class_limit_s`, `class_used_s`, each limit captured by its own pair), `AcquireLease(kind=class)`,
-  `SetClassLimit` and `ClassLimitSet`, `check_for_class`, `check_for_commit` refusing a class lease; tests first
-  (`tests/unit/family/test_class_gate.py`, the property suites)
-- [x] T101 Evidence of the extended invariants (FAM-I1 (e)(f), FAM-I2 class pair and S1', FAM-I3 kinds and operator, FAM-P1 (a')(b') S1 S4,
-  FAM-P2 S6): `oracles.py` and `strategies.py` extended (J states with the class pair, kinds and `group_session`), the class
-  traces in `test_consent.py`, `test_ledger.py` and `test_start_gate.py`, `class_protocol.py` (`ClassWorld`, `TrackWorld`) with
-  `test_class_cutoff.py` and `test_class_disclosure.py`, the 13 curated mutants (`FAM-I1/mu-4`…`mu-6`, `FAM-I2/mu-4`, `mu-5`, `FAM-I3/mu-4`,
-  `mu-5`, `FAM-P1/mu-4`…`mu-6`, `FAM-P2/mu-5`…`mu-7`) all killed by the property suites alone, the class race, the several-children and
-  shared-tablet integration tests on memory and PostgreSQL (`tests/integration/family/test_class_gate.py`);
-  `tools/check_invariants.py --code --only FAM-…` passes
-- [x] T102 `family.contracts` (FAM-D29, FAM-D32): `ChildGate.acquire_class_lease` and `check_for_class`, `MultiChildGate` (`class_tokens`,
-  `holder_tokens`), `MultiAudioGate` and `GateService.holders_gate`, `GateToken.permits_all` and `permits_all`, `ProcessorGuard.call_all`,
-  the four `class-*` purposes, `ClassParticipation`, `ClassRosterGate`, `ClassEligibility`, `RosterRow`; contracts/gate-port.md updated;
-  the fake participation `011` uses is `tests/fixtures/family/world.py`'s `RecordingParticipation`
-- [x] T103 The revocation handler removes a child from a running class (FAM-D29, FAM-P1 (b')): `RevocationHandler(…, participation)` calls
-  `ClassParticipation.remove` for a class lease older than the message's epoch, never the lesson closer; the class goes on (a missing
-  participation raises and the outbox redelivers)
-- [x] T104 The class limit: `SetClassLimit` in the gate, `GuardianGateAccess.set_class_limit`, `PUT /children/{id}/class-limit`, the class
-  minutes in the child's state, and the portal's class limit beside the daily limit (a marked proposal: 60 minutes by default, 15 to
-  120 in steps of 15; FAM-Q12 decides)
-- [x] T105 The `group_session` scope on the portal's consent screen with the classmate notice and the note about the class companies, each
-  a marked draft (`consent_group_session`, `classmate_notice`, `class_disclosure_note` in `PortalTextCatalog`; FAM-D22, FAM-D27); the
-  child page's group panel and a chip on the household page; vitest 719 (talk screen included) and the 63 browser tests green
-- [x] T106 The teacher as an operator (FAM-D31, FR-FAM-15): `application/operator.py` (`OperatorAuthenticator` and its fake, `operator_may`),
-  `RosterRow` with its three facts, `Database.begin` refusing an operator's or a class's scope in both implementations, the runtime and
-  AST tests that no service takes one and the operator module reaches no household code (`tests/unit/family/test_operator.py`), the
-  operator's scope refused by every command that takes a guardian's; `ClassScope`, `OperatorScope` and `require_child_scope` in
-  `shared.scope`, `ClassId` and `OperatorId` in `shared.ids` (with `009-platform`); the operator's data model and sign-in stay FAM-Q14's
-- [x] T107 Migration `0002_family_group.sql` (columns and constraints, no table; the forced row-level security of 0001 unchanged) and the
-  PostgreSQL storage and codec over it; `tests/integration/family/test_postgres_class_columns.py` probes what is new as logins that are
-  no superuser (a child's scope, a sibling's, the notifier, a guardian's scope, the constraints, the second application), the probes of
-  `test_postgres_rls.py` and its 255-mutant sweep still pass
-- [x] T108 The nightly audits read the class store (SC-FAM-4: `ClassRow`, `class_writes`, `audit_class_cutoff`) and refuse an active
-  `class-*` registry entry that the owner has not published (SC-FAM-5: `audit_class_entries`); the nightly job's reader of the class store is T090's
-
 - [x] T036a The parent portal's API (FAM-2026-11-29 b, FAM-D19 to FAM-D26): `adapters/http_portal.py` (`create_portal_app`, the
   configuration check that refuses a production profile), `http_portal_auth.py` (`GuardianAuthenticator` and its fake),
   `http_portal_models.py` (closed bodies, the nickname rules), `http_portal_routes.py` (children, consent, limit, lesson, safety
@@ -139,13 +97,13 @@ description: "Tasks of the family and consent context"
   adapters (`tests/integration/family/test_processor_disclosure.py`, part of the suite and so of the gate), which today
   reports `010-vision`'s `NuanceClient.post_frame(Frame)` as an expected failure; the swap that clears it is T044
 
-- [x] T002 [P] Migration `src/arkacademy/family/adapters/migrations/0001_family.sql`: the schema `family` (`households`,
+- [x] T002 [P] Migration `src/socratic_ai_tutor/family/adapters/migrations/0001_family.sql`: the schema `family` (`households`,
   `guardians`, `children`, `child_gate`, `gate_ledger`, `gate_log`, `consent_records`, `outbox`, `purge_jobs`, `purge_done`,
   `entitlements`, `reconsent_requests`), additive and idempotent, with the cheap parts of FAM-I1 (b), FAM-I2 and FAM-I3 (a)
   as CHECK constraints and the two logs append-only; `tests/integration/family/test_postgres_schema.py` applies it twice to a
   throwaway PostgreSQL 16 (`tests/pg.py`), tries what the model never reaches, and checks the row-lock behaviour that
   assumption A2 rests on (skipped where PostgreSQL is not installed); its row-level security is T047
-- [x] T040 The PostgreSQL storage `src/arkacademy/family/adapters/pg_family.py` (`PgDatabase`, `PgTx`, the repositories of every
+- [x] T040 The PostgreSQL storage `src/socratic_ai_tutor/family/adapters/pg_family.py` (`PgDatabase`, `PgTx`, the repositories of every
   port, `PgStorage`) with the codecs of `adapters/codec.py`: the gate row is read `FOR SHARE` or `FOR UPDATE` and written by
   the transaction that holds it `FOR UPDATE`, the gate, its ledger and its append-only log commit with the caller's own
   statements (the co-transactions of FAM-D3 against a stand-in event store), and the whole integration suite runs on the
@@ -153,8 +111,8 @@ description: "Tasks of the family and consent context"
   property test compares the server's gate with the model's after any run of commands
   (`tests/integration/family/test_pg_storage.py`); the PostgreSQL variants are skipped where PostgreSQL is not installed and in
   mutation runs
-- [x] T001 Package skeleton `src/arkacademy/family/{domain,application,adapters,contracts}/__init__.py` (FAM-2026-11-28)
-- [x] T010 `GateToken` bound to its transaction and the `ChildGate` contract in `src/arkacademy/family/contracts/` (FAM-D9):
+- [x] T001 Package skeleton `src/socratic_ai_tutor/family/{domain,application,adapters,contracts}/__init__.py` (FAM-2026-11-28)
+- [x] T010 `GateToken` bound to its transaction and the `ChildGate` contract in `src/socratic_ai_tutor/family/contracts/` (FAM-D9):
   `GateToken` (`permits`, `refusal`, `require`), `GateGrant`, `GateRefusal`, `AudioGate`, `Tx`, the processor entry and
   registry types, `ProcessorGuard`, `ScopeIssuer`, `GuardianContacts`, `Entitlement`, `PurgeTarget` and the `family.*` topics;
   `tests/unit/family/test_contracts.py`, `tests/contract/family/` (the stand-ins of `006-voice` keep their names and fields;
@@ -175,14 +133,14 @@ description: "Tasks of the family and consent context"
   processor and the import-contract scan (`tests/integration/family/test_processor_disclosure.py`)
 - [x] T023 [P] FAM-P1 evidence: protocol property suite (`tests/property/family/test_consent_cutoff.py`), mutants `mu-1`…`mu-3`
   killed, revocation-race and purge integration tests with threads (`tests/integration/family/test_consent_cutoff.py`)
-- [x] T030 [US1] `Household`, `ChildGate` in `src/arkacademy/family/domain/` (FR-FAM-1, FR-FAM-2): `child_gate.py`,
+- [x] T030 [US1] `Household`, `ChildGate` in `src/socratic_ai_tutor/family/domain/` (FR-FAM-1, FR-FAM-2): `child_gate.py`,
   `household.py`
 - [x] T031a [US1] [US7] The consent flow over ports: `ConsentService.offer`, `grant` (with a `GuardianVerifier` port and a fake),
   `update`, `revoke`, `delete`, the AI notice version check, the scopes the deployment offers (`vision` only when its gate is
-  open, FAM-D2) and the child's assent for `research`; `src/arkacademy/family/application/consent.py`
+  open, FAM-D2) and the child's assent for `research`; `src/socratic_ai_tutor/family/application/consent.py`
 - [x] T037 [US8] Re-consent flow for a changed disclosure and `GateToken.permits` (FAM-D11): `ReconsentService`,
   `MemoryProcessorRegistry` (content-addressed entries, retirement), `GateToken.permits(entry, purpose)`
-- [x] T038 Entitlement record from enrolment and from Ark Academy's billing (FR-FAM-10, FAM-D13): `EntitlementService`
+- [x] T038 Entitlement record from enrolment and from billing (FR-FAM-10, FAM-D13): `EntitlementService`
 - [x] T032 [US3] [US4] Gate service: co-transactions for start, unsafe response and close (FR-FAM-4, FAM-D3):
   `GateService.acquire_for_start`, `check_for_commit`, `set_safety_block`, `release`, `token`, `transaction`, `apply`
 - [x] T033 [US2] Revocation handler closing open lessons (FAM-P1 liveness): `RevocationHandler` and `OutboxRelay`
@@ -206,3 +164,18 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 7: Convergence
+
+- [ ] T110 CRITICAL: Make the deletion manifest complete: `PurgeService` finishes a job when every registered target succeeds and never asks whether a schema that holds child data has no target; today targets exist for `progress`, `voice` audio and `outcomes` only, none for `tutoring` (`001` T097), `safety` or `vision`. Add an expected set (the platform's schema list, minus schemas declared child-free) that `run` and `overdue` compare with the registered targets, a failing test when one is missing, and a cross-context case in `tests/integration/cross/test_deletion.py` per FR-FAM-7, SC-FAM-2, FAM-D10, Constitution I (missing)
+- [ ] T111 HIGH: Correct `ProcessorPermit` in `family.contracts.processors`, which declares `permits(entry)` while `GateToken.permits(entry, purpose)` and `platform.contracts.model.ProcessorPermit` take the purpose, so a stand-in written to the declared contract is asked without the purpose and the purpose is not asked; declare `permits(entry, purpose)`, update the copy in `safety/contracts/permit.py` through `005`, and add a contract test that the token and every stand-in satisfy it per FAM-P2, FAM-D15, gate-port.md (contradicts)
+- [ ] T112 HIGH: Bring `family` to the change gate's standard: mypy strict on domain and application (15 recorded findings) and ruff (47 recorded in `src`, `tests/fixtures`, `tests/unit`, `tests/integration` and `tests/property`) to zero, then delete the records from `[tool.socratic_ai_tutor.gate]` and add the paths to `strict` per Constitution Quality Gates (partial)
+- [ ] T113 Build the portal's production entry point (`family/adapters/portal_main.py`: configuration, the production profile that refuses drafts and the development authenticator, the CSRF key from the platform's secrets (FAM-D21), `portal.html` served with its CSP and its own copy of the assets, `/healthz`) with a test that the production profile refuses to start on a draft text or a fake authenticator; the composition root stays `009`'s and the real authenticator is FAM-Q9's per FAM-D19 to FAM-D22, FR-FAM-9 (missing)
+- [ ] T114 Add the one-call listing of a household's children with their gate states (a `HouseholdRows` and `GateService` read that takes one transaction and the guardian's scope) and use it in `GET /children`, which now asks the gate once per child per FAM-D23, T036a (partial)
+- [ ] T116 Offer one helper in `family.contracts` for holding a token across an async or foreign call (`hold_token`), and replace the three private copies (`voice/adapters/family_gate.py`, `vision/adapters/family_gate.py`, `progress/adapters/family.py`) through their owners, with the helper's contract tests per FAM-D9, FAM-P1 (unrequested)
+- [ ] T118 Amend the stale statements: T041 (done: `001` contracts/ports.md carries `consent_epoch_at_start`), T044 and T046 (voice imports `family.contracts` types in `voice/application/ports.py`, so no swap remains) are open in this file though done, and gate-port.md still lists voice as a stand-in; update them and the plan's "Not built" lists per Constitution II (contradicts)
+
+## Phase 8: Removal of 2026-12-03
+
+- [x] T119 Remove the group program from this context (owner's decision of 2026-12-03: one-on-one only; the classroom program withdrawn): the `group_session` scope, the class lease kind and class minutes of the ledger, the multi-child audio gate, `permits_all` and `call_all`, the class purposes, `ClassScope`, `OperatorScope`, `ClassId` and `OperatorId` of the shared kernel, the operator authenticator, the class eligibility and roster, migration 0002, the portal's group scope, classmate notice and class limit with their draft texts, FAM-I1/I2/I3/P1/P2 restored to the statements of 2026-11-29 and their 13 group mutants deleted; T115 and T117 (class revocation, the TLA+ model for classes) removed (done)
+- [x] T120 Remove every reference to the former partner (the signed-form route through its records, its billing and its educator) from the specification (done)

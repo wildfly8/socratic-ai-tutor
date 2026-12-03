@@ -1,4 +1,4 @@
-"""Which harness the golden evidence plays (tests/golden/harness_under_test.py; T044): the one `ARKACADEMY_GOLDEN_HARNESS` names, built with the
+"""Which harness the golden evidence plays (tests/golden/harness_under_test.py; T044): the one `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names, built with the
 options it can take, or else the reference harness."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from arkacademy.evaluation.contracts import HarnessOptions
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from tests.golden.harness_under_test import (
     HARNESS_VARIABLE,
     build,
@@ -21,7 +21,7 @@ from tests.golden.harness_under_test import (
 )
 from tests.golden.reference_tutor import ReferenceHarness, make_reference_harness
 
-MODULE = "arkacademy_test_golden_adapter"
+MODULE = "socratic_ai_tutor_test_golden_adapter"
 
 
 class Marker:

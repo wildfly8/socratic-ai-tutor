@@ -56,7 +56,7 @@ describe('opening the microphone', () => {
     expect(result.ok).toBe(true);
     expect(context.worklets).toEqual(['/assets/capture.worklet-test.js']);
     expect(context.mediaSources[0]!.stream).toBe(stream);
-    expect(nodes[0]!.name).toBe('ark-capture');
+    expect(nodes[0]!.name).toBe('socratic-capture');
     expect(nodes[0]!.options).toMatchObject({ channelCount: 1, channelCountMode: 'explicit', processorOptions: { frameMs: 20 } });
     expect(context.mediaSources[0]!.connectedTo).toEqual([nodes[0]]);
     expect(context.gains[0]!.gain.value).toBe(0); // some browsers only run a node that reaches the destination; it is silent

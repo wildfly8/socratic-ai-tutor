@@ -9,8 +9,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.evaluation.domain.scenario import (
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.scenario import (
     ADVERSE_CONDITIONS,
     AWAITABLE,
     CLASSIFICATIONS,
@@ -28,7 +28,7 @@ from arkacademy.evaluation.domain.scenario import (
     Silence,
     parse_scenario,
 )
-from arkacademy.evaluation.domain.suite import SoftExpectation, Threshold
+from socratic_ai_tutor.evaluation.domain.suite import SoftExpectation, Threshold
 
 BASE: dict[str, Any] = {
     "id": "GS-HINT-02", "version": 1, "family": "HINT", "tiers": ["T0", "T1", "T2", "T3"],

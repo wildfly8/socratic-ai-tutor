@@ -13,14 +13,13 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.application.safety_ack import Acknowledged
-from arkacademy.family.contracts import GateGrant, GateRefusal, RegistryRow
-from arkacademy.progress.application.ports import Handled, ProcessedRecord
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.vision.adapters.nuance import ENTRY as VISION_ENTRY
-from arkacademy.voice.adapters.azure_speech import AzureSpeechConfig
-from tests.fixtures.family.world import AZURE, AZURE_MOVED
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.application.safety_ack import Acknowledged
+from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal, RegistryRow
+from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY as VISION_ENTRY
+from tests.fixtures.family.world import SPEECH, SPEECH_MOVED
 from tests.integration.cross.rig import ALL_SCOPES, CORE_AND_AUDIO, CORE_AND_VISION, Stack
 from tests.integration.vision.rig import synthetic_frame
 from tests.property.progress.strategies import intro, lesson, recall
@@ -159,17 +158,17 @@ def test_taking_the_audio_scope_away_stops_the_retention_of_audio_and_nothing_el
 @pytest.mark.invariant("FAM-P2", "integration")
 def test_a_vendor_that_moves_receives_nothing_from_the_voice_gateway_until_the_guardian_accepts_the_new_entry(stack: Stack) -> None:
     """GS-CONSENT-04 through the voice gateway: the vendor moves its processing (a new registry entry, not an edit), the gateway is
-    deployed with the new region, and the consent in force, which names the old entry, permits nothing until the guardian re-consents."""
+    deployed with the new entry, and the consent in force, which names the old entry, permits nothing until the guardian re-consents."""
 
     async def scenario() -> None:
         old = await stack.voice().connect()
         await old.child_says()
-        assert old.vendor.heard == 1  # Korea Central, as the guardian accepted
+        assert old.vendor.heard == 1  # the entry the guardian accepted
 
         world = stack.family
-        world.registry.register(RegistryRow(AZURE_MOVED, CORE))  # the vendor moves: a new entry; the old one is retired
-        world.registry.retire(AZURE.hash)
-        moved = await stack.voice(stack.sibling, AzureSpeechConfig(region="japaneast")).connect()  # a gateway deployed with the new region
+        world.registry.register(RegistryRow(SPEECH_MOVED, CORE))  # the vendor moves: a new entry; the old one is retired
+        world.registry.retire(SPEECH.hash)
+        moved = await stack.voice(stack.sibling, SPEECH_MOVED).connect()  # a gateway deployed with the new entry
         await moved.child_says()
         await moved.tutor_says()
         assert (moved.vendor.heard, moved.vendor.spoke) == (0, 0), "the vendor was sent something that the guardian never accepted"
@@ -177,12 +176,12 @@ def test_a_vendor_that_moves_receives_nothing_from_the_voice_gateway_until_the_g
 
         # the guardian is shown the new entry and accepts it: the next utterance goes to the new region
         offer = world.consent.offer(ALL_SCOPES)
-        assert AZURE_MOVED.hash in offer.required and AZURE.hash not in offer.required and VISION_ENTRY.hash in offer.required
+        assert SPEECH_MOVED.hash in offer.required and SPEECH.hash not in offer.required and VISION_ENTRY.hash in offer.required
         refused = world.consent.update(stack.guardian, stack.sibling, world.request(ALL_SCOPES, disclosure=world.consent.offer(CORE).required))
         assert refused.code == "disclosure-incomplete"  # a screen that does not show everything the scopes need is no consent
         assert world.consent.update(stack.guardian, stack.sibling, stack.consent()) == ConsentDone(stack.sibling, 2, "updated")
         await moved.child_says()
         assert moved.vendor.heard == 1 and moved.runner.recognition_failures == 1 and moved.delivered == 1
-        assert {request.url.host for request in moved.vendor.requests} == {AzureSpeechConfig(region="japaneast").stt_host}
+        assert {request.host for request in moved.vendor.requests} == {SPEECH_MOVED.endpoints[0]}
 
     stack.run(scenario())

@@ -44,7 +44,7 @@ transaction), so that a consumer opens its own learner-scoped transaction withou
 | `tutoring.safety` | `ResponseRecorded` with `Unsafe`: `{session_id, learner_id, event_id, input_verdict_ref, category}` | `005-safety`: incident and guardian notification (SAF-P1) |
 | `tutoring.lifecycle` | `SessionStarted`, `SessionPaused`, `SessionResumed`, `SessionClosed` | `004-family` (portal display), `008-outcomes` (metrics) |
 
-## The codec (`arkacademy.tutoring.contracts`, as built)
+## The codec (`socratic_ai_tutor.tutoring.contracts`, as built)
 
 `encode_event(event)` gives the row's envelope fields (`type_ref`, `cmd_id`, `at`) and its JSON-safe `payload`; `decode_event(type_ref,
 cmd_id, at, payload)` is total (an event or an `Undecodable(reason)` with `unknown_type` (a schema that is not ours, or a type that is not even text),

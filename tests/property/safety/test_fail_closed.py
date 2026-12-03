@@ -16,9 +16,9 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.safety.contracts import Allow, ApprovedAsset, Block, GuardContext
-from arkacademy.safety.domain.categories import VerdictKind
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.contracts import Allow, ApprovedAsset, Block, GuardContext
+from socratic_ai_tutor.safety.domain.categories import VerdictKind
+from socratic_ai_tutor.safety.domain.classifiers import (
     FailureKind,
     GroundingAssessment,
     GroundingLabel,
@@ -28,9 +28,9 @@ from arkacademy.safety.domain.classifiers import (
     parse_input_reply,
     parse_safety_reply,
 )
-from arkacademy.safety.domain.policy import Thresholds
-from arkacademy.safety.domain.verdict import VerdictStore, decide_output
-from arkacademy.shared.result import Ok
+from socratic_ai_tutor.safety.domain.policy import Thresholds
+from socratic_ai_tutor.safety.domain.verdict import VerdictStore, decide_output
+from socratic_ai_tutor.shared.result import Ok
 from tests.integration.safety.harness import context, unsupported
 from tests.property.safety.oracles import i2_step, p2, spec_allows
 from tests.property.safety.strategies import (
@@ -280,8 +280,8 @@ def test_a_classifier_failure_of_every_kind_blocks_for_both_classifiers(kind: Fa
 @pytest.mark.invariant("SAF-I2", "pt-step")
 @given(script=st.lists(st.sampled_from(["pass", "fail", "raise"]), max_size=8))
 def test_the_runner_records_every_check_and_a_check_that_raises_is_an_error_not_a_skip(script) -> None:
-    from arkacademy.safety.domain.check import CheckContext, CheckRecord, Outcome
-    from arkacademy.safety.domain.output_checks import run_checks
+    from socratic_ai_tutor.safety.domain.check import CheckContext, CheckRecord, Outcome
+    from socratic_ai_tutor.safety.domain.output_checks import run_checks
     from tests.property.safety.strategies import POLICY
 
     def make(name: str, kind: str):

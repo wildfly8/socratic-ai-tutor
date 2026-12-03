@@ -7,9 +7,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from arkacademy.tutoring.application.runner import ChildUtterance, TurnRunner
-from arkacademy.tutoring.testing.doubles import WorkerCrash
-from arkacademy.tutoring.testing.world import SESSION, TutoringWorld, utterance
+from socratic_ai_tutor.tutoring.application.runner import ChildUtterance, TurnRunner
+from socratic_ai_tutor.tutoring.testing.doubles import WorkerCrash
+from socratic_ai_tutor.tutoring.testing.world import SESSION, TutoringWorld, utterance
 from tests.fixtures.tutoring.world import events, lesson, names
 
 MAX_RESTARTS = 200

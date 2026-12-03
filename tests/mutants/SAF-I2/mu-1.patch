@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/classifiers.py
-+++ b/src/arkacademy/safety/domain/classifiers.py
+--- a/src/socratic_ai_tutor/safety/domain/classifiers.py
++++ b/src/socratic_ai_tutor/safety/domain/classifiers.py
 @@ -135,7 +135,7 @@
      data = _decode(reply)
      if data is None:

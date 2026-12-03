@@ -6,12 +6,12 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.curriculum.application.audit import Violation, audit_retrieval
-from arkacademy.curriculum.application.ports import RetrievalLogEntry
-from arkacademy.curriculum.application.retrieval import RetrievalService
-from arkacademy.curriculum.contracts.types import PlanRef
-from arkacademy.curriculum.domain.content import Usage
-from arkacademy.curriculum.domain.plan import Status
+from socratic_ai_tutor.curriculum.application.audit import Violation, audit_retrieval
+from socratic_ai_tutor.curriculum.application.ports import RetrievalLogEntry
+from socratic_ai_tutor.curriculum.application.retrieval import RetrievalService
+from socratic_ai_tutor.curriculum.contracts.types import PlanRef
+from socratic_ai_tutor.curriculum.domain.content import Usage
+from socratic_ai_tutor.curriculum.domain.plan import Status
 from tests.integration.curriculum.rig import Rig
 from tests.property.curriculum.builders import build_content
 
@@ -100,7 +100,7 @@ def test_a_retrieved_asset_is_the_published_language_with_its_hash_and_source() 
     domain = rig.catalog.get("plan-1", 1).content.asset("brave-story-robots")
     assert (asset.asset_id, asset.kind, asset.usage, asset.language) == ("brave-story-robots", "text", "teaching", "en")
     assert asset.content == domain.content and asset.content_hash == domain.content_hash and asset.tags == frozenset({"robots"})
-    assert (asset.source.provider, asset.source.licence, asset.source.external_id) == ("ark", "ark-proprietary", "ark-synthetic")
+    assert (asset.source.provider, asset.source.licence, asset.source.external_id) == ("in-house", "in-house", "synthetic")
 
 
 def test_every_retrieval_is_logged_by_ids_alone_and_the_audit_finds_nothing_wrong_with_an_honest_log() -> None:

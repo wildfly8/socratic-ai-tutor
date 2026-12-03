@@ -17,14 +17,14 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone, ConsentPolicy
-from arkacademy.family.contracts import RegistryRow
-from arkacademy.family.domain.child_gate import Consent
-from arkacademy.shared.scope import GuardianScope
-from arkacademy.vision.adapters.family_gate import FamilyGateReader
-from arkacademy.vision.adapters.nuance import ENTRY, nuance_adapter
-from arkacademy.vision.application.route import VisionRoute
-from arkacademy.vision.domain.session import VisionSession
+from socratic_ai_tutor.family.application.consent import ConsentDone, ConsentPolicy
+from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.shared.scope import GuardianScope
+from socratic_ai_tutor.vision.adapters.family_gate import FamilyGateReader
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
+from socratic_ai_tutor.vision.application.route import VisionRoute
+from socratic_ai_tutor.vision.domain.session import VisionSession
 from tests.fixtures.family.world import World, registry_rows
 from tests.integration.vision.rig import WORDS, FakeCamera, FakeClock, synthetic_frame
 

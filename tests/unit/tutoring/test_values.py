@@ -6,8 +6,8 @@ import hashlib
 
 import pytest
 
-from arkacademy.tutoring.domain import Classification, MoveType, ObjectiveId, Phase, PhaseKind, Status, VerdictRef
-from arkacademy.tutoring.domain.values import (
+from socratic_ai_tutor.tutoring.domain import Classification, MoveType, ObjectiveId, Phase, PhaseKind, Status, VerdictRef
+from socratic_ai_tutor.tutoring.domain.values import (
     AWAIT_GRADED,
     AWAIT_OPEN,
     CLOSING_MOVES,

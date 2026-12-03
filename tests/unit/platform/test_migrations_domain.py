@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.platform.domain.migrations import (
+from socratic_ai_tutor.platform.domain.migrations import (
     CONTEXT_ORDER,
     Applied,
     MigrationFile,

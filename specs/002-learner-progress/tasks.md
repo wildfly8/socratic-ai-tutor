@@ -15,7 +15,7 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
 
 - [ ] T036 Wire the consumer into the service: register `EvidenceConsumer.handle` with the outbox relay of `009` (FR-PLT-10)
   for the topics `tutoring.evidence` and `tutoring.lifecycle`, and `ProgressPurgeTarget` into the deletion manifest of `004`'s
-  `PurgeService`; grant the application role (`arkacademy_app`) what it needs on the schema `progress` (the migration grants
+  `PurgeService`; grant the application role (`socratic_ai_tutor_app`) what it needs on the schema `progress` (the migration grants
   nothing yet; the tests grant by hand) and connect the nightly audits as a role that bypasses row-level security, or as a
   cross-child role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles) ·
   blocked on `009` (relay, roles) · the gate, the audit connection and the purge target are built (T036a)
@@ -25,7 +25,7 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
 - [ ] T038 `001`'s code for the amendment of its contract (LRN-Q3; `specs/001-tutoring/contracts/session-events.md`, amended
   2026-11-28): the learner id on every outbox row and an additive optional `active_s` on `SessionClosed@v1`; until `001` emits
   them lessons and minutes are not reported · `001-tutoring` (the contract is amended; the emitting code is `001`'s build)
-- [ ] T042 The report wording of LRN-Q2 reviewed by the owner and Ark Academy's lead educator, in Korean first · owner
+- [ ] T042 The report wording of LRN-Q2 reviewed by the owner and the lead educator, in Korean first · owner
 
 ## Done
 
@@ -56,8 +56,8 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
   takes; `tests/contract/progress/test_conformity.py`, `tests/integration/cross/test_progress_curriculum.py` (the real reader: a
   due review resolves to a published item, the next plan follows the evidence, the guardian's text uses the curriculum's labels and
   is not made for a word it does not know)
-- [x] T001 Package skeleton `src/arkacademy/progress/{domain,application,adapters,contracts}/__init__.py` (existed; LRN-2026-11-28)
-- [x] T002 [P] Migration `src/arkacademy/progress/adapters/migrations/0001_progress.sql`: `learner`, `evidence` (unique
+- [x] T001 Package skeleton `src/socratic_ai_tutor/progress/{domain,application,adapters,contracts}/__init__.py` (existed; LRN-2026-11-28)
+- [x] T002 [P] Migration `src/socratic_ai_tutor/progress/adapters/migrations/0001_progress.sql`: `learner`, `evidence` (unique
   `(learner_id, event_id)` and `(learner_id, seq)`), `lessons`, `word_state` (LRN-I3's P as a table constraint), `reports`
   (once per learner, cut-off and period), `processed_events` (unique `event_id`), row-level security forced on every table;
   executed against PostgreSQL 16 by `tests/integration/progress/test_migration.py` (seven tests: keys, closed value lists that
@@ -88,12 +88,12 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
   PostgreSQL (repeatable read; round trip of the report); mutants `mu-1`…`mu-4` killed. The route that serves a report to a
   guardian is T041
 - [x] T030 [US1] `LearnerProgress`, `F` (`word.step`, `word.fold`), `ApplyEvidence`, `ApplyLesson`, `as_of`, `rehydrate`,
-  `Purge`, due reviews and `render_report` in `src/arkacademy/progress/domain/` (FR-LRN-2, FR-LRN-3)
+  `Purge`, due reviews and `render_report` in `src/socratic_ai_tutor/progress/domain/` (FR-LRN-2, FR-LRN-3)
 - [x] T031 [US3] The consumer with the gate lock, the learner's row lock and the processed row in one transaction, in
-  `src/arkacademy/progress/application/consumer.py` and the intake in `intake.py` (FR-LRN-1, LRN-D5, LRN-D9); the registration with
+  `src/socratic_ai_tutor/progress/application/consumer.py` and the intake in `intake.py` (FR-LRN-1, LRN-D5, LRN-D9); the registration with
   the relay is T036
-- [x] T032 [US4] `due_reviews` and `progress_view` in `src/arkacademy/progress/application/queries.py` (FR-LRN-4), and the
-  published `ProgressPort`, `ProgressView`, `ItemRef` in `src/arkacademy/progress/contracts/`
+- [x] T032 [US4] `due_reviews` and `progress_view` in `src/socratic_ai_tutor/progress/application/queries.py` (FR-LRN-4), and the
+  published `ProgressPort`, `ProgressView`, `ItemRef` in `src/socratic_ai_tutor/progress/contracts/`
 - [x] T033 [US5] The weekly report snapshot (`domain/report.py`), its service (`application/reports.py`), its Korean and
   English templates (`application/templates.py`, provisional wording: LRN-Q2) and the published `GuardianReports` and
   `GuardianReportView` (FR-LRN-6, FR-LRN-7, LRN-D6, LRN-D8); the screen and route are T041, the schedule T037
@@ -101,11 +101,11 @@ relay and the database of `009`, the gate and the portal of `004`), an amendment
   redelivery is dropped by the gate check (FR-LRN-5); registering it with the event is T036
 - [x] T035 [US6] Unverified recall in the fold (keeps box and state) and in intake (a correct, hint-free answer with a doubtful
   or missing grade) (FR-LRN-3, LRN-D2)
-- [x] T043 `PgProgressStore` in `src/arkacademy/progress/adapters/pg_progress.py` (asyncpg): the same unit-of-work port as the
+- [x] T043 `PgProgressStore` in `src/socratic_ai_tutor/progress/adapters/pg_progress.py` (asyncpg): the same unit-of-work port as the
   in-memory store, the share lock then the learner's row lock, repeatable read for reads, `app.child_id` for row-level security
 - [x] T090 Nightly outbox-versus-processed audit as a function, `audit_outbox` (SC-LRN-2); its schedule is T037
 - [x] T091 Nightly report re-render audit as a function, `audit_reports` (SC-LRN-4); its schedule is T037
-- [x] T039 An import-linter contract that `arkacademy.progress` may not import `arkacademy.platform.model_gateway` (LRN-I4 S4.3):
+- [x] T039 An import-linter contract that `socratic_ai_tutor.progress` may not import `socratic_ai_tutor.platform.model_gateway` (LRN-I4 S4.3):
   `.importlinter`, contract `no-model-on-the-report-path` (LRN-2026-11-28 b; the gateway package exists as a placeholder until
   `009` T012 builds it); a planted import in a scratch copy breaks it; `tests/unit/progress/test_contracts.py` still pins it
 - [x] T092 Contract tests of the intake against rows written from `001`'s published language
@@ -120,3 +120,13 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 1: Convergence
+
+- [ ] T044 HIGH: Bring `progress` to the change gate's standard: ruff (35 recorded findings in `src/socratic_ai_tutor/progress` and its four test trees) and mypy strict on domain and application (9 recorded) to zero, then delete the records from `[tool.socratic_ai_tutor.gate]` in pyproject.toml and add the paths to `strict` per Constitution Quality Gates (partial)
+- [ ] T045 HIGH: Add a cross-context integration test that feeds the real outbox rows of `001`'s committer (`PgOutbox`, `topic_of`, real `SessionStarted`, `QuestionResolved`, `SessionClosed` with `active_s` and `learner_id`) through the relay port into `EvidenceConsumer`, and replace the hand-written rows of `tests/fixtures/progress/session_events/` by recorded ones; `001` emits the fields now, so lessons and minutes are reportable per LRN-Q3, T092, FR-LRN-1, FR-LRN-6 (partial)
+- [ ] T046 Publish a golden-harness checker for the guardian report (a function over `ReportService` and `audit_reports` that answers `audit(LRN-I4)` and the report channel of `007`'s tutoring harness) so that `001`'s GS-LEARN-04 and GS-PRIV-01 stop being pinned as `not_audited`, with a contract test per LRN-I4 (Golden: GS-LEARN-04), contracts/tutoring-harness.md (missing)
+- [ ] T047 Record the delay from a lesson event to its application through the platform's telemetry port (a histogram without learner ids) and add the nightly check that p95 stays within 60 s per SC-LRN-1, Constitution VIII (missing)
+- [x] T048 REMOVED 2026-12-03: the decision on group-practice evidence from the withdrawn group program no longer exists (the owner's scope change of 2026-12-03)
+- [ ] T049 Write the TLA+ model of LRN-P1 (redelivery, crash between statements, revocation racing the apply) and its Apalache and TLC runs through `formal/progress/run.sh`; running the checkers is the owner's call, as for TUT-P2 per Constitution III (process invariant with crashes, SHOULD), plan: "the TLA+ model of the relay (a SHOULD)" (missing)
+- [ ] T050 Amend the stale statements: spec.md "Current model" says the progress screen in `web/` is not built (T041 built it), LRN-Q3 says it is open until `001` emits `active_s` and `learner_id` (it does), the T036, T037 and T038 blockers name a relay and a scheduler of `009` that now exist (`platform.application.relay`, `platform.contracts.jobs`; PLT-D26), and plan.md "Last amended" per Constitution II (contradicts)

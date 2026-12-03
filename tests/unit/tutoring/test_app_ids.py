@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-from arkacademy.shared.ids import is_valid_id
-from arkacademy.tutoring.application import ids
+from socratic_ai_tutor.shared.ids import is_valid_id
+from socratic_ai_tutor.tutoring.application import ids
 
 SEP = "\x1f"
 
@@ -78,7 +78,7 @@ def test_an_ordinal_is_a_whole_number_from_zero(ordinal: object) -> None:
 @pytest.mark.invariant("TUT-P2", "unit")
 def test_the_ids_are_stable_across_processes() -> None:
     """No `hash()`, no ordering of a set: another process, another hash seed, the same id."""
-    code = "from arkacademy.tutoring.application import ids; print(ids.response_id('s-1', 'u-1'), ids.move_id('s-1', 'c-1'))"
+    code = "from socratic_ai_tutor.tutoring.application import ids; print(ids.response_id('s-1', 'u-1'), ids.move_id('s-1', 'c-1'))"
     ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                          env={"PYTHONPATH": "src", "PYTHONHASHSEED": "12345", "PATH": ""})
     assert ran.stdout.split() == [ids.response_id("s-1", "u-1"), ids.move_id("s-1", "c-1")]

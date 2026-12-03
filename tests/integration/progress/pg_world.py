@@ -10,18 +10,18 @@ from typing import ClassVar
 
 import asyncpg
 
-from arkacademy.family.domain.child_gate import RequestDeletion, RevokeConsent
-from arkacademy.progress.adapters.family import FamilyGate
-from arkacademy.progress.adapters.pg_progress import PgProgressStore
-from arkacademy.progress.application.consumer import EvidenceConsumer
-from arkacademy.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.progress.adapters.family import FamilyGate
+from socratic_ai_tutor.progress.adapters.pg_progress import PgProgressStore
+from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.fixtures.family.pg import pg_storage
 from tests.fixtures.family.world import World as FamilyWorld
 from tests.integration.progress.fakes import DELETED, REVOKED, AuditedUnitOfWork, FaultPlan
 from tests.integration.progress.harness import KST
 from tests.property.progress.strategies import LEARNER
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "progress" / "adapters" / "migrations" / "0001_progress.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "progress" / "adapters" / "migrations" / "0001_progress.sql"
 
 
 class PgWorld:

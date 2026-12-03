@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.vision.application.poc import (
+from socratic_ai_tutor.vision.application.poc import (
     CalibrationBin,
     FrameResult,
     KindMetrics,
@@ -24,7 +24,7 @@ from arkacademy.vision.application.poc import (
     expected_calibration_error,
     percentile,
 )
-from arkacademy.vision.domain.observation import ObservationKind
+from socratic_ai_tutor.vision.domain.observation import ObservationKind
 
 GAZE, HAND, OBJECT, FACE = (
     ObservationKind.GAZE_OFF_SCREEN, ObservationKind.HAND_RAISED, ObservationKind.OBJECT_SHOWN, ObservationKind.FACE_PRESENT,
@@ -313,7 +313,7 @@ def test_every_behaviour_of_the_taxonomy_has_a_row_in_the_enumeration_order() ->
 
 
 def test_a_failed_frame_is_counted_apart_and_is_neither_a_hit_nor_a_miss() -> None:
-    results = RESULTS + [failed(at=12.0), failed(at=13.0, latency=1.5)]
+    results = [*RESULTS, failed(at=12.0), failed(at=13.0, latency=1.5)]
     report = evaluate(results, LABELS, tolerance_s=0.5, bins=5)
     assert (report.frames, report.failed_frames) == (12, 2)
     assert metrics_of(report, GAZE).precision == pytest.approx(0.6) and metrics_of(report, GAZE).recall == 0.5
@@ -394,7 +394,7 @@ def test_property_the_counts_add_up_and_the_shares_are_shares(labels, prediction
 def test_property_a_wider_tolerance_never_loses_a_hit(labels, predictions, small, extra) -> None:
     narrow = evaluate(grouped(predictions), labels, tolerance_s=small, bins=5)
     wide = evaluate(grouped(predictions), labels, tolerance_s=small + extra, bins=5)
-    for a, b in zip(narrow.kinds, wide.kinds):
+    for a, b in zip(narrow.kinds, wide.kinds, strict=True):
         assert b.true_positives >= a.true_positives and b.intervals_found >= a.intervals_found
 
 

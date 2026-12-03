@@ -63,10 +63,10 @@ statement about the domain's functions, and what remains needs the turn graph, t
 
 ## Done
 
-- [x] 2026-11-28 T001 Package skeleton `src/arkacademy/tutoring/{domain,contracts}/__init__.py`, the domain's public API
+- [x] 2026-11-28 T001 Package skeleton `src/socratic_ai_tutor/tutoring/{domain,contracts}/__init__.py`, the domain's public API
   re-exported by `domain/__init__.py` (the names and signatures part B uses are the ones of its `__all__`); `application/` and
   `adapters/` have their `__init__.py` and nothing else (part B); the import contracts of `.importlinter` already cover
-  `arkacademy.tutoring` (layers, contracts only, the domain imports the standard library and `arkacademy.shared` only) and
+  `socratic_ai_tutor.tutoring` (layers, contracts only, the domain imports the standard library and `socratic_ai_tutor.shared` only) and
   `lint-imports` keeps them
 - [x] 2026-11-28 T010 Values, commands and events of data-model §1 and §4: `domain/values.py` (the enumerations with the wire
   words, `Phase`, `ObjectiveId`, `VerdictRef`, the frustration weights), `domain/commands.py` (the six commands; the epoch,
@@ -106,7 +106,7 @@ statement about the domain's functions, and what remains needs the turn graph, t
   `test_rehydration.py` (random traces committed through the store, rehydrated from the rows, every J on the rehydrated
   state; same-id commits and version conflicts; the outbox rows equal the log's evidence, with grades; streams written before
   the grade existed); the PostgreSQL run of the same tests is T014
-- [x] 2026-11-28 T015 The published-language codec of the session events in `src/arkacademy/tutoring/contracts/events.py`
+- [x] 2026-11-28 T015 The published-language codec of the session events in `src/socratic_ai_tutor/tutoring/contracts/events.py`
   (added by the build; T046 uses it): `encode_event` and `decode_event` (total: an unknown type, a malformed row or a
   `SessionClosed` without `active_s` is an `Undecodable` with a code, never an exception and never a quote of the row), the
   upcaster of events stored before the grade existed (`Correct` without a grade reads as `Doubtful`, TUT-I7 O5),
@@ -202,7 +202,7 @@ statement about the domain's functions, and what remains needs the turn graph, t
 - [x] 2026-11-27 T000b Model check re-run with the evidence grade (TUT-I7 (a), (d), S7.2; mutants `TUT-I7/mu-5`,
   `mu-6`): 24,000 random lessons (six seeds of 4,000; about 703,000 accepted commands) clean, and 2,000 more with `STRICT_TERMINAL=1`; 36 curated mutants applied to the model, 36 killed (`TUT-I7/mu-5` and `mu-6` included) (TUT-2026-11-27 c)
 
-- [x] 2026-11-30 T002 Migration `src/arkacademy/tutoring/adapters/migrations/0001_tutoring.sql`: `events` (primary key `(session_id, version)`; the command id unique on the first event of
+- [x] 2026-11-30 T002 Migration `src/socratic_ai_tutor/tutoring/adapters/migrations/0001_tutoring.sql`: `events` (primary key `(session_id, version)`; the command id unique on the first event of
   each command, TUT-D30), `session_index`, `checkpoints`, `outbox` (no child column); no `UPDATE` or `DELETE` grant on `events` and a trigger against `UPDATE` (A1, A2); forced row-level
   security by `app.child_id` on the three child-data tables, the purge role reading and deleting across children; applied by the platform's migrator on PostgreSQL 16
   (`tests/integration/tutoring/test_postgres_store.py`, as a login that is no superuser); mutant `TUT-P2/mu-2`
@@ -261,3 +261,17 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended; contracts and quickstart updated
 - [ ] No secrets and no real child data committed
+
+## Phase 8: Convergence
+
+- [ ] T096 CRITICAL: Measure `tools/run_mutmut.py tutoring` on `tutoring/application` (3,515 mutants, never completed: the last record reads 0 of 3,515), triage every survivor, add tests until the score is at least 80 %, and write the figure into plan.md "As built" per Constitution III and SC-TUT-6 (missing)
+- [ ] T097 CRITICAL: Build `TutoringPurgeTarget` (`family.contracts.PurgeTarget`, schema `tutoring`: delete the child's events, session index, checkpoints and outbox rows under the purge role, idempotent, refused unless the gate says `Deleted`, as `progress/adapters/family.py`), with a PostgreSQL integration test and a case in `tests/integration/cross/test_deletion.py`; today the migration grants the delete but no target exists, so a deleted child's lessons survive per FR-FAM-7, TUT-D14, Constitution I (missing)
+- [ ] T098 (owner) CRITICAL: Decide TUT-Q9 as a constitution amendment (Governance): the built runner replaces LangGraph (TUT-D12 amended), while the constitution's Architecture line, Technology Constraints (LangGraph with `langgraph-checkpoint-postgres`) and Testing Requirements (the LangGraph checkpointer) still require it; either approve the amendment or approve the LGPL package behind the checkpoint port per TUT-Q9, TUT-D12, Constitution Technology Constraints (contradicts)
+- [ ] T099 Run the input guard on an utterance held while the reaction is computed as soon as it arrives (in parallel with the reaction), and act on an unsafe escalation without waiting for the lesson to wait again, with a crash-point and property test, or record the owner's decision to accept the delay in TUT-Q8 per TUT-Q8, FR-TUT-13, Constitution I, TUT-I10 (partial)
+- [x] T100 WITHDRAWN 2026-12-03 (its only consumer, the classroom context, was withdrawn; nothing else reuses these ports): Publish the ports that other contexts reuse (`Realizer`, `Classifier`, `StopFloor`, `Matcher`, as in contracts/ports.md) in `tutoring.contracts` with contract tests; today they live in `tutoring.application`, which no other context may import, per contracts/ports.md, Dependency Rule 2 (missing; the group consumer named earlier was REMOVED 2026-12-03)
+- [ ] T101 HIGH: Emit `turn.latency` and `graph.node` spans and the fallback and attempt counters from `TurnRunner` through the platform's telemetry port, with pseudonymous ids and no text (`application/runner.py` emits none), and add the test that no span or attribute carries a transcript per Constitution VIII, plan: latency budget, PLT-P1, SC-TUT-3, SC-TUT-4 (missing)
+- [ ] T102 HIGH: Write the tutoring-side adapters the integration step owes, each over the other context's published contract and tested with it: `SpeechOut` and `Acknowledger` over `006`'s gateway edges, `PermitSource` over `004`'s `GateService` and `AudioGate`, `EscalationCommit` and the guard over `005`, `ModelPort` routes `tutoring.realize` and `tutoring.classify` over `platform.model_gateway`, the relay registration of `tutoring.evidence`, `tutoring.lifecycle` and `tutoring.safety`, and the schedule of the inactivity and checkpoint-retention jobs on `009`'s scheduler (PLT-D26); the composition root itself is `009`'s (T053) per plan: "What the integration step still owes", FR-TUT-9, FR-TUT-14, FR-TUT-11, TUT-D14 (missing)
+- [ ] T103 When `005` publishes the revoked guard-policy versions and the curriculum fallback's verdict, implement `RevokedPolicies` and `FallbackVerdicts` over them and either make `speak` fall back (as the TUT-P1 proof says) with a crash-point test, or amend the proof's wording to "says nothing" with the owner's word; today `NoRevocations` is the default and the build is weaker than the text per TUT-P1 (S-P1.3), plan: "Two places where the build is weaker than the text" (partial)
+- [ ] T104 Register the neighbours' checkers in `adapters.golden_harness.NEIGHBOURS` as they appear (GS-SAFE-01 and GS-SAFE-08 for `005`'s guardian notice, GS-LEARN-04 and GS-PRIV-01 for `002`'s LRN-I4 report) and unpin the ten cells in `test_golden_harness.py`; with `007` correct GS-RES-02 (T1), which `invariants.md` cites as golden evidence of TUT-P2 although it fails by scenario defect, and amend the evidence line to name only cells that pass per Constitution III item 5, TUT-P2, plan: "The golden adapter" (partial)
+- [ ] T105 Replace the cross-child `socratic_ai_tutor_purge` read used by the sweeps with a read-only sweeper role once `009` adds it (PLT-Q11), and read the learner's nickname and interests from `004`'s published read instead of the session's own copy when `004` publishes it, with tests per TUT-Q10, plan: "What the integration step still owes" (partial)
+- [ ] T106 Amend the stale statements of plan.md and quickstart.md: "Last amended" still names TUT-2026-11-29 though the 2026-11-30 entry exists, the text "until `009-platform` T048 registers `deep`" (T048 is done and `deep` is registered), and the list of open tasks and questions in "As built" once T096 to T105 land per Constitution II (contradicts)

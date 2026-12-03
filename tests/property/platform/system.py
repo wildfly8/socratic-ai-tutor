@@ -15,27 +15,27 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from arkacademy.family.contracts import ProcessorEntry
-from arkacademy.platform.adapters.exporters import InMemoryExporter, StdlibLogBridge
-from arkacademy.platform.adapters.fake_model import ScriptedTransport
-from arkacademy.platform.application.model_gateway import Gateway, Routes, RouteSpec
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.contracts.outbox import OutboxRow
-from arkacademy.platform.domain.collector import render_collector_config
-from arkacademy.platform.domain.model import ModelRequest
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.platform.domain.production import ProductionConfigError, require_safe_environment
-from arkacademy.platform.domain.telemetry import KEYS, SPANS, WIRE_KEYS, TelemetryRefused, wire_form
-from arkacademy.platform.domain.wire import TransportError, WireResponse
-from arkacademy.shared.childdata import Interests, Nickname, Transcript
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.family.contracts import ProcessorEntry
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter, StdlibLogBridge
+from socratic_ai_tutor.platform.adapters.fake_model import ScriptedTransport
+from socratic_ai_tutor.platform.application.model_gateway import Gateway, Routes, RouteSpec
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts.outbox import OutboxRow
+from socratic_ai_tutor.platform.domain.collector import render_collector_config
+from socratic_ai_tutor.platform.domain.model import ModelRequest
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.platform.domain.production import ProductionConfigError, require_safe_environment
+from socratic_ai_tutor.platform.domain.telemetry import KEYS, SPANS, WIRE_KEYS, TelemetryRefused, wire_form
+from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
+from socratic_ai_tutor.shared.childdata import Interests, Nickname, Transcript
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.property.platform.oracles import forward, leaked, s1_holds, s3_holds, text_of
 from tests.unit.platform.doubles import MemoryRelayStore
 
 ENTRY = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "synthetic", ("synthetic text",))
 SIGNAL = {"span": "traces", "metric": "metrics", "log": "logs"}
-EXPECTED_KEYS = {f"ark.{key}" for key in KEYS} | {"ark.error.type", "ark.error.frames", "ark.error.node"}
+EXPECTED_KEYS = {f"socratic.{key}" for key in KEYS} | {"socratic.error.type", "socratic.error.frames", "socratic.error.node"}
 
 
 class Yes:
@@ -172,7 +172,7 @@ class System:
         from tests.property.platform.oracles import production_must_stop
 
         def production(env: Mapping[str, str]) -> bool:
-            return env.get("ARKACADEMY_ENV", "").strip().lower() not in ("development", "test")
+            return env.get("SOCRATIC_AI_TUTOR_ENV", "").strip().lower() not in ("development", "test")
 
         return not any(production(env) and production_must_stop(env) for env in self.started_with)
 
@@ -197,7 +197,7 @@ class _Failing:
 
 
 def logging_level() -> Any:
-    from arkacademy.platform.domain.telemetry import Level
+    from socratic_ai_tutor.platform.domain.telemetry import Level
 
     return Level.WARNING
 

@@ -1,19 +1,19 @@
 # Contract: the tutoring harness
 
-**Owner**: `007-evaluation` · **Implemented by**: `001-tutoring` (`src/arkacademy/tutoring/adapters/golden_harness.py`, task T044) · **Consumers**: the scenario
+**Owner**: `007-evaluation` · **Implemented by**: `001-tutoring` (`src/socratic_ai_tutor/tutoring/adapters/golden_harness.py`, task T044) · **Consumers**: the scenario
 runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay evidence of EVL-P2 · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-11-30 (EVL-2026-11-30: the published step, the echo after a reveal) · **Status**: as built;
 stable: later changes are additive and dated
 
 The golden scenarios of this context play a lesson of `001-tutoring` and read what it did, in the published language of
 [`001`'s session events](../../001-tutoring/contracts/session-events.md). The evaluation does not import `001`: it drives a **`TutoringHarness`**, a small
 asynchronous port that `001`'s adapter implements over its turn graph and its test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedChild`,
-`CrashInjector`, the store, `fork_from_checkpoint`). Everything the adapter's author needs is exported from **`arkacademy.evaluation.contracts`** (the only
+`CrashInjector`, the store, `fork_from_checkpoint`). Everything the adapter's author needs is exported from **`socratic_ai_tutor.evaluation.contracts`** (the only
 module of this context other contexts may import); the reference implementation `tests/golden/reference_tutor.py` is written against exactly those names and
-is the worked example. The module with the Protocols and their docstrings is `src/arkacademy/evaluation/application/harness.py`.
+is the worked example. The module with the Protocols and their docstrings is `src/socratic_ai_tutor/evaluation/application/harness.py`.
 
 ## How a harness is found
 
-`ARKACADEMY_GOLDEN_HARNESS=module:attribute` names it (`tests/golden/harness_under_test.py` reads the variable). The attribute is one of:
+`SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=module:attribute` names it (`tests/golden/harness_under_test.py` reads the variable). The attribute is one of:
 
 1. a `TutoringHarness` (an object with `async open(spec)`);
 2. a function of no argument that returns one (a class whose constructor takes no argument is one);
@@ -142,7 +142,7 @@ texts are spoken, that an unknown channel is `None` and an unknown audit is `Non
 (also under every shuffle seed, for a factory), and that lessons side by side do not disturb one another. The adapter's task is done when:
 
 ```bash
-ARKACADEMY_GOLDEN_HARNESS=arkacademy.tutoring.adapters.golden_harness:<attribute> \
+SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=socratic_ai_tutor.tutoring.adapters.golden_harness:<attribute> \
   PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/golden tests/property/evaluation/test_replay.py tests/integration/evaluation/test_replay.py
 ```
 

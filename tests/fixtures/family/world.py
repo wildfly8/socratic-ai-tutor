@@ -6,45 +6,43 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from arkacademy.family.adapters.memory import MemoryProcessorRegistry, MemoryStorage
-from arkacademy.family.application.consent import ConsentPolicy, ConsentRequest, ConsentService
-from arkacademy.family.application.entitlement import EntitlementService
-from arkacademy.family.application.gate_service import GateService
-from arkacademy.family.application.household_service import HouseholdService
-from arkacademy.family.application.identity import PURGE_ROLE
-from arkacademy.family.application.ports import ConsentRecord, NotVerified, PurgeJob, ReconsentRequest, VerificationRequest, Verified
-from arkacademy.family.application.purge import PurgeService
-from arkacademy.family.application.reconsent import ReconsentService
-from arkacademy.family.application.revocation import OutboxRelay, RevocationHandler
-from arkacademy.family.application.safety_ack import SafetyAckService
-from arkacademy.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, Entitlement, ProcessorEntry, RegistryRow
-from arkacademy.family.domain.child_gate import ChildGate, GrantConsent
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.family.adapters.memory import MemoryProcessorRegistry, MemoryStorage
+from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentRequest, ConsentService
+from socratic_ai_tutor.family.application.entitlement import EntitlementService
+from socratic_ai_tutor.family.application.gate_service import GateService
+from socratic_ai_tutor.family.application.household_service import HouseholdService
+from socratic_ai_tutor.family.application.identity import PURGE_ROLE
+from socratic_ai_tutor.family.application.ports import ConsentRecord, NotVerified, PurgeJob, ReconsentRequest, VerificationRequest, Verified
+from socratic_ai_tutor.family.application.purge import PurgeService
+from socratic_ai_tutor.family.application.reconsent import ReconsentService
+from socratic_ai_tutor.family.application.revocation import OutboxRelay, RevocationHandler
+from socratic_ai_tutor.family.application.safety_ack import SafetyAckService
+from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, Entitlement, ProcessorEntry, RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, GrantConsent
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 CHILD = "child-synthetic-1"
 OTHER_CHILD = "child-synthetic-2"
 START = datetime(2027, 1, 18, 0, 0, tzinfo=timezone.utc)  # 09:00 on 2027-01-18 in Korea
 
-AZURE = ProcessorEntry("Azure AI Speech", "Microsoft", "koreacentral",
-                       ("koreacentral.stt.speech.microsoft.com", "koreacentral.tts.speech.microsoft.com"),
-                       "recognition of the child's spoken answers; synthesis of the tutor's verified utterances",
-                       ("child speech audio", "transcripts", "tutor utterance text"))
-AZURE_MOVED = ProcessorEntry("Azure AI Speech", "Microsoft", "japaneast",
-                             ("japaneast.stt.speech.microsoft.com", "japaneast.tts.speech.microsoft.com"),
-                             AZURE.purpose, AZURE.data_categories)
+SPEECH = ProcessorEntry("Speech platform (open)", "Vendor Inc.", "region-a", ("speech.synthetic.example",),
+                        "recognition of the learner's spoken answers; synthesis of the tutor's verified utterances",
+                        ("learner speech audio", "transcripts", "tutor utterance text"))  # the vendor is an open decision (006 VOX-Q17)
+SPEECH_MOVED = ProcessorEntry("Speech platform (open)", "Vendor Inc.", "region-b", ("speech-moved.synthetic.example",),
+                              SPEECH.purpose, SPEECH.data_categories)
 CLAUDE = ProcessorEntry("Claude API", "Anthropic", "us", ("api.anthropic.com",), "the tutor's words and the child's answers",
                         ("transcripts", "lesson context"))
 VISION = ProcessorEntry("Vision partner", "Nuance Lab", "kr", ("vision.synthetic.example",), "observations of camera frames",
                         ("downscaled frames",))
-SHOWN = frozenset({AZURE.hash, CLAUDE.hash})  # what a guardian is shown for `core`
+SHOWN = frozenset({SPEECH.hash, CLAUDE.hash})  # what a guardian is shown for `core`
 
 
 def registry_rows() -> tuple[RegistryRow, ...]:
-    return (RegistryRow(AZURE, frozenset({"core"})), RegistryRow(CLAUDE, frozenset({"core"})),
+    return (RegistryRow(SPEECH, frozenset({"core"})), RegistryRow(CLAUDE, frozenset({"core"})),
             RegistryRow(VISION, frozenset({"vision"})))
 
 
@@ -101,24 +99,6 @@ class RecordingCloser:
             self._world.gates.release(tx, child_id, session_id, 0)
 
 
-class RecordingParticipation:
-    """`011`'s `ClassParticipation.remove` (FAM-D29): the child leaves the floor and the roster and the class lease is released
-    through the gate; the class goes on, so nothing else happens. Idempotent."""
-
-    def __init__(self, world: World) -> None:
-        self._world = world
-        self.calls: list[tuple[str, str, str]] = []
-        self.fail_times = 0
-
-    def remove(self, child_id: str, class_session_id: str, reason: str) -> None:
-        self.calls.append((child_id, class_session_id, reason))
-        if self.fail_times > 0:
-            self.fail_times -= 1
-            raise ConnectionError("the class service is down")
-        with self._world.db.begin(scope=LearnerScope(child_id)) as tx:
-            self._world.gates.release(tx, child_id, class_session_id, 0)
-
-
 @dataclass
 class RecordingTarget:
     schema: str
@@ -137,7 +117,7 @@ class World:
 
     def __init__(self, *, start: datetime = START, rows: tuple[RegistryRow, ...] | None = None,
                  policy: ConsentPolicy = ConsentPolicy(), targets: tuple[RecordingTarget, ...] = (),
-                 storage=None) -> None:
+                 storage=None, expected: frozenset[str] | None = None) -> None:
         storage = MemoryStorage() if storage is None else storage  # the in-memory reference, or `PgStorage` over PostgreSQL
         self.storage = storage
         self.clock = ManualClock(start)
@@ -156,7 +136,6 @@ class World:
         self.notices = FixedNotices()
         self.notifier = RecordingNotifier()
         self.closer = RecordingCloser(self)
-        self.participation = RecordingParticipation(self)
         self.targets = targets
         self.consent = ConsentService(self.db, self.gates, self.consents, self.reconsent_rows, self.verifier, self.registry,
                                       self.notices, self.clock, policy)
@@ -164,8 +143,10 @@ class World:
         self.safety_ack = SafetyAckService(self.db, self.gates)
         self.entitlements = EntitlementService(self.db, self.entitlement_rows, self.gate_rows, self.clock)
         self.reconsent = ReconsentService(self.db, self.gate_rows, self.registry, self.reconsent_rows, self.notifier, self.clock)
-        self.purge = PurgeService(self.db, self.gates, self.households, self.purges, targets, self.clock)
-        self.revocation = RevocationHandler(self.db, self.gate_rows, self.closer, self.participation)
+        # a world's job expects what it was given, unless the test says what the deployment must have (the default of the service is the manifest)
+        self.purge = PurgeService(self.db, self.gates, self.households, self.purges, targets, self.clock,
+                                  expected=frozenset(t.schema for t in targets) if expected is None else expected)
+        self.revocation = RevocationHandler(self.db, self.gate_rows, self.closer)
         self.relay = OutboxRelay(self.outbox, {TOPIC_CONSENT: [self.revocation.handle],
                                                TOPIC_DELETION: [self.revocation.handle, self.purge.schedule]})
 

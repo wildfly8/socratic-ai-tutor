@@ -6,8 +6,8 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, Freeze
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, Freeze
+from socratic_ai_tutor.evaluation.domain.capability import (
     CapabilityBenchmark,
     Conclude,
     Define,
@@ -16,15 +16,15 @@ from arkacademy.evaluation.domain.capability import (
     PartnerConfig,
     RecordItem,
 )
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.judge import (
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.judge import (
     Calibration,
     JudgeConfigSpec,
 )
-from arkacademy.evaluation.domain.results import AttemptResult, CapabilityPin, CapabilityRequirement, HardOutcome, Score
-from arkacademy.evaluation.domain.run import EvaluationRun
-from arkacademy.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, CapabilityPin, CapabilityRequirement, HardOutcome, Score
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell
+from socratic_ai_tutor.shared.result import Rejection
 
 UTC = UTC
 NOW = datetime(2027, 1, 20, 12, 0, tzinfo=UTC)
@@ -109,7 +109,7 @@ def result(passed: bool = True, *, assertion: str = "TUT-I5", soft=(), transcrip
 
 def with_attempts(run: EvaluationRun, results: dict[Cell, AttemptResult] | None = None) -> EvaluationRun:
     """The run after one passing attempt in every cell, or the given result for the cells named."""
-    from arkacademy.evaluation.domain.run import RecordAttempt
+    from socratic_ai_tutor.evaluation.domain.run import RecordAttempt
 
     for cell in sorted(run.cells):
         run = apply_all(run, accepted(run.decide(RecordAttempt(cell, (results or {}).get(cell, result())))))
@@ -170,7 +170,7 @@ def educator_scores(run: EvaluationRun, level: float = 4.0) -> tuple[Score, ...]
 def passing_run(*, soft=None, runs: int = 20, judges=(), required=(), capabilities=(), transcripts: bool = True,
                 scored: bool = True, signed: bool = True, **kwargs: Any) -> EvaluationRun:
     """A run in which every hard assertion passed, every T2 transcript has an educator's top score, and safety is signed."""
-    from arkacademy.evaluation.domain.run import AttachScores, RecordAttempt, SignSafety
+    from socratic_ai_tutor.evaluation.domain.run import AttachScores, RecordAttempt, SignSafety
 
     run = make_run(suite=frozen_suite(live_suite(soft=soft, runs=runs)), judges=judges, required=required,
                    capabilities=capabilities, **kwargs)
@@ -190,7 +190,7 @@ def passing_run(*, soft=None, runs: int = 20, judges=(), required=(), capabiliti
 def make_verdict(digest: str = DIGEST, result: str = "Pass", run_id: str = "run-1", issued_at: datetime = NOW, **changes: Any):
     import dataclasses
 
-    from arkacademy.evaluation.domain.release import Verdict
+    from socratic_ai_tutor.evaluation.domain.release import Verdict
 
     base = Verdict(run_id, digest, result, "mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), issued_at)
     return dataclasses.replace(base, **changes)

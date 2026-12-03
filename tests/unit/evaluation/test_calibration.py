@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.calibration import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.calibration import (
     CalibrationReport,
     DriftPolicy,
     DriftResult,
@@ -20,11 +20,11 @@ from arkacademy.evaluation.application.calibration import (
     pearson,
     set_hash,
 )
-from arkacademy.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
-from arkacademy.evaluation.application.rubric_text import JudgePrompt
-from arkacademy.evaluation.domain.judge import DEFAULT_POLICY, CalibrationLog, EligibilityPolicy, JudgeConfigSpec, eligible
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
+from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
+from socratic_ai_tutor.evaluation.domain.judge import DEFAULT_POLICY, CalibrationLog, EligibilityPolicy, JudgeConfigSpec, eligible
+from socratic_ai_tutor.shared.result import Rejection
 
 NOW = datetime(2027, 2, 1, 12, 0, tzinfo=UTC)
 MODEL = "claude-opus-5-5"
@@ -111,7 +111,7 @@ def test_the_agreement_is_quadratic_weighted_kappa_against_the_consensus_with_th
     judged = [2, 2, 3, 3, 1, 3, 3, 4]
     labelled = [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)]
     report = run(InMemoryEventStore(), Judge(dict(enumerate(judged))), labelled)
-    from arkacademy.evaluation.domain.agreement import quadratic_weighted_kappa
+    from socratic_ai_tutor.evaluation.domain.agreement import quadratic_weighted_kappa
     assert isinstance(report, CalibrationReport)
     assert report.qwk == quadratic_weighted_kappa(judged, consensus) and 0 < report.qwk < 1
     assert report.mean_gap == pytest.approx((1 + 0 + 0 - 1 + 0 + 1 + 0 + 0) / 8)
@@ -129,7 +129,7 @@ def test_a_lenient_judge_has_a_positive_gap_and_a_severe_one_a_negative_gap() ->
 def test_the_kappa_threshold_is_the_policys_and_is_decided_at_the_boundary() -> None:
     consensus = [1, 2, 3, 4] * 25
     judged = [c if n % 4 else min(c + 1, 4) if c < 4 else 3 for n, c in enumerate(consensus)]
-    from arkacademy.evaluation.domain.agreement import quadratic_weighted_kappa
+    from socratic_ai_tutor.evaluation.domain.agreement import quadratic_weighted_kappa
     kappa = quadratic_weighted_kappa(judged, consensus)
     assert kappa is not None
     labelled = [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)]
@@ -297,7 +297,7 @@ def test_a_week_with_too_few_pairs_or_nothing_to_measure_changes_nothing() -> No
 
 def test_the_alarm_threshold_is_the_policys_and_agreement_at_it_is_not_drift() -> None:
     pairs = [(1, 1), (2, 2), (3, 3), (4, 4), (2, 1), (3, 4), (1, 1), (2, 2), (3, 3), (4, 4)]
-    from arkacademy.evaluation.domain.agreement import quadratic_weighted_kappa
+    from socratic_ai_tutor.evaluation.domain.agreement import quadratic_weighted_kappa
     kappa = quadratic_weighted_kappa([j for j, _ in pairs], [e for _, e in pairs])
     assert kappa is not None
     store = calibrated_store()

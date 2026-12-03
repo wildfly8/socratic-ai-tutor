@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.family.contracts import EndpointMismatch, GateToken, ProcessorEntry, ProcessorGuard, ProcessorNotPermitted
-from arkacademy.shared.childdata import Frame
-from arkacademy.vision.adapters.nuance import ENTRY, NuanceAdapter, nuance_adapter
-from arkacademy.vision.adapters.nuance_client import NuanceClient
-from arkacademy.vision.application.ports import PartnerContractViolation, PartnerError, PartnerUnavailable
+from socratic_ai_tutor.family.contracts import EndpointMismatch, GateToken, ProcessorEntry, ProcessorGuard, ProcessorNotPermitted
+from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, NuanceAdapter, nuance_adapter
+from socratic_ai_tutor.vision.adapters.nuance_client import NuanceClient
+from socratic_ai_tutor.vision.application.ports import PartnerContractViolation, PartnerError, PartnerUnavailable
 
 FIXTURES = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "vision" / "partner_payloads.json").read_text(encoding="utf-8"))
 PIXELS = b"SYNTHETIC-PIXELS-CONTRACT"
@@ -234,7 +234,7 @@ def test_the_adapter_is_built_for_the_entry_of_its_guard_and_asks_about_that_one
 
 
 def test_the_entry_is_the_family_contracts_class_and_says_plainly_that_its_details_are_not_confirmed_so_no_consent_can_cover_it() -> None:
-    assert isinstance(ENTRY, ProcessorEntry) and type(ENTRY).__module__ == "arkacademy.family.contracts.processors"
+    assert isinstance(ENTRY, ProcessorEntry) and type(ENTRY).__module__ == "socratic_ai_tutor.family.contracts.processors"
     assert ENTRY.processor == "Nuance Lab vision" and ENTRY.data_categories == ("camera frame",)
     assert "VIS-Q1" in ENTRY.legal_entity and "VIS-Q1" in ENTRY.region and all("VIS-Q1" in e for e in ENTRY.endpoints)
     assert ENTRY.purpose == "observable-behaviour detection on ephemeral camera frames"

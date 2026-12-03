@@ -10,12 +10,12 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
-from arkacademy.family.contracts import GateToken
-from arkacademy.shared.childdata import Frame
-from arkacademy.vision.adapters.nuance import ENTRY
-from arkacademy.vision.application.ports import PartnerUnavailable
-from arkacademy.vision.application.route import VisionRoute
-from arkacademy.vision.domain.session import GateView, VisionSession
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY
+from socratic_ai_tutor.vision.application.ports import PartnerUnavailable
+from socratic_ai_tutor.vision.application.route import VisionRoute
+from socratic_ai_tutor.vision.domain.session import GateView, VisionSession
 
 WORDS = frozenset({"ball", "apple", "brave"})
 FACE = {"name": "face", "score": 0.9}

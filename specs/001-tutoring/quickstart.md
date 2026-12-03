@@ -19,13 +19,13 @@ No step uses real child data or a real child's voice.
    (`test_postgres_store.py`, `test_postgres_rehydration.py`), and `test_turn_graph_guarantees.py`, which kills the worker at every point of
    [contracts/turn-graph.md](./contracts/turn-graph.md) at each of four responses and compares the store and the speech with the uncrashed run. The Hypothesis machine over the real graph:
    `uv run pytest tests/property/tutoring/test_turn_graph.py`.
-3a. **The golden scenarios on the real tutor.** `ARKACADEMY_GOLDEN_HARNESS=arkacademy.tutoring.adapters.golden_harness:make_harness uv run pytest tests/golden
+3a. **The golden scenarios on the real tutor.** `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=socratic_ai_tutor.tutoring.adapters.golden_harness:make_harness uv run pytest tests/golden
    tests/property/evaluation/test_replay.py tests/integration/evaluation/test_replay.py`: 79 of the 89 T0 and T1 cells pass, the conformance checks and the replay evidence pass;
    the ten that fail are listed in plan.md ("As built", 2026-11-30) and pinned by `tests/integration/tutoring/test_golden_harness.py`, which needs no variable.
 4. **Mutation.** `python3 tools/run_mutants.py --only TUT-I1 --only TUT-I2 …` (every `TUT-*/mu-n` is killed; the
    patches are unified diffs against the source as it stands, so they are rewritten whenever the code around them
    changes) and `python3 tools/run_mutmut.py tutoring` (the kill score of `tutoring/domain` is at least 90 %, of
-   `tutoring/application` at least 80 %; the run resumes from `~/.cache/arkacademy-mutmut/tutoring` after a stop).
+   `tutoring/application` at least 80 %; the run resumes from `~/.cache/socratic_ai_tutor-mutmut/tutoring` after a stop).
 5. **Formal models.** The executable model of the data model (built): `python3 formal/tutoring/check_lesson_model.py 4000 500 1`
    checks every J of TUT-I1 to TUT-I10 with S6.4 and S9.4, and `python3 formal/tutoring/mutants.py 1200 400` kills every curated mutant
    (`pytest tests/property/tutoring/test_model_differential.py` is the domain against it). The TLA+ model of TUT-P2 (T033, still to

@@ -1,4 +1,4 @@
-"""`arkacademy.shared.lexicon`: leak detection, the shared kernel's lexicon (003-curriculum FR-CUR-1, CUR-D11, CUR-I2).
+"""`socratic_ai_tutor.shared.lexicon`: leak detection, the shared kernel's lexicon (003-curriculum FR-CUR-1, CUR-D11, CUR-I2).
 
 The words are the spec's own examples (brave, banana, kind of, ice cream) and invented specs; no child data. The examples
 named in the specs are pinned here: "b-r-a-v-e", "braver", "kind of", "브레이브", "바나나를" and the gloss "용감한"
@@ -12,7 +12,7 @@ import unicodedata
 
 import pytest
 
-from arkacademy.shared.lexicon import LeakSpec, has_hangul, leaks, normalize
+from socratic_ai_tutor.shared.lexicon import LeakSpec, has_hangul, leaks, normalize
 
 BRAVE = LeakSpec(
     "brave", variants=("brave", "braves", "braved", "braver", "bravest", "braving"), transliterations=("브레이브",)

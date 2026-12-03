@@ -7,9 +7,9 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.ports import StreamId, VersionConflict
-from arkacademy.evaluation.application.runs import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.ports import StreamId, VersionConflict
+from socratic_ai_tutor.evaluation.application.runs import (
     attach_scores,
     create_run,
     draft_artifact,
@@ -24,15 +24,15 @@ from arkacademy.evaluation.application.runs import (
     record_attempt,
     sign_safety,
 )
-from arkacademy.evaluation.application.streams import ATTEMPTS, create_stream, run_command
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef, ArtifactStatus
-from arkacademy.evaluation.domain.canonical import sha256_hex
-from arkacademy.evaluation.domain.capability import CapabilityBenchmark, Conclude, Define, RecordItem
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.judge import CalibrationLog, RecordCalibration
-from arkacademy.evaluation.domain.results import CapabilityPin, CapabilityRequirement
-from arkacademy.evaluation.domain.suite import Cell
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.streams import ATTEMPTS, create_stream, run_command
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
+from socratic_ai_tutor.evaluation.domain.capability import CapabilityBenchmark, Conclude, Define, RecordItem
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.judge import CalibrationLog, RecordCalibration
+from socratic_ai_tutor.evaluation.domain.results import CapabilityPin, CapabilityRequirement
+from socratic_ai_tutor.evaluation.domain.suite import Cell
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import (
     CONFIG_A,
     DEFINITION,

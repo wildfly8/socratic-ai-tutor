@@ -15,14 +15,14 @@ from datetime import timedelta
 import asyncpg
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
-from arkacademy.safety.application.incidents import IncidentConsumer, IncidentService, ReviewService
-from arkacademy.safety.contracts import Escalation
-from arkacademy.safety.domain.categories import Channel, Severity
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.incident import IncidentStatus, MarkNotified, RecordAcknowledgement, fold
-from arkacademy.safety.domain.incident_log import decode_event, encode_event
-from arkacademy.shared.result import Ok
+from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.incidents import IncidentConsumer, IncidentService, ReviewService
+from socratic_ai_tutor.safety.contracts import Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel, Severity
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.incident import IncidentStatus, MarkNotified, RecordAcknowledgement, fold
+from socratic_ai_tutor.safety.domain.incident_log import decode_event, encode_event
+from socratic_ai_tutor.shared.result import Ok
 from tests.integration.safety.harness import new_clock, new_ids
 from tests.integration.safety.pg_support import (
     APPEND,
@@ -68,7 +68,7 @@ def test_an_incident_log_goes_through_jsonb_and_a_new_connection_and_folds_to_th
     async def scenario() -> None:
         owner = await migrated(pg_database)
         try:
-            async with acting_as(owner, "arkacademy_app", "child-1"):  # the writer: one row per event, in the child's scope
+            async with acting_as(owner, "socratic_ai_tutor_app", "child-1"):  # the writer: one row per event, in the child's scope
                 for seq, event in enumerate(repo.load("inc-1")):
                     type_ref, data = encode_event(event)
                     if seq == 0:
@@ -77,7 +77,7 @@ def test_an_incident_log_goes_through_jsonb_and_a_new_connection_and_folds_to_th
                         await owner.execute(APPEND, "inc-1", seq, type_ref, jsonb(data), "child-1")
             reader = await pg_database.connect()  # a restart: another connection, another process's view
             try:
-                async with acting_as(reader, "arkacademy_reviewer"):
+                async with acting_as(reader, "socratic_ai_tutor_reviewer"):
                     rows = await reader.fetch("SELECT type, data FROM safety.incidents WHERE incident_id = 'inc-1' ORDER BY seq")
             finally:
                 await reader.close()
@@ -103,12 +103,12 @@ def test_two_writers_at_the_same_version_of_an_incident_never_both_win(pg_databa
         owner = await migrated(pg_database)
         first, second, watcher = await pg_database.connect(), await pg_database.connect(), await pg_database.connect()
         try:
-            async with acting_as(owner, "arkacademy_app", "child-1"):
+            async with acting_as(owner, "socratic_ai_tutor_app", "child-1"):
                 await owner.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
 
             async def second_writer() -> str:
                 try:
-                    async with acting_as(second, "arkacademy_app", "child-1"):
+                    async with acting_as(second, "socratic_ai_tutor_app", "child-1"):
                         await second.execute(APPEND, "inc-1", 1, "IncidentReviewed@v1", jsonb({"writer": "second"}), "child-1")
                     return "won"
                 except asyncpg.UniqueViolationError:
@@ -116,7 +116,7 @@ def test_two_writers_at_the_same_version_of_an_incident_never_both_win(pg_databa
 
             outcome = None
             try:
-                async with acting_as(first, "arkacademy_app", "child-1"):
+                async with acting_as(first, "socratic_ai_tutor_app", "child-1"):
                     await first.execute(APPEND, "inc-1", 1, "GuardianNotified@v1", jsonb({"writer": "first"}), "child-1")
                     waiting = asyncio.create_task(second_writer())
                     await wait_until_blocked(watcher)  # the second writer read the same version and is stuck behind the first
@@ -157,7 +157,7 @@ def test_an_unsafe_response_delivered_to_many_consumers_at_once_opens_one_incide
         async def deliver(number: int, connection: asyncpg.Connection) -> str:
             await barrier.wait()
             try:
-                async with acting_as(connection, "arkacademy_app", "child-1"):
+                async with acting_as(connection, "socratic_ai_tutor_app", "child-1"):
                     await connection.execute(OPEN, f"inc-{number}", "evt-1", "child-1", "{}")
                 return "opened"
             except asyncpg.UniqueViolationError as lost:
@@ -192,7 +192,7 @@ def test_many_notifiers_ensuring_and_claiming_one_notice_leave_one_row_and_one_c
         async def together(connection: asyncpg.Connection, statement: str, *args: str) -> str:
             """The statement of one notifier, started when every notifier is ready."""
             await barrier.wait()
-            async with acting_as(connection, "arkacademy_notifier"):
+            async with acting_as(connection, "socratic_ai_tutor_notifier"):
                 return str(await connection.execute(statement, *args))
 
         try:
@@ -231,7 +231,7 @@ async def rows_seen(connection: asyncpg.Connection, child: str | None) -> list[t
 def test_a_transaction_of_the_application_role_sees_and_writes_only_the_child_it_names(pg_database) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
-        app = await connect_as(pg_database, await login_role(owner, "arkacademy_app"))
+        app = await connect_as(pg_database, await login_role(owner, "socratic_ai_tutor_app"))
         try:
             await seed(owner)
             assert await rows_seen(app, None) == []  # no scope, no rows
@@ -262,7 +262,7 @@ def test_a_transaction_of_the_application_role_sees_and_writes_only_the_child_it
 
 
 @skip_in_mutation_runs
-@pytest.mark.parametrize("role", ["arkacademy_notifier", "arkacademy_reviewer"])
+@pytest.mark.parametrize("role", ["socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"])
 def test_the_notifier_and_the_reviewer_read_every_childs_incidents_but_write_only_in_one_childs_scope(pg_database, role: str) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
@@ -294,7 +294,7 @@ def test_the_notifier_and_the_reviewer_read_every_childs_incidents_but_write_onl
 def test_the_purge_role_sees_and_deletes_across_children_and_writes_nothing(pg_database) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
-        purge = await connect_as(pg_database, await login_role(owner, "arkacademy_purge"))
+        purge = await connect_as(pg_database, await login_role(owner, "socratic_ai_tutor_purge"))
         try:
             await seed(owner)
             assert await rows_seen(purge, None) == [("inc-1", 0), ("inc-1", 1), ("inc-2", 0)]

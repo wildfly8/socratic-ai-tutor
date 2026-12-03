@@ -22,10 +22,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.progress.application.consumer import DeletionResult
-from arkacademy.progress.application.ports import CORE_SCOPE, Handled, ProcessedRecord
-from arkacademy.progress.domain.evidence import LessonFact
-from arkacademy.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.progress.application.consumer import DeletionResult
+from socratic_ai_tutor.progress.application.ports import CORE_SCOPE, Handled, ProcessedRecord
+from socratic_ai_tutor.progress.domain.evidence import LessonFact
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.integration.progress.fakes import DELETED, GRANTED, NONE, REVOKED, Crash, FaultPlan, granted_token
 from tests.integration.progress.harness import World, closed_row, evidence_row, run
 from tests.property.progress import oracles

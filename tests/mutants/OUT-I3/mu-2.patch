@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/enrollment.py
-+++ b/src/arkacademy/outcomes/domain/enrollment.py
+--- a/src/socratic_ai_tutor/outcomes/domain/enrollment.py
++++ b/src/socratic_ai_tutor/outcomes/domain/enrollment.py
 @@ -273,7 +273,7 @@
      seq = register.next_seq
      if seq > len(content.randomization):

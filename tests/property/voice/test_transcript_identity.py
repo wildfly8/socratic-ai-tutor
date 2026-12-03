@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.voice.domain.connection import (
+from socratic_ai_tutor.voice.domain.connection import (
     CloseConnection,
     Mode,
     Refused,

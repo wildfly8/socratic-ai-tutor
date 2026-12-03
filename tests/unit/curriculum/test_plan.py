@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.curriculum.domain.content import (
+from socratic_ai_tutor.curriculum.domain.content import (
     AgeBand,
     Asset,
     AssetKind,
@@ -22,8 +22,8 @@ from arkacademy.curriculum.domain.content import (
     Usage,
     as_pairs,
 )
-from arkacademy.curriculum.domain.item import AssessmentSpec, ItemRef, ItemVersion, Pronunciation
-from arkacademy.curriculum.domain.plan import (
+from socratic_ai_tutor.curriculum.domain.item import AssessmentSpec, ItemRef, ItemVersion, Pronunciation
+from socratic_ai_tutor.curriculum.domain.plan import (
     Approval,
     Approve,
     CreateDraft,
@@ -53,14 +53,14 @@ from arkacademy.curriculum.domain.plan import (
     index_rows,
     licence_gaps,
 )
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.curriculum.builders import (
     AGE,
     BILINGUAL,
     EDUCATOR,
-    MIT,
-    MIT_AGREED,
+    OTHER_OWN,
+    UNLICENSED,
     NOW,
     WORDS,
     build_content,
@@ -174,7 +174,7 @@ def test_the_lexical_hash_covers_the_spec_the_pronunciations_and_the_version() -
     assert item_with(leak_spec=LeakSpec("brave", transliterations=("브레이브", "블레이브"))).lexical_hash != base
     assert item_with(pronunciation=Pronunciation(accepted=("brave",), korean_transfer=("블레이브",))).lexical_hash != base
     assert item_with(ref=ItemRef("w-brave", 2)).lexical_hash != base
-    assert item_with(level="ark-pilot-2").lexical_hash == base  # not lexical data
+    assert item_with(level="pilot-2").lexical_hash == base  # not lexical data
     assert item_with(explanation="other-explanation").lexical_hash == base
 
 
@@ -219,7 +219,7 @@ def test_equal_content_has_one_hash_and_any_change_to_it_changes_the_hash() -> N
     assert reordered.hash == BASE.hash
     assert replace(BASE, level="other").hash != BASE.hash
     assert replace(BASE, steps=BASE.steps[:-1]).hash != BASE.hash
-    assert build_content(("brave", "kind"), source=MIT_AGREED).hash != BASE.hash
+    assert build_content(("brave", "kind"), source=OTHER_OWN).hash != BASE.hash
     assert BASE.asset("brave-explanation") is not None and BASE.asset("nothing") is None
     assert BASE.item(BRAVE) is BASE.items[0] and BASE.item(ItemRef("w-ghost", 1)) is None
 
@@ -520,12 +520,12 @@ def test_a_korean_line_needs_a_bilingual_educators_approval_and_so_does_korean_i
 
 
 @pytest.mark.invariant("CUR-I2", "unit")
-def test_a_noncommercial_asset_blocks_publication_until_an_agreement_is_recorded() -> None:
+def test_an_asset_under_a_licence_the_table_lacks_blocks_publication() -> None:
     assert licence_gaps(BASE) == []
-    unlicensed = build_content(("brave", "kind"), source=MIT)
+    unlicensed = build_content(("brave", "kind"), source=UNLICENSED)
     assert len(licence_gaps(unlicensed)) == len(unlicensed.assets) and licence_gaps(unlicensed)[0].code == "unlicensed"
-    assert licence_gaps(build_content(("brave", "kind"), source=MIT_AGREED)) == []
-    unknown = replace(BASE.assets[0], source=Source("ark", "all-rights-reserved"))
+    assert licence_gaps(build_content(("brave", "kind"), source=OTHER_OWN)) == []
+    unknown = replace(BASE.assets[0], source=Source("in-house", "all-rights-reserved"))
     assert licence_gaps(replace(BASE, assets=(unknown, *BASE.assets[1:]))) == [Problem("unlicensed", unknown.asset_id)]
 
 
@@ -624,11 +624,11 @@ def test_a_text_edited_after_its_approval_blocks_publication_until_it_is_approve
 
 
 @pytest.mark.invariant("CUR-I2", "unit")
-def test_a_plan_with_a_noncommercial_asset_publishes_only_with_an_agreement_reference() -> None:
-    content = build_content(("brave", "kind"), source=MIT)
+def test_a_plan_with_an_asset_under_an_unlisted_licence_does_not_publish() -> None:
+    content = build_content(("brave", "kind"), source=UNLICENSED)
     refused(decide(lifecycle(Status.IN_REVIEW, content=content), Publish()), "unlicensed")
-    agreed = build_content(("brave", "kind"), source=MIT_AGREED)
-    assert isinstance(decide(lifecycle(Status.IN_REVIEW, content=agreed), Publish()), tuple)
+    owned = build_content(("brave", "kind"), source=OTHER_OWN)
+    assert isinstance(decide(lifecycle(Status.IN_REVIEW, content=owned), Publish()), tuple)
 
 
 def test_the_rejection_reports_every_failing_predicate_and_names_the_first() -> None:
@@ -638,7 +638,7 @@ def test_the_rejection_reports_every_failing_predicate_and_names_the_first() -> 
         "incomplete",
         "incomplete (1): missing_fallback step 1 hint2 | unapproved (1): unapproved brave-explanation"
         " | unlicensed (1): unlicensed brave-explanation")
-    many = build_content(("brave", "kind"), source=MIT)
+    many = build_content(("brave", "kind"), source=UNLICENSED)
     detail = decide(lifecycle(Status.IN_REVIEW, content=many), Publish()).detail
     assert detail.startswith(f"unlicensed ({len(many.assets)}): unlicensed ") and detail.count(",") == 4  # at most five shown
 
@@ -746,7 +746,7 @@ def test_the_index_rows_are_the_assets_attached_to_the_steps_of_the_frozen_conte
 
 
 def test_an_item_fingerprint_covers_the_item_and_the_exact_assets_it_names_and_nothing_else() -> None:
-    from arkacademy.curriculum.domain.plan import item_fingerprint
+    from socratic_ai_tutor.curriculum.domain.plan import item_fingerprint
 
     item = BASE.items[0]
     base = item_fingerprint(BASE, item)
@@ -755,9 +755,9 @@ def test_an_item_fingerprint_covers_the_item_and_the_exact_assets_it_names_and_n
     changed = replace(BASE, assets=tuple(replace(a, content="Brave is another word.") if a.asset_id == "brave-explanation" else a
                                          for a in BASE.assets))
     assert item_fingerprint(changed, item) != base  # an asset the item names
-    other_source = build_content(("brave", "kind"), source=MIT_AGREED)
+    other_source = build_content(("brave", "kind"), source=OTHER_OWN)
     assert item_fingerprint(other_source, item) != base
-    assert item_fingerprint(BASE, replace(item, level="ark-pilot-2")) != base  # the item itself
+    assert item_fingerprint(BASE, replace(item, level="pilot-2")) != base  # the item itself
     unrelated = replace(BASE, assets=tuple(replace(a, content="Great job, everyone!") if a.asset_id == "recap" else a
                                            for a in BASE.assets))
     assert item_fingerprint(unrelated, item) == base

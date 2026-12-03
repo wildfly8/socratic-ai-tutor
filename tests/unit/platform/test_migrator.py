@@ -7,13 +7,13 @@ import asyncio
 
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.application.migrator import MigrationRefused, Notice, migrate
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.domain.migrations import Applied, MigrationFile
-from arkacademy.platform.domain.rls import PolicyFacts, TableFacts
-from arkacademy.platform.domain.roles import ROLES
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.application.migrator import MigrationRefused, Notice, migrate
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.domain.migrations import Applied, MigrationFile
+from socratic_ai_tutor.platform.domain.rls import PolicyFacts, TableFacts
+from socratic_ai_tutor.platform.domain.roles import ROLES
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryMigrationStore
 
 
@@ -172,20 +172,20 @@ def test_the_roles_exist_before_the_first_migration_runs_and_the_report_says_whi
 
 
 def test_a_role_that_can_bypass_row_level_security_stops_the_run_before_any_migration() -> None:
-    from arkacademy.platform.domain.roles import RoleFacts
+    from socratic_ai_tutor.platform.domain.roles import RoleFacts
 
-    store = MemoryMigrationStore(roles={"arkacademy_app": RoleFacts("arkacademy_app", bypass_rls=True)})
+    store = MemoryMigrationStore(roles={"socratic_ai_tutor_app": RoleFacts("socratic_ai_tutor_app", bypass_rls=True)})
     with pytest.raises(MigrationRefused) as raised:
         run(migrate([mig("family", 1)], store))
-    assert raised.value.codes == ("roles:bypassrls:arkacademy_app",) and store.executed == [] and "begin" not in store.events and store.events[-1] == "unlock"
+    assert raised.value.codes == ("roles:bypassrls:socratic_ai_tutor_app",) and store.executed == [] and "begin" not in store.events and store.events[-1] == "unlock"
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
 @pytest.mark.parametrize(
     ("sql", "code"),
-    [("CREATE ROLE arkacademy_x NOLOGIN;", "roles:create-role:family:1"), ("ALTER ROLE arkacademy_app BYPASSRLS;", "roles:alter-role:family:1"),
-     ("DROP ROLE arkacademy_app;", "roles:drop-role:family:1"), ("SET ROLE arkacademy_purge;", "roles:set-role:family:1"),
-     ("GRANT arkacademy_app TO arkacademy_purge;", "roles:grant-role:family:1")],
+    [("CREATE ROLE socratic_ai_tutor_x NOLOGIN;", "roles:create-role:family:1"), ("ALTER ROLE socratic_ai_tutor_app BYPASSRLS;", "roles:alter-role:family:1"),
+     ("DROP ROLE socratic_ai_tutor_app;", "roles:drop-role:family:1"), ("SET ROLE socratic_ai_tutor_purge;", "roles:set-role:family:1"),
+     ("GRANT socratic_ai_tutor_app TO socratic_ai_tutor_purge;", "roles:grant-role:family:1")],
 )
 def test_a_context_migration_that_creates_or_changes_a_role_is_refused(sql: str, code: str) -> None:
     store = MemoryMigrationStore()
@@ -196,14 +196,14 @@ def test_a_context_migration_that_creates_or_changes_a_role_is_refused(sql: str,
 
 def test_grants_on_tables_to_the_platforms_roles_are_what_a_migration_may_do() -> None:
     store = MemoryMigrationStore()
-    run(migrate([mig("family", 1, "GRANT SELECT, INSERT ON family.t TO arkacademy_app;")], store))
+    run(migrate([mig("family", 1, "GRANT SELECT, INSERT ON family.t TO socratic_ai_tutor_app;")], store))
     assert len(store.history) == 1
 
 
 def test_no_migration_of_any_context_may_create_change_or_use_a_role_not_even_safetys_first_which_once_did() -> None:
     for context in ("safety", "family", "progress"):
-        for sql, code in (("CREATE ROLE arkacademy_app NOLOGIN;", "create-role"), ("ALTER ROLE arkacademy_app BYPASSRLS;", "alter-role"),
-                          ("GRANT arkacademy_app TO somebody;", "grant-role")):
+        for sql, code in (("CREATE ROLE socratic_ai_tutor_app NOLOGIN;", "create-role"), ("ALTER ROLE socratic_ai_tutor_app BYPASSRLS;", "alter-role"),
+                          ("GRANT socratic_ai_tutor_app TO somebody;", "grant-role")):
             store = MemoryMigrationStore()
             with pytest.raises(MigrationRefused) as raised:
                 run(migrate([mig(context, 1, sql)], store))

@@ -1,5 +1,5 @@
 """The interface the application layer builds on (specs/001-tutoring plan.md, "As built", TUT-2026-11-29): the names that
-`arkacademy.tutoring.domain` and `arkacademy.tutoring.contracts` publish, the parameters of their functions and the fields of their
+`socratic_ai_tutor.tutoring.domain` and `socratic_ai_tutor.tutoring.contracts` publish, the parameters of their functions and the fields of their
 commands, events and state, in order. The application layer builds commands with positional fields, so a field added in the middle or
 renamed is a change for it: this test says so, and the plan's table is amended in the same change."""
 
@@ -8,9 +8,9 @@ from __future__ import annotations
 import dataclasses
 import inspect
 
-import arkacademy.tutoring.contracts as contracts
-import arkacademy.tutoring.domain as domain
-from arkacademy.tutoring.domain import (
+import socratic_ai_tutor.tutoring.contracts as contracts
+import socratic_ai_tutor.tutoring.domain as domain
+from socratic_ai_tutor.tutoring.domain import (
     Choice,
     CommitMove,
     EndSession,

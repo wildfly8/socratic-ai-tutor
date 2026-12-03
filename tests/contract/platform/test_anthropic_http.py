@@ -16,21 +16,21 @@ from typing import Any
 import httpx
 import pytest
 
-from arkacademy.family.contracts import ProcessorEntry
-from arkacademy.platform.adapters.anthropic_http import (
+from socratic_ai_tutor.family.contracts import ProcessorEntry
+from socratic_ai_tutor.platform.adapters.anthropic_http import (
     ENV_KEY,
     AnthropicAsyncTransport,
     AnthropicSyncTransport,
     MissingCredentials,
     key_from_environment,
 )
-from arkacademy.platform.adapters.model_recordings import RecordingRefused, load_recordings, recording_allowed
-from arkacademy.platform.application.model_gateway import Gateway, ReplayModel, Routes, RouteSpec, SyncGateway
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest, PromptBlock, Usage
-from arkacademy.platform.domain.production import ProductionConfigError
-from arkacademy.platform.domain.wire import TransportError, WireRequest, WireResponse
-from arkacademy.platform.model_gateway import build_gateway, build_sync_gateway
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.model_recordings import RecordingRefused, load_recordings, recording_allowed
+from socratic_ai_tutor.platform.application.model_gateway import Gateway, ReplayModel, Routes, RouteSpec, SyncGateway
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest, PromptBlock, Usage
+from socratic_ai_tutor.platform.domain.production import ProductionConfigError
+from socratic_ai_tutor.platform.domain.wire import TransportError, WireRequest, WireResponse
+from socratic_ai_tutor.platform.model_gateway import build_gateway, build_sync_gateway
+from socratic_ai_tutor.shared.clock import ManualClock
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 KEY = "test-key-not-a-secret"
@@ -355,29 +355,29 @@ def test_a_transport_never_closes_a_client_it_was_given() -> None:
 
 def test_a_gateway_is_not_built_where_a_payload_capturing_integration_is_on_or_the_key_is_missing() -> None:
     with pytest.raises(ProductionConfigError) as raised:
-        build_gateway(routes_for(), environ={"ARKACADEMY_ENV": "pilot", "LANGSMITH_TRACING": "true", ENV_KEY: KEY})
+        build_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "pilot", "LANGSMITH_TRACING": "true", ENV_KEY: KEY})
     assert raised.value.codes == ("forbidden:LANGSMITH_TRACING",)
     with pytest.raises(MissingCredentials):
-        build_gateway(routes_for(), environ={"ARKACADEMY_ENV": "pilot"})
+        build_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "pilot"})
     with pytest.raises(MissingCredentials):
-        build_sync_gateway(routes_for(), environ={"ARKACADEMY_ENV": "development"})
+        build_sync_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "development"})
 
 
 def test_a_gateway_built_by_the_composition_works_and_records_only_where_recording_is_allowed(tmp_path: Path) -> None:
     client = mock_client(lambda request: httpx.Response(200, content=fixture("anthropic_message_text.json")))
-    gateway = build_gateway(routes_for(), environ={"ARKACADEMY_ENV": "pilot", ENV_KEY: KEY}, client=client)
+    gateway = build_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "pilot", ENV_KEY: KEY}, client=client)
     assert isinstance(run(gateway.complete(realize(), permit=Yes())), ModelReply)
     with pytest.raises(RecordingRefused, match="^model calls are not recorded in staging or the pilot$"):
-        build_gateway(routes_for(), environ={"ARKACADEMY_ENV": "pilot", ENV_KEY: KEY}, client=client, record_to=tmp_path / "recordings")
+        build_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "pilot", ENV_KEY: KEY}, client=client, record_to=tmp_path / "recordings")
     with pytest.raises(RecordingRefused):
         build_sync_gateway(routes_for(), environ={"ENV": "x", ENV_KEY: KEY}, record_to=tmp_path / "recordings")  # unknown environment: the pilot
     assert not (tmp_path / "recordings").exists()
-    recording = build_gateway(routes_for(), environ={"ARKACADEMY_ENV": "development", ENV_KEY: KEY}, client=client, record_to=tmp_path / "recordings")
+    recording = build_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "development", ENV_KEY: KEY}, client=client, record_to=tmp_path / "recordings")
     run(recording.complete(realize(), permit=Yes()))
     saved = load_recordings(tmp_path / "recordings")
     assert len(saved) == 1 and isinstance(next(iter(saved.values())).result, ModelReply) and CANARY not in "".join(p.read_text() for p in (tmp_path / "recordings").iterdir())
     sync_client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, content=fixture("anthropic_message_text.json"))))
-    sync = build_sync_gateway(routes_for(), environ={"ARKACADEMY_ENV": "test", ENV_KEY: KEY}, client=sync_client)
+    sync = build_sync_gateway(routes_for(), environ={"SOCRATIC_AI_TUTOR_ENV": "test", ENV_KEY: KEY}, client=sync_client)
     assert isinstance(sync.complete(realize(), permit=Yes()), ModelReply)
 
 
@@ -412,5 +412,5 @@ def test_a_recordings_directory_with_a_bad_file_is_refused_by_name(tmp_path: Pat
 
 
 def test_recording_is_allowed_outside_staging_and_the_pilot() -> None:
-    assert [recording_allowed({"ARKACADEMY_ENV": e}) for e in ("development", "test", "staging", "pilot", "")] == [True, True, False, False, False]
+    assert [recording_allowed({"SOCRATIC_AI_TUTOR_ENV": e}) for e in ("development", "test", "staging", "pilot", "")] == [True, True, False, False, False]
     assert TransportError("timeout").kind == "timeout" and WireResponse(200, b"x").retry_after_s is None

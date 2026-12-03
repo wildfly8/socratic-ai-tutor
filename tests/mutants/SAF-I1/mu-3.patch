@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/verdict.py
-+++ b/src/arkacademy/safety/domain/verdict.py
+--- a/src/socratic_ai_tutor/safety/domain/verdict.py
++++ b/src/socratic_ai_tutor/safety/domain/verdict.py
 @@ -257,7 +257,9 @@
      def append(self, verdict: Verdict) -> VerdictStore | Rejection:
          if any(known.id == verdict.id for known in self.verdicts):

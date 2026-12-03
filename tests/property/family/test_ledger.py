@@ -12,14 +12,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     AcquireLease,
     ChildGate,
     GrantConsent,
-    LeaseKind,
     ReleaseLease,
     RevokeConsent,
-    SetClassLimit,
     SetDailyLimit,
 )
 from tests.property.family.oracles import check_i2_step, j2, reserved_on
@@ -97,23 +95,22 @@ def test_a_release_never_charges_more_than_was_reserved_and_a_new_limit_never_re
 
 
 class LedgerTrace(RuleBasedStateMachine):
-    """Random days, lessons, classes and limit changes. The ghost keeps, per kind of lease and per day, the limit captured
-    and the seconds used, and the one lease, by the spec's text: a reservation is the request capped at what is left in the
-    pair of its kind, a release charges the smaller of the time used and the reservation to the day and the pair of the
-    lease, and a new limit (of either pair) never touches a captured day nor the other pair."""
+    """Random days, lessons and limit changes. The ghost keeps, per day, the limit captured and the seconds used, and the
+    one lease, by the spec's text: a reservation is the request capped at what is left, a release charges the smaller of
+    the time used and the reservation to the day the lesson started on, and a new limit never touches a captured day."""
 
     def __init__(self) -> None:
         super().__init__()
         self.gate = ChildGate(CHILD)
         self.status = "none"
-        self.limits: dict = {LeaseKind.LESSON: {}, LeaseKind.CLASS: {}}
-        self.used: dict = {LeaseKind.LESSON: {}, LeaseKind.CLASS: {}}
-        self.lease: tuple | None = None  # (session, day, reserved, kind)
-        self.setting = {LeaseKind.LESSON: 1200, LeaseKind.CLASS: 3600}
+        self.limits: dict = {}
+        self.used: dict = {}
+        self.lease: tuple | None = None
+        self.setting = 1200
 
-    def _left(self, day, kind) -> int:
-        reserved = self.lease[2] if self.lease and self.lease[1] == day and self.lease[3] is kind else 0
-        return self.limits[kind].get(day, self.setting[kind]) - self.used[kind].get(day, 0) - reserved
+    def _left(self, day) -> int:
+        return self.limits.get(day, self.setting) - self.used.get(day, 0) - (
+            self.lease[2] if self.lease and self.lease[1] == day else 0)
 
     def _run(self, command) -> None:
         old = self.gate
@@ -122,7 +119,7 @@ class LedgerTrace(RuleBasedStateMachine):
 
     @rule()
     def guardian_consents(self) -> None:
-        self._run(GrantConsent(frozenset({"core", "group_session"}), "form-synthetic-1", frozenset(), frozenset()))
+        self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset()))
         if self.gate.consent.value == "granted":
             self.status = "granted"
 
@@ -132,17 +129,15 @@ class LedgerTrace(RuleBasedStateMachine):
         if self.gate.consent.value == "revoked":
             self.status = "revoked"
 
-    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS), seconds=st.sampled_from([1, 180, 720, 1200, 4000]),
-          kind=st.sampled_from(list(LeaseKind)))
-    def start(self, session, day, seconds, kind) -> None:
-        expected = self.status == "granted" and self.lease is None and self._left(day, kind) >= 180
-        left, before = self._left(day, kind), self.gate.lease
-        self._run(AcquireLease(session, seconds, day, kind))
+    @rule(session=st.sampled_from(SESSIONS), day=st.sampled_from(DAYS), seconds=st.sampled_from([1, 180, 720, 1200, 4000]))
+    def start(self, session, day, seconds) -> None:
+        expected = self.status == "granted" and self.lease is None and self._left(day) >= 180
+        left, before = self._left(day), self.gate.lease
+        self._run(AcquireLease(session, seconds, day))
         if expected:
-            self.limits[kind].setdefault(day, self.setting[kind])
-            self.lease = (session, day, min(seconds, left), kind)
-            lease = self.gate.lease
-            assert (lease.session_id, lease.day, lease.reserved_s, lease.kind) == (session, day, min(seconds, left), kind)
+            self.limits.setdefault(day, self.setting)
+            self.lease = (session, day, min(seconds, left))
+            assert (self.gate.lease.session_id, self.gate.lease.day, self.gate.lease.reserved_s) == (session, day, min(seconds, left))
         else:
             assert self.gate.lease == before
 
@@ -150,43 +145,31 @@ class LedgerTrace(RuleBasedStateMachine):
     def close(self, session, used) -> None:
         self._run(ReleaseLease(session, used))
         if self.lease is not None and self.lease[0] == session:
-            kind = self.lease[3]
-            self.used[kind][self.lease[1]] = self.used[kind].get(self.lease[1], 0) + min(used, self.lease[2])
+            self.used[self.lease[1]] = self.used.get(self.lease[1], 0) + min(used, self.lease[2])
             self.lease = None
 
     @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([599, 600, 900, 1200, 3600, 3601]))
     def guardian_sets_the_limit(self, day, seconds) -> None:
         self._run(SetDailyLimit(OWN_GUARDIAN, seconds, day))
         if 600 <= seconds <= 3600:
-            self.limits[LeaseKind.LESSON].setdefault(day, self.setting[LeaseKind.LESSON])  # today's own limit is captured first
-            self.setting[LeaseKind.LESSON] = seconds
-
-    @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([899, 900, 1800, 3600, 7200, 7201]))
-    def guardian_sets_the_class_limit(self, day, seconds) -> None:
-        self._run(SetClassLimit(OWN_GUARDIAN, seconds, day))
-        if 900 <= seconds <= 7200:
-            self.limits[LeaseKind.CLASS].setdefault(day, self.setting[LeaseKind.CLASS])
-            self.setting[LeaseKind.CLASS] = seconds
+            self.limits.setdefault(day, self.setting)  # today's own limit is captured before the setting changes
+            self.setting = seconds
 
     @invariant()
     def the_ledger_agrees_with_the_ghost(self) -> None:
-        for kind in LeaseKind:
-            pair = (lambda e: (e.limit_s, e.used_s)) if kind is LeaseKind.LESSON else (lambda e: (e.class_limit_s, e.class_used_s))
-            assert {e.day: pair(e) for e in self.gate.ledger if pair(e)[0] is not None} == {
-                d: (self.limits[kind][d], self.used[kind].get(d, 0)) for d in self.limits[kind]}, kind
-        assert self.gate.limit_setting_s == self.setting[LeaseKind.LESSON]
-        assert self.gate.class_limit_setting_s == self.setting[LeaseKind.CLASS]
+        assert {e.day: (e.limit_s, e.used_s) for e in self.gate.ledger} == {
+            d: (self.limits[d], self.used.get(d, 0)) for d in self.limits}
+        assert self.gate.limit_setting_s == self.setting
+        expected = None if self.lease is None else (self.lease[0], self.lease[1], self.lease[2])
         actual = None if self.gate.lease is None else (
-            self.gate.lease.session_id, self.gate.lease.day, self.gate.lease.reserved_s, self.gate.lease.kind)
-        assert actual == self.lease
+            self.gate.lease.session_id, self.gate.lease.day, self.gate.lease.reserved_s)
+        assert actual == expected
 
     @invariant()
     def j2_and_the_property_itself_hold(self) -> None:
         assert j2(self.gate)
-        for kind in LeaseKind:  # P, from the ghost's own numbers: a class never charges a lesson's minutes, nor the reverse
-            for day, limit in self.limits[kind].items():
-                held = self.lease[2] if self.lease and self.lease[1] == day and self.lease[3] is kind else 0
-                assert self.used[kind].get(day, 0) + held <= limit
+        for day, limit in self.limits.items():  # P, from the ghost's own numbers
+            assert self.used.get(day, 0) + (self.lease[2] if self.lease and self.lease[1] == day else 0) <= limit
 
 
 TestLedgerTrace = LedgerTrace.TestCase

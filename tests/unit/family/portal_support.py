@@ -19,18 +19,18 @@ from typing import Any
 import pytest
 from starlette.testclient import TestClient
 
-from arkacademy.family.adapters.http_portal import PortalConfig, create_portal_app
-from arkacademy.family.adapters.http_portal_auth import FakeGuardianAuthenticator
-from arkacademy.family.adapters.http_portal_security import CSRF_HEADER
-from arkacademy.family.adapters.http_portal_services import GuardianGateAccess, LessonStarted, PortalServices
-from arkacademy.family.adapters.http_portal_texts import PortalTextCatalog
-from arkacademy.family.application.consent import ConsentPolicy, ConsentRequest, ConsentService
-from arkacademy.family.contracts import GateRefusal
-from arkacademy.family.domain.child_gate import SetSafetyBlock
-from arkacademy.progress.application.templates import render_text
-from arkacademy.progress.contracts import DatedWord, GuardianReportView, Language, ReportPeriodView
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.family.adapters.http_portal import PortalConfig, create_portal_app
+from socratic_ai_tutor.family.adapters.http_portal_auth import FakeGuardianAuthenticator
+from socratic_ai_tutor.family.adapters.http_portal_security import CSRF_HEADER
+from socratic_ai_tutor.family.adapters.http_portal_services import GuardianGateAccess, LessonStarted, PortalServices
+from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
+from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentRequest, ConsentService
+from socratic_ai_tutor.family.contracts import GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.progress.application.templates import render_text
+from socratic_ai_tutor.progress.contracts import DatedWord, GuardianReportView, Language, ReportPeriodView
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.fixtures.family.world import SHOWN, World
 
 # A mutation run (`HYPOTHESIS_PROFILE=mutants`, `tools/run_mutmut.py family`) measures the domain and the application, which have their own
@@ -212,7 +212,7 @@ def make_rig(world: World | None = None, *, profile: str = "test", texts: Portal
     services = PortalServices(world.household, consent, world.safety_ack, gates, gates, tutoring, tutoring, progress,
                               ScriptedLabels())
     config = config or PortalConfig(profile=profile, allowed_origins=frozenset({ORIGIN}))
-    logger = logging.getLogger(f"arkacademy.family.portal.test.{id(world)}")
+    logger = logging.getLogger(f"socratic_ai_tutor.family.portal.test.{id(world)}")
     logger.setLevel(logging.DEBUG)
     logger.propagate = False
     records: list[logging.LogRecord] = []

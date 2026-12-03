@@ -9,7 +9,7 @@ The constitution asks for a kill score of at least 90 % on `*/domain` and 80 % o
 working tree. A mutant that times out counts as detected. The exit status is 1 when a layer is below its threshold. It needs
 `mutmut` in the interpreter that runs it (or `--python`).
 
-The copy is kept between runs, in `~/.cache/arkacademy-mutmut/<contexts>` (or `--workdir`; `ARKACADEMY_MUTMUT_CACHE` moves
+The copy is kept between runs, in `~/.cache/socratic_ai_tutor-mutmut/<contexts>` (or `--workdir`; `SOCRATIC_AI_TUTOR_MUTMUT_CACHE` moves
 the cache): a run that was killed (a restart of the machine, a limit) RESUMES where it stopped, only the functions whose source
 changed are mutated and tested again, and the survivors of earlier runs are tested again against the current tests (mutmut
 remembers a result and does not do that by itself). `--fresh` starts over; `--ephemeral` uses a throwaway directory.
@@ -34,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PRUNE_DIRS = frozenset({"__pycache__", ".hypothesis", ".pytest_cache", "mutants", ".mutmut-cache"})  # never copied, never deleted
-CACHE = Path(os.environ.get("ARKACADEMY_MUTMUT_CACHE") or Path.home() / ".cache" / "arkacademy-mutmut")
+CACHE = Path(os.environ.get("SOCRATIC_AI_TUTOR_MUTMUT_CACHE") or Path.home() / ".cache" / "socratic_ai_tutor-mutmut")
 RETEST_CHUNK = 40  # survivors named on one command line
 RESULT = re.compile(r"^\s*(?P<name>\S+): (?P<state>[a-z][a-z ]*)$")
 DETECTED = {"killed", "timeout"}
@@ -96,6 +96,28 @@ def sync_tree(src: Path, dst: Path) -> None:
             base.rmdir()
 
 
+def refresh_data_files(work: Path) -> list[Path]:
+    """mutmut copies a non-Python file of its source paths (a `.sql`, a catalog) into `mutants/` once and never again (`copy_src_dir` skips
+    a target that exists), so a changed one stays stale there and the tests read the old file. Copy the changed ones over, drop the ones
+    that left the source; returns what was copied. `.py` files are mutmut's own and are not touched."""
+    refreshed: list[Path] = []
+    copy = work / "mutants" / "src"
+    if not copy.is_dir():
+        return refreshed
+    for here, _dirs, files in os.walk(copy):
+        for name in files:
+            if name.endswith((".py", ".pyc")):
+                continue
+            target = Path(here, name)
+            source = work / "src" / target.relative_to(copy)
+            if not source.is_file():
+                target.unlink()
+            elif not filecmp.cmp(source, target, shallow=False):
+                shutil.copy2(source, target)
+                refreshed.append(source.relative_to(work))
+    return refreshed
+
+
 def chunks(items: Sequence[str], size: int) -> Iterator[list[str]]:
     for start in range(0, len(items), size):
         yield list(items[start:start + size])
@@ -110,7 +132,7 @@ def stale_survivors(before: str, after: str) -> list[str]:
 
 def mutmut_section(contexts: list[str], tests_root: Path) -> str:
     """The `[tool.mutmut]` table that mutates the contexts' domain and application packages and runs their tests."""
-    only = [f"src/arkacademy/{c}/{layer}/*" if c != "shared" else "src/arkacademy/shared/*"  # the kernel has no layers
+    only = [f"src/socratic_ai_tutor/{c}/{layer}/*" if c != "shared" else "src/socratic_ai_tutor/shared/*"  # the kernel has no layers
             for c in contexts for layer in (("domain", "application") if c != "shared" else ("",))]
     kinds = ("unit", "property", "contract", "integration")
     tests = [f"tests/{k}/{c}" for c in contexts for k in kinds if (tests_root / k / c).is_dir()]
@@ -136,7 +158,7 @@ def parse(results: str) -> dict[str, dict[str, int]]:
         if not found:
             continue
         parts = found["name"].split(".")
-        if len(parts) < 4 or parts[0] != "arkacademy":
+        if len(parts) < 4 or parts[0] != "socratic_ai_tutor":
             continue
         layer = "domain" if parts[1] == "shared" else parts[2]  # the shared kernel is measured as a domain package
         layers[layer]["total"] += 1
@@ -167,6 +189,7 @@ def mutmut(python: str, work: Path, env: dict[str, str], *args: str) -> subproce
 def measure(args: argparse.Namespace, python: str, work: Path, resumed: bool) -> int:
     for name in ("src", "tests"):
         sync_tree(args.root / name, work / name)
+    refresh_data_files(work)
     pyproject = (args.root / "pyproject.toml").read_text(encoding="utf-8")
     try:
         section = mutmut_section(args.contexts, work / "tests")
@@ -205,14 +228,14 @@ def measure(args: argparse.Namespace, python: str, work: Path, resumed: bool) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("contexts", nargs="+", help="package names under src/arkacademy, e.g. voice family")
+    parser.add_argument("contexts", nargs="+", help="package names under src/socratic_ai_tutor, e.g. voice family")
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--python", default=sys.executable, help="interpreter with mutmut, pytest and hypothesis")
     parser.add_argument("--max-children", type=int, default=2)
     parser.add_argument("--domain-min", type=float, default=90.0)
     parser.add_argument("--application-min", type=float, default=80.0)
     parser.add_argument("--show", action="store_true", help="print every surviving mutant's diff")
-    parser.add_argument("--workdir", type=Path, help="the kept working copy (default: ~/.cache/arkacademy-mutmut/<contexts>)")
+    parser.add_argument("--workdir", type=Path, help="the kept working copy (default: ~/.cache/socratic_ai_tutor-mutmut/<contexts>)")
     parser.add_argument("--fresh", action="store_true", help="delete the kept working copy first")
     parser.add_argument("--ephemeral", action="store_true", help="use a throwaway directory instead of a kept one")
     args = parser.parse_args(argv)

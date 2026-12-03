@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/safety/domain/revocation.py
++++ b/src/socratic_ai_tutor/safety/domain/revocation.py
+@@ -55,8 +55,6 @@
+ 
+ def withdrawn(version: str, revoked: frozenset[str]) -> OutputDecision | None:
+     """The `Block` that stands in for a guard running a revoked version (every draft is blocked with no model asked), or none."""
+-    if version in revoked:
+-        return OutputDecision(False, (REVOKED,), ())
+     return None
+ 
+ 

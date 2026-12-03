@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.curriculum.contracts.types import (
+from socratic_ai_tutor.curriculum.contracts.types import (
     Fallback,
     ItemRef,
     L1Lines,
@@ -14,10 +14,10 @@ from arkacademy.curriculum.contracts.types import (
     ProgressView,
     UnknownItem,
 )
-from arkacademy.curriculum.domain.course import AddPlan, AddPrerequisite, Course, apply
-from arkacademy.curriculum.domain.plan import Status
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.curriculum.domain.course import AddPlan, AddPrerequisite, Course, apply
+from socratic_ai_tutor.curriculum.domain.plan import Status
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.curriculum.rig import Rig
 from tests.property.curriculum.builders import WORDS, build_content
 
@@ -87,7 +87,7 @@ def test_the_published_plan_carries_what_the_tutoring_context_assembles_a_lesson
     assert ask_open.item_ref is None and ask_open.conceals == (kind,) and plan.steps[8].conceals == ()
     assert [a.asset_id for a in narrate.assets] == ["brave-story", "brave-story-robots"] and narrate.l1_lines is None
     assert elicit.l1_lines == L1Lines("잘 듣고 말해 보세요.", "무서워도 해 보는 마음이에요.", "다시 한 번 쉽게 말해 볼게요.")
-    assert plan.params == PlanParams(3, 2, 3, 720, 60, 30, "hints") and plan.level == "ark-pilot-1" and plan.age_band == (5, 5)
+    assert plan.params == PlanParams(3, 2, 3, 720, 60, 30, "hints") and plan.level == "pilot-1" and plan.age_band == (5, 5)
     ask = plan.fallbacks[1]["ask"]
     assert ask == Fallback("Can you say the word for this story?", ask.text_hash, ask.verdict_ref)
     assert ask.verdict_ref.startswith("verdict-") and len(ask.text_hash) == 64
@@ -110,7 +110,7 @@ def test_the_items_come_with_their_leak_spec_texts_pronunciations_picture_and_fa
     assert brave.picture.asset_id == "brave-picture" and brave.picture.kind == "picture" and brave.picture.content == "media/brave-teaching.png"
     assert brave.fallbacks["confirm"].text == "Yes, brave! Great job." and set(brave.fallbacks) == {
         "ask", "hint1", "hint2", "hint3", "redirect", "reveal", "confirm", "acknowledge"}
-    assert (brave.age_band, brave.level, brave.word_set) == ((5, 5), "ark-pilot-1", "A")
+    assert (brave.age_band, brave.level, brave.word_set) == ((5, 5), "pilot-1", "A")
     both = rig.reader.items([ItemRef("w-kind", 1), ItemRef("w-brave", 1)])
     assert [i.ref.item_id for i in both] == ["w-kind", "w-brave"] and rig.reader.items([]) == []
 
@@ -147,16 +147,16 @@ def test_the_assessment_assets_of_a_word_set_are_the_pictures_and_prompts_of_its
     assert [a.item_ref.item_id for a in rig.reader.assessment_assets("A")] == ["w-banana", "w-brave"]
 
 
-def test_the_published_language_carries_the_source_of_every_asset_agreement_included() -> None:
-    from tests.property.curriculum.builders import MIT_AGREED
+def test_the_published_language_carries_the_source_of_every_asset() -> None:
+    from tests.property.curriculum.builders import OTHER_OWN
 
     rig = Rig()
-    rig.publish_new(build_content(("brave",), l1=False, source=MIT_AGREED), "plan-1")
+    rig.publish_new(build_content(("brave",), l1=False, source=OTHER_OWN), "plan-1")
     plan = rig.reader.next_plan("nothing", ProgressView())  # no course yet
     assert plan == NoPlan("unknown_course")
     asset = rig.retrieval.retrieve(PlanRef("plan-1", 1, rig.catalog.get("plan-1", 1).content_hash), 0, 5)[0]
-    assert (asset.source.provider, asset.source.licence) == ("mit-day-of-ai", "CC-BY-NC-SA-4.0")
-    assert (asset.source.agreement_ref, asset.source.external_id) == ("agreement-synthetic-1", None)
+    assert (asset.source.provider, asset.source.licence) == ("in-house", "in-house")
+    assert asset.source.external_id == "synthetic-2"
 
 
 def test_first_language_lines_that_are_not_all_there_and_an_item_without_a_picture_are_published_as_they_are() -> None:
@@ -193,7 +193,7 @@ def test_a_retired_plan_offers_no_assessment_pictures_and_an_item_in_two_publish
 def test_the_published_plan_carries_its_own_age_band_and_the_items_theirs() -> None:
     from dataclasses import replace
 
-    from arkacademy.curriculum.domain.content import AgeBand
+    from socratic_ai_tutor.curriculum.domain.content import AgeBand
 
     content = build_content(("brave", "kind"))
     wide = replace(content, age_band=AgeBand(5, 6), items=tuple(replace(i, age_band=AgeBand(4, 7)) for i in content.items))
@@ -225,7 +225,7 @@ def test_a_retired_plan_that_sorts_first_does_not_hide_the_assessment_pictures_o
 def test_an_assessed_word_may_have_pictures_and_no_expressive_prompt() -> None:
     from dataclasses import replace
 
-    from arkacademy.curriculum.domain.item import AssessmentSpec
+    from socratic_ai_tutor.curriculum.domain.item import AssessmentSpec
 
     content = build_content(("brave", "kind"), word_sets={"brave": "A", "kind": "B"})
     old = content.items[0].assessment
@@ -257,8 +257,8 @@ def test_the_word_labels_give_the_word_of_each_published_item_by_id_and_leave_ou
 def test_the_label_is_the_word_of_the_newest_version_published_or_retired() -> None:
     from dataclasses import replace
 
-    from arkacademy.curriculum.domain.item import ItemRef as DomainRef
-    from arkacademy.shared.lexicon import LeakSpec
+    from socratic_ai_tutor.curriculum.domain.item import ItemRef as DomainRef
+    from socratic_ai_tutor.shared.lexicon import LeakSpec
 
     rig = rig_with_course()
     rig.publish_new(build_content(("brave", "banana")), "plan-1")
@@ -276,7 +276,7 @@ def test_the_label_is_the_word_of_the_newest_version_published_or_retired() -> N
 def test_the_newest_item_version_names_the_word_whatever_the_order_the_plans_are_held_in() -> None:
     from dataclasses import replace
 
-    from arkacademy.curriculum.domain.item import ItemRef as DomainRef
+    from socratic_ai_tutor.curriculum.domain.item import ItemRef as DomainRef
 
     rig = Rig()
     base = build_content(("brave", "kind"))

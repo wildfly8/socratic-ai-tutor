@@ -6,13 +6,13 @@ statement after the marker `-- Row-level security, 1`
 
 - an `ALTER TABLE ... ENABLE` or `FORCE ROW LEVEL SECURITY` is dropped;
 - a policy is dropped, or its `USING` or its `WITH CHECK` is opened to `true`, or its scope is swapped (`app.child_id` for
-  `app.guardian_id` and back), or its `TO` clause is lost, or `arkacademy_app` joins it, or `FOR SELECT` becomes `FOR ALL`, or the guard
+  `app.guardian_id` and back), or its `TO` clause is lost, or `socratic_ai_tutor_app` joins it, or `FOR SELECT` becomes `FOR ALL`, or the guard
   against a setting that was reset (`NULLIF`) or the `missing_ok` of `current_setting` is taken out;
 - a `GRANT` or `REVOKE` is dropped, a privilege of a grant is removed, a privilege it lacks is added (`INSERT`, `UPDATE`, `DELETE`,
   `TRUNCATE`, `REFERENCES`, `TRIGGER`), PUBLIC is added to it, or a column grant is made table-wide.
 
 A mutant that no probe could notice is not generated: a policy whose `WITH CHECK` is its `USING` loses the `WITH CHECK` and nothing
-changes (PostgreSQL then checks new rows with `USING`); an expression that is already `true` is not opened; `arkacademy_app` joins a
+changes (PostgreSQL then checks new rows with `USING`); an expression that is already `true` is not opened; `socratic_ai_tutor_app` joins a
 policy it is already in only in name; the guard against a reset setting, and the `TO` clause, of the policies of `guardians` and
 `children` are redundant, because their sub-select reads `households` under that table's own policy, which has the guard and is for the
 application's role alone (a role that the policy of `households` does not name sees no household through it, whoever else the policy
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 MARKER = "-- Row-level security, 1"
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "family" / "adapters" / "migrations" / "0001_family.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "family" / "adapters" / "migrations" / "0001_family.sql"
 EXTRA_PRIVILEGES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 SETTING = "NULLIF(current_setting('app.guardian_id', true), '')"
 
@@ -116,8 +116,8 @@ def _policy_mutants(code: str, subject: str, mutated) -> None:
     if roles:
         if "FROM family.households" not in code:  # the sub-select of the other two is made under the policy of `households`
             mutated("no TO clause", subject, code[: roles.start()] + code[roles.end():])
-        if "arkacademy_app" not in roles[1]:
-            mutated("the application joins the policy", subject, code[: roles.start()] + f" TO arkacademy_app, {roles[1]}" + code[roles.end():])
+        if "socratic_ai_tutor_app" not in roles[1]:
+            mutated("the application joins the policy", subject, code[: roles.start()] + f" TO socratic_ai_tutor_app, {roles[1]}" + code[roles.end():])
     if " FOR SELECT" in code:
         mutated("FOR SELECT becomes FOR ALL", subject, code.replace(" FOR SELECT", " FOR ALL", 1))
     if SETTING in code and "FROM family.households" not in code:

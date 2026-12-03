@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/application/route.py
-+++ b/src/arkacademy/vision/application/route.py
+--- a/src/socratic_ai_tutor/vision/application/route.py
++++ b/src/socratic_ai_tutor/vision/application/route.py
 @@ -66,7 +66,6 @@
              return
          if number < self._current_from:

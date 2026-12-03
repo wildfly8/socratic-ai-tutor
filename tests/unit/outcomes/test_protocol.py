@@ -9,12 +9,12 @@ from fractions import Fraction
 
 import pytest
 
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.draft_protocol import draft_content, draft_endpoints
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.schedule import DateWindow
-from arkacademy.outcomes.domain.words import WordSets
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content, draft_endpoints
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.schedule import DateWindow
+from socratic_ai_tutor.outcomes.domain.words import WordSets
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import at, draft_state, locked_state, owner, synthetic_content
 

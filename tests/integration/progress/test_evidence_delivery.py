@@ -11,10 +11,10 @@ import asyncio
 
 import pytest
 
-from arkacademy.progress.application.consumer import DeletionResult, DeliveryResult
-from arkacademy.progress.application.ports import Handled, ProcessedRecord
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.word import fold
+from socratic_ai_tutor.progress.application.consumer import DeletionResult, DeliveryResult
+from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.word import fold
 from tests.integration.progress.fakes import DELETED, GRANTED, NONE, REVOKED, Crash, FaultPlan
 from tests.integration.progress.harness import World, closed_row, evidence_row, run
 from tests.property.progress import oracles

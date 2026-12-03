@@ -6,13 +6,13 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.curriculum.adapters.memory import FakePreapproval, InMemoryCatalog
-from arkacademy.curriculum.application.ports import ApprovalRef, FrozenVersionError
-from arkacademy.curriculum.application.workflow import PreapprovalReport
-from arkacademy.curriculum.domain.plan import Status
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.curriculum.adapters.memory import FakePreapproval, InMemoryCatalog
+from socratic_ai_tutor.curriculum.application.ports import ApprovalRef, FrozenVersionError
+from socratic_ai_tutor.curriculum.application.workflow import PreapprovalReport
+from socratic_ai_tutor.curriculum.domain.plan import Status
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.curriculum.rig import Rig
-from tests.property.curriculum.builders import BILINGUAL, EDUCATOR, MIT, build_content, defective
+from tests.property.curriculum.builders import BILINGUAL, EDUCATOR, UNLICENSED, build_content, defective
 
 
 def refused(outcome: object, code: str, detail: str | None = None) -> None:
@@ -96,7 +96,7 @@ def test_the_output_guard_is_asked_with_the_exact_text_and_the_educators_approva
 
 
 def test_a_verdict_for_other_text_or_of_another_kind_is_not_trusted() -> None:
-    from arkacademy.curriculum.application.ports import VerdictRef
+    from socratic_ai_tutor.curriculum.application.ports import VerdictRef
 
     class Careless:
         def __init__(self, verdict) -> None:
@@ -242,9 +242,9 @@ def test_a_publication_killed_between_the_rows_and_the_status_leaves_neither() -
     assert len(rig.catalog.rows_of("plan-1", 1, content_hash)) == 8
 
 
-def test_a_plan_with_a_noncommercial_asset_publishes_only_with_an_agreement() -> None:
+def test_a_plan_with_an_asset_under_an_unlisted_licence_is_refused_at_publication() -> None:
     rig = Rig()
-    rig.workflow.create_draft("plan-1", build_content(source=MIT))
+    rig.workflow.create_draft("plan-1", build_content(source=UNLICENSED))
     rig.approve_all("plan-1", 1)
     rig.workflow.submit("plan-1", 1)
     assert rig.workflow.publish("plan-1", 1).code == "unlicensed"

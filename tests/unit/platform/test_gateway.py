@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.contracts import EndpointMismatch, ProcessorEntry
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.fake_model import ScriptedModel, ScriptedSyncModel, ScriptedTransport, message_body, reply_for
-from arkacademy.platform.application import model_gateway as gateway_module
-from arkacademy.platform.application.model_gateway import (
+from socratic_ai_tutor.family.contracts import EndpointMismatch, ProcessorEntry
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.fake_model import ScriptedModel, ScriptedSyncModel, ScriptedTransport, message_body, reply_for
+from socratic_ai_tutor.platform.application import model_gateway as gateway_module
+from socratic_ai_tutor.platform.application.model_gateway import (
     Gateway,
     RecordingModel,
     ReplayModel,
@@ -26,12 +26,12 @@ from arkacademy.platform.application.model_gateway import (
     UsageLedger,
     prepare,
 )
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest, PromptBlock, Usage, request_hash
-from arkacademy.platform.domain.recording import Recording, recording_from_dict, recording_to_dict
-from arkacademy.platform.domain.routes import Price, Route
-from arkacademy.platform.domain.wire import TransportError, WireResponse
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest, PromptBlock, Usage, request_hash
+from socratic_ai_tutor.platform.domain.recording import Recording, recording_from_dict, recording_to_dict
+from socratic_ai_tutor.platform.domain.routes import Price, Route
+from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
+from socratic_ai_tutor.shared.clock import ManualClock
 
 CANARY = "xylophone canary 93"
 ENTRY = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies and classifiers", ("redacted transcript", "tutor draft"))

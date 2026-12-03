@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/domain/session.py
-+++ b/src/arkacademy/vision/domain/session.py
+--- a/src/socratic_ai_tutor/vision/domain/session.py
++++ b/src/socratic_ai_tutor/vision/domain/session.py
 @@ -79,7 +79,6 @@
          view.gate_open
          and view.consent_granted

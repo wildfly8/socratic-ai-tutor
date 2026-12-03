@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.safety.domain.categories import (
+from socratic_ai_tutor.safety.domain.categories import (
     Channel,
     Direction,
     EscalationCategory,
@@ -19,8 +19,8 @@ from arkacademy.safety.domain.categories import (
     Severity,
     VerdictKind,
 )
-from arkacademy.safety.domain.check import CheckContext, CheckRecord, Outcome
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.domain.check import CheckContext, CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.classifiers import (
     ClassifierFailure,
     FailureKind,
     GroundingAssessment,
@@ -30,7 +30,7 @@ from arkacademy.safety.domain.classifiers import (
     parse_grounding_reply,
     parse_safety_reply,
 )
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.domain.incident import (
     IncidentLogError,
     MarkNotified,
     MarkNotifyFailed,
@@ -41,16 +41,16 @@ from arkacademy.safety.domain.incident import (
     decide,
     fold,
 )
-from arkacademy.safety.domain.incident_log import decode_event
-from arkacademy.safety.domain.notice import build_link
-from arkacademy.safety.domain.output_checks import check_readability, run_checks
-from arkacademy.safety.domain.policy import GROUP_NAMES, GuardPolicy, Readability, Thresholds, compile_policy, default_policy
-from arkacademy.safety.domain.redaction import redact
-from arkacademy.safety.domain.rule import Rule, compile_rules, first_match
-from arkacademy.safety.domain.scripts import SafeResponseScript, choose_script
-from arkacademy.safety.domain.text import sha256_hex, unwidth
-from arkacademy.safety.domain.verdict import Verdict, decide_output, unstored
-from arkacademy.shared.result import Err, Ok
+from socratic_ai_tutor.safety.domain.incident_log import decode_event
+from socratic_ai_tutor.safety.domain.notice import build_link
+from socratic_ai_tutor.safety.domain.output_checks import check_readability, run_checks
+from socratic_ai_tutor.safety.domain.policy import GROUP_NAMES, GuardPolicy, Readability, Thresholds, compile_policy, default_policy
+from socratic_ai_tutor.safety.domain.redaction import redact
+from socratic_ai_tutor.safety.domain.rule import Rule, compile_rules, first_match
+from socratic_ai_tutor.safety.domain.scripts import SafeResponseScript, choose_script
+from socratic_ai_tutor.safety.domain.text import sha256_hex, unwidth
+from socratic_ai_tutor.safety.domain.verdict import Verdict, decide_output, unstored
+from socratic_ai_tutor.shared.result import Err, Ok
 from tests.unit.safety.policy_kit import minimal_parts, minimal_policy
 
 T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
@@ -86,7 +86,7 @@ def test_compiling_applies_the_flags_and_the_first_matching_rule_wins() -> None:
 
 def test_a_pattern_is_normalized_like_the_text() -> None:
     [rule] = compile_rules([Rule("ko.p.w", "ㅅㅂ")])  # compatibility jamo, as a reviewer would type them
-    from arkacademy.safety.domain.text import normalize
+    from socratic_ai_tutor.safety.domain.text import normalize
 
     assert rule.regex.search(normalize("ㅅㅂ")) and not rule.regex.search("ㅅㅂ")  # the raw jamo is another code point
 
@@ -178,9 +178,8 @@ def test_the_default_policy_states_its_defaults() -> None:
     assert [reason.value for reason, _ in policy.redirect] == sorted(r.value for r in RedirectReason)
 
 
-# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py): built on 2026-11-28 as pol-b2ce0d30640a956d, and deliberately changed
-# on 2026-12-02 when the group safe-response scripts (SAF-D27) joined what the version hashes
-GOLDEN_MINIMAL_VERSION = "pol-8f2f3602f5c503c4"
+# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py), as built on 2026-11-28
+GOLDEN_MINIMAL_VERSION = "pol-b2ce0d30640a956d"
 
 
 def test_the_version_of_a_known_policy_is_a_golden_value() -> None:

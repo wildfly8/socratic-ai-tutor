@@ -8,7 +8,7 @@ import asyncio
 
 import pytest
 
-from arkacademy.outcomes.application.window_job import WindowStatus
+from socratic_ai_tutor.outcomes.application.window_job import WindowStatus
 from tests.integration.outcomes.fakes import Lesson
 from tests.integration.outcomes.harness import World, child, run
 from tests.integration.outcomes.pilot import A_IDS, ALL, B_IDS, C_IDS, WINDOW_DAY, ids, simulated_pilot, teach

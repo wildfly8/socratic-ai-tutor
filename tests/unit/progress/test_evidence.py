@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
 
 UTC = timezone.utc
 AT = datetime(2027, 1, 18, 3, 30, tzinfo=UTC)

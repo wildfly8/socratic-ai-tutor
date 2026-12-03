@@ -14,7 +14,7 @@ invariants.md; published interfaces to contracts/; the validation walk-through t
 
 ## How the code realises the spec
 
-[Packages (`src/arkacademy/<context>/{domain,application,adapters}`), data flow, processes and deployables of this
+[Packages (`src/socratic_ai_tutor/<context>/{domain,application,adapters}`), data flow, processes and deployables of this
 context; the contracts it publishes and the ones it consumes.]
 
 ## Technical context
@@ -25,7 +25,7 @@ context; the contracts it publishes and the ones it consumes.]
 
 **Storage**: PostgreSQL 16 (pgvector where needed), schema `[schema]`; event store and transactional outbox
 
-**Models and partners**: behind ports; models only through `arkacademy.platform.model_gateway`
+**Models and partners**: behind ports; models only through `socratic_ai_tutor.platform.model_gateway`
 
 **Testing**: pytest; Hypothesis (`pt-init`, `pt-step`, `pt-trace`); mutmut; PostgreSQL through testcontainers; golden
 scenarios T0–T3 (`007-evaluation`)
@@ -45,7 +45,7 @@ scenarios T0–T3 (`007-evaluation`)
 - [ ] Moves are decided by the deterministic envelope and policy; models and partners sit behind ports and anti-corruption layers with timeouts, fallbacks and configuration hashes (IV)
 - [ ] The event store is authoritative; command ids are deterministic; the lesson resumes at every crash point (V)
 - [ ] The capability benchmarks, golden scenarios, rubric and outcome metrics the change affects are updated (VI)
-- [ ] No new input modality without a capability benchmark and the value experiment; a real class (the classroom facilitator mode) only after the benchmark (EVL-I6), the experiment (OUT-D32) and the owner's word (VII)
+- [ ] No new input modality or deployment mode without a capability benchmark and the value experiment (VII)
 - [ ] Telemetry carries no transcript, audio or personal information (VIII)
 - [ ] No unrequested framework, database, broker, cloud service or partner (IX)
 - [ ] Uncertain observations are never recorded as facts; reports and claims are computed from evidence; no unsupported content presented as authoritative (X)

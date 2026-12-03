@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.application.report import (
+from socratic_ai_tutor.evaluation.application.report import (
     Agreement,
     Distribution,
     FailureEntry,
@@ -14,9 +14,9 @@ from arkacademy.evaluation.application.report import (
     Trend,
     build_report,
 )
-from arkacademy.evaluation.domain.agreement import quadratic_weighted_kappa
-from arkacademy.evaluation.domain.results import AttemptResult, HardOutcome, Score
-from arkacademy.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt
+from socratic_ai_tutor.evaluation.domain.agreement import quadratic_weighted_kappa
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome, Score
+from socratic_ai_tutor.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt
 from tests.unit.evaluation.builders import (
     NOW,
     accepted,

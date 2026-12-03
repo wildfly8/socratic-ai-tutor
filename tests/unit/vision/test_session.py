@@ -8,8 +8,8 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.vision.domain.observation import Observation, ObservationKind, Provenance
-from arkacademy.vision.domain.session import (
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
+from socratic_ai_tutor.vision.domain.session import (
     FRAME_CAPACITY,
     MAX_FRAME_AGE_S,
     VISION_SCOPE,

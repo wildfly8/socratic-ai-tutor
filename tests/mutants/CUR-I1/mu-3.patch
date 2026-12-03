@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/domain/course.py
-+++ b/src/arkacademy/curriculum/domain/course.py
+--- a/src/socratic_ai_tutor/curriculum/domain/course.py
++++ b/src/socratic_ai_tutor/curriculum/domain/course.py
 @@ -137,18 +137,25 @@
  Event = PlanAdded | PlanMoved | PrerequisiteAdded | PrerequisiteRemoved
  

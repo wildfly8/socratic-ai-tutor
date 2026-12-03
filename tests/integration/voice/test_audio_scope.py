@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from arkacademy.voice.adapters.audio_store import audio_store_for
-from arkacademy.voice.application.ports import AudioNotPermitted
-from arkacademy.voice.domain.audio import AudioSegment
+from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
+from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
+from socratic_ai_tutor.voice.domain.audio import AudioSegment
 from tests.fakes_voice import FakeGate, FakeObjectStore, frame
 from tests.integration.voice.harness import make_rig
 from tests.support import run

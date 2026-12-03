@@ -18,22 +18,22 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from fractions import Fraction
 
-from arkacademy.curriculum.contracts import AssessmentAssets, Asset, ItemRef, Pronunciation, PublishedItem, Source
-from arkacademy.family.contracts import GateToken
-from arkacademy.outcomes.application.held_out import HeldOutService
-from arkacademy.outcomes.application.ports import (
+from socratic_ai_tutor.curriculum.contracts import AssessmentAssets, Asset, ItemRef, Pronunciation, PublishedItem, Source
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.outcomes.application.held_out import HeldOutService
+from socratic_ai_tutor.outcomes.application.ports import (
     CostExports,
     EndResult,
     OutcomesTransaction,
     OutcomesUnitOfWork,
 )
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.decision import AnalysisInput, AnalysisOutput, Observation
-from arkacademy.outcomes.domain.exposure import SessionFact
-from arkacademy.outcomes.domain.rows import CostRow, IncidentRow, LessonRow, ReviewRow
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.clock import Clock
-from arkacademy.shared.lexicon import LeakSpec
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.decision import AnalysisInput, AnalysisOutput, Observation
+from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
+from socratic_ai_tutor.outcomes.domain.rows import CostRow, IncidentRow, LessonRow, ReviewRow
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.clock import Clock
+from socratic_ai_tutor.shared.lexicon import LeakSpec
 
 # --- the child gate ---------------------------------------------------------------------------------------------------------
 
@@ -214,7 +214,7 @@ class FakeFacts:
 
 
 def lesson_row(end_kind="completed", *, day: date = date(2027, 1, 19), **changes) -> LessonRow:
-    from arkacademy.outcomes.domain.rows import EndKind
+    from socratic_ai_tutor.outcomes.domain.rows import EndKind
 
     base = dict(participant_key="placeholder", local_day=day, end_kind=EndKind(end_kind), child_initiated=True, paused=False,
                 resumed_within_7_days=False, resumes=0, resume_mismatches=0, guardian_help=False, invariants_ok=True)

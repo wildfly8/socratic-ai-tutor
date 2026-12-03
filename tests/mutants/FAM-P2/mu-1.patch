@@ -1,5 +1,5 @@
---- a/src/arkacademy/family/contracts/processors.py
-+++ b/src/arkacademy/family/contracts/processors.py
+--- a/src/socratic_ai_tutor/family/contracts/processors.py
++++ b/src/socratic_ai_tutor/family/contracts/processors.py
 @@ -58,15 +58,7 @@
      """The entry's identity: a SHA-256 over its content (endpoints and categories as sets), so that a change of any field,
      and only a change of content, makes a different entry. It reads the six fields and nothing else, so an object of another

@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/word.py
-+++ b/src/arkacademy/progress/domain/word.py
+--- a/src/socratic_ai_tutor/progress/domain/word.py
++++ b/src/socratic_ai_tutor/progress/domain/word.py
 @@ -63,7 +63,7 @@
  def _recall(word: WordSnapshot, e: Evidence) -> WordSnapshot:
      if e.outcome is Outcome.INDEPENDENT:

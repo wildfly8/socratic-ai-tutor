@@ -10,8 +10,8 @@ from typing import Any, TypeVar
 
 import httpx
 
-from arkacademy.voice.application.ports import ProcessorEntry
-from arkacademy.voice.domain.speech import SpeakMessage
+from socratic_ai_tutor.voice.application.ports import ProcessorEntry
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage
 
 T = TypeVar("T")
 
@@ -28,7 +28,7 @@ class SyntheticDataOnly:
     Product code never holds an always-true permit: the gateway passes `004-family`'s gate token (FAM-P2).
     """
 
-    def permits(self, entry: ProcessorEntry) -> bool:
+    def permits(self, entry: ProcessorEntry, purpose: str = "lesson") -> bool:
         return True
 
 

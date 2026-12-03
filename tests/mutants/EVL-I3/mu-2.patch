@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/gate.py
-+++ b/src/arkacademy/evaluation/domain/gate.py
+--- a/src/socratic_ai_tutor/evaluation/domain/gate.py
++++ b/src/socratic_ai_tutor/evaluation/domain/gate.py
 @@ -63,7 +63,7 @@
  
  def _hard(run: EvaluationRun) -> list[str]:

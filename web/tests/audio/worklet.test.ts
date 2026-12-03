@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe('the capture worklet', () => {
   it('registers one processor, named as the microphone expects', () => {
-    expect(registered?.name).toBe('ark-capture');
+    expect(registered?.name).toBe('socratic-capture');
   });
   it('posts frames of 20 ms as transferable buffers and keeps running', () => {
     const processor = new registered!.ctor({ processorOptions: { frameMs: 20 } });

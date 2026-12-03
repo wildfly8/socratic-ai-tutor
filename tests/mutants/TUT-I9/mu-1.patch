@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -43,10 +43,10 @@
          return EMPTY, "none"
      if s.safety_hold:

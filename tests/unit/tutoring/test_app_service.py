@@ -8,13 +8,13 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.application import ids
-from arkacademy.tutoring.application.assembler import AssemblyRefused
-from arkacademy.tutoring.application.ports import StoreConflict
-from arkacademy.tutoring.application.service import Attached, NotAttached, Started, StartRefused
-from arkacademy.tutoring.domain import EndReason, PauseReason, SessionResumed, SessionStarted, Status, rehydrate
-from arkacademy.tutoring.testing.neighbour_fakes import FakeSafeResponses
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.application import ids
+from socratic_ai_tutor.tutoring.application.assembler import AssemblyRefused
+from socratic_ai_tutor.tutoring.application.ports import StoreConflict
+from socratic_ai_tutor.tutoring.application.service import Attached, NotAttached, Started, StartRefused
+from socratic_ai_tutor.tutoring.domain import EndReason, PauseReason, SessionResumed, SessionStarted, Status, rehydrate
+from socratic_ai_tutor.tutoring.testing.neighbour_fakes import FakeSafeResponses
 from tests.fixtures.tutoring.lesson import CONSENT_EPOCH
 from tests.fixtures.tutoring.world import CHILD, SCOPE, SESSION, TutoringWorld, names
 
@@ -84,7 +84,7 @@ def test_a_second_start_while_the_lesson_lives_is_refused_by_the_lease_and_a_fai
 
 
 def _brave():  # type: ignore[no-untyped-def]
-    from arkacademy.tutoring.testing.golden_world import BRAVE_REF
+    from socratic_ai_tutor.tutoring.testing.golden_world import BRAVE_REF
 
     return BRAVE_REF
 
@@ -210,8 +210,8 @@ def test_an_attach_that_can_never_catch_up_is_busy_and_unknown_and_closed_sessio
     assert world.service.attach(SCOPE, SESSION, "conn-1") == NotAttached("unknown_session")
     asyncio.run(world.started_runner())
     original = world.committer.execute
-    from arkacademy.shared.result import Rejection
-    from arkacademy.tutoring.application.ports import CommitResult
+    from socratic_ai_tutor.shared.result import Rejection
+    from socratic_ai_tutor.tutoring.application.ports import CommitResult
 
     world.committer.execute = lambda *a, **k: CommitResult(rejection=Rejection("stale_epoch", "x"))  # type: ignore[method-assign]
     assert world.service.attach(SCOPE, SESSION, "conn-2") == NotAttached("busy")
@@ -228,8 +228,8 @@ def test_an_attach_the_gate_or_the_aggregate_refuses_is_not_attached_with_its_co
     assert world.service.attach(SCOPE, SESSION, "conn-2") == NotAttached("consent-not-granted")
     other = TutoringWorld()
     asyncio.run(other.started_runner())
-    from arkacademy.shared.result import Rejection
-    from arkacademy.tutoring.application.ports import CommitResult
+    from socratic_ai_tutor.shared.result import Rejection
+    from socratic_ai_tutor.tutoring.application.ports import CommitResult
 
     other.committer.execute = lambda *a, **k: CommitResult(rejection=Rejection("not_active", "x"))  # type: ignore[method-assign]
     assert other.service.attach(SCOPE, SESSION, "conn-2") == NotAttached("not_active")

@@ -7,9 +7,9 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore, InMemoryVerdictStore
-from arkacademy.evaluation.application.runs import attach_scores, draft_artifact, freeze_artifact, issue_verdict, load_run, sign_safety
-from arkacademy.evaluation.application.verdicts import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore, InMemoryVerdictStore
+from socratic_ai_tutor.evaluation.application.runs import attach_scores, draft_artifact, freeze_artifact, issue_verdict, load_run, sign_safety
+from socratic_ai_tutor.evaluation.application.verdicts import (
     MissingKey,
     current_versions,
     publish_verdict,
@@ -17,10 +17,10 @@ from arkacademy.evaluation.application.verdicts import (
     signing_scheme,
     verdict_of,
 )
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, KeyTooShort, ReleaseDecision, SignedVerdict
-from arkacademy.evaluation.domain.results import Score
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, KeyTooShort, ReleaseDecision, SignedVerdict
+from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import DIGEST, rubric_content, suite_content
 from tests.unit.evaluation.test_execution import (
     NOW,

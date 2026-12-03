@@ -17,9 +17,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.exposure import Exposure, SessionFact
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.exposure import Exposure, SessionFact
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import (
     CHILD,

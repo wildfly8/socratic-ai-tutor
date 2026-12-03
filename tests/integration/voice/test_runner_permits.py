@@ -11,9 +11,9 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from arkacademy.voice.application.ports import GateUnavailable, ProcessorNotPermitted
-from arkacademy.voice.domain.connection import Mode
-from arkacademy.voice.domain.recognition import Recognition
+from socratic_ai_tutor.voice.application.ports import GateUnavailable, ProcessorNotPermitted
+from socratic_ai_tutor.voice.domain.connection import Mode
+from socratic_ai_tutor.voice.domain.recognition import Recognition
 from tests.fakes_voice import FakeRecognizer, FakeSynthesizer, frame
 from tests.integration.voice.harness import eventually, make_rig
 from tests.property.voice.strategies import message

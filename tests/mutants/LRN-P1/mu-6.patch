@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/application/ports.py
-+++ b/src/arkacademy/progress/application/ports.py
+--- a/src/socratic_ai_tutor/progress/application/ports.py
++++ b/src/socratic_ai_tutor/progress/application/ports.py
 @@ -30,7 +30,7 @@
      """Why nothing about this child may be applied, or None when the consent is granted with the `core` scope."""
      if token.consent_granted:

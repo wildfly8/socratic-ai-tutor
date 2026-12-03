@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.vision.adapters.nuance import ENTRY, nuance_adapter
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
 from tests.integration.vision.rig import make_route, synthetic_frame
 
-SRC = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "vision"
+SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "vision"
 FIXTURES = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "vision" / "partner_payloads.json").read_text(encoding="utf-8"))
 CASES = FIXTURES["cases"]
 VIOLATIONS = FIXTURES["contract_violations"]
@@ -78,9 +78,10 @@ def imports_of_the_partner_client(source: str) -> bool:
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import) and any(a.name.split(".")[-1] == "nuance_client" for a in node.names):
             return True
-        if isinstance(node, ast.ImportFrom):
-            if (node.module or "").split(".")[-1] == "nuance_client" or any(a.name == "nuance_client" for a in node.names):
-                return True
+        if isinstance(node, ast.ImportFrom) and (
+            (node.module or "").split(".")[-1] == "nuance_client" or any(a.name == "nuance_client" for a in node.names)
+        ):
+            return True
     return False
 
 
@@ -99,9 +100,9 @@ def test_the_import_scan_recognizes_every_spelling_of_the_import() -> None:
     for source in (
         "from .nuance_client import NuanceClient",
         "from . import nuance_client",
-        "from arkacademy.vision.adapters.nuance_client import NuanceClient",
-        "import arkacademy.vision.adapters.nuance_client as client",
-        "from arkacademy.vision.adapters import nuance_client",
+        "from socratic_ai_tutor.vision.adapters.nuance_client import NuanceClient",
+        "import socratic_ai_tutor.vision.adapters.nuance_client as client",
+        "from socratic_ai_tutor.vision.adapters import nuance_client",
     ):
         assert imports_of_the_partner_client(source) is True, source
     for source in ("from .nuance import NuanceAdapter", "import asyncio", "x = 'nuance_client'"):

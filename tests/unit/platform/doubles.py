@@ -8,14 +8,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from arkacademy.platform.application.deadletters import DeadLetter
-from arkacademy.platform.application.relay import HandlerState
-from arkacademy.platform.application.telemetry import Record
-from arkacademy.platform.contracts.outbox import OutboxRow
-from arkacademy.platform.domain.migrations import Applied, MigrationFile
-from arkacademy.platform.domain.outbox import OutboxSource
-from arkacademy.platform.domain.rls import TableFacts
-from arkacademy.platform.domain.roles import RoleFacts
+from socratic_ai_tutor.platform.application.deadletters import DeadLetter
+from socratic_ai_tutor.platform.application.relay import HandlerState
+from socratic_ai_tutor.platform.application.telemetry import Record
+from socratic_ai_tutor.platform.contracts.outbox import OutboxRow
+from socratic_ai_tutor.platform.domain.migrations import Applied, MigrationFile
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource
+from socratic_ai_tutor.platform.domain.rls import TableFacts
+from socratic_ai_tutor.platform.domain.roles import RoleFacts
 
 
 class FailingExporter:

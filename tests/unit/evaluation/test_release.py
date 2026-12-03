@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.domain.release import (
+from socratic_ai_tutor.evaluation.domain.release import (
     MIN_KEY_BYTES,
     CurrentVersions,
     HmacSha256Scheme,

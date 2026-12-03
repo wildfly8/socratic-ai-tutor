@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/assessment.py
-+++ b/src/arkacademy/outcomes/domain/assessment.py
+--- a/src/socratic_ai_tutor/outcomes/domain/assessment.py
++++ b/src/socratic_ai_tutor/outcomes/domain/assessment.py
 @@ -361,7 +361,7 @@
      if isinstance(command, Acknowledge):
          if state.phase is not Phase.ACK_DUE or command.index != state.cursor - 1:

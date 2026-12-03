@@ -8,9 +8,9 @@ import math
 
 import pytest
 
-from arkacademy.evaluation.domain.results import Score
-from arkacademy.evaluation.domain.run import AttachScores, EvaluationRun
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.domain.run import AttachScores, EvaluationRun
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import accepted, apply_all, frozen_judge, passing_run
 
 TRANSCRIPT = "sess-0"

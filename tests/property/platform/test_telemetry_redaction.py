@@ -18,8 +18,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.platform.domain.telemetry import EVENTS, SPANS, Level
-from arkacademy.shared.childdata import ChildValue
+from socratic_ai_tutor.platform.domain.telemetry import EVENTS, SPANS, Level
+from socratic_ai_tutor.shared.childdata import ChildValue
 from tests.property.platform.oracles import production_must_stop
 from tests.property.platform.strategies import (
     Node,
@@ -95,7 +95,7 @@ def apply(system: System, action: tuple[Any, ...]) -> None:
     elif kind == "start":
         environ = action[1]
         started = system.start(environ)
-        production = environ.get("ARKACADEMY_ENV", "").strip().lower() not in ("development", "test")
+        production = environ.get("SOCRATIC_AI_TUTOR_ENV", "").strip().lower() not in ("development", "test")
         if production and production_must_stop(environ):
             assert not started, "a production process started with a payload-capturing integration on"
     elif kind == "gateway":

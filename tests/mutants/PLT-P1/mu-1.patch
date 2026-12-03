@@ -1,5 +1,5 @@
---- a/src/arkacademy/platform/domain/telemetry.py
-+++ b/src/arkacademy/platform/domain/telemetry.py
+--- a/src/socratic_ai_tutor/platform/domain/telemetry.py
++++ b/src/socratic_ai_tutor/platform/domain/telemetry.py
 @@ -199,9 +199,7 @@
              kind = KEYS.get(key) if isinstance(key, str) else None
              if kind is None:

@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -64,7 +64,7 @@
      params = s.plan.params
      q, classification = s.q, s.phase.classification

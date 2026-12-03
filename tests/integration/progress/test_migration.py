@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.progress.domain.evidence import Kind, Outcome
-from arkacademy.progress.domain.word import BOX_INTERVAL_DAYS, LastRecall, WordState
+from socratic_ai_tutor.progress.domain.evidence import Kind, Outcome
+from socratic_ai_tutor.progress.domain.word import BOX_INTERVAL_DAYS, LastRecall, WordState
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "progress" / "adapters" / "migrations" / "0001_progress.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "progress" / "adapters" / "migrations" / "0001_progress.sql"
 UTC = timezone.utc
 T0 = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
 

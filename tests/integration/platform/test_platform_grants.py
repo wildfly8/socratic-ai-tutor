@@ -3,7 +3,7 @@
 The relay runs inside the API process (PLT-D1), so its database identity is the application's role: the grants of `0002_platform_grants.sql`
 are what let the relay, the operator's command for the dead letters and the registry's loader work on a real deployment, which the other
 integration tests (run as the schema owner, who needs no grant) cannot show. Every context's real migrations are applied, then the work is done
-with `SET ROLE arkacademy_app`, a role that is no superuser and bypasses nothing. Synthetic rows only."""
+with `SET ROLE socratic_ai_tutor_app`, a role that is no superuser and bypasses nothing. Synthetic rows only."""
 
 from __future__ import annotations
 
@@ -14,17 +14,17 @@ from typing import Any
 import asyncpg
 import pytest
 
-from arkacademy.platform.adapters.pg_deadletters import PgDeadLetters
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.adapters.pg_outbox import PgRelayStore
-from arkacademy.platform.adapters.pg_registry import load_registry
-from arkacademy.platform.application.deadletters import Requeued, Selection, dead_letters, requeue
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.platform.domain.roles import ROLES
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.pg_deadletters import PgDeadLetters
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.adapters.pg_outbox import PgRelayStore
+from socratic_ai_tutor.platform.adapters.pg_registry import load_registry
+from socratic_ai_tutor.platform.application.deadletters import Requeued, Selection, dead_letters, requeue
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.platform.domain.roles import ROLES
+from socratic_ai_tutor.shared.clock import ManualClock
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
 
@@ -66,7 +66,7 @@ async def as_role(pg_database: Any, role: str) -> Any:
 def test_the_relay_the_dead_letter_command_and_the_registry_loader_work_as_the_application_role_on_the_real_migrations(pg_database) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
-        app = await as_role(pg_database, "arkacademy_app")
+        app = await as_role(pg_database, "socratic_ai_tutor_app")
         try:
             assert await app.fetchval("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user") is False
             async with app.transaction():  # the application announces what it did, in its own transaction
@@ -74,7 +74,7 @@ def test_the_relay_the_dead_letter_command_and_the_registry_loader_work_as_the_a
                     "INSERT INTO family.outbox (topic, payload) VALUES ($1, $2::jsonb) RETURNING row_id", CONSENT, f'{{"text": "{CANARY}"}}'))
             clock = ManualClock()
             broken, steady = Handler(broken=True), Handler(broken=False)
-            relay = Relay(PgRelayStore(lambda: as_role(pg_database, "arkacademy_app")), clock, policy=RetryPolicy(max_attempts=3, base_delay_s=1.0))
+            relay = Relay(PgRelayStore(lambda: as_role(pg_database, "socratic_ai_tutor_app")), clock, policy=RetryPolicy(max_attempts=3, base_delay_s=1.0))
             relay.register(FAMILY, CONSENT, "progress.portal", broken)
             relay.register(FAMILY, CONSENT, "outcomes.exposure", steady)
             counts = await relay.run_once()
@@ -116,7 +116,7 @@ def test_the_relay_the_dead_letter_command_and_the_registry_loader_work_as_the_a
 def test_the_application_role_cannot_do_to_the_platforms_tables_what_only_the_owner_does(pg_database, statement: str) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
-        app = await as_role(pg_database, "arkacademy_app")
+        app = await as_role(pg_database, "socratic_ai_tutor_app")
         try:
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await app.execute(statement)
@@ -127,7 +127,7 @@ def test_the_application_role_cannot_do_to_the_platforms_tables_what_only_the_ow
     run(scenario())
 
 
-@pytest.mark.parametrize("role", sorted(set(ROLES) - {"arkacademy_app"}))
+@pytest.mark.parametrize("role", sorted(set(ROLES) - {"socratic_ai_tutor_app"}))
 def test_no_other_role_has_a_grant_on_the_platforms_tables(pg_database, role: str) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.outcomes.application.window_job import WindowStatus
+from socratic_ai_tutor.outcomes.application.window_job import WindowStatus
 from tests.integration.outcomes.fakes import ReferenceAssembler
 from tests.integration.outcomes.harness import World, child, run
 from tests.property.outcomes.strategies import at

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.contracts import GuardianContactRecord
-from arkacademy.family.domain.child_gate import ChildGate, Consent, RequestDeletion
-from arkacademy.family.domain.household import ChildProfile, Household
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.contracts import GuardianContactRecord
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, RequestDeletion
+from socratic_ai_tutor.family.domain.household import ChildProfile, Household
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.fixtures.family.world import World
 
 

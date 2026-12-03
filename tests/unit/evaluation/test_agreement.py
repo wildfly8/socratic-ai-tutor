@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.evaluation.domain.agreement import krippendorff_alpha_ordinal, quadratic_weighted_kappa, share_flagged
+from socratic_ai_tutor.evaluation.domain.agreement import krippendorff_alpha_ordinal, quadratic_weighted_kappa, share_flagged
 
 
 def test_identical_ratings_have_kappa_one_and_opposite_extremes_below_zero() -> None:

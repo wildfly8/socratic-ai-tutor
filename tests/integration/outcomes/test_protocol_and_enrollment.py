@@ -8,11 +8,11 @@ from datetime import date
 
 import pytest
 
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.draft_protocol import draft_content
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.harness import World, child, run
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import at, owner

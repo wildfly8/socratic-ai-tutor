@@ -23,8 +23,8 @@ from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.platform.domain.scoped import CHILD_COLUMN, ScopedCache, ScopedRows
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.platform.domain.scoped import CHILD_COLUMN, ScopedCache, ScopedRows
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.property.platform.world import (
     A1,
     A2,

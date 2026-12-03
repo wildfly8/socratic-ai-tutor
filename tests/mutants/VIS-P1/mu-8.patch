@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/adapters/nuance_client.py
-+++ b/src/arkacademy/vision/adapters/nuance_client.py
+--- a/src/socratic_ai_tutor/vision/adapters/nuance_client.py
++++ b/src/socratic_ai_tutor/vision/adapters/nuance_client.py
 @@ -36,7 +36,7 @@
  
      async def post_frame(self, frame: Frame, *, permit: GateToken) -> Mapping[str, Any]:

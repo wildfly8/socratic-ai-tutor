@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.curriculum.contracts.types import ItemRef, ProgressView
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.curriculum.contracts.types import ItemRef, ProgressView
+from socratic_ai_tutor.tutoring.domain import (
     Fallback,
     L1Lines,
     MoveType,

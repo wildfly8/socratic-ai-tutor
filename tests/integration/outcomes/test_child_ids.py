@@ -4,11 +4,11 @@ isolation, `009` PLT-P2): the assessment service and the snapshot read a session
 
 from __future__ import annotations
 
-from arkacademy.outcomes.application.assessment_service import AssessmentService
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.application.assessment_service import AssessmentService
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.harness import PRE_DAY, World, run, sit
 from tests.property.outcomes.strategies import owner
 

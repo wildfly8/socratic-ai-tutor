@@ -9,12 +9,12 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-import arkacademy.evaluation.contracts as contracts
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.review_service import assign, close_batch, create_batch, submit
-from arkacademy.evaluation.application.runs import draft_artifact, freeze_artifact
-from arkacademy.evaluation.application.sampling import LessonSummary, plan_assignments, plan_sample, review_items
-from arkacademy.evaluation.contracts import (
+import socratic_ai_tutor.evaluation.contracts as contracts
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.review_service import assign, close_batch, create_batch, submit
+from socratic_ai_tutor.evaluation.application.runs import draft_artifact, freeze_artifact
+from socratic_ai_tutor.evaluation.application.sampling import LessonSummary, plan_assignments, plan_sample, review_items
+from socratic_ai_tutor.evaluation.contracts import (
     ArtifactKind,
     ArtifactRef,
     CurrentVersions,
@@ -30,8 +30,8 @@ from arkacademy.evaluation.contracts import (
     review_summaries,
     signing_scheme,
 )
-from arkacademy.evaluation.domain.canonical import content_hash
-from arkacademy.evaluation.domain.review import QuestionMark
+from socratic_ai_tutor.evaluation.domain.canonical import content_hash
+from socratic_ai_tutor.evaluation.domain.review import QuestionMark
 
 ROOT = Path(__file__).resolve().parents[3]
 NOW = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
@@ -88,8 +88,8 @@ def test_the_names_other_contexts_write_themselves_against_are_published() -> No
 
 def test_a_harness_adapter_needs_nothing_of_the_evaluation_context_but_its_contracts() -> None:
     """The names an adapter implements and returns are the contracts' own objects: the classes of the application and the domain, not copies."""
-    from arkacademy.evaluation.application import harness as application
-    from arkacademy.evaluation.domain import session_log
+    from socratic_ai_tutor.evaluation.application import harness as application
+    from socratic_ai_tutor.evaluation.domain import session_log
 
     assert contracts.TutoringHarness is application.TutoringHarness and contracts.HarnessSession is application.HarnessSession
     assert contracts.SessionEvent is session_log.SessionEvent and contracts.SpokenUtterance is session_log.SpokenUtterance
@@ -116,9 +116,9 @@ def test_the_educators_review_results_are_read_through_the_contracts_by_a_consum
 
 
 def test_the_contracts_import_no_vendor_and_no_adapter() -> None:
-    code = ("import sys, arkacademy.evaluation.contracts; "
+    code = ("import sys, socratic_ai_tutor.evaluation.contracts; "
             "bad = [m for m in ('asyncpg', 'yaml', 'httpx', 'anthropic') if m in sys.modules] + "
-            "[m for m in sys.modules if m.startswith('arkacademy.evaluation.adapters')]; print(bad)")
+            "[m for m in sys.modules if m.startswith('socratic_ai_tutor.evaluation.adapters')]; print(bad)")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True,
                          env={"PYTHONPATH": str(ROOT / "src"), "PATH": ""})
     assert out.stdout.strip() == "[]"

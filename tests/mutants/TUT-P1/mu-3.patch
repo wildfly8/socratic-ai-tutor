@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/speech.py
-+++ b/src/arkacademy/voice/domain/speech.py
+--- a/src/socratic_ai_tutor/voice/domain/speech.py
++++ b/src/socratic_ai_tutor/voice/domain/speech.py
 @@ -57,7 +57,7 @@
              raise UnverifiedSpeech("the text is not valid Unicode") from exc
          if not isinstance(message.text_hash, str) or not _SHA256_HEX.fullmatch(message.text_hash):

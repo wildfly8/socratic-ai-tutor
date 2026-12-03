@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from arkacademy.safety.domain.categories import Channel, Severity
-from arkacademy.safety.domain.incident import IncidentStatus
-from arkacademy.safety.domain.notice import (
+from socratic_ai_tutor.safety.domain.categories import Channel, Severity
+from socratic_ai_tutor.safety.domain.incident import IncidentStatus
+from socratic_ai_tutor.safety.domain.notice import (
     CLAIM_LEASE,
     MAX_ATTEMPTS,
     NOTICE_TARGET,
@@ -28,7 +28,7 @@ from arkacademy.safety.domain.notice import (
     render_notice,
     select_channel,
 )
-from arkacademy.safety.domain.review_queue import QueueItem, for_languages, is_overdue, queue_order
+from socratic_ai_tutor.safety.domain.review_queue import QueueItem, for_languages, is_overdue, queue_order
 
 T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 

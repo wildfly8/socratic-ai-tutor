@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/adapters/memory.py
-+++ b/src/arkacademy/curriculum/adapters/memory.py
+--- a/src/socratic_ai_tutor/curriculum/adapters/memory.py
++++ b/src/socratic_ai_tutor/curriculum/adapters/memory.py
 @@ -65,7 +65,7 @@
  
      # RetrievalIndex

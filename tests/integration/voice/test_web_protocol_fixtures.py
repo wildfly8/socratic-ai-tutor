@@ -13,8 +13,8 @@ import struct
 
 import pytest
 
-from arkacademy.voice.application import protocol as codec
-from arkacademy.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES, Phase
+from socratic_ai_tutor.voice.application import protocol as codec
+from socratic_ai_tutor.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES, Phase
 from tests.integration.voice import web_protocol_fixtures as builder
 from tests.integration.voice.gateway_rig import make_rig
 

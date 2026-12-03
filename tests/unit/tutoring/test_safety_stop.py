@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     EndReason,
     MoveType,
@@ -17,7 +17,7 @@ from arkacademy.tutoring.domain import (
     next_step,
     policy,
 )
-from arkacademy.tutoring.domain.resume import NextKind
+from socratic_ai_tutor.tutoring.domain.resume import NextKind
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import Lesson
 

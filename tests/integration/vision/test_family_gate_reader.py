@@ -15,13 +15,13 @@ import time
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.contracts import GateToken
-from arkacademy.family.domain.child_gate import RevokeConsent, UpdateConsent
-from arkacademy.vision.adapters.family_gate import FamilyGateReader
-from arkacademy.vision.adapters.nuance import ENTRY
-from arkacademy.vision.application.ports import GateUnavailable
-from arkacademy.vision.domain.session import GateView
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
+from socratic_ai_tutor.vision.adapters.family_gate import FamilyGateReader
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY
+from socratic_ai_tutor.vision.application.ports import GateUnavailable
+from socratic_ai_tutor.vision.domain.session import GateView
 from tests.fixtures.family.world import CHILD, SHOWN, World
 
 CORE_AND_VISION = frozenset({"core", "vision"})

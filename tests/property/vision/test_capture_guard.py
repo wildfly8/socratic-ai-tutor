@@ -16,7 +16,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.vision.domain.session import (
+from socratic_ai_tutor.vision.domain.session import (
     CallPartner,
     CameraOff,
     CameraOn,

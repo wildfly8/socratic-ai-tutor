@@ -14,9 +14,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.progress.domain.evidence import Evidence, Kind, Outcome
-from arkacademy.progress.domain.progress import LearnerProgress
-from arkacademy.progress.domain.word import UNSEEN, LastRecall, WordSnapshot, WordState, step
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, Outcome
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.progress.domain.word import UNSEEN, LastRecall, WordSnapshot, WordState, step
 from tests.property.progress import oracles
 from tests.property.progress.strategies import (
     HOURS,

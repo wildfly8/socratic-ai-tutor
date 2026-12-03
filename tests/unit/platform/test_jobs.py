@@ -11,16 +11,16 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.memory_jobs import MemoryJobStore
-from arkacademy.platform.application import jobs as jobs_module
-from arkacademy.platform.application.jobs import Job, Run, RunOutcome, Scheduler
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.contracts.outbox import GiveUp, RetryLater
-from arkacademy.platform.domain.outbox import RetryPolicy
-from arkacademy.platform.domain.schedule import Daily, Every, Weekly
-from arkacademy.platform.domain.telemetry import Level
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.memory_jobs import MemoryJobStore
+from socratic_ai_tutor.platform.application import jobs as jobs_module
+from socratic_ai_tutor.platform.application.jobs import Job, Run, RunOutcome, Scheduler
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, RetryLater
+from socratic_ai_tutor.platform.domain.outbox import RetryPolicy
+from socratic_ai_tutor.platform.domain.schedule import Daily, Every, Weekly
+from socratic_ai_tutor.platform.domain.telemetry import Level
+from socratic_ai_tutor.shared.clock import ManualClock
 
 START = datetime(2027, 1, 18, 3, 10, tzinfo=UTC)
 HOURLY = Every(3600)

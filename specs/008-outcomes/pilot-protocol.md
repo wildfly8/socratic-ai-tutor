@@ -15,21 +15,21 @@ scaffolded conversations, will children and families use it, and will families p
 
 ## Design
 
-Within-subject, counterbalanced: twelve assessed words in two sets of six (A and B, balanced for difficulty by Ark
-Academy's educators, `003` CUR-D1); each child is taught one set and the other is held out; assignment from a
+Within-subject, counterbalanced: twelve assessed words in two sets of six (A and B, balanced for difficulty by the
+educators, `003` CUR-D1); each child is taught one set and the other is held out; assignment from a
 block-randomized list (blocks of four) generated with a recorded seed and locked with this protocol (OUT-I3). A third set
 (C) is taught but not assessed, and is the only content of lessons during the delay window. No assessed word is scheduled
-in the cohort's Ark Academy classes during the pilot, and the cohort's teachers are asked not to teach them until the
+in the cohort's other English classes during the pilot, and the cohort's educators are asked not to teach them until the
 delayed post-test (OUT-D11).
 
 ## Participants
 
-40 children enrolled (target ≥ 30 completers), aged 4½ to 6 (international age), from Ark Academy families in Korea, who
-can follow simple spoken English instructions (Ark Academy's placement). A guardian gives verified consent under Korean
+40 children enrolled (target ≥ 30 completers), aged 4½ to 6 (international age), volunteer learners in Korea, who
+can follow simple spoken English instructions (checked at enrollment). A guardian gives verified consent under Korean
 law with the `core` and `research` scopes, after reading the AI notice and the list of processors and countries
 (`004-family` FAM-D5, FAM-D11, FAM-D12); the child gives assent through a short scripted question in Korean and English
 and can stop at any time. Children with speech or language differences are welcome and reported as a separate stratum.
-Recruitment through Ark Academy: the classes and families invited are the owner's choice (OUT-Q1). Incentive (the
+Recruitment of volunteer learners: who is invited is the owner's choice (OUT-Q1). Incentive (the
 owner's decision, 2026-11-27): free use during the pilot and a small thank-you for completing the tests; nothing is tied
 to the paid offer, which would bias SC-OUT-11.
 
@@ -46,7 +46,7 @@ travel. No assessment is scheduled on those days.
 | 2027-01-18 – 01-31 | Teaching window (days 1–14): lessons of the taught set with reviews, then set C; free use within the daily limit; no reminders to the child |
 | 2027-02-01 – 02-02 | Immediate post-test (day 15) |
 | 2027-02-01 – 02-08 | Delay window: lessons of set C only; assessed words concealed (OUT-P1); Seollal holidays from 02-05 |
-| 2027-02-09 – 02-12 | Delayed post-test (each word at least 7 days after its last exposure, OUT-I4); end-of-pilot survey; optional interview; the paid continuation offer at $1,500 a year, made by Ark Academy through its billing on the owner's word (OUT-D12, OUT-Q7) |
+| 2027-02-09 – 02-12 | Delayed post-test (each word at least 7 days after its last exposure, OUT-I4); end-of-pilot survey; optional interview; the paid continuation offer at $1,500 a year, made through the product's billing on the owner's word (OUT-D12, OUT-Q7) |
 | by 2027-02-19 | The offer's 7-day acceptance window closes |
 | by 2027-02-23 | Snapshot frozen, analysis run, acceptance decision recorded (OUT-I5) |
 
@@ -59,8 +59,8 @@ travel. No assessment is scheduled on those days.
   scared?"); the child's answer is scored by the matcher, and an educator blind to condition scores 20 % of items and every
   item whose transcript is graded doubtful (from the assessment audio retained for scoring under the `research` scope).
 - **Use and engagement**: from the event logs (completion, resumption, return, child-initiated starts, independent use).
-- **Satisfaction**: surveys in Korean after week 1 and at the end; ten parent interviews; interviews with the cohort's Ark
-  Academy teachers.
+- **Satisfaction**: surveys in Korean after week 1 and at the end; ten parent interviews; interviews with the cohort's
+  educators.
 - **Willingness to pay**: acceptance of the paid continuation offer within 7 days (SC-OUT-11); the survey's four price
   questions (SC-OUT-11b).
 - **Cost**: the product's variable cost per active learner-month (SC-OUT-9).
@@ -90,11 +90,11 @@ travel. No assessment is scheduled on those days.
 
 ## Threats to validity
 
-- **Class exposure**: the children also attend Ark Academy classes; controlled by the choice of word sets and measured in
+- **Class exposure**: the children may also attend other English classes; controlled by the choice of word sets and measured in
   the survey (OUT-D11).
 - **Novelty**: two weeks favour novelty; return (SC-OUT-5) is reported per week as well as over the 14 days.
-- **Selection**: Ark Academy's families are engaged, paying customers of an English academy; the results speak first for
-  families like them, and the channel's own pull on willingness to pay is stated in the evidence package (OUT-D14).
+- **Selection**: the volunteers are a self-selected, engaged group; the results speak first for
+  learners like them, and the volunteers' own pull on willingness to pay is stated in the evidence package (OUT-D14).
 - **Holidays**: Seollal and winter-vacation intensive classes change routines; assessments avoid the holidays, and lessons
   on holidays are allowed but not expected.
 - **Recognition**: a doubtful transcript never counts as learned in the product (`001` TUT-I7), and in assessment it is

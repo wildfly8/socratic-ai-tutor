@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/adapters/migrations/0001_progress.sql
-+++ b/src/arkacademy/progress/adapters/migrations/0001_progress.sql
+--- a/src/socratic_ai_tutor/progress/adapters/migrations/0001_progress.sql
++++ b/src/socratic_ai_tutor/progress/adapters/migrations/0001_progress.sql
 @@ -94,7 +94,7 @@
  DECLARE
      table_name text;

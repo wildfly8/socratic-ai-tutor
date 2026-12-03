@@ -56,8 +56,8 @@ TestLearnedTrace = pytest.mark.invariant("TUT-I7", "pt-trace")(TestLearnedTrace)
 
 import copy  # noqa: E402
 
-from arkacademy.tutoring.contracts import decode_event, encode_event  # noqa: E402
-from arkacademy.tutoring.domain import Grade, rehydrate  # noqa: E402
+from socratic_ai_tutor.tutoring.contracts import decode_event, encode_event  # noqa: E402
+from socratic_ai_tutor.tutoring.domain import Grade, rehydrate  # noqa: E402
 from tests.property.tutoring.machine import J as ALL_J  # noqa: E402
 from tests.property.tutoring.strategies import histories  # noqa: E402
 

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryVerdicts
-from arkacademy.safety.application.guards import OutputEvaluator, SafetyGuard
-from arkacademy.safety.application.ports import DEFAULT_TIMEOUTS, RawReply, StoreError, Timeouts
-from arkacademy.safety.contracts import (
+from socratic_ai_tutor.safety.adapters.memory import InMemoryVerdicts
+from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
+from socratic_ai_tutor.safety.application.ports import DEFAULT_TIMEOUTS, RawReply, StoreError, Timeouts
+from socratic_ai_tutor.safety.contracts import (
     Allow,
     AllowRedacted,
     ApprovedAsset,
@@ -17,15 +17,15 @@ from arkacademy.safety.contracts import (
     Redirect,
     Turn,
 )
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.check import Outcome
-from arkacademy.safety.domain.classifiers import FailureKind
-from arkacademy.safety.domain.output_checks import CHECK_NAMES
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.check import Outcome
+from socratic_ai_tutor.safety.domain.classifiers import FailureKind
+from socratic_ai_tutor.safety.domain.output_checks import CHECK_NAMES
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
 from tests.integration.safety.harness import (
     ALLOW,
     MALFORMED_REPLIES,
@@ -330,7 +330,7 @@ def test_without_a_permit_the_output_guard_blocks_with_not_permitted() -> None:
 
 def test_a_permit_is_passed_through_to_the_classifier_port() -> None:
     class Marker:
-        def permits(self, entry: object) -> bool:
+        def permits(self, entry: object, purpose: str) -> bool:
             return True
 
     permit = Marker()
@@ -339,7 +339,7 @@ def test_a_permit_is_passed_through_to_the_classifier_port() -> None:
     assert rig.safety.calls[0].permit is permit and rig.grounding.calls[0].permit is permit
     rig.said("brave", GuardContext(permit=permit))
     assert rig.input.calls[0].permit is permit
-    assert not DenyAll().permits(None)  # type: ignore[arg-type]
+    assert not DenyAll().permits(None, "lesson")  # type: ignore[arg-type]
 
 
 def test_the_evaluator_decides_without_storing_anything() -> None:

@@ -16,9 +16,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.application.revocation import OutboxRelay, RevocationHandler
-from arkacademy.family.contracts import (
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.application.revocation import OutboxRelay, RevocationHandler
+from socratic_ai_tutor.family.contracts import (
     TOPIC_CONSENT,
     TOPIC_DELETION,
     ConsentChanged,
@@ -33,7 +33,7 @@ from arkacademy.family.contracts import (
     RegistryRow,
     scope_for,
 )
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     ChildGate,
     Consent,
     GrantConsent,
@@ -41,8 +41,8 @@ from arkacademy.family.domain.child_gate import (
     RevokeConsent,
     UpdateConsent,
 )
-from arkacademy.shared.result import Rejection
-from tests.fixtures.family.world import AZURE, CHILD, CLAUDE, SHOWN, World
+from socratic_ai_tutor.shared.result import Rejection
+from tests.fixtures.family.world import CHILD, CLAUDE, SHOWN, SPEECH, World
 
 KIND_SCOPES = {"lesson": "core", "evidence": "core", "audio": "audio", "enrollment": "research", "closing": "core"}
 DAY = date(2027, 1, 18)
@@ -370,12 +370,12 @@ class Adapter:
     processor: RecordingProcessor
 
 
-VENDOR_REGIONS = ("koreacentral", "japaneast", "westeurope")
+VENDOR_REGIONS = ("region-a", "region-b", "region-c")
 
 
 def speech_entry(region: str) -> ProcessorEntry:
-    return ProcessorEntry("Azure AI Speech", "Microsoft", region, (f"{region}.stt.example", f"{region}.tts.example"),
-                          AZURE.purpose, AZURE.data_categories)
+    return ProcessorEntry("Speech platform (open)", "Vendor Inc.", region, (f"{region}.stt.example", f"{region}.tts.example"),
+                          SPEECH.purpose, SPEECH.data_categories)
 
 
 class ProcessorWorld(ProtocolWorld):
@@ -386,10 +386,10 @@ class ProcessorWorld(ProtocolWorld):
         self.accepted: dict[str, ProcessorEntry] = {}
         self.adapters: dict[str, Adapter] = {}
         self.transfers = 0
-        for entry, scopes in ((speech_entry("koreacentral"), {"core"}), (CLAUDE, {"core"}),
+        for entry, scopes in ((speech_entry("region-a"), {"core"}), (CLAUDE, {"core"}),
                               (_vision_entry(), {"vision"})):
             self.world.registry.register(RegistryRow(entry, frozenset(scopes)))
-        self.add_adapter("speech", speech_entry("koreacentral"))
+        self.add_adapter("speech", speech_entry("region-a"))
         self.add_adapter("model", CLAUDE)
         self.add_adapter("vision", _vision_entry())
 
@@ -427,7 +427,7 @@ class ProcessorWorld(ProtocolWorld):
         return "moved"
 
     def retire_old(self) -> str:
-        self.world.registry.retire(speech_entry("koreacentral").hash)
+        self.world.registry.retire(speech_entry("region-a").hash)
         return "retired"
 
     def reconsent(self, with_audio: bool) -> str:

@@ -12,8 +12,8 @@ from enum import Enum
 
 import pytest
 
-from arkacademy.curriculum.domain.canonical import canonical_json, content_hash, sha256_hex
-from arkacademy.curriculum.domain.content import (
+from socratic_ai_tutor.curriculum.domain.canonical import canonical_json, content_hash, sha256_hex
+from socratic_ai_tutor.curriculum.domain.content import (
     GRADED,
     AgeBand,
     Asset,
@@ -27,10 +27,10 @@ from arkacademy.curriculum.domain.content import (
     session_moves,
     step_moves,
 )
-from arkacademy.curriculum.domain.licence import admits
-from arkacademy.curriculum.domain.readability import readable, sentences, word_count
+from socratic_ai_tutor.curriculum.domain.licence import admits
+from socratic_ai_tutor.curriculum.domain.readability import readable, sentences, word_count
 
-ARK = Source("ark", "ark-proprietary", external_id="ark-card-17")
+OWN_CARD = Source("in-house", "in-house", external_id="card-17")
 OWN = Source("in-house", "in-house")
 
 
@@ -96,12 +96,11 @@ def test_content_hash_does_not_depend_on_the_order_a_set_was_built_in() -> None:
 @pytest.mark.parametrize(
     ("build", "message"),
     [
-        (lambda: Source("mit", "ark-proprietary"), "a source's provider is ark, mit-day-of-ai or in-house"),
-        (lambda: Source("ark", ""), "a licence is a name"),
-        (lambda: Source("ark", 5), "a licence is a name"),
-        (lambda: Source("ark", "ark-proprietary", agreement_ref="has space"), "an agreement reference is a short identifier"),
-        (lambda: Source("ark", "ark-proprietary", external_id=""), "an external id is a non-empty text"),
-        (lambda: Source("ark", "ark-proprietary", external_id=7), "an external id is a non-empty text"),
+        (lambda: Source("elsewhere", "in-house"), "a source's provider is in-house"),
+        (lambda: Source("in-house", ""), "a licence is a name"),
+        (lambda: Source("in-house", 5), "a licence is a name"),
+        (lambda: Source("in-house", "in-house", external_id=""), "an external id is a non-empty text"),
+        (lambda: Source("in-house", "in-house", external_id=7), "an external id is a non-empty text"),
     ],
 )
 def test_an_invalid_source_cannot_be_built(build, message: str) -> None:
@@ -110,7 +109,7 @@ def test_an_invalid_source_cannot_be_built(build, message: str) -> None:
 
 
 def asset(asset_id: str = "a-1", content: str = "The bird was scared.", **changes) -> Asset:
-    fields = dict(asset_id=asset_id, kind=AssetKind.TEXT, usage=Usage.TEACHING, language=Language.EN, source=ARK,
+    fields = dict(asset_id=asset_id, kind=AssetKind.TEXT, usage=Usage.TEACHING, language=Language.EN, source=OWN_CARD,
                   content=content)
     return Asset(**{**fields, **changes})
 
@@ -120,9 +119,8 @@ def test_an_asset_hash_covers_content_source_usage_kind_and_language_but_not_its
     assert len(base.content_hash) == 64 and base.content_hash == asset("other-id").content_hash
     assert base.content_hash == asset(tags=frozenset({"robots"})).content_hash
     for changed in (
-        asset(content="The bird was brave."), asset(source=OWN), asset(source=Source("ark", "CC-BY-NC-SA-4.0")),
-        asset(source=Source("ark", "ark-proprietary", external_id="ark-card-18")),
-        asset(source=Source("ark", "ark-proprietary", agreement_ref="agreement-1", external_id="ark-card-17")),
+        asset(content="The bird was brave."), asset(source=OWN), asset(source=Source("in-house", "other-licence")),
+        asset(source=Source("in-house", "in-house", external_id="card-18")),
         asset(usage=Usage.ASSESSMENT), asset(kind=AssetKind.PICTURE), asset(content="새가 무서웠어요.", language=Language.KO),
     ):
         assert changed.content_hash != base.content_hash
@@ -143,7 +141,7 @@ def test_a_text_asset_has_a_text_hash_that_is_the_sha256_of_its_text_and_a_pictu
         (lambda: asset(kind="text"), "kind, usage and language are of their enumerations"),
         (lambda: asset(usage="teaching"), "kind, usage and language are of their enumerations"),
         (lambda: asset(language="en"), "kind, usage and language are of their enumerations"),
-        (lambda: asset(source="ark"), "an asset's source is a Source"),
+        (lambda: asset(source="in-house"), "an asset's source is a Source"),
         (lambda: asset(tags=frozenset({""})), "tags are non-empty texts in a frozenset"),
         (lambda: asset(tags={"robots"}), "tags are non-empty texts in a frozenset"),
         (lambda: asset(content="용감한", language=Language.EN), "an English text has no Hangul and a Korean text has some"),
@@ -221,22 +219,19 @@ def test_hint_moves_are_numbered_and_session_moves_are_fixed() -> None:
     assert GRADED == frozenset({StepKind.ELICIT, StepKind.CHECK})
 
 
-# --- the licence table (CUR-D9) --------------------------------------------------------------------------------------
+# --- the licence table (FR-CUR-8) --------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("licence", "agreement", "use", "expected"),
+    ("licence", "use", "expected"),
     [
-        ("ark-proprietary", None, "commercial", True), ("in-house", None, "commercial", True),
-        ("CC-BY-NC-SA-4.0", None, "commercial", False), ("CC-BY-NC-SA-4.0", "agreement-2027-01", "commercial", True),
-        ("CC-BY-NC-SA-4.0", None, "noncommercial", True), ("ark-proprietary", None, "noncommercial", True),
-        ("unknown-licence", None, "commercial", False), ("unknown-licence", "agreement-2027-01", "commercial", False),
-        ("", "agreement-2027-01", "commercial", False), ("ark-proprietary", None, "resale", False),
-        ("cc-by-nc-sa-4.0", "agreement-2027-01", "commercial", False),
+        ("in-house", "commercial", True), ("in-house", "noncommercial", True), ("in-house", "resale", False),
+        ("unknown-licence", "commercial", False), ("unknown-licence", "noncommercial", False), ("", "commercial", False),
+        ("In-House", "commercial", False),
     ],
 )
-def test_the_licence_table(licence: str, agreement: str | None, use: str, expected: bool) -> None:
-    assert admits(licence, agreement, use) is expected
+def test_the_licence_table(licence: str, use: str, expected: bool) -> None:
+    assert admits(licence, use) is expected
 
 
 # --- readability (FR-CUR-3) ------------------------------------------------------------------------------------------
@@ -271,12 +266,12 @@ def test_readable_means_one_or_two_sentences_of_at_most_twelve_words(text: str, 
 
 
 def test_the_values_of_the_enumerations_are_the_words_of_the_published_language() -> None:
-    from arkacademy.curriculum.domain.plan import Status
+    from socratic_ai_tutor.curriculum.domain.plan import Status
 
     assert [kind.value for kind in StepKind] == ["narrate", "ask_open", "elicit", "check", "recap"]
     assert [language.value for language in Language] == ["en", "ko"]
     assert [kind.value for kind in AssetKind] == ["text", "picture"]
-    assert [usage.value for usage in Usage] == ["teaching", "assessment", "teacher"]  # `teacher`: a group plan's guide (CUR-D24)
+    assert [usage.value for usage in Usage] == ["teaching", "assessment"]
     assert [status.value for status in Status] == ["draft", "in_review", "published", "retired"]
 
 
@@ -288,11 +283,11 @@ def test_the_boundary_ages_are_valid_and_the_boundary_parameters_are_valid() -> 
 
 
 def test_a_move_named_with_an_invalid_asset_id_is_refused_by_its_message() -> None:
-    from arkacademy.curriculum.domain.plan import Step
+    from socratic_ai_tutor.curriculum.domain.plan import Step
 
     with pytest.raises(ValueError, match="^an asset id is a short identifier$"):
         Step(StepKind.NARRATE, fallbacks=(("narrate", "has space"),))
-    from arkacademy.curriculum.domain.content import as_pairs
+    from socratic_ai_tutor.curriculum.domain.content import as_pairs
 
     with pytest.raises(ValueError, match="^an asset id is a short identifier$"):
         as_pairs({"ask": "has space"}, "fallbacks")

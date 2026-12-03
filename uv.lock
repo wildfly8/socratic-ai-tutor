@@ -40,7 +40,7 @@ wheels = [
 ]
 
 [[package]]
-name = "arkacademy"
+name = "socratic_ai_tutor"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [

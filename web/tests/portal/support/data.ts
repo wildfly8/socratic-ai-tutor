@@ -9,11 +9,10 @@ export function me(overrides: Partial<Me> = {}): Me {
     child_ids: ['c1'],
     csrf_token: 'token-1',
     options: {
-      scopes: ['audio', 'core', 'group_session', 'research'],
+      scopes: ['audio', 'core', 'research'],
       interests: ['animals', 'colors', 'music', 'numbers', 'shapes', 'sports', 'stories', 'vehicles'],
       age_bands: [4, 5, 6],
       limit_minutes: { min: 10, max: 60, step: 5 },
-      class_limit_minutes: { min: 15, max: 120, step: 15 },
       lesson_minutes: 12,
       min_start_minutes: 3,
       purge_days: 7,
@@ -30,7 +29,6 @@ export function child(id = 'c1', overrides: Partial<Child> = {}): Child {
     consent: { status: 'none', scopes: [], reconsent_needed: false },
     limit: { minutes: 20, today_minutes: 20, used_minutes: 0, remaining_minutes: 20 },
     lesson: { running: false },
-    group: { in_class: false, limit: { minutes: 60, today_minutes: 60, used_minutes: 0, remaining_minutes: 60 } },
     safety: { pending: [] },
     ...overrides,
   };
@@ -45,7 +43,7 @@ const text = (name: string, draft: boolean): LegalText => ({
   en: { title: `Test title ${name}`, paragraphs: [`Test paragraph ${name} one`, `Test paragraph ${name} two`] },
 });
 
-export const TEXT_IDS = ['ai_notice', 'consent_intro', 'consent_core', 'consent_audio', 'consent_research', 'consent_group_session', 'classmate_notice', 'class_disclosure_note', 'child_assent', 'data_minimisation', 'disclosure_intro', 'form_reference_help', 'revocation_info', 'deletion_info', 'safety_notice'];
+export const TEXT_IDS = ['ai_notice', 'consent_intro', 'consent_core', 'consent_audio', 'consent_research', 'child_assent', 'data_minimisation', 'disclosure_intro', 'form_reference_help', 'revocation_info', 'deletion_info', 'safety_notice'];
 
 export function texts(draft = true, only: readonly string[] = TEXT_IDS): Texts {
   return { ai_notice_version: OFFER_VERSION, draft, texts: Object.fromEntries(only.map((id) => [id, text(id, draft)])) };
@@ -64,7 +62,7 @@ export const processor = (name: string, ...scopes: string[]): Processor => ({
 export function offer(overrides: Partial<ConsentOffer> = {}): ConsentOffer {
   return {
     ai_notice_version: OFFER_VERSION,
-    scopes: ['audio', 'core', 'group_session', 'research'],
+    scopes: ['audio', 'core', 'research'],
     processors: [processor('Alpha', 'core'), processor('Beta', 'core'), processor('Gamma', 'audio')],
     ...overrides,
   };

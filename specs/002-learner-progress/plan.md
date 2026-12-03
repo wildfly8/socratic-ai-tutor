@@ -14,7 +14,7 @@ Domain decisions LRN-D1 to LRN-D4, LRN-D6 to LRN-D9 and LRN-D11 to LRN-D13 are i
 ## How the code realises the spec
 
 ```text
-src/arkacademy/progress/
+src/socratic_ai_tutor/progress/
 ├── domain/evidence.py        # Evidence, LessonFact, Kind, Outcome: the closed record that intake keeps (built)
 ├── domain/word.py            # F: WordSnapshot σ, step, fold; the boxes and intervals (built)
 ├── domain/progress.py        # LearnerProgress: E, Life, σ, version, ApplyEvidence, ApplyLesson, as_of, rehydrate, due, Purge (built)
@@ -84,7 +84,7 @@ shown to guardians (FR-LRN-6); the domain is pure and synchronous, the applicati
   by this swap and reported, not changed: with forced row-level security on the gate, a read without the child's scope sees no row (a
   token that permits nothing: fail closed), so the transaction factory that `FamilyGate` is given (`begin(learner_id)`) must open the
   family storage's transaction in the learner's scope. Not built: T036 (the registration with `009`'s relay and the grants and roles
-  of the deployment: the progress migration grants nothing to `arkacademy_app` yet, and the platform's registry has no audit role,
+  of the deployment: the progress migration grants nothing to `socratic_ai_tutor_app` yet, and the platform's registry has no audit role,
   only cross-child roles with their own `SELECT` policy), T037, T038, T042, as before. T041 (the progress screen and its read-only
   route) was built afterwards, in `004`'s parent portal (FAM-2026-11-29 b).
 

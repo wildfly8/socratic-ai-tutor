@@ -1,9 +1,9 @@
---- a/src/arkacademy/safety/application/preapproval.py
-+++ b/src/arkacademy/safety/application/preapproval.py
-@@ -56,7 +56,7 @@
-         self._clock = clock
- 
-     def preapprove(self, text: str, approval_ref: ApprovalRef, ctx: GuardContext | None = None) -> VerdictRef | PreapprovalRefused:
+--- a/src/socratic_ai_tutor/safety/application/preapproval.py
++++ b/src/socratic_ai_tutor/safety/application/preapproval.py
+@@ -54,7 +54,7 @@
+         withheld = self._evaluator.standing()
+         if withheld is not None:  # SAF-I1 (d2): a revoked version pre-approves nothing and vouches for nothing it pre-approved before
+             return Refused(PreapprovalRefusal.NOT_ALLOWED, withheld.reasons)
 -        text_hash = sha256_hex(text)  # S2: from the text itself, never from the caller
 +        text_hash = approval_ref.text_hash  # MUTANT: the caller's hash is trusted
          for earlier in self._verdicts.find(Direction.OUTPUT, text_hash, self._policy.version):

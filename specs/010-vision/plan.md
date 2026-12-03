@@ -1,6 +1,6 @@
 # Plan: Vision (gated)
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (VIS-2026-11-29: the swap to `004`'s contracts)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (VIS-2026-12-03: REMOVED the room mentions; before: VIS-2026-12-02: the golden partner)
 
 ## Decisions in force
 
@@ -8,7 +8,7 @@ Domain decisions VIS-D1 to VIS-D6 and VIS-D9 are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
-| VIS-D7 | The PoC harness is a batch runner (`python -m arkacademy.vision.poc`) over a manifest of consented recordings stored in Korea outside the repository; it calls the partner through `vision.adapters.nuance` under a processor entry (FAM-P2) and writes only metrics to `007`'s capability benchmarks | The technical track needs evidence, not a product path; no frame or label of a child is kept |
+| VIS-D7 | The PoC harness is a batch runner (`python -m socratic_ai_tutor.vision.poc`) over a manifest of consented recordings stored in Korea outside the repository; it calls the partner through `vision.adapters.nuance` under a processor entry (FAM-P2) and writes only metrics to `007`'s capability benchmarks | The technical track needs evidence, not a product path; no frame or label of a child is kept |
 | VIS-D8 | When the gate opens, vision runs as a route of the voice gateway process (`006`), with its own `VisionSession` per connection; no new service | One real-time process, one place for frames (constitution IX) |
 | VIS-D11 | A partner call takes its permit from the gate, for the length of that call: `GateReader` has `read()`, the view of a batch (a transaction of the gate's own that ends at once, no lock left), and `permit()`, a block in which the gate's transaction stays open and holds the child's gate row shared; the token of a batch is not kept, because a `GateToken` is bound to its transaction and permits nothing once it has ended (FAM-P1 S2). `ProcessorGuard.call(token, VISION, send)` runs in the block, so a revocation, which takes the row exclusively, is ordered after the call (at most two seconds: the frame's own life bounds it) and the call that follows says no. Obtaining the permit is inside the frame's two seconds, and a call that cannot obtain one sends nothing and closes the camera | `004` T043 asked `read()` to return the view and the token together, which hands the adapter a token whose transaction is over; holding the share lock from one batch to the next would keep every `FOR UPDATE` writer of the gate (the lesson's close, an unsafe response) waiting for the camera; a check followed by a send outside the transaction leaves a frame in flight after the revocation. The other adapters of the vision context take the token as the contract says |
 | VIS-D10 | The PoC harness's metrics are pure functions whose definitions are written once (the docstring of `application/poc.py`) and frozen with their parameters in the capability benchmark: per behaviour, precision (true positives over predictions) and recall (labelled intervals found over intervals), where a prediction is a true positive if it falls in a labelled interval of the same behaviour and word in the same recording widened by a tolerance; calibration in equal bins with the expected calibration error; nearest-rank latency percentiles over the frames the partner answered, and a separate summary for the frames it failed on; a share without a denominator is `None`. `tolerance_s` and the number of bins have no defaults. The runner takes recordings from a `RecordingSource` port, offers each frame once and never again, and stops when the consent does not permit the partner; the command line of VIS-D7 is not built | A benchmark is as good as its definitions: written once, tested on invented data, carried with the result (EVL-I6); a measurement taken under a consent that does not permit the partner is not evidence, and only the owner may share a recording with a partner (AGENTS.md) |
@@ -16,7 +16,7 @@ Domain decisions VIS-D1 to VIS-D6 and VIS-D9 are in [spec.md](./spec.md).
 ## How the code realises the spec
 
 ```text
-src/arkacademy/vision/                 # the technical PoC core; no route in the pilot build, nothing imports it (VIS-D1)
+src/socratic_ai_tutor/vision/                 # the technical PoC core; no route in the pilot build, nothing imports it (VIS-D1)
 ├── domain/observation.py              # ObservationKind (closed enumeration), Provenance, Observation, translate (VIS-I1)
 ├── domain/session.py                  # VisionSession: the capture guard, the frame buffer, publish; effects (VIS-I1, VIS-I2, VIS-P1)
 ├── application/ports.py               # PartnerPort, GateReader (read, permit), CameraPort, typed failures; 004's types are family.contracts
@@ -61,6 +61,12 @@ tutoring service except as counts
 
 ## As built and measurements (newest first)
 
+- **2026-12-03** (VIS-2026-12-02), convergence T051 to T053: `tests/unit/vision/test_gate_closed.py` scans `voice` and `web/` for a camera and has the test that no module outside `vision` imports it. `tests/golden/vision_partner.py`: the checkers
+  `vis_i1`, `vis_i2`, `vis_p1` over `VisionRoute` (a thread of their own when called from the harness's running loop), the log tap and
+  the canary walk of the route's state; `VISION_AUDITS` is what the integration step registers (`NEIGHBOURS.audits.update(VISION_AUDITS)`),
+  and `tests/golden/test_vision_partner.py` shows the four T1 cells pass with it and each checker fails under a broken invariant (a
+  frame age of 60 s, a mental state mapped to an observation, a canary logged, pixels kept, an event ignored). Lint: mypy 0 (strict
+  domain), ruff 0 in `src/socratic_ai_tutor/vision` and its test trees; the records are deleted and the paths are in `strict`.
 - **2026-11-29** (VIS-2026-11-29), the swap to `004`'s contracts (INTEGRATION 1, T043, T022b): `application/ports.py` has no stand-in
   left (`ProcessorEntry`, `ProcessorPermit` and `ProcessorNotPermitted` are `family.contracts`' own; the last is an `Exception`, not
   a `PartnerError`); `adapters/nuance.py` (`ENTRY` a `ProcessorEntry`, `nuance_adapter`), `adapters/nuance_client.py` (built with a

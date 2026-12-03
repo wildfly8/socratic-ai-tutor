@@ -12,9 +12,9 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.contracts import Undecodable, decode_event, encode_event
-from arkacademy.tutoring.domain import Event, LessonSession, SessionClosed, decide, rehydrate
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.contracts import Undecodable, decode_event, encode_event
+from socratic_ai_tutor.tutoring.domain import Event, LessonSession, SessionClosed, decide, rehydrate
 
 
 class VersionConflict(Exception):

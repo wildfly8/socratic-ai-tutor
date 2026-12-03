@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/progress.py
-+++ b/src/arkacademy/progress/domain/progress.py
+--- a/src/socratic_ai_tutor/progress/domain/progress.py
++++ b/src/socratic_ai_tutor/progress/domain/progress.py
 @@ -78,7 +78,7 @@
          if known is not None:
              return self, ApplyResult.DUPLICATE if known.evidence == e else ApplyResult.CONFLICT

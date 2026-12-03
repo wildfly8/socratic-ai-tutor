@@ -11,15 +11,17 @@ from typing import Any
 import asyncpg
 import pytest
 
-from arkacademy.family.domain.child_gate import RevokeConsent
-from arkacademy.safety.contracts import TOPIC, BlockRefused, Escalation
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.adapters.pg_event_store import PgCheckpoints, PgOutbox, PgSessionIndex, PgSessionStore
-from arkacademy.tutoring.application.runner import ACCEPTED
-from arkacademy.tutoring.application.service import Attached, Started, StartRefused
-from arkacademy.tutoring.domain import Classification as C
-from arkacademy.tutoring.domain import EndReason, ResponseRecorded, Status, rehydrate
-from arkacademy.tutoring.testing.world import CHILD, SESSION, TutoringWorld, utterance
+from socratic_ai_tutor.family.contracts import GateDeletionReader, PurgeRefused
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.adapters.purge import PgTutoringPurger, TutoringPurgeTarget
+from socratic_ai_tutor.tutoring.adapters.pg_event_store import PgCheckpoints, PgOutbox, PgSessionIndex, PgSessionStore
+from socratic_ai_tutor.tutoring.application.runner import ACCEPTED
+from socratic_ai_tutor.tutoring.application.service import Attached, Started, StartRefused
+from socratic_ai_tutor.tutoring.domain import Classification as C
+from socratic_ai_tutor.tutoring.domain import EndReason, ResponseRecorded, Status, rehydrate
+from socratic_ai_tutor.tutoring.testing.world import CHILD, SESSION, TutoringWorld, utterance
 from tests.fixtures.family.pg import APP, PURGE, connect_as, login_role
 from tests.fixtures.family.world import World as FamilyWorld
 from tests.fixtures.tutoring.pg import PgKit, tutoring_files
@@ -231,3 +233,70 @@ def test_the_scope_is_set_in_every_transaction_so_that_the_gate_does_not_fail_cl
         assert getattr(refused, "code", None) == "unknown-child"
     with pg.db.begin(scope=SCOPE) as tx:
         assert not hasattr(family.gates.acquire_for_start(tx, CHILD, SESSION, 720), "code")
+
+
+# --- the deletion manifest's entry (T097, FAM-D10): the purge role deletes a deleted child's rows and nothing else ---------------------------
+
+SIBLING = "child-synthetic-2"
+COUNTS = ("SELECT (SELECT count(*) FROM tutoring.events WHERE learner_id = $1) AS events, "
+          "(SELECT count(*) FROM tutoring.session_index WHERE learner_id = $1) AS sessions, "
+          "(SELECT count(*) FROM tutoring.checkpoints WHERE learner_id = $1) AS checkpoints, "
+          "(SELECT count(*) FROM tutoring.outbox WHERE payload::text LIKE '%' || $1 || '%') AS outbox")
+
+
+async def counts(pg: PgKit, child: str) -> tuple[int, ...]:
+    """What the owner (who sees every row; a superuser is the only way to count across children) finds of a child, table by table."""
+    row = (await _owner_fetch(pg, COUNTS, child))[0]
+    return (row["events"], row["sessions"], row["checkpoints"], row["outbox"])
+
+
+def with_two_children(pg: PgKit) -> tuple[FamilyWorld, TutoringWorld]:
+    family, world = pg_world(pg)
+    family.granted_child(SIBLING)
+    assert isinstance(run(world.start()), Started) and isinstance(run(world.start("session-synthetic-2", SIBLING)), Started)
+    for child, session in ((CHILD, SESSION), (SIBLING, "session-synthetic-2")):
+        world.checkpoints.save(LearnerScope(child), session, {"node": "ingest", "words": "synthetic"})  # type: ignore[arg-type]
+    return family, world
+
+
+def purge_target(pg: PgKit, family: FamilyWorld) -> TutoringPurgeTarget:
+    return TutoringPurgeTarget(GateDeletionReader(family.gates, lambda child: family.begin(30, child)), PgTutoringPurger(pg.db))
+
+
+@pytest.mark.invariant("FAM-P1", "integration")
+def test_the_purge_role_deletes_a_deleted_childs_lessons_from_every_table_and_only_hers(pg: PgKit) -> None:
+    family, world = with_two_children(pg)
+    sibling = run(counts(pg, SIBLING))
+    assert all(n > 0 for n in run(counts(pg, CHILD))) and all(n > 0 for n in sibling)
+    family.command(CHILD, RequestDeletion())
+    purge_target(pg, family).purge(CHILD)
+    assert run(counts(pg, CHILD)) == (0, 0, 0, 0)
+    assert run(counts(pg, SIBLING)) == sibling
+    purge_target(pg, family).purge(CHILD)  # idempotent
+    assert run(counts(pg, SIBLING)) == sibling
+
+
+@pytest.mark.invariant("FAM-P1", "integration")
+def test_a_purge_on_any_other_word_than_deleted_deletes_nothing(pg: PgKit) -> None:
+    family, world = with_two_children(pg)
+    before = (run(counts(pg, CHILD)), run(counts(pg, SIBLING)))
+    with pytest.raises(PurgeRefused, match="^not_deleted$"):
+        purge_target(pg, family).purge(CHILD)  # granted
+    family.command(CHILD, RevokeConsent())
+    with pytest.raises(PurgeRefused, match="^not_deleted$"):
+        purge_target(pg, family).purge(CHILD)  # revoked: a revocation removes none of the data
+    assert (run(counts(pg, CHILD)), run(counts(pg, SIBLING))) == before
+
+
+@pytest.mark.invariant("FAM-P1", "integration")
+def test_the_purge_is_one_transaction_and_the_application_role_cannot_delete_the_outbox(pg: PgKit) -> None:
+    login = run(_login(pg))
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        run(acting(pg.database, login, APP, CHILD, ("DELETE FROM tutoring.outbox", ())))
+    family, _ = with_two_children(pg)
+    family.command(CHILD, RequestDeletion())
+    failing = PgTutoringPurger(pg.db, role="socratic_ai_tutor_app")  # a role that may not delete: the first statement fails, nothing is deleted
+    before = run(counts(pg, CHILD))
+    with pytest.raises(asyncpg.PostgresError):
+        failing.purge_child(CHILD)
+    assert run(counts(pg, CHILD)) == before

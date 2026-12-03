@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/progress.py
-+++ b/src/arkacademy/progress/domain/progress.py
+--- a/src/socratic_ai_tutor/progress/domain/progress.py
++++ b/src/socratic_ai_tutor/progress/domain/progress.py
 @@ -81,7 +81,8 @@
          if word.last_key is None or e.key > word.last_key:
              snapshot = step(word, e)  # later than everything stored: one step of F (LRN-D1)

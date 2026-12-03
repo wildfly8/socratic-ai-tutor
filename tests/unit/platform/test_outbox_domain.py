@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.platform.adapters.pg_migrations import discover
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
-from arkacademy.platform.domain.outbox import (
+from socratic_ai_tutor.platform.adapters.pg_migrations import discover
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
+from socratic_ai_tutor.platform.domain.outbox import (
     Dead,
     OutboxSource,
     Retry,
@@ -120,9 +120,9 @@ def test_the_standard_outbox_table_is_written_for_a_schema() -> None:
 
 def test_the_standard_outbox_grants_let_the_application_write_a_row_and_close_it_and_nothing_else() -> None:
     assert outbox_grants("tutoring") == (
-        "GRANT SELECT, INSERT ON tutoring.outbox TO arkacademy_app;\n"
-        "GRANT UPDATE (done_at) ON tutoring.outbox TO arkacademy_app;\n"
-        "GRANT USAGE ON SEQUENCE tutoring.outbox_row_id_seq TO arkacademy_app;\n"
+        "GRANT SELECT, INSERT ON tutoring.outbox TO socratic_ai_tutor_app;\n"
+        "GRANT UPDATE (done_at) ON tutoring.outbox TO socratic_ai_tutor_app;\n"
+        "GRANT USAGE ON SEQUENCE tutoring.outbox_row_id_seq TO socratic_ai_tutor_app;\n"
     )
     for bad in ("Tutoring", "a.b", "x; drop", "", "1abc"):
         with pytest.raises(ValueError, match="^a schema is a lower-case word$"):

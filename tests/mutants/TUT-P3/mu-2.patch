@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/application/runner.py
-+++ b/src/arkacademy/tutoring/application/runner.py
+--- a/src/socratic_ai_tutor/tutoring/application/runner.py
++++ b/src/socratic_ai_tutor/tutoring/application/runner.py
 @@ -530,7 +530,7 @@
              return turn.at(cp.COMMIT_MOVE, draft=replace(draft, verdict_id=ref.id, text_hash=ref.text_hash,
                                                           policy_version=ref.policy_version, kind=ref.kind.value))

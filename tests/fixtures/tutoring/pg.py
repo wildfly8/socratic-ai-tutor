@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.adapters.pg_family import PgDatabase, PgStorage
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.migrator import migrate
+from socratic_ai_tutor.family.adapters.pg_family import PgDatabase, PgStorage
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.migrator import migrate
 from tests.fixtures.family.pg import APP, PURGE, dsn_of, login_role
 
 CONTEXTS = ("platform", "family", "tutoring")

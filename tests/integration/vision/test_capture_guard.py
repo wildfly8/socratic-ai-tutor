@@ -8,8 +8,8 @@ import asyncio
 
 import pytest
 
-from arkacademy.vision.application.ports import GateUnavailable
-from arkacademy.vision.domain.observation import ObservationKind
+from socratic_ai_tutor.vision.application.ports import GateUnavailable
+from socratic_ai_tutor.vision.domain.observation import ObservationKind
 from tests.integration.vision.rig import make_route, synthetic_frame
 
 SIX_FRAMES = range(6)

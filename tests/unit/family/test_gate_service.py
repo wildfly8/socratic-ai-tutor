@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.application.gate_service import KOREA_UTC_OFFSET, BoundGate, local_day
-from arkacademy.family.application.ports import UnknownChild
-from arkacademy.family.contracts import (
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.application.gate_service import KOREA_UTC_OFFSET, BoundGate, local_day
+from socratic_ai_tutor.family.application.ports import UnknownChild
+from socratic_ai_tutor.family.contracts import (
     TOPIC_CONSENT,
     TOPIC_DELETION,
     TOPIC_SAFETY_ACK,
@@ -20,7 +20,7 @@ from arkacademy.family.contracts import (
     GateToken,
     SafetyAcknowledgement,
 )
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     ChildGate,
     Consent,
@@ -32,19 +32,19 @@ from arkacademy.family.domain.child_gate import (
     SetSafetyBlock,
     UpdateConsent,
 )
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope
-from tests.fixtures.family.world import AZURE, CHILD, CLAUDE, OTHER_CHILD, World
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope
+from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, World
 
 D0 = date(2027, 1, 18)
 OWN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
 
 
 def test_the_local_day_is_the_calendar_day_in_korea() -> None:
-    assert KOREA_UTC_OFFSET == timedelta(hours=9)
-    assert local_day(datetime(2027, 1, 18, 14, 59, 59, tzinfo=timezone.utc), KOREA_UTC_OFFSET) == date(2027, 1, 18)
-    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=timezone.utc), KOREA_UTC_OFFSET) == date(2027, 1, 19)
-    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=timezone.utc), timedelta(0)) == date(2027, 1, 18)
+    assert timedelta(hours=9) == KOREA_UTC_OFFSET
+    assert local_day(datetime(2027, 1, 18, 14, 59, 59, tzinfo=UTC), KOREA_UTC_OFFSET) == date(2027, 1, 18)
+    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=UTC), KOREA_UTC_OFFSET) == date(2027, 1, 19)
+    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=UTC), timedelta(0)) == date(2027, 1, 18)
 
 
 # --- acquire_for_start -----------------------------------------------------------------------------------------------
@@ -66,15 +66,14 @@ def test_a_start_returns_the_grant_and_writes_the_lease_with_the_transaction() -
 def test_a_start_that_is_rolled_back_leaves_no_lease() -> None:
     world = World()
     world.granted_child()
-    with pytest.raises(RuntimeError, match="^the lesson's own commit failed$"):
-        with world.db.begin(0) as tx:
-            assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
-            raise RuntimeError("the lesson's own commit failed")
+    with pytest.raises(RuntimeError, match="^the lesson's own commit failed$"), world.db.begin(0) as tx:
+        assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
+        raise RuntimeError("the lesson's own commit failed")
     assert world.gate().lease is None and world.gate().ledger == ()
 
 
 def test_a_start_charges_the_day_in_korea() -> None:
-    world = World(start=datetime(2027, 1, 18, 15, 30, tzinfo=timezone.utc))  # 00:30 on the 19th in Seoul
+    world = World(start=datetime(2027, 1, 18, 15, 30, tzinfo=UTC))  # 00:30 on the 19th in Seoul
     world.granted_child()
     with world.db.begin(0) as tx:
         grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
@@ -132,7 +131,7 @@ def test_a_commit_check_gives_a_token_bound_to_the_transaction() -> None:
         token = world.gates.check_for_commit(tx, CHILD, "session-synthetic-1", grant.consent_epoch)
         assert isinstance(token, GateToken) and token.consent_granted and token.scopes == frozenset({"core"})
         assert (token.child_id, token.consent_epoch, token.tx) == (CHILD, 1, tx)
-        assert token.disclosure == frozenset({AZURE.hash, CLAUDE.hash})
+        assert token.disclosure == frozenset({SPEECH.hash, CLAUDE.hash})
     assert not token.current  # the transaction ended
 
 
@@ -302,9 +301,8 @@ def test_the_gate_s_own_transaction_waits_for_a_revocation_and_then_sees_it() ->
     world.granted_child()
     revoker = world.db.begin(0)
     world.gates.apply(revoker, CHILD, RevokeConsent())
-    with pytest.raises(LockTimeout):
-        with world.gates.transaction(CHILD, lock_timeout_s=0):
-            pass
+    with pytest.raises(LockTimeout), world.gates.transaction(CHILD, lock_timeout_s=0):
+        pass
     revoker.commit()
     with world.gates.transaction(CHILD, lock_timeout_s=0) as token:
         assert not token.consent_granted
@@ -327,9 +325,8 @@ def test_an_audio_gate_is_bound_to_its_child() -> None:
 
 def test_apply_for_a_child_without_a_gate_is_a_defect() -> None:
     world = World()
-    with world.db.begin(0) as tx:
-        with pytest.raises(UnknownChild, match="^the child has no gate$"):
-            world.gates.apply(tx, "child-synthetic-9", RevokeConsent())
+    with world.db.begin(0) as tx, pytest.raises(UnknownChild, match="^the child has no gate$"):
+        world.gates.apply(tx, "child-synthetic-9", RevokeConsent())
 
 
 def test_apply_returns_the_rejection_and_writes_nothing_but_keeps_the_lock() -> None:

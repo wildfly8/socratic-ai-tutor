@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/application/notifier.py
-+++ b/src/arkacademy/safety/application/notifier.py
+--- a/src/socratic_ai_tutor/safety/application/notifier.py
++++ b/src/socratic_ai_tutor/safety/application/notifier.py
 @@ -55,9 +55,7 @@
          self._outbox = outbox
  

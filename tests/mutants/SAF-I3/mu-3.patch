@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/incident.py
-+++ b/src/arkacademy/safety/domain/incident.py
+--- a/src/socratic_ai_tutor/safety/domain/incident.py
++++ b/src/socratic_ai_tutor/safety/domain/incident.py
 @@ -264,8 +264,7 @@
      if isinstance(command, RaiseSeverity):
          if _settled(state):

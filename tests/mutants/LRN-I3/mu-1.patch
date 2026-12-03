@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/word.py
-+++ b/src/arkacademy/progress/domain/word.py
+--- a/src/socratic_ai_tutor/progress/domain/word.py
++++ b/src/socratic_ai_tutor/progress/domain/word.py
 @@ -64,7 +64,7 @@
      if e.outcome is Outcome.INDEPENDENT:
          sessions, days = word.indep_sessions | {e.session_id}, word.indep_days | {e.local_day}

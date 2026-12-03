@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone, ConsentOffer, ConsentPolicy, ConsentRequest, DisclosureItem
-from arkacademy.family.application.ports import ConsentRecord, ReconsentRequest, VerificationRequest
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, ChildDeleted, ConsentChanged, RegistryRow
-from arkacademy.family.domain.child_gate import Consent, SetSafetyBlock
-from arkacademy.shared.scope import GuardianScope
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, SHOWN, VISION, World
+from socratic_ai_tutor.family.application.consent import ConsentDone, ConsentOffer, ConsentPolicy, ConsentRequest, DisclosureItem
+from socratic_ai_tutor.family.application.ports import ConsentRecord, ReconsentRequest, VerificationRequest
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, ChildDeleted, ConsentChanged, RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import Consent, SetSafetyBlock
+from socratic_ai_tutor.shared.scope import GuardianScope
+from tests.fixtures.family.world import CHILD, CLAUDE, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
 
 CORE = frozenset({"core"})
 
@@ -29,9 +29,9 @@ def test_the_offer_lists_every_processor_the_scopes_need_and_the_notice_version(
     offer = world.consent.offer(CORE)
     assert offer.ai_notice_version == "ai-notice-v1" and offer.required == SHOWN
     assert {item.entry_hash for item in offer.items} == SHOWN and len(offer.items) == 2
-    azure = next(item for item in offer.items if item.processor == "Azure AI Speech")
-    assert azure == DisclosureItem(AZURE.hash, "Azure AI Speech", "Microsoft", "koreacentral", AZURE.purpose,
-                                   AZURE.data_categories, frozenset({"core"}))
+    speech = next(item for item in offer.items if item.processor == "Speech platform (open)")
+    assert speech == DisclosureItem(SPEECH.hash, "Speech platform (open)", "Vendor Inc.", "region-a", SPEECH.purpose,
+                                   SPEECH.data_categories, frozenset({"core"}))
 
 
 def test_the_offer_for_other_scopes_lists_their_processors_only() -> None:
@@ -43,7 +43,7 @@ def test_the_offer_for_other_scopes_lists_their_processors_only() -> None:
 
 def test_the_offer_leaves_out_a_processor_that_is_retired() -> None:
     world = World()
-    world.registry.retire(AZURE.hash)
+    world.registry.retire(SPEECH.hash)
     offer = world.consent.offer(CORE)
     assert offer.required == {CLAUDE.hash} and [i.processor for i in offer.items] == ["Claude API"]
 
@@ -125,7 +125,7 @@ def test_a_disclosure_that_is_not_made_of_entry_hashes_is_refused_before_anythin
 
 
 def test_a_verification_that_answers_with_no_usable_reference_gives_no_consent() -> None:
-    from arkacademy.family.application.ports import Verified
+    from socratic_ai_tutor.family.application.ports import Verified
 
     world, scope = ready()
     world.consent._verifier = type("Odd", (), {"verify": lambda self, request: Verified("has space", "signed-form")})()
@@ -173,7 +173,7 @@ def test_the_verification_is_made_before_any_lock_is_taken() -> None:
     ("request_args", "code"),
     [
         (dict(scopes=frozenset({"audio"})), "core-scope-required"),
-        (dict(disclosure=frozenset({AZURE.hash})), "disclosure-incomplete"),
+        (dict(disclosure=frozenset({SPEECH.hash})), "disclosure-incomplete"),
         (dict(disclosure=frozenset()), "disclosure-incomplete"),
     ],
 )
@@ -230,8 +230,8 @@ def test_an_update_is_refused_without_consent_and_with_the_same_prechecks() -> N
 def test_a_reconsent_to_a_changed_registry_covers_the_new_entry() -> None:
     world, scope = ready()
     world.consent.grant(scope, CHILD, world.request())
-    world.registry.register(RegistryRow(AZURE_MOVED, CORE))
-    world.registry.retire(AZURE.hash)
+    world.registry.register(RegistryRow(SPEECH_MOVED, CORE))
+    world.registry.retire(SPEECH.hash)
     refused = world.consent.update(scope, CHILD, world.request())  # the old screen: the new entry is not in it
     assert refused == Refused("disclosure-incomplete")
     offer = world.consent.offer(CORE)
@@ -295,8 +295,5 @@ def test_a_pending_safety_block_does_not_change_what_consent_does() -> None:
 
 
 def test_the_policy_allows_the_pilot_scopes_and_vision_only_when_its_gate_is_open() -> None:
-    assert ConsentPolicy().allowed_scopes == frozenset({"core", "audio", "research", "group_session"})
-    assert ConsentPolicy(group_session_offered=False).allowed_scopes == frozenset({"core", "audio", "research"})
-    assert ConsentPolicy(vision_gate_open=True).allowed_scopes == frozenset({"core", "audio", "research", "vision", "group_session"})
-    assert ConsentPolicy(vision_gate_open=True, group_session_offered=False).allowed_scopes == frozenset(
-        {"core", "audio", "research", "vision"})
+    assert ConsentPolicy().allowed_scopes == frozenset({"core", "audio", "research"})
+    assert ConsentPolicy(vision_gate_open=True).allowed_scopes == frozenset({"core", "audio", "research", "vision"})

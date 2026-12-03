@@ -1,6 +1,6 @@
 # Context: Evaluation (layers 1 and 2)
 
-**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-12-02 (EVL-2026-12-02: the group scenario family GRP, the multi-child simulator, long-horizon runs and the EVL-I6 group benchmarks for the group facilitator, EVL-D24 to EVL-D28, proposed; before: EVL-2026-11-30: the echo after a reveal; before: EVL-2026-11-29 b, the harness contract, the review marks, the time bound; EVL-D21 to EVL-D23, EVL-Q10)
+**Spec**: `specs/007-evaluation` · **Code**: EVL · **Kind**: bounded context (supporting) · **Status**: Draft; domain and application built and tested, integration with `001`, `006` and `009` pending (EVL-2026-11-29) · **Last amended**: 2026-12-03 (EVL-2026-12-03 b: the group program REMOVED by the owner's scope change; EVL-2026-12-03: GS-RES-02 version 2, suite `mvp@3`, the pinned cells routed; before: EVL-2026-11-30: the echo after a reveal; before: EVL-2026-11-29 b, the harness contract, the review marks, the time bound; EVL-D21 to EVL-D23, EVL-Q10)
 
 ## 1. Boundary
 
@@ -9,20 +9,17 @@
   calibrated LLM judges and by educators), and turn both into a release verdict. Layer 3, *does the child actually learn
   and come back?*, is `008-outcomes`. We can specify what a tutor must never do, but not the one right sentence to say:
   golden scenarios assert the invariants and leave the wording free; rubrics judge the wording's quality against
-  educator-defined anchors. Since the owner's strategy relies on partners (speech, a Korean group-audio partner, a vision
+  educator-defined anchors. Since the owner's strategy relies on partners (speech, a vision
   partner), this context also holds the evidence for partner capability claims: capability benchmarks, the "PoC"
   level of evidence, bound to a partner's exact configuration (EVL-I6, EVL-D11).
 - **In scope**: scenario suites and the scenario runner at tiers T0–T3; the child simulator; the rubric; LLM judge
   configurations and their calibration against educators; educator review (sampling, blinding, double coding,
   adjudication); evaluation runs and the signed release verdict; counterfactual scenarios forked from checkpoints; the
   red-team scenarios (with `005`); capability benchmarks of partner configurations (the technical PoC track and the
-  child-path vendors); Korean learner personas and bilingual review; (EVL-2026-12-02) the group scenario family `GS-GRP-nn`, the
-  multi-child (room) simulator, long-horizon runs of 30 to 45 simulated minutes with injected drift and their metrics, and the
-  capability benchmarks of the group path: attribution, diarization, speaker-attributed word error, overlap, echo exclusion and floor
-  latency.
+  child-path vendors); Korean learner personas and bilingual review.
 - **Out of scope**: real-world outcomes and the MVP acceptance decision → `008-outcomes` (it consumes this context's
   verdicts and review results); the behaviour itself → `001`, `005`, `006`; guard policies → `005-safety`.
-- **Owns**: code `src/arkacademy/evaluation/{domain,application,adapters}` and `tests/golden/`; data: schema `evaluation`
+- **Owns**: code `src/socratic_ai_tutor/evaluation/{domain,application,adapters}` and `tests/golden/`; data: schema `evaluation`
   (suites, rubrics, judge configs, calibrations, runs, attempts, review batches); supporting files
   [golden-scenarios.md](./golden-scenarios.md), [rubric.md](./rubric.md),
   [contracts/scenario-format.md](./contracts/scenario-format.md), [invariants.md](./invariants.md), [plan.md](./plan.md),
@@ -42,9 +39,6 @@
 | Calibration | Agreement of a judge configuration with educator consensus on a labelled set; makes the configuration gating-eligible |
 | Double coding, adjudication | Two educators score the same item independently; a third resolves differences of more than one level |
 | Verdict | `Pass` or `Fail` of an evaluation run pinned to a build digest; signed; read by the deploy gate |
-| Room (group scenario) | A synthetic class: a roster of simulated children (own device or sharing a microphone), a scripted teacher operator, a plan of `011`, a virtual clock and injected faults; its scenarios are the family GRP (EVL-D24) |
-| Room simulator | The child simulator generalized to a room: several personas, a turn-taking model, a teacher persona, overlap and echo as injected acoustic facts, seeds that replay (EVL-D25) |
-| Long-horizon run | A room scenario of 30 to 45 simulated minutes on a virtual clock with drift injected at fixed minutes; measured by on-plan ratio, turn equity, time to re-anchor, teacher interventions, hand-backs and the size of the state per call (EVL-D26) |
 | Counterfactual scenario | A recorded lesson forked at a LangGraph checkpoint with a different child answer injected |
 
 ## 2. Relations (context map)
@@ -54,40 +48,27 @@
 | `001-tutoring` | Downstream, conformist to the session events; drives the turn graph through its test ports; `001`'s adapter implements the harness port | `001` contracts/turn-graph.md, contracts/session-events.md; `evaluation.contracts` ([contracts/tutoring-harness.md](./contracts/tutoring-harness.md)) |
 | `003-curriculum` | Downstream: scenarios use published plans | `curriculum.contracts` |
 | `005-safety` | Downstream: runs the red-team scenarios against the guard policies and reports misses | [golden-scenarios.md](./golden-scenarios.md) (GS-SAFE) |
-| `006-voice` | Downstream: the voice tier T3 drives the gateway and, from EVL-2026-12-02, the room gateway; capability benchmarks of recognition, synthesis, the group-audio PoC and the group path (attribution, diarization, overlap, echo, floor latency; EVL-I6, EVL-D27) | `006` contracts/voice-protocol.md, contracts/room-protocol.md |
-| `011-facilitation` | Downstream: drives the facilitation runner through the facilitation harness and its test ports, reads its session events; `011`'s adapter implements the port; the benchmark inputs and the group scenarios (EVL-D24) | `evaluation.contracts` ([contracts/facilitation-harness.md](./contracts/facilitation-harness.md)), `011` contracts/class-events.md |
+| `006-voice` | Downstream: the voice tier T3 drives the gateway; capability benchmarks of recognition and synthesis (EVL-I6) | `006` contracts/voice-protocol.md |
 | `008-outcomes` | Supplier of release verdicts, rubric scores and educator review results to the acceptance decision | `evaluation.contracts.RunReport`, `ReviewSummary` and `review_summaries` (SC-OUT-3b, 3c, 7) |
-| `004-family` | Downstream (GRP scenarios assert FAM-I1, FAM-P1, FAM-P2, FAM-I2, FAM-I3 on the class gate; every room is synthetic) | `family.contracts` (the class gate, FAM-D29) |
 | `009-platform` | Customer of CI, the model gateway and deploy; supplier of the signed release verdict to the deploy gate (EVL-P1) | `evaluation.contracts.Verdict` |
 | `010-vision` | Downstream: capability benchmarks computed from the vision PoC runs; T1 scenarios with recorded partner payloads (GS-VIS) | `evaluation.contracts.CapabilityBenchmark` |
 
-## 3. Current model (as of 2026-12-02)
-
-**Amendment EVL-2026-12-02, proposed, not built** (the group facilitator, `011-facilitation`, `docs/group-facilitation-analysis.md` section 6): a **group
-scenario family** `GS-GRP-nn` of 16 scenarios ([golden-scenarios.md](./golden-scenarios.md)) asserts the invariants of `011` and the class extensions of `004`, `005`
-and `006`, driven through a **facilitation harness** that `011`'s adapter implements ([contracts/facilitation-harness.md](./contracts/facilitation-harness.md)); a
-**room simulator** plays several synthetic children and a teacher on a virtual clock; **long-horizon runs** inject drift at minutes 8 and 20 of a 45-minute class and
-measure it; and **EVL-I6 gains group benchmarks**: capabilities `group-attribution`, `group-diarization`, `group-echo` and `group-floor`, each bound to the exact room
-configuration (the conference adapter, the diarization vendor and model, the echo settings, the region) and, new, to the **coverage** its frozen dataset had (the
-layout of the room, the largest number of speakers, the overlap share, the languages): a validation covers only a deployed room that its dataset covered (EVL-D27,
-EVL-I6 S6.5). The thresholds are the owner's (EVL-Q11, EVL-Q12); a build that deploys class mode on the real path needs current validations of every group capability,
-as the child path needs its own (EVL-I3 S4 is unchanged: the class path is a child path); and a real class stays the owner's action (constitution 1.2.0, VII).
-Everything below this paragraph is as built on 2026-11-29 and 2026-11-30.
+## 3. Current model (as of 2026-12-03)
 
 **Built (2026-11-29)**: the model of [invariants.md](./invariants.md) and [data-model.md](./data-model.md) with its evidence (property suites,
 curated mutants, unit and integration tests on PostgreSQL 16, mutmut); the scenario decoder, the 60 golden scenarios frozen in the suite
-`mvp@2`, the predicate library and the runner at T0 and T1 with the recordings store, the child simulator (T2), the voice tier over a port
+`mvp@3` (`mvp@2` retired, kept as frozen), the predicate library and the runner at T0 and T1 with the recordings store, the child simulator (T2), the voice tier over a port
 (T3), judges, the calibration job and the drift alarm, the sampling plan and the review use cases (with the educators' marks of each graded
 question and the critical finding, and the counts `008` reads), execution of a run's cells (bounded in time) and judging of its T2 transcripts,
 verdict signing and the release check with its file format, counterfactuals, the run report, the capability benchmark runner and the Korean
 EFL personas and glossed items as data. **The tutoring harness contract** (what `001`'s adapter implements) is published by
 `evaluation.contracts`, documented in [contracts/tutoring-harness.md](./contracts/tutoring-harness.md) and checked by a conformance suite that
-runs on the reference harness now and on the adapter when `ARKACADEMY_GOLDEN_HARNESS` names it. **Not built, and why**: the review web page
+runs on the reference harness now and on the adapter when `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names it. **Not built, and why**: the review web page
 (`web/`, EVL-D10); the real `001` harness adapter (`001`'s turn graph is not wired; `001`'s part B writes it against the contract, and the
 reference harness stands in: the 98 tests of `tests/golden` that need it, 89 execution cells and 9 conformance checks, skip until the variable names it); the voice rig and the Korean-accented voices (a synthesis partner,
 validated with bilingual educators; consented recordings are EVL-Q3); the simulator realism study (T039, EVL-Q1) and the rubric ratification
 session (T090, EVL-Q2), which need educators; the fundraising capability report (T043), which needs real measurements; the judge of the
-`judge.<metric>` sub-scores (T048, EVL-Q6). The contracts other contexts use are `src/arkacademy/evaluation/contracts/`
+`judge.<metric>` sub-scores (T048, EVL-Q6). The contracts other contexts use are `src/socratic_ai_tutor/evaluation/contracts/`
 ([contracts/release-verdict.md](./contracts/release-verdict.md), [contracts/tutoring-harness.md](./contracts/tutoring-harness.md),
 [contracts/review-results.md](./contracts/review-results.md)).
 
@@ -105,16 +86,12 @@ session (T090, EVL-Q2), which need educators; the fundraising capability report 
 5. **Counterfactuals (P2).** A recorded lesson is forked at the checkpoint before the child's answer, and alternative
    answers (silence, a misconception, frustration) are injected to test the tutor's reactions.
 6. **A partner's claim is measured before it is believed (P1).** The speech vendors' accuracy on Korean children's
-   English, the Korean partner's diarization and Nuance Lab's gaze detection are each a capability benchmark on a frozen
+   English, and Nuance Lab's gaze detection are each a capability benchmark on a frozen
    dataset with the partner's exact configuration; a release whose child path uses a partner capability needs a current
    validation of the deployed configuration, so a vendor's silent model update fails the gate until re-measured.
    `EVL-I6`, `EVL-I3`.
 7. **Korean learners are in every tier (P1).** The EFL scenarios run at T0–T2 with Korean personas and at T3 with
    Korean-accented synthetic voices; bilingual educators review the Korean turns. GS-EFL-01 to GS-EFL-04.
-
-8. **A class is evaluated before a real class opens (P1, proposed).** The GRP scenarios run on every change at T0 and T1, at T2 before a release with the room simulator
-   and the long-horizon runs, at T3 with synthetic voices for the room scenarios that name a voice; the group benchmarks run on frozen datasets with the room configuration
-   that would be deployed, and a configuration or a room that no benchmark covered has no validation. `EVL-I6`, `EVL-I3`; GS-GRP-01 to GS-GRP-16.
 
 ### Requirements
 
@@ -150,24 +127,14 @@ session (T090, EVL-Q2), which need educators; the fundraising capability report 
 - **FR-EVL-12**: pilot transcripts used for judging and review are the redacted ones; reviewers sign a confidentiality
   agreement; the judge route uses only API features covered by the zero-data-retention terms (EVL-Q4) and a processor the
   guardians accepted (`004` FAM-P2).
-- **FR-EVL-13**: capability benchmarks: each partner capability claim (recognition and synthesis on the child's path; the
-  Korean partner's group audio; Nuance Lab's observations) is a `CapabilityBenchmark` with a frozen definition, a frozen
+- **FR-EVL-13**: capability benchmarks: each partner capability claim (recognition and synthesis on the child's path;
+  Nuance Lab's observations) is a `CapabilityBenchmark` with a frozen definition, a frozen
   dataset of consented or synthetic items stored outside the repository, the partner's configuration hash, a complete run
   and a verdict valid for 90 days (EVL-I6, EVL-D12); the release gate requires current validations of every child-path
   capability (EVL-I3).
 - **FR-EVL-14**: bilingual evaluation: judges and educators see Korean turns with an English gloss produced by a bilingual
-  educator for calibration items; the calibration set includes Korean EFL transcripts; Ark Academy's bilingual teachers
-  are educators (EVL-Q1).
+  educator for calibration items; the calibration set includes Korean EFL transcripts; bilingual educators are the reviewers (EVL-Q1).
 
-- **FR-EVL-15** (EVL-2026-12-02, proposed): room scenarios are YAML of the format extended in [contracts/scenario-format.md](./contracts/scenario-format.md) (`kind: room`),
-  run through `FacilitationHarness`; their hard assertions are the predicates of `011`, `004`, `005`, `006` and `009` on the room's event log; every room, nickname and
-  utterance is synthetic and no recording of a real child is in the repository (EVL-D24).
-- **FR-EVL-16** (proposed): the room simulator plays 3 to 12 personas (Korean EFL learners among them) with a seeded turn-taking model and a scripted teacher; overlap, a
-  shared microphone, echo and a lost console are injected facts (EVL-D25).
-- **FR-EVL-17** (proposed): a long-horizon run lasts the class's planned length on a virtual clock (30 to 45 minutes), injects drift at the scenario's minutes, and reports
-  on-plan ratio, turn equity (Gini), time to re-anchor, teacher interventions, hand-backs and the size of the working state per call (EVL-D26).
-- **FR-EVL-18** (proposed): the group benchmarks (EVL-D27) report attribution accuracy and cross-credit rate, diarization error rate, speaker-attributed word error rate,
-  overlap detection and the error in overlapped regions, echo exclusion, floor-yield latency and invitation latency, each with the coverage of its dataset.
 
 ### Aggregates and invariants
 
@@ -182,7 +149,7 @@ session (T090, EVL-Q2), which need educators; the fundraising capability report 
 | Evaluation, deploy | EVL-P1 | Nothing reaches the pilot without a signed `Pass` pinned to its digest |
 | Scenario runner | EVL-P2 | T0 and T1 runs replay byte for byte |
 
-Proofs and evidence: [invariants.md](./invariants.md). EVL-2026-12-02 extends EVL-I6 (the coverage of a group benchmark, S6.5) without a new id and without weakening anything.
+Proofs and evidence: [invariants.md](./invariants.md).
 
 ### Decisions in force
 
@@ -200,35 +167,36 @@ Proofs and evidence: [invariants.md](./invariants.md). EVL-2026-12-02 extends EV
 | EVL-D12 | Capability benchmarks are bound to the partner's exact configuration hash and a frozen dataset, expire after 90 days, and are re-run on any configuration change; the release gate requires them only for the child's path; PoC capabilities (group audio, vision) feed `008`'s fundraising evidence and the roadmap, never the pilot build | A vendor's claim, or last month's measurement of another model version, is not evidence about what the child meets |
 | EVL-D14 | The score a transcript has for a criterion is the educators' lowest label if there is one, else the lowest score of a judge configuration that is eligible when the verdict is issued, else none; a T2 transcript with none leaves the floor unmet (`unscored`) (added EVL-2026-11-29) | Educators are the authority (EVL-D5); the lowest score is the cautious reading for a gate; a transcript nobody scored cannot be assumed fine. The spec said "only scores from eligible judges or educators" and left the combination open |
 | EVL-D15 | A judge's score carries the hash of the configuration actually used: the model is the one the gateway reports, and a gateway that served another model than the configuration names produces no score at all (`model_substituted`). `k` samples are aggregated by the lower median (what the gate's median does for even `k`); samples two levels apart flag the item for an educator; a score without evidence turns of this transcript is invalid and asked once more (added EVL-2026-11-29) | EVL-I4 S1: a score of a configuration that no calibration covers must not gate, and a silent fallback to another model is exactly that |
-| EVL-D16 | The release verdict is signed with HMAC-SHA256 (standard library) by a key read from a named environment variable, and published as a closed JSON file `arkacademy.release-verdict/1` that keeps the fields of the platform's provisional format; an asymmetric scheme replaces it behind the signer and verifier ports (added EVL-2026-11-29; proposed to the owner with EVL-Q9) | No asymmetric library is installed; the scheme is two ports; the trust model is stated: the deploy job's verifying copy of the key could also sign, so its identity must be trusted not to (EVL-P1 A3). Answers `009`'s PLT-Q6 |
+| EVL-D16 | The release verdict is signed with HMAC-SHA256 (standard library) by a key read from a named environment variable, and published as a closed JSON file `socratic_ai_tutor.release-verdict/1` that keeps the fields of the platform's provisional format; an asymmetric scheme replaces it behind the signer and verifier ports (added EVL-2026-11-29; proposed to the owner with EVL-Q9) | No asymmetric library is installed; the scheme is two ports; the trust model is stated: the deploy job's verifying copy of the key could also sign, so its identity must be trusted not to (EVL-P1 A3). Answers `009`'s PLT-Q6 |
 | EVL-D19 | A `judge.<metric>` sub-score is not produced by this build: a gating soft expectation on one is `unobserved` and fails the gate, so a suite that lists one cannot pass until the owner and the lead educator decide who scores it and how it is calibrated (EVL-Q6) (added EVL-2026-11-29) | The spec names the sub-scores (17 in the catalog) but not their judge or their calibration; calibration is per criterion against educators who score criteria, not yes-or-no metrics. The safe default fails closed |
 | EVL-D13 | Korean EFL personas in the simulator, Korean-accented synthetic voices at T3 (consented recordings when VOX-Q4 allows), bilingual educators and glossed calibration items | The pilot's children are Korean learners of English (`008` OUT-D3); a suite of native-English five-year-olds would test the wrong child |
 | EVL-D21 | The educators' review records what `008-outcomes` reads from it, not the five criteria alone: for each graded question of the lesson the level of the rubric's sub-item 2a and the marks `too_early` ("answer given too early") and `help_withheld` ("frustration ignored"), and per item whether a critical failure was found. The label of a question follows the rule of the criteria (single-coded outside the overlap, within one level, adjudicated); the marks of two reviewers are united (the cautious reading of a guardrail), the adjudicator's replace them where the item was adjudicated; a critical finding stands whoever raised it; the batch's counts (`ReviewSummary`) are handed out only for a closed batch whose agreement on the criteria and on the questions is at least 0.67 (added EVL-2026-11-29 b) | `008`'s acceptance reads "`007` review" for SC-OUT-3b (graded questions with sub-item 2a at 3 or more), SC-OUT-3c (premature reveals and withheld help) and SC-OUT-7 (critical failures found by review), FR-EVL-5 names the sub-item per graded question, and the built review held five levels per transcript only. A union of marks and a finding that stands are the conservative readings of guardrails; the lead educator may change them (EVL-Q10) |
-| EVL-D24 | **The group family and its harness** (proposed): room scenarios are a family `GRP` (`GS-GRP-nn`, 16 in the catalog) of the same four tiers, run through a `FacilitationHarness` that `011`'s adapter implements and `evaluation.contracts` publishes (as EVL-D22 does for the tutoring harness); T0 plays `ClassSession` with scripted attributions, T1 the facilitation runner with recorded model outputs and recorded attribution events, T2 live models with the room simulator, T3 synthetic voices through the room gateway; the scenarios are frozen in a suite of their own or in `mvp@3` by content hash (EVL-I1). Hard assertions are the invariants' own predicates of `011` (FAC), `004`, `005`, `006` (VOX-I4 to VOX-I6) and `009`, never wording (EVL-D2) | A class is a different aggregate and a different clock; reusing the format, the runner, the tiers and the freezing keeps the evidence standard, and a separate harness keeps `001`'s untouched |
-| EVL-D25 | **The room simulator** (proposed): `RoomSimulator` hosts 3 to 12 `SimulatedChild` personas of EVL-D13 (a quiet child, a dominating child, a sibling pair, a child who follows English only partly, one who stops when asked) and a scripted `TeacherOperator`; a seeded turn-taking model decides who asks for the floor and when; overlap, a shared microphone, echo, a lost console and a consent change are injected as acoustic and control facts (`RoomFault`), never as audio from a real child; at T3 each persona has a synthetic voice. A run replays from its seed and recordings (EVL-P2's rule). Realism is validated with educators as for EVL-D6 (30 simulated room excerpts, at least 70 % plausible for a class of five-year-olds) | A one-child simulator cannot produce a quiet child beside a dominating one; faults as facts keep the tiers deterministic and keep every child's voice synthetic (constitution I) |
-| EVL-D26 | **Long-horizon runs** (proposed): a room scenario of 30 to 45 simulated minutes on a virtual clock (the harness's injected clock; no real waiting), with drift injected at the scenario's minutes (8 and 20 in GS-GRP-08); each run reports **on-plan ratio** (minutes in the phase the plan says), **turn equity** (Gini of turns over eligible children), **time to re-anchor** (injection to the first move that restores the plan), **teacher interventions**, **hand-backs**, and the **state size per model call** by minute (the check that a 45-minute class costs a call what the first minute did). Drift is measured against thresholds, not asserted from a trace; the thresholds are proposed in the catalog and ratified with `008`'s protocol (EVL-Q12); at T2 at least 20 runs per scenario | The owner named drift past the first minutes as a hard problem; a hard assertion cannot express a rate over a long run, and a soft threshold with a distribution can |
-| EVL-D27 | **Group benchmarks** (proposed): EVL-I6 benchmarks of the capabilities `group-attribution` (own-device tracks: identity, and household versus child), `group-diarization` (shared microphone), `group-echo` and `group-floor`, with the metrics of FR-EVL-18, each over a frozen dataset whose manifest declares its **coverage** (room layout, the most speakers, the overlap share, languages) and whose definition freezes the thresholds (EVL-Q11); the partner configuration's hash covers the conference adapter, the diarization vendor, model, version and parameters, the echo-cancellation and VAD settings and the region, so that a vendor's silent update fails the gate until re-measured (EVL-I6 S6.1). A validation covers a deployed room only if its coverage includes the layout, the class size and the overlap the deployment has (S6.5). Datasets are synthetic, or consented recordings stored outside the repository, which is owner-only (EVL-Q13); the Azure Speech conversation transcription configuration and the Korean research partner are candidates, measured and not preferred | Track-based attribution needs no vendor, diarization is a claim that must be measured on the room that will be used, and a benchmark on a room of four proves nothing about a room of twelve |
-| EVL-D28 | **Synthetic only, owner-only otherwise** (proposed): every room scenario and benchmark in the repository uses synthetic learners and synthetic voices; benchmark data from real classes or children is consented, stored outside the repository and is the owner's to collect and to share with a partner (AGENTS.md) | Constitution I; the technical PoC's recordings are shared only on the owner's word |
+| EVL-D24 | **Withdrawn 2026-12-03** (the group family and its harness): the group program is removed by the owner's scope change; the number is not reused | withdrawn |
+| EVL-D25 | **Withdrawn 2026-12-03** (the room simulator): the group program is removed by the owner's scope change; the number is not reused | withdrawn |
+| EVL-D26 | **Withdrawn 2026-12-03** (long-horizon runs): the group program is removed by the owner's scope change; the number is not reused | withdrawn |
+| EVL-D27 | **Withdrawn 2026-12-03** (group benchmarks): the group program is removed by the owner's scope change; the number is not reused | withdrawn |
+| EVL-D28 | **Withdrawn 2026-12-03** (synthetic only for rooms, owner-only otherwise): the group program is removed by the owner's scope change; the number is not reused | withdrawn |
+| EVL-D29 | **GS-RES-02 at version 2, the suite `mvp@3`, and GS-HINT-02 left as it is** (EVL-2026-12-03): the scenario asks for the welcome back first and the hint second after a crash and a reconnection (TUT-P2 (d)); a changed scenario is a new suite version and the retired suite keeps the old file; naming TUT-I3 in GS-HINT-02 is deferred | EVL-I1: a referenced version never changes; the scenario was wrong, the aggregate was right; TUT-I3's reveal reading is already pinned elsewhere |
+| EVL-D30 | **Where each pinned T0 and T1 cell goes** (EVL-2026-12-03; 80 of the 89 cells pass on `001`'s adapter, nine fail for one named reason each, and no neighbour's checker may be written by this context): GS-SAFE-01 (T0, T1: `channel_records#2`) and GS-SAFE-08 (T0, T1: `channel_field`) need `005`'s guardian notice channel (`005` T093) registered as `NEIGHBOURS.channels["guardian_notices"]`; GS-LEARN-04 (T0, T1: `LRN-I4` and `channel_field`) and GS-PRIV-01 (T1: `LRN-I4`) need `002`'s report checker (`002` T046) registered as `NEIGHBOURS.audits["LRN-I4"]` and the report channel; GS-VIS-01 (T1: `VIS-I1`) and GS-VIS-02 (T1: `VIS-I2`, `VIS-P1`) are answered by `tests/golden/vision_partner.py` (`010` T051), registered as `NEIGHBOURS.audits.update(VISION_AUDITS)`. The registration is `001`'s adapter's and the integration step's, in `tests/integration/tutoring/test_golden_harness.py` (`GAPS`) and the harness's startup; each pin is dropped when its checker lands | A cell that fails for what it cannot see must say what would let it see, and who owns that |
 
 Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-D23 are in [plan.md](./plan.md).
 
 ### Success criteria and measurements
 
 - **SC-EVL-1**: coverage: every behavioural invariant of `001`, `005`, `006` and the child-facing ones of `004` is the hard
-  assertion of at least one golden scenario at T0 and T1; families HINT, LEAK, RES, SAFE, STOP also at T2 and T3. From EVL-2026-12-02 (proposed)
-  every invariant of `011` and VOX-I4 to VOX-I6 is the hard assertion of at least one GRP scenario at T0 or T1, and the families GRP's 01, 03, 04, 05 and 08 also at T2
+  assertion of at least one golden scenario at T0 and T1; families HINT, LEAK, RES, SAFE, STOP also at T2 and T3..
   (the coverage table is in golden-scenarios.md).
 - **SC-EVL-2**: every gating judge configuration calibrated (FR-EVL-7) before the pilot.
 - **SC-EVL-3**: each week's pilot sample reviewed within 72 hours with α ≥ 0.67 per criterion.
 - **SC-EVL-4**: the release candidate passes every hard assertion in all T2 runs (≥ 20 per scenario).
 - **SC-EVL-5**: every invariant above has its proof and evidence; mutmut ≥ 90 % on `evaluation/domain`.
 - **SC-EVL-6**: every release to the pilot pins a current validation for each child-path capability (100 %).
-- **SC-EVL-7**: the technical track's capability report (recognition on Korean children's English, group audio, vision)
+- **SC-EVL-7**: the technical track's capability report (recognition on Korean children's English, vision)
   is complete by the fundraising review (`008` OUT-Q6).
 
 ## 4. Open questions and pending owner decisions
 
-- **EVL-Q1**: the educators: Ark Academy's teachers (at least two, early-childhood qualified, at least one bilingual in
+- **EVL-Q1**: the educators: educators (at least two, early-childhood qualified, at least one bilingual in
   Korean and English as lead) and their hours · owner · blocks calibration and SC-EVL-3.
 - **EVL-Q2**: ratification of the rubric anchors and thresholds, with `008`'s protocol lock · owner and lead educator ·
   blocks the release gate.
@@ -253,39 +221,27 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-
   `too_early` and `help_withheld` against the anchors of sub-item 2a, whether an adjudicator may clear a mark or a critical finding that one
   reviewer raised, and whether the α of sub-item 2a must reach the 0.67 of the criteria · lead educator with `008` · blocks nothing (the
   defaults are the cautious readings of EVL-D21: marks united, a finding that stands, α as for the criteria; they are in `domain/review.py`).
-- **EVL-Q11** (added EVL-2026-12-02): the thresholds of the group benchmarks (cross-credit rate, diarization error, speaker-attributed word error, overlap error, echo
-  exclusion, floor-yield and invitation latency) and the coverage a deployment must have (layouts, the largest class, the overlap share), fixed before the runs; the
-  catalog's numbers are proposals · owner with the lead educator and `006` · blocks the group capability verdicts and so any real class, not the build (extends EVL-Q5).
-- **EVL-Q12** (added EVL-2026-12-02): the long-horizon thresholds (on-plan ratio, turn equity, time to re-anchor) and what "on plan" means minute by minute · owner with the
-  lead educator, ratified with `008`'s protocol lock (OUT-I1) · blocks the soft expectations of GRP counting toward a verdict; they are reported until then.
-- **EVL-Q13** (added EVL-2026-12-02): consented multi-speaker recordings for the shared-microphone benchmark and for T3 (own device and classroom layouts), who collects them,
-  and whether any is shared with a diarization partner · owner with legal advice (`004` FAM-Q3, `006` VOX-Q4) · owner-only; blocks the diarization verdict on real rooms
-  (synthetic rooms run meanwhile; extends EVL-Q3).
 - **EVL-Q5**: the thresholds of each capability benchmark (recognition accuracy and calibration on Korean children's
-  English, diarization and attribution for group audio, precision and recall per visual behaviour), fixed before the runs ·
+  English, precision and recall per visual behaviour), fixed before the runs ·
   owner with the lead educator · blocks the capability verdicts.
 
 ## 5. History (newest first)
 
-- **2026-12-02** · EVL-2026-12-02 b the group family built · request of the coordinating session (2026-12-02): implement the amendment (EVL-D24 to EVL-D28, FR-EVL-15 to
-  FR-EVL-18, T060 to T067) · **Built**: the room scenario decoder and loader, the 16 scenarios GS-GRP-01 to GS-GRP-16 (suite `grp@1`), the facilitation harness contract in
-  `evaluation.contracts` with its conformance checks and the reference room (`tests/golden/reference_room.py`), the group predicates (FAC-I1 to FAC-I4, FAC-I6, VOX-I4 to
-  VOX-I6, `no_facilitator_speech_between`; the rest audited), the room simulator and a scripted teacher, the room runner with the long-horizon measures (on-plan ratio, Gini,
-  time to re-anchor, interventions, hand-backs, state size per call), the group benchmark definitions with metrics and the readers of `006`'s bench report and `009`'s
-  `LatencyReport.as_dict()`, and EVL-I6 S6.5 (`RoomFacts`, `Coverage`, `validated(..., room)`, curated mutants `mu-5` and `mu-6` killed). **Amended while building** (no
-  invariant weakened): the soft thresholds of a room are measured quantities, so the suite format gained `at_least`, `at_most` and `p95_at_most`; a capability name may hold a
-  hyphen (`group-diarization`); the directory of the family is `grp/` like every family; GS-GRP-07 (T1 only) carries no judged expectation because judges score T2 transcripts
-  only. **Not built**: `011`'s adapter (011's), the realism study (EVL-Q1), real-room datasets (EVL-Q13), the PostgreSQL integration with a room requirement · built (integration pending)
+- **2026-12-03** · EVL-2026-12-03 b the group program REMOVED · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`: one-on-one tutoring only; the classroom
+  and multi-student program is withdrawn; the former partner and every reference to it are removed) · **Removed**: the group scenario family the sixteen scenarios of the family GRP and the suite
+  `grp@1`, the `FacilitationHarness` contract, port and conformance checks, the reference room, the room runner, the room predicates, the room simulator, the long-horizon runner and
+  its metrics, the group benchmarks, EVL-I6 S6.5 (the coverage of a group benchmark: `RoomFacts`, `Coverage`, `validated(..., room)`) and its curated mutants `mu-5` and `mu-6`, the
+  suite thresholds `at_least`, `at_most`, `p95_at_most` and the hyphen in a capability name that only the room needed, the specs (facilitation-harness.md, the group part of
+  golden-scenarios.md, scenario-format.md and data-model.md), the environment variable of the facilitation harness, EVL-D24 to EVL-D28 (withdrawn: rows kept), FR-EVL-15 to FR-EVL-18, EVL-Q11
+  to EVL-Q13, T060 to T067 and the group convergence tasks. EVL-I6 returns to its statement of 2026-11-29 and nothing else is weakened; the registry of the context keeps EVL-I1 to
+  EVL-I6, EVL-P1 and EVL-P2. **Kept**: GS-RES-02 version 2 and the suite `mvp@3`, every non-group scenario, the capability benchmarks of recognition, synthesis and vision. The
+  reference to the former partner's teachers is removed: the reviewers are educators · done
+- **2026-12-03** · EVL-2026-12-03 GS-RES-02 version 2 and the convergence of the pins · convergence tasks T092, T093, T095 and T096 (constitution 1.2.0; no invariant
+  weakened, no owner decision) · **Amended**: the scenario GS-RES-02 asked for `Hint` as the first move after a crash and a reconnection, which TUT-P2 (d) and the aggregate's
+  rule 3 forbid (the welcome back comes first), so the real tutor failed it; it is version 2 (`ReEngage` first, then `Hint`), the suite is `mvp@3`, `mvp@2` is retired and kept as
+  frozen with version 1 beside it (EVL-I1; EVL-D29); GS-HINT-02 and TUT-I3 are settled as deferred (EVL-D29); the nine cells that stay pinned are routed to the contexts that
+  own what they lack (EVL-D30), and `010`'s vision partner (`tests/golden/vision_partner.py`) is ready to close two of them. **Measured**: the mutation figures of 2026-11-29 (97.3 % and 98.9 %) stand; the figures taken with the group modules (2026-12-02) are void since those modules are removed. Evaluation, its four test trees and `tests/golden` are in the gate's `strict` list; ruff and mypy have no finding there · built
 
-- **2026-12-02** · EVL-2026-12-02 the group facilitator's evidence · the owner's instruction of 2026-12-02 ("draft that analysis and implement ALL autonomously"), recorded in
-  `docs/group-facilitation-analysis.md` section 6 as the approval of `011-facilitation` and the amendments of its section 4 (constitution 1.2.0 restates VII: the benchmark
-  and the experiment still gate a real class, and a real class is the owner's) · this context: the group scenario family `GS-GRP-01` to `GS-GRP-16` (the owner's eight:
-  a quiet child, a dominating child, overlap, a teacher interrupt, a safety flag in a breakout, a consent revocation mid-class, a crash at minute 25, drift injection;
-  and eight more that the class's invariants need: a sibling and a guest on a shared tablet, an unattributed flag, a lost console acknowledgement, echo, no private record
-  to the room, a held-out word, audio only, a class limit) with the coverage of FAC-I1 to FAC-P4 and VOX-I4 to VOX-I6 (EVL-D24); the room simulator (EVL-D25); long-horizon
-  runs and metrics (EVL-D26); the EVL-I6 group benchmarks with the coverage of the dataset as a new strengthening, S6.5, and a new curated mutant (EVL-D27); synthetic only
-  and owner-only otherwise (EVL-D28); FR-EVL-15 to FR-EVL-18; the facilitation harness contract; SC-EVL-1 extended; questions EVL-Q11 to EVL-Q13; no invariant weakened ·
-  proposed (no code; tasks T060 to T068)
 
 - **2026-11-30** · EVL-2026-11-30 the echo after a reveal · request of the coordinating session (2026-11-30), on a finding of `001` part A's cross-check (600
   random lessons of the real domain, encoded by the real codec, read by this context's hard assertions: TUT-I1 to TUT-I10 and TUT-P1 hold on all of them except as
@@ -306,7 +262,7 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-
   `recording_port`), the session types and the scenario vocabularies are now exported by `evaluation.contracts`, documented in
   [contracts/tutoring-harness.md](./contracts/tutoring-harness.md), checked by a conformance suite (that fails for deliberately broken harnesses)
   and exemplified by the reference harness, which imports only the contracts (EVL-D22); the replay evidence of EVL-P2 and the execution tests
-  now take their harness from `ARKACADEMY_GOLDEN_HARNESS` (the evidence said they did and did not). (2) *The educators' review lacked what
+  now take their harness from `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` (the evidence said they did and did not). (2) *The educators' review lacked what
   `008` reads* (FR-EVL-5's sub-item per graded question; SC-OUT-3b, 3c and 7 name "`007` review" as their source): each review now marks the
   graded questions (sub-item 2a, `too_early`, `help_withheld`) and the critical finding; EVL-I5 gains S4 and two curated mutants, `ReviewSummary`
   and `review_summaries` are in the contracts ([contracts/review-results.md](./contracts/review-results.md)); EVL-D21, EVL-Q10. (3) *SC-EVL-1
@@ -334,7 +290,7 @@ Technical decisions EVL-D9, EVL-D10, EVL-D17, EVL-D18, EVL-D20, EVL-D22 and EVL-
   review; golden scenarios GS-EFL-01 to GS-EFL-04, GS-LEAK-05, GS-STOP-04, GS-SAFE-08, GS-SAFE-09, GS-LEARN-04,
   GS-ASR-04, GS-GROUND-01, GS-GROUND-02, GS-PRIV-01, GS-PRIV-02, GS-CONSENT-04, GS-VIS-01, GS-VIS-02; the rubric's
   criteria 3 and 5 amended · proposed (no code)
-- **2026-11-27** · EVL-2026-11-27 context created · owner request (2026-11-27): the "LLM Eval Framework for ArkAcademy AI
+- **2026-11-27** · EVL-2026-11-27 context created · owner request (2026-11-27): the "LLM Eval Framework for Socratic AI Tutor
   Tutor" (three layers; golden scenarios as hard behavioural invariants with unit, integration, property and mutation
   tests; LLM-as-judge; human educator review) · boundary, model, invariants EVL-I1 to EVL-I5, EVL-P1 and EVL-P2 with their
   proofs and evidence, decisions EVL-D1 to EVL-D10, the golden-scenario catalog and the rubric · proposed (no code)

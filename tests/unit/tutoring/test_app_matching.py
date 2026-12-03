@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.curriculum.contracts import ItemRef, Pronunciation, PublishedItem
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.tutoring.application.matching import (
+from socratic_ai_tutor.curriculum.contracts import ItemRef, Pronunciation, PublishedItem
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.tutoring.application.matching import (
     BAND_APPROVED,
     BAND_EXACT,
     BAND_TOLERANT,
@@ -19,7 +19,7 @@ from arkacademy.tutoring.application.matching import (
     NoMatch,
     match,
 )
-from arkacademy.tutoring.domain import Grade
+from socratic_ai_tutor.tutoring.domain import Grade
 
 BRAVE = ItemSpec(("brave", "braver", "bravest"), ("brave", "브레이브"))
 SURE, UNSURE = 0.9, 0.4
@@ -145,7 +145,7 @@ def test_an_item_spec_is_made_from_a_plan_word_and_from_a_published_item() -> No
     plain = ItemSpec.from_leak(leak)
     assert plain.forms == ("brave", "braver") and plain.approved == ("브레이브",) and (plain.tolerance, plain.wide_tolerance) == (0.8, 0.6)
     item = PublishedItem(ItemRef("w-brave", 1), leak, "brave means ...", ("e",), ("s",), ("h1", "h2", "h3"),
-                         Pronunciation(("brayv",), ("브레이브", "beureibeu"), 0.9, 0.7), None, {}, (5, 5), "ark-pilot-1")
+                         Pronunciation(("brayv",), ("브레이브", "beureibeu"), 0.9, 0.7), None, {}, (5, 5), "pilot-1")
     published = ItemSpec.from_published(item)
     assert published.forms == ("brave", "braver")
     assert published.approved == ("brayv", "브레이브", "beureibeu")

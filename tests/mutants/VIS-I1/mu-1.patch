@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/domain/observation.py
-+++ b/src/arkacademy/vision/domain/observation.py
+--- a/src/socratic_ai_tutor/vision/domain/observation.py
++++ b/src/socratic_ai_tutor/vision/domain/observation.py
 @@ -30,10 +30,12 @@
      POINTING_AT_SCREEN = "pointing_at_screen"
      OBJECT_SHOWN = "object_shown"  # with a label from the lesson's word list

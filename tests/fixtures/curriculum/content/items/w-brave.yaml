@@ -11,12 +11,12 @@ pronunciation:
   tolerance: 0.8
   wide_tolerance: 0.6
 age_band: [5, 5]
-level: ark-pilot-1
+level: pilot-1
 word_set: A
 source:
-  provider: ark
-  licence: ark-proprietary
-  external_id: ark-synthetic
+  provider: in-house
+  licence: in-house
+  external_id: synthetic
 explanation: "Brave is a word we learn today."
 examples:
   - "The brave bird crossed the river."

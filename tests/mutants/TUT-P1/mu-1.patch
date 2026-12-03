@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/application/runner.py
-+++ b/src/arkacademy/tutoring/application/runner.py
+--- a/src/socratic_ai_tutor/tutoring/application/runner.py
++++ b/src/socratic_ai_tutor/tutoring/application/runner.py
 @@ -575,6 +575,8 @@
              self._d.observer.fenced(None)
              return RunResult(FENCED)

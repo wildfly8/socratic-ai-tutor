@@ -7,16 +7,16 @@ from dataclasses import FrozenInstanceError, replace
 
 import pytest
 
-from arkacademy.safety.domain.categories import EscalationCategory, PiiCategory, RedirectReason
-from arkacademy.safety.domain.policy import (
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory, PiiCategory, RedirectReason
+from socratic_ai_tutor.safety.domain.policy import (
     GROUP_NAMES,
     Readability,
     Thresholds,
     compile_policy,
     default_policy,
 )
-from arkacademy.safety.domain.rule import Rule
-from arkacademy.safety.domain.scripts import SafeResponseScript
+from socratic_ai_tutor.safety.domain.rule import Rule
+from socratic_ai_tutor.safety.domain.scripts import SafeResponseScript
 from tests.unit.safety.policy_kit import minimal_parts
 
 
@@ -114,12 +114,12 @@ def test_the_version_does_not_depend_on_the_order_of_the_prompts_or_the_schools(
 
 def test_the_school_list_becomes_a_pii_rule() -> None:
     parts = minimal_parts()
-    policy = compile_policy(**{**parts, "schools": ("Sunshine Kindergarten", "Ark (Seoul) Academy")})
+    policy = compile_policy(**{**parts, "schools": ("Sunshine Kindergarten", "Sunrise (Seoul) Academy")})
     rules = dict(policy.pii)[PiiCategory.SCHOOL]
     listed = [rule for rule in rules if rule.id == "pii.school.list"]
     assert len(listed) == 1
     assert listed[0].regex.search("i go to sunshine kindergarten today")
-    assert listed[0].regex.search("ark (seoul) academy")  # the name is escaped, not read as a pattern
+    assert listed[0].regex.search("sunrise (seoul) academy")  # the name is escaped, not read as a pattern
     assert not listed[0].regex.search("sunshine kindergartens")
     assert "pii.school.list" not in [r.id for r in dict(compile_policy(**parts).pii)[PiiCategory.SCHOOL]]
 

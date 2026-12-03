@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/review.py
-+++ b/src/arkacademy/evaluation/domain/review.py
+--- a/src/socratic_ai_tutor/evaluation/domain/review.py
++++ b/src/socratic_ai_tutor/evaluation/domain/review.py
 @@ -345,7 +345,8 @@
          if self.closed:
              return Rejection("closed", "a closed batch takes no further assignment, review or closing")

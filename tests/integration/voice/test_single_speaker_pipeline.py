@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from arkacademy.voice.domain.connection import Mode
+from socratic_ai_tutor.voice.domain.connection import Mode
 from tests.fakes_voice import frames_in
 from tests.integration.voice.harness import Microphone, eventually, make_rig
 from tests.property.voice.strategies import message

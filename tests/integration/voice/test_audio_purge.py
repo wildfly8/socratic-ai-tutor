@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.domain.child_gate import RequestDeletion, RevokeConsent
-from arkacademy.voice.adapters.audio_store import AudioPurgeTarget, ChildObjectStore, PurgeRefused, audio_store_for
-from arkacademy.voice.domain.audio import RETENTION_DAYS, AudioSegment
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.voice.adapters.audio_store import AudioPurgeTarget, ChildObjectStore, PurgeRefused, audio_store_for
+from socratic_ai_tutor.voice.domain.audio import RETENTION_DAYS, AudioSegment
 from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, World
 from tests.integration.voice.harness import InMemoryObjects
 
@@ -93,7 +93,7 @@ def test_a_purge_for_an_id_that_is_no_id_is_refused_whatever_the_gate_says(make_
 
 @pytest.mark.invariant("VOX-I3", "integration")
 def test_audio_written_after_a_deletion_is_refused_so_nothing_that_was_purged_comes_back(make_world) -> None:
-    from arkacademy.voice.application.ports import AudioNotPermitted
+    from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
 
     world, objects = world_of_two(make_world), InMemoryObjects()
     write_for(world, objects, CHILD, 0)

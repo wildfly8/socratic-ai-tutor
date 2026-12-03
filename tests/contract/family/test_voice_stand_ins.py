@@ -15,12 +15,12 @@ from dataclasses import MISSING, fields
 
 import pytest
 
-from arkacademy.family.contracts import AudioGate, GateToken, ProcessorEntry, ProcessorPermit
-from arkacademy.voice.adapters.audio_store import audio_store_for
-from arkacademy.voice.application import ports as voice_ports
-from arkacademy.voice.application.ports import AudioNotPermitted
-from arkacademy.voice.domain.audio import AudioSegment
-from tests.fixtures.family.world import AZURE, CHILD, World
+from socratic_ai_tutor.family.contracts import AudioGate, GateToken, ProcessorEntry, ProcessorPermit
+from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
+from socratic_ai_tutor.voice.application import ports as voice_ports
+from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
+from socratic_ai_tutor.voice.domain.audio import AudioSegment
+from tests.fixtures.family.world import SPEECH, CHILD, World
 
 
 def test_voices_ports_are_the_family_types_and_no_longer_stand_ins() -> None:
@@ -41,9 +41,9 @@ def test_the_family_token_keeps_the_three_fields_voices_test_gate_builds_it_with
 
 def test_a_token_built_the_way_voices_fake_gate_builds_it_works_as_a_permit() -> None:
     token = GateToken(True, frozenset({"core"}), 1)  # voice's FakeGate: GateToken(consent, frozenset(scopes), epoch)
-    assert token.consent_granted and token.consent_epoch == 1 and token.permits(AZURE) is False  # nothing accepted yet
-    permit: ProcessorPermit = GateToken(True, frozenset({"core"}), 1, frozenset({AZURE.hash}))
-    assert permit.permits(AZURE) is True  # one argument, as voice's adapters call it
+    assert token.consent_granted and token.consent_epoch == 1 and token.permits(SPEECH) is False  # nothing accepted yet
+    permit: ProcessorPermit = GateToken(True, frozenset({"core"}), 1, frozenset({SPEECH.hash}))
+    assert permit.permits(SPEECH) is True  # one argument, as voice's adapters call it
 
 
 def test_the_family_gate_serves_voices_audio_store_unchanged() -> None:
@@ -65,7 +65,7 @@ def test_the_family_gate_serves_voices_audio_store_unchanged() -> None:
 
 
 def test_the_audio_store_stops_writing_when_the_guardian_takes_the_scope_away_or_revokes() -> None:
-    from arkacademy.family.domain.child_gate import RevokeConsent, UpdateConsent
+    from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
 
     world = World()
     world.granted_child(scopes=frozenset({"core", "audio"}))

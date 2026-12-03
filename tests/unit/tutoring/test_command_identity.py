@@ -7,9 +7,9 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,

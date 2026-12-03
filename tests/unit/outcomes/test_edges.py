@@ -10,21 +10,21 @@ from fractions import Fraction as F
 
 import pytest
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain import metrics as M
-from arkacademy.outcomes.domain import offer as O
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain import survey as S
-from arkacademy.outcomes.domain.canonical import canonical, to_jsonable
-from arkacademy.outcomes.domain.exposure import ExposureLedger, SessionFact
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import EndKind, EnrollmentRow, LessonRow, SnapshotTables, SurveyRow
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.outcomes.domain.words import WordRef
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain import metrics as M
+from socratic_ai_tutor.outcomes.domain import offer as O
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.canonical import canonical, to_jsonable
+from socratic_ai_tutor.outcomes.domain.exposure import ExposureLedger, SessionFact
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import EndKind, EnrollmentRow, LessonRow, SnapshotTables, SurveyRow
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.outcomes.domain.words import WordRef
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import answer_for, at, locked_state, owner, receptive_item, synthetic_content
 
 # --- the exposure index ------------------------------------------------------------------------------------------------------------

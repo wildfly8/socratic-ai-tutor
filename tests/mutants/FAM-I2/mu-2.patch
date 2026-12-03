@@ -1,5 +1,5 @@
---- a/src/arkacademy/family/domain/child_gate.py
-+++ b/src/arkacademy/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/child_gate.py
++++ b/src/socratic_ai_tutor/family/domain/child_gate.py
 @@ -489,7 +489,9 @@
  
  

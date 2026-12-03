@@ -6,12 +6,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.application.matching import AsrHypothesis
-from arkacademy.tutoring.application.runner import ChildUtterance, TurnRunner
-from arkacademy.tutoring.application.stored import StoredEvent
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.application.matching import AsrHypothesis
+from socratic_ai_tutor.tutoring.application.runner import ChildUtterance, TurnRunner
+from socratic_ai_tutor.tutoring.application.stored import StoredEvent
+from socratic_ai_tutor.tutoring.domain import (
     MoveCommitted,
     QuestionResolved,
     ResponseRecorded,
@@ -20,7 +20,7 @@ from arkacademy.tutoring.domain import (
     SessionResumed,
     SessionStarted,
 )
-from arkacademy.tutoring.testing.world import CHILD, SESSION, TutoringWorld
+from socratic_ai_tutor.tutoring.testing.world import CHILD, SESSION, TutoringWorld
 
 __all__ = ["CHILD", "SCOPE", "SESSION", "TutoringWorld", "events", "lesson", "names", "say"]
 

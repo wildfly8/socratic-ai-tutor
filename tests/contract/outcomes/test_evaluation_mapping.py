@@ -10,11 +10,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.evaluation.contracts import CapabilityRow, ReviewSummary, RunReport
-from arkacademy.outcomes.adapters import evaluation as mapping
-from arkacademy.outcomes.application.evidence_package import build_evidence_package, render
-from arkacademy.outcomes.application.ports import CapabilityEntry, CapabilityReport, ReleaseVerdict
-from arkacademy.outcomes.domain.rows import IncidentRow, ReviewRow
+from socratic_ai_tutor.evaluation.contracts import CapabilityRow, ReviewSummary, RunReport
+from socratic_ai_tutor.outcomes.adapters import evaluation as mapping
+from socratic_ai_tutor.outcomes.application.evidence_package import build_evidence_package, render
+from socratic_ai_tutor.outcomes.application.ports import CapabilityEntry, CapabilityReport, ReleaseVerdict
+from socratic_ai_tutor.outcomes.domain.rows import IncidentRow, ReviewRow
 from tests.property.outcomes.strategies import locked_state, synthetic_content
 
 ISSUED = datetime(2027, 1, 8, 3, 0, tzinfo=UTC)
@@ -101,7 +101,7 @@ def test_the_ports_adapters_read_what_the_evaluation_context_gives_when_asked_an
 
 def test_the_evidence_package_keeps_the_three_kinds_apart_when_they_come_from_the_evaluation_contexts_types() -> None:
     """The reliability part is the signed verdict and the capability part the technical track's rows; a run with no verdict is 'not provided'."""
-    from arkacademy.outcomes.domain import decision as D
+    from socratic_ai_tutor.outcomes.domain import decision as D
 
     protocol = locked_state(synthetic_content())
     decision = D.Decision(protocol.locked_hash, 1, "c" * 64, "d" * 64, 7, D.RuleOutcome(D.Result.GO, (), (), True), (), "owner-msg-9", ISSUED)

@@ -1,5 +1,5 @@
 ---
-description: "Task list template for a bounded context of ArkAcademy AI Tutor"
+description: "Task list template for a bounded context of Socratic AI Tutor"
 ---
 
 # Tasks: [CONTEXT NAME]

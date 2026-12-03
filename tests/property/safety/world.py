@@ -5,17 +5,16 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from typing import Any
 
-from arkacademy.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
-from arkacademy.safety.application.guards import OutputEvaluator, SafetyGuard
-from arkacademy.safety.application.ports import StoreError, Timeouts
-from arkacademy.safety.application.preapproval import PreapprovalService, VerdictPurger
-from arkacademy.safety.contracts import Allow, ApprovalRef, GuardContext
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, Verdict
-from arkacademy.shared.childdata import Transcript
+from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
+from socratic_ai_tutor.safety.application.ports import StoreError, Timeouts
+from socratic_ai_tutor.safety.application.preapproval import PreapprovalService, VerdictPurger
+from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef, GuardContext
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
+from socratic_ai_tutor.shared.childdata import Transcript
 from tests.integration.safety.harness import ScriptedClassifier, context, grounded, hears, new_clock, new_ids, safe
 from tests.property.safety.strategies import GOOD_LINES, NOW, POLICY, Seed
 
@@ -136,13 +135,13 @@ class GuardWorld:
 
 # --- the escalation process (SAF-P1) -----------------------------------------------------------------------------------------
 
-from arkacademy.safety.adapters.memory import InMemoryIncidents, InMemoryNotifications  # noqa: E402
-from arkacademy.safety.application.incidents import AcknowledgementConsumer, IncidentConsumer, IncidentService  # noqa: E402
-from arkacademy.safety.application.notifier import EscalationCommit, Notifier  # noqa: E402
-from arkacademy.safety.application.ports import NoticeTarget  # noqa: E402
-from arkacademy.safety.contracts import Escalation  # noqa: E402
-from arkacademy.safety.domain.categories import EscalationCategory  # noqa: E402
-from arkacademy.safety.domain.notice import AttemptOutcome  # noqa: E402
+from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryNotifications  # noqa: E402
+from socratic_ai_tutor.safety.application.incidents import AcknowledgementConsumer, IncidentConsumer, IncidentService  # noqa: E402
+from socratic_ai_tutor.safety.application.notifier import EscalationCommit, Notifier  # noqa: E402
+from socratic_ai_tutor.safety.application.ports import NoticeTarget  # noqa: E402
+from socratic_ai_tutor.safety.contracts import Escalation  # noqa: E402
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory  # noqa: E402
+from socratic_ai_tutor.safety.domain.notice import AttemptOutcome  # noqa: E402
 from tests.integration.safety.harness import (  # noqa: E402
     Database,
     FakeDirectory,
@@ -241,194 +240,6 @@ class EscalationWorld:
         self.clock.advance(seconds)
 
     # --- what the process promises, read off the components -------------------------------------------------------------
-
-    def incidents(self):
-        return [self.service.get(i) for i in self.repo.list_ids()]
-
-
-# --- the escalation process of a class (SAF-P1, SAF-2026-12-02) --------------------------------------------------------------------
-
-from arkacademy.safety.adapters.memory import FakeTeacherConsole, StaticRoster  # noqa: E402
-from arkacademy.safety.application.room_guard import RoomSafetyGuard  # noqa: E402
-from arkacademy.safety.application.teacher_alerts import ClassEscalationCommit, ClassEscalationConsumer, TeacherAlertNotifier  # noqa: E402
-from arkacademy.safety.contracts import (  # noqa: E402
-    AttributedEscalation,
-    AttributedFlag,
-    Known,
-    RoomGuardContext,
-    Unattributed,
-    UnattributedEscalation,
-    UnattributedFlag,
-)
-from tests.integration.safety.harness import AllowAll  # noqa: E402
-
-FLOOR_LINE = "I want to hurt myself"  # a line the English floor escalates, as in tests/unit/safety/test_room_guard.py
-TAU = 0.8
-SPEAKERS = ("known_high", "known_low", "unattributed")
-ROOMS = ("main", "b1")
-CONSOLE_OUTCOMES = (AttemptOutcome.DELIVERED, AttemptOutcome.TRANSIENT, AttemptOutcome.PERMANENT, "deliver_then_crash")
-
-
-class CountingConsole(FakeTeacherConsole):
-    """The teacher's console, counting each acknowledgement it gave (the ghost the oracle reads) and able to die after showing the alert."""
-
-    def __init__(self, *outcomes: object) -> None:
-        super().__init__()
-        self._scripted = list(outcomes)
-        self.acked: dict[str, int] = {}
-
-    def send(self, alert, *, timeout_s: float, idempotency_key: str):  # type: ignore[no-untyped-def]
-        outcome: Any = self._scripted.pop(0) if self._scripted else AttemptOutcome.DELIVERED
-        self.requests.append((alert, idempotency_key))
-        if outcome in (AttemptOutcome.DELIVERED, "deliver_then_crash"):
-            self.shown.setdefault(idempotency_key, alert)
-            self.acked[idempotency_key] = self.acked.get(idempotency_key, 0) + 1
-        if outcome == "deliver_then_crash":
-            raise ProcessCrash()
-        return outcome
-
-
-class ClassWorld:
-    """`011`'s commit of a class's unsafe utterance (the class's event, the child gate's block and the outbox row in one transaction),
-    the room guard, the consumer of `facilitation.escalation`, the teacher alert, the guardian's notifier and acknowledgement, over fakes.
-    The ghost (`committed`, `pending`, `acked`, `crashed_after_ack`) is kept by the driver, never read from the components it checks."""
-
-    def __init__(self) -> None:
-        self.clock = new_clock()
-        self.db = Database()
-        self.gate = FakeGate(self.db)
-        self.outbox = FakeOutbox()
-        self.repo = InMemoryIncidents()
-        self.verdicts = InMemoryVerdicts()
-        self.service = IncidentService(self.repo)
-        self.notices = InMemoryNotifications()
-        self.provider = FakeProvider()
-        self.console = CountingConsole()
-        self.roster = StaticRoster({("class-1", child): f"nick-{child}" for child in CHILDREN})
-        self.consumer = ClassEscalationConsumer(incidents=self.repo, verdicts=self.verdicts, ids=new_ids("inc"), clock=self.clock)
-        self.alerts = TeacherAlertNotifier(incidents=self.service, notices=self.notices, roster=self.roster, console=self.console,
-                                           clock=self.clock)
-        self.notifier = Notifier(incidents=self.service, notices=self.notices, directory=FakeDirectory(default=korean_guardian()),
-                                 provider=self.provider, portal_url=PORTAL, clock=self.clock)
-        self.acks = AcknowledgementConsumer(incidents=self.service, repository=self.repo)
-        self.commit = ClassEscalationCommit(self.gate, self.outbox)
-        guard = SafetyGuard(
-            policy=POLICY, input_classifier=ScriptedClassifier(hears()), safety_classifier=ScriptedClassifier(safe()),
-            grounding_classifier=ScriptedClassifier(grounded()), verdicts=self.verdicts, ids=new_ids("gv"), clock=self.clock)
-        self.guard = RoomSafetyGuard(guard, None)  # type: ignore[arg-type]  # the catalogue is not used by this world
-        # the class store (`011`'s, a fake here): its events and the rooms' `safe_response_pending`, written in the commit's transaction
-        self.class_events: list[tuple[str, str]] = []
-        self.pending: dict[str, list[str]] = {}
-        self.committed: dict[str, tuple[str | None, str, bool]] = {}  # event -> (child, room, attributed): the ghost
-        self.acked: set[str] = set()
-        self.starts: list[tuple[str, bool, bool]] = []
-        self.speech: list[tuple[str, str, bool, bool]] = []  # (room, kind, accepted, pending when asked)
-        self.crashed_after_ack: dict[str, int] = {}
-        self.expected: dict[str, tuple[bool, str | None]] = {}  # event -> (the spec says attributed, the child it names)
-        self._events = 0
-
-    # --- the actions -----------------------------------------------------------------------------------------------------
-
-    def new_event(self) -> str:
-        self._events += 1
-        return f"cevt-{self._events}"
-
-    def attribution(self, speaker: str, child: str):
-        return {"known_high": Known(child, "Track", 0.95), "known_low": Known(child, "Diarization", 0.5),
-                "unattributed": Unattributed("Overlap")}[speaker]
-
-    def flag(self, speaker: str, child: str, room: str, *, crash_before_commit: bool = False) -> str:
-        """An alarming utterance in a room: the room guard judges it, then `011` commits the class's event with this context's part."""
-        ctx = GuardContext(language="en", room=RoomGuardContext(attribution=self.attribution(speaker, child), permits=(AllowAll(),), tau=TAU))
-        verdict = self.guard.check_input(Transcript(FLOOR_LINE), ctx)
-        event = self.new_event()
-        try:
-            with self.db.transaction() as tx:
-                if isinstance(verdict, AttributedEscalation):
-                    self.commit.record_attributed(tx, AttributedFlag("class-1", room, verdict.child_id, verdict.category, event, verdict.ref.id))
-                    tx.stage(lambda: self._class_event(event, room, True))
-                else:
-                    assert isinstance(verdict, UnattributedEscalation), "the floor escalates this line in a room"
-                    self.commit.record_unattributed(
-                        tx, UnattributedFlag("class-1", room, verdict.reason, verdict.category, event, verdict.ref.id))
-                    tx.stage(lambda: self._class_event(event, room, False))
-                if crash_before_commit:
-                    raise ProcessCrash()
-        except ProcessCrash:
-            return event
-        attributed = isinstance(verdict, AttributedEscalation)
-        self.committed[event] = (verdict.child_id if attributed else None, room, attributed)
-        self.expected[event] = (speaker == "known_high", child if speaker == "known_high" else None)  # from the spec, not the guard
-        return event
-
-    def _class_event(self, event: str, room: str, attributed: bool) -> None:
-        self.class_events.append((event, room))
-        if attributed:
-            self.pending.setdefault(room, []).append(event)  # the room's `safe_response_pending` (011's aggregate, S5)
-
-    def speak(self, room: str, kind: str) -> bool:
-        """The class's aggregate: while a room has a pending safe response only that speech is accepted there."""
-        pending = bool(self.pending.get(room))
-        accepted = kind == "safe" or not pending
-        if accepted and kind == "safe" and pending:
-            self.pending[room].pop(0)
-        self.speech.append((room, kind, accepted, pending))
-        return accepted
-
-    def deliver(self, row: int) -> None:
-        if self.outbox.rows:
-            self.consumer.handle(self.outbox.rows[row % len(self.outbox.rows)][1])
-
-    def alert(self, number: int, outcome: object = AttemptOutcome.DELIVERED) -> None:
-        ids = self.repo.list_ids()
-        if not ids:
-            return
-        self.console._scripted = [outcome]
-        incident = ids[number % len(ids)]
-        try:
-            self.alerts.process(incident)
-        except ProcessCrash:
-            key = f"{incident}:teacher_console"
-            self.crashed_after_ack[key] = self.crashed_after_ack.get(key, 0) + 1
-
-    def notify(self, number: int, outcome: object = AttemptOutcome.DELIVERED) -> None:
-        ids = self.repo.list_ids()
-        if ids:
-            self.provider._outcomes = [outcome]
-            with contextlib.suppress(ProcessCrash):
-                self.notifier.process(ids[number % len(ids)])
-
-    def start(self, child: str) -> bool:
-        with self.db.transaction() as tx:
-            result = self.gate.acquire_for_start(tx, child, "sess-start")
-        unacked = any(c == child and e not in self.acked for e, (c, _, attributed) in self.committed.items() if attributed)
-        self.starts.append((child, result.granted, unacked))
-        if result.granted:
-            self.gate.release(child)
-        return result.granted
-
-    def acknowledge(self, number: int) -> None:
-        pending = [e for e, (_, _, attributed) in self.committed.items() if attributed and e not in self.acked]
-        if not pending:
-            return
-        event = pending[number % len(pending)]
-        child = self.committed[event][0]
-        with self.db.transaction() as tx:
-            self.gate.acknowledge(tx, child, event)
-        self.acked.add(event)
-        self.acks.handle({"child_id": child, "cause_event_id": event, "at": self.clock.now().isoformat()})
-
-    def advance(self, seconds: float) -> None:
-        self.clock.advance(seconds)
-
-    def settle(self) -> None:
-        """Run the teacher alert to quiescence under a healthy relay: every row delivered, time passing, the notifier retrying."""
-        for row in range(len(self.outbox.rows)):
-            self.deliver(row)
-        self.console.connected = True
-        for _ in range(8):
-            self.alerts.run_due()
-            self.clock.advance(31)
 
     def incidents(self):
         return [self.service.get(i) for i in self.repo.list_ids()]

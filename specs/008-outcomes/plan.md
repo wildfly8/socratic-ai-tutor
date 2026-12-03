@@ -1,6 +1,6 @@
 # Plan: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 (OUT-2026-12-02 b: the class pilot's records and rules built and measured; OUT-2026-12-02: the class pilot's planned work; before: OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (OUT-2026-12-03: the class pilot removed; before: OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
 
 ## Decisions in force
 
@@ -19,8 +19,8 @@ Domain decisions OUT-D1 to OUT-D8, OUT-D11 to OUT-D14, OUT-D16 to OUT-D23, OUT-D
 ## How the code realises the spec
 
 ```text
-src/arkacademy/outcomes/
-├── domain/        # pure: standard library and arkacademy.shared only
+src/socratic_ai_tutor/outcomes/
+├── domain/        # pure: standard library and socratic_ai_tutor.shared only
 │   ├── canonical.py   # canonical JSON and SHA-256 content hashes (A2)      owner.py     # OwnerWord, OwnerAction, reference_for (OUT-D24)
 │   ├── words.py       # WordRef, WordSets (T, U, set C)                      schedule.py  # the calendar in Korea, blackout days, windows
 │   ├── protocol.py    # PilotProtocol: Draft, Edit, Lock, Amend, Close (OUT-I1)   draft_protocol.py  # pilot-protocol.md as content, never lockable
@@ -75,16 +75,7 @@ the `research` scope; no real child data anywhere (synthetic learners, cohorts a
 | OUT-I3 | `enrollment.py`, `enrollment_state` constraints | cohorts with withdrawals (`test_assignment.py`) | `mu-1`…`mu-3` | concurrent enrollments never share a number, in memory and on PostgreSQL; the register is locked before a child, in every use case (`test_lock_protocol.py`) | — |
 | OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` | a lesson the ledger does not know still postpones the item, and one that only the ledger knows does too; an administration and a lesson start do not interleave; an administration locks the child exclusively | — |
 | OUT-I5 | `decision.py`, `decision_service.py`, `analysis/` | snapshots and later writes (`test_decision.py`) | `mu-1`…`mu-3` | the analysis twice, in and out of process; a pilot to a decision that recomputes | — |
-| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in); (OUT-2026-12-02, proposed) `held_out_for_class` and `011`'s class assembly, mutants `mu-4`…`mu-6` | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a lesson's start locks the child shared and the job exclusively | — |
-
-## Planned work: OUT-2026-12-02 (proposed, not built)
-
-Tasks T060 to T064; decisions OUT-D30 to OUT-D32 in spec.md; the design is [class-pilot-design.md](./class-pilot-design.md). Where it lands: `outcomes/domain/protocol.py` and `enrollment.py` (the class as a
-unit, `kind`), `outcomes/domain/held_out.py` and `application/held_out.py` (`held_out_for_class`), `outcomes/domain/exposure.py` (class `SessionFact`), `outcomes/domain/metrics.py` (the class-level
-metrics), `analysis/` (the cluster-aware model; a statistics dependency is adopted only after the licence check of the dependency rules and the pinning of OUT-I5). Nothing here enrolls a class, contacts a
-teacher or a family, or fixes a date. Constitution check: I (no real class, the consent and the processor disclosure are `004`'s and the owner's), II (this amendment's History and tasks in the same
-commit), III (OUT-P1 extended with its proof and evidence plan), VI (the class pilot is layer 3 for the class mode; layers 1 and 2 are `007`'s), VII (the benchmark and the experiment gate a real class), X
-(thresholds are proposals until locked).
+| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open lessons, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a lesson's start locks the child shared and the job exclusively | — |
 
 ## Constitution check
 
@@ -95,19 +86,11 @@ commit), III (OUT-P1 extended with its proof and evidence plan), VI (the class p
 - [x] Paused lessons are handled at window boundaries (V)
 - [x] Layer 3 here, with layers 1–2 as inputs (VI)
 - [x] The vision gate is defined, not built, and needs a capability benchmark first (VII); metrics from event logs and billing exports only (VIII); one analysis package (IX)
-- [x] Willingness to pay measured by behaviour, existing revenue not counted, three kinds of evidence labelled (X)
+- [x] Willingness to pay measured by behaviour, other revenue not counted, three kinds of evidence labelled (X)
 
 ## As built and measurements (newest first)
 
-- **2026-12-02** (OUT-2026-12-02 b), the class pilot's records and rules. *Code added*: `domain/class_protocol.py`, `draft_class_protocol.py`, `class_register.py`, `class_held_out.py`, `class_exposure.py`, `class_metrics.py`; `application/class_pilot_service.py`,
-  `class_exposure.py`, `HeldOutService.held_out_for_class(_in)` and `joiner_admitted_in`, the ports `ClassSessions` and `ClassSummaries`; `adapters/facilitation.py` (`011`'s class stream through its codec), `InMemoryHeldOut.held_out_for_class`, the codec's class
-  entries, `OwnerAction.LOCK_CLASS_PROTOCOL` and `ENROLL_CLASS`, `analysis/` `two_stage_bootstrap_means`, `class_estimate` and `run_class`. No migration: the class streams are `protocol:class:<id>` and `protocol:class-register:<id>` (scope `cohort`, no child data).
-  *Tests added*: class unit tests (49), property tests for OUT-I1, OUT-I3 and OUT-P1 with the class as the unit (11), integration tests in memory and on PostgreSQL (13: the services, enrollment races, `held_out_for_class`, the class assembler and a late joiner, the
-  exposure consumer, the lock order, the golden check against `003`'s seed plans), contract tests (11: the class query, the class assembler, the class ports, `011`'s events), analysis tests (3). *Curated mutants*: `OUT-P1/mu-4` (first roster child only), `mu-5` (late joiner
-  unchecked), `mu-6` (cached) written and killed (`mu-5` survived until the reference assembler called `joiner_admitted_in`, the rule's one entry point, instead of its own copy of the check; the earlier 17 are unchanged). *Mutation testing*
-  (`tools/run_mutmut.py outcomes --max-children 2`, 6,132 mutants): **domain 4,046 of 4,142 detected, 97.7 %**, **application 1,944 of 1,990 detected, 97.7 %** (targets 90 % and 80 %). The survivors that belong to the new code are mostly the wording of the
-  `Rejection` details and of `require_id` messages (the code of each is tested, the text is for people), the equivalent `cast(None, ...)` and `Fraction` sum start, and the draft's values; a few of the others were killed after the run (the register's times and versions, the median's rank, the item references' versions, the id messages)
-  and were not measured again. `analysis/` is measured by its tests. Measured on a shared machine, the property tests at the default profile, the mutation run at the `mutants` profile. *Open*: tasks.md T064, T065.
+- **2026-12-03** (OUT-2026-12-03), the class pilot removed. *Removed*: `domain/class_protocol.py`, `draft_class_protocol.py`, `class_register.py`, `class_held_out.py`, `class_exposure.py`, `class_metrics.py`; `application/class_pilot_service.py`, `class_exposure.py`, `HeldOutService.held_out_for_class(_in)` and `joiner_admitted_in`, the ports `ClassSessions` and `ClassSummaries`; `adapters/facilitation.py`, `InMemoryHeldOut.held_out_for_class`, the codec's class entries, `OwnerAction.LOCK_CLASS_PROTOCOL` and `ENROLL_CLASS`, `analysis/` `two_stage_bootstrap_means`, `class_estimate` and `run_class`; the class tests and the curated mutants `OUT-P1/mu-4` to `mu-6` (the curated mutants of the context are 17 again). The mutation figures taken with the class modules (97.7 % on both layers) are void and are to be measured again over what remains. `PgHeldOut` keeps only the child's own query.
 - **2026-11-29** (OUT-2026-11-29 b), the build continued, completed and measured. *Code added to what the first build (next entry) had:* the stream scans that read a session
   only for the child it names (`sessions_of`) and the refusal of a session id with a colon; the pinned version's entries of `003` in `build_items` (OUT-D29); the lock's completeness
   (`RULE_ENDPOINTS`, `eligibility_invalid`, `assessment_invalid`, `price_invalid`, `rule_invalid`, `teaching_window_length`: OUT-D28); `EndKind.of_lifecycle`; the lifecycle decoder
@@ -119,7 +102,7 @@ commit), III (OUT-P1 extended with its proof and evidence plan), VI (the class p
   `tests/{unit,property,integration,contract}/outcomes` (366 unit, 41 property, 121 integration, 99 contract; 453 before), 164 of them marked as evidence
   (OUT-I1 22, OUT-I2 30, OUT-I3 25, OUT-I4 23, OUT-I5 32, OUT-P1 32); the property tests pass at the CI profile (500 examples); 30 of the integration tests run against
   a real PostgreSQL 16 server (the migration, the stores, the races of an enrollment and an administration against a lesson start and the window job); the lifecycle fixtures are 30
-  (12 written from `001`'s document, 6 recorded with `001`'s real encoder and 12 derived from them); branch coverage of `src/arkacademy/outcomes` and `analysis/` by the tests that
+  (12 written from `001`'s document, 6 recorded with `001`'s real encoder and 12 derived from them); branch coverage of `src/socratic_ai_tutor/outcomes` and `analysis/` by the tests that
   are not property tests: 3,049 statements and 836 branches, every one covered (100 %), 586 tests in 35 seconds. *Curated mutants* (`tools/run_mutants.py --only <ID>` for each of the six invariants): all 17 are KILLED by their own invariant's tests (`OUT-P1/mu-3` was written again after the
   window job was simplified). *Mutation testing* (`tools/run_mutmut.py outcomes --max-children 2`, 5,103 mutants): **domain 3,332 of 3,336 mutants detected, 99.9 %**, **application 1,735 of 1,767 detected, 98.2 %** (targets 90 % and 80 %);
   the 36 survivors (4 in the domain, 32 in the application) are all equivalent mutants, each with its reason: 20 replace the type that `typing.cast` is given, which it ignores at run time; 6 pass no protocol to `decide` for `Withdraw` and `Complete`, which never read it (a family can always leave, and a delayed test that has ended always completes); 2 are `optional=None` for `optional=False` in `_ref_ids` (both false); 2 are the encoding of the files that `decision_service._code_digest` reads, `None` (UTF-8 on this machine) and `"UTF-8"` (an alias); `exposure = ""` where only the delayed test reads the exposure; `completed = None` where `if completed` reads it; in the domain, `ensure_ascii=None` and `allow_nan=None` for the `False` of the canonical text (both false), `"UTF-8"` for `"utf-8"`, and the explicit `False` of an `Amendment`'s flag, which is the field's default. Every other survivor of the runs before was killed by a test or by removing the code it mutated (a
@@ -128,7 +111,7 @@ commit), III (OUT-P1 extended with its proof and evidence plan), VI (the class p
   completeness, the step of `001`'s plan, the missing manifest entry of the deletion, the two sets that `003` does not publish, the pause that no context specifies). *Not built*: as
   in spec.md section 3 and tasks.md (the `web/` screens, `HeldOutPort` over PostgreSQL for `001`, the real `LessonIndex`, `LessonControl`, `ExpressiveMatcher`, `ChildGateReader`,
   `ExternalFacts` and `CostExports`, the container image and the Parquet export, the mixed model, the blind-review workflow, the scheduler, the owner's console, the pause, T039, T090,
-  T091). `analysis/` is measured by its tests and its coverage, not by `mutmut`, which `tools/run_mutmut.py` runs on `src/arkacademy/<context>` only. Measured on a shared machine; the property tests ran at the CI profile and the mutation runs use the `mutants`
+  T091). `analysis/` is measured by its tests and its coverage, not by `mutmut`, which `tools/run_mutmut.py` runs on `src/socratic_ai_tutor/<context>` only. Measured on a shared machine; the property tests ran at the CI profile and the mutation runs use the `mutants`
   profile (200 examples, derandomized). To repeat: `HYPOTHESIS_PROFILE=ci PYTHONPATH=src .venv/bin/python -m pytest -q tests/{unit,property,integration,contract}/outcomes`,
   `python3 tools/run_mutants.py --python .venv/bin/python --only OUT-I1` (and `OUT-I2` to `OUT-I5`, `OUT-P1`), `python3 tools/run_mutmut.py outcomes --python .venv/bin/python --max-children 2 --show`.
 - **2026-11-29** (OUT-2026-11-29), the first build, test first: the domain (`canonical`, `owner`, `words`, `schedule`, `protocol`, `draft_protocol`, `enrollment`, `assessment`,

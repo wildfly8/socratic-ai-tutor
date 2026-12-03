@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from arkacademy.family.application.audit import (
+from socratic_ai_tutor.family.application.audit import (
     ChildWrite,
     GateCommit,
     RegistryFinding,
@@ -12,13 +12,12 @@ from arkacademy.family.application.audit import (
     audit_cutoff,
     audit_registry,
 )
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.application.safety_ack import Acknowledged
-from arkacademy.family.contracts import TOPIC_SAFETY_ACK, Entitlement, RegistryRow, SafetyAcknowledgement
-from arkacademy.family.domain.child_gate import AcquireLease, RequestDeletion, SetSafetyBlock
-from arkacademy.shared.scope import GuardianScope
-from arkacademy.family.domain.child_gate import ChildGate, Consent
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, VISION, World
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.application.safety_ack import Acknowledged
+from socratic_ai_tutor.family.contracts import TOPIC_SAFETY_ACK, Entitlement, RegistryRow, SafetyAcknowledgement
+from socratic_ai_tutor.family.domain.child_gate import AcquireLease, ChildGate, Consent, RequestDeletion, SetSafetyBlock
+from socratic_ai_tutor.shared.scope import GuardianScope
+from tests.fixtures.family.world import CHILD, CLAUDE, SPEECH, SPEECH_MOVED, VISION, World
 
 OWN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
 
@@ -137,7 +136,7 @@ def test_the_closing_of_an_open_lesson_and_the_purge_are_exempt_and_each_child_i
 
 
 CORE = frozenset({"core"})
-ROWS = (RegistryRow(AZURE, CORE), RegistryRow(CLAUDE, CORE), RegistryRow(VISION, frozenset({"vision"})))
+ROWS = (RegistryRow(SPEECH, CORE), RegistryRow(CLAUDE, CORE), RegistryRow(VISION, frozenset({"vision"})))
 
 
 def consented(child: str, disclosure: set, scopes=CORE) -> ChildGate:
@@ -145,104 +144,58 @@ def consented(child: str, disclosure: set, scopes=CORE) -> ChildGate:
 
 
 def test_a_registry_whose_disclosures_cover_it_has_no_findings() -> None:
-    gates = [consented("child-synthetic-1", {AZURE.hash, CLAUDE.hash}),
-             consented("child-synthetic-2", {AZURE.hash, CLAUDE.hash, VISION.hash}, {"core", "vision"})]
+    gates = [consented("child-synthetic-1", {SPEECH.hash, CLAUDE.hash}),
+             consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash, VISION.hash}, {"core", "vision"})]
     assert audit_registry(ROWS, gates) == ()
 
 
 def test_a_vendor_that_moved_leaves_the_guardians_uncovered_until_they_re_consent() -> None:
-    rows = (RegistryRow(AZURE, CORE, active=False), RegistryRow(CLAUDE, CORE), RegistryRow(AZURE_MOVED, CORE))
-    gates = [consented("child-synthetic-2", {AZURE.hash, CLAUDE.hash}), consented("child-synthetic-1", {AZURE_MOVED.hash, CLAUDE.hash})]
-    assert audit_registry(rows, gates) == (RegistryFinding("uncovered", "child-synthetic-2", AZURE_MOVED.hash),)
+    rows = (RegistryRow(SPEECH, CORE, active=False), RegistryRow(CLAUDE, CORE), RegistryRow(SPEECH_MOVED, CORE))
+    gates = [consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash}), consented("child-synthetic-1", {SPEECH_MOVED.hash, CLAUDE.hash})]
+    assert audit_registry(rows, gates) == (RegistryFinding("uncovered", "child-synthetic-2", SPEECH_MOVED.hash),)
 
 
 def test_a_disclosure_that_names_an_entry_the_registry_does_not_have_is_found() -> None:
-    gates = [consented("child-synthetic-1", {AZURE.hash, CLAUDE.hash, "0" * 64})]
+    gates = [consented("child-synthetic-1", {SPEECH.hash, CLAUDE.hash, "0" * 64})]
     assert audit_registry(ROWS, gates) == (RegistryFinding("unknown-entry", "child-synthetic-1", "0" * 64),)
 
 
 def test_a_registry_in_which_two_contents_share_a_hash_is_found() -> None:
     from dataclasses import replace
 
-    rows = (RegistryRow(AZURE, CORE), RegistryRow(replace(AZURE, region="japaneast"), CORE))
+    rows = (RegistryRow(SPEECH, CORE), RegistryRow(replace(SPEECH, region="region-b"), CORE))
     assert audit_registry(rows, []) == ()  # the real identity tells them apart
-    import arkacademy.family.application.audit as audit_module
+    import socratic_ai_tutor.family.application.audit as audit_module
 
     original = audit_module.entry_hash
     audit_module.entry_hash = lambda entry: entry.processor  # an identity that ignores the region (what FAM-P2/mu-1 breaks)
     try:
-        assert audit_registry(rows, []) == (RegistryFinding("hash-collision", "Azure AI Speech"),)
+        assert audit_registry(rows, []) == (RegistryFinding("hash-collision", "Speech platform (open)"),)
     finally:
         audit_module.entry_hash = original
 
 
 def test_only_consented_children_are_audited_and_a_scope_nobody_has_asks_for_nothing() -> None:
     revoked = ChildGate("child-synthetic-1", Consent.REVOKED, CORE, None, frozenset(), 2)
-    audio_only = consented("child-synthetic-2", {AZURE.hash, CLAUDE.hash}, {"core", "audio"})  # no entry needs `audio`
+    audio_only = consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash}, {"core", "audio"})  # no entry needs `audio`
     assert audit_registry(ROWS, [revoked, audio_only]) == ()
     assert audit_registry([], [consented("child-synthetic-3", set())]) == ()
 
 
 def test_a_child_without_consent_does_not_hide_the_findings_of_the_children_after_it_or_before_it() -> None:
     revoked = ChildGate("child-synthetic-1", Consent.REVOKED, CORE, None, frozenset(), 2)
-    behind = consented("child-synthetic-2", {AZURE.hash, CLAUDE.hash, "0" * 64})  # an entry the registry lacks
-    uncovered = consented("child-synthetic-3", {AZURE.hash})  # leaves `CLAUDE` out
+    behind = consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash, "0" * 64})  # an entry the registry lacks
+    uncovered = consented("child-synthetic-3", {SPEECH.hash})  # leaves `CLAUDE` out
     assert audit_registry(ROWS, [revoked, behind, uncovered]) == (
         RegistryFinding("unknown-entry", "child-synthetic-2", "0" * 64),
         RegistryFinding("uncovered", "child-synthetic-3", CLAUDE.hash))
 
 
 def test_the_findings_of_every_kind_and_every_child_are_all_reported_in_child_order() -> None:
-    first = consented("child-synthetic-1", {AZURE.hash, "1" * 64})
+    first = consented("child-synthetic-1", {SPEECH.hash, "1" * 64})
     second = consented("child-synthetic-2", {CLAUDE.hash, "2" * 64})
     assert audit_registry(ROWS, [second, first]) == (
         RegistryFinding("unknown-entry", "child-synthetic-1", "1" * 64),
         RegistryFinding("uncovered", "child-synthetic-1", CLAUDE.hash),
         RegistryFinding("unknown-entry", "child-synthetic-2", "2" * 64),
-        RegistryFinding("uncovered", "child-synthetic-2", AZURE.hash))
-
-
-# --- the audits of the class extension (FAM-2026-12-02: SC-FAM-4, SC-FAM-5; T108) ----------------------------------------------------
-
-
-def test_the_class_store_audit_flags_a_row_naming_a_child_after_group_session_was_removed_and_spares_the_removal() -> None:
-    from arkacademy.family.application.audit import ClassRow, audit_class_cutoff, class_writes
-
-    history = [GateCommit("child-a", 0, "granted", 1, frozenset({"core", "group_session"})),
-               GateCommit("child-b", 0, "granted", 1, frozenset({"core", "group_session"})),
-               GateCommit("child-a", 10, "granted", 2, frozenset({"core"}))]  # child-a's guardian turned the class off
-    rows = [ClassRow(("child-a", "child-b"), 5, (1, 1)),  # before the removal: fine
-            ClassRow(("child-a",), 11, (1,), removal=True),  # the removal itself: exempt
-            ClassRow(("child-b",), 12, (1,)),  # the class goes on for the other child
-            ClassRow(("child-a", "child-b"), 13, (1, 1))]  # a row that still names child-a after the removal
-    assert audit_class_cutoff(history, rows) == (Violation("child-a", 13, "scope-missing"),)
-    assert [(w.child_id, w.scope, w.exempt) for w in class_writes(rows[:2])] == [
-        ("child-a", "group_session", False), ("child-b", "group_session", False), ("child-a", "group_session", True)]
-
-
-def test_the_class_store_audit_judges_the_epoch_a_child_joined_under_and_a_revocation_and_a_deletion() -> None:
-    from arkacademy.family.application.audit import ClassRow, audit_class_cutoff
-
-    history = [GateCommit("child-a", 0, "granted", 2, frozenset({"core", "group_session"})),
-               GateCommit("child-b", 0, "granted", 1, frozenset({"core", "group_session"})),
-               GateCommit("child-b", 5, "revoked", 2, frozenset()),
-               GateCommit("child-c", 0, "granted", 1, frozenset({"core", "group_session"})),
-               GateCommit("child-c", 6, "deleted", 2, frozenset())]
-    rows = [ClassRow(("child-a",), 3, (1,)),  # joined under another epoch than the gate's: a stale token
-            ClassRow(("child-b",), 7, (1,)),
-            ClassRow(("child-c",), 8, (1,)),
-            ClassRow(("child-a",), 9, (2,))]
-    assert audit_class_cutoff(history, rows) == (Violation("child-a", 3, "epoch-changed"), Violation("child-b", 7, "no-consent"),
-                                                 Violation("child-c", 8, "no-consent"))
-
-
-def test_an_active_class_entry_that_the_owner_has_not_published_is_a_finding() -> None:
-    from arkacademy.family.application.audit import audit_class_entries
-    from arkacademy.family.contracts import ProcessorEntry
-
-    conference = ProcessorEntry("Conference platform", "Synthetic Ltd", "kr", ("room.synthetic.example",), "carrying a class", ("class audio",))
-    rows = [RegistryRow(conference, frozenset({"group_session"})), *ROWS]
-    assert audit_class_entries(rows) == (RegistryFinding("class-entry-unpublished", conference.hash),)
-    assert audit_class_entries(rows, {conference.hash}) == ()  # the owner published it
-    assert audit_class_entries([RegistryRow(conference, frozenset({"group_session"}), active=False)]) == ()  # retired
-    assert audit_class_entries(list(ROWS)) == ()  # a lesson's entries are not class entries
+        RegistryFinding("uncovered", "child-synthetic-2", SPEECH.hash))

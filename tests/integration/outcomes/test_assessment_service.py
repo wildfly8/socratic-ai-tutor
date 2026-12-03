@@ -9,14 +9,14 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.curriculum.contracts import UnknownItem
-from arkacademy.outcomes.application.assessment_service import RECEPTIVE_PROMPT, build_items
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.exposure import SessionFact
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.curriculum.contracts import UnknownItem
+from socratic_ai_tutor.outcomes.application.assessment_service import RECEPTIVE_PROMPT, build_items
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import Lesson, lexeme_of, published_item
 from tests.integration.outcomes.harness import DELAYED_DAY, PRE_DAY, World, child, delayed_ready, ready, run, sit
 from tests.property.outcomes import oracles

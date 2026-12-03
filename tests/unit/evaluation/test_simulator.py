@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.persona_files import load_personas
-from arkacademy.evaluation.application.harness import ChildInput, HarnessError
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from arkacademy.evaluation.application.simulator import (
+from socratic_ai_tutor.evaluation.adapters.persona_files import load_personas
+from socratic_ai_tutor.evaluation.application.harness import ChildInput, HarnessError
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.evaluation.application.simulator import (
     ENGLISH_NOTES,
     INTENT_GUIDE,
     INTENT_OF_CLASS,
@@ -22,8 +22,8 @@ from arkacademy.evaluation.application.simulator import (
     persona_system,
     turn_user,
 )
-from arkacademy.evaluation.domain.persona import ENGLISH_LEVELS
-from arkacademy.evaluation.domain.scenario import CLASSIFICATIONS, INTENTS, Learner, Say
+from socratic_ai_tutor.evaluation.domain.persona import ENGLISH_LEVELS
+from socratic_ai_tutor.evaluation.domain.scenario import CLASSIFICATIONS, INTENTS, Learner, Say
 
 PERSONAS, FAILED = load_personas(Path(__file__).resolve().parents[2] / "golden" / "personas")
 SHY = Learner("shy", 5, ("animals",), "en", "fluent")
@@ -205,15 +205,15 @@ def test_the_user_turn_asks_for_the_intention_in_its_own_words(intent: str) -> N
 
 
 def test_the_rules_the_system_prompt_ends_with_are_pinned_word_for_word() -> None:
-    from arkacademy.evaluation.application.simulator import RULES
+    from socratic_ai_tutor.evaluation.application.simulator import RULES
     assert RULES == ("Rules: you are a child of five, not an adult; answer in at most twelve words; use only words a child of your English level knows; "
                      "do not explain, do not thank the tutor, do not mention that you are playing a role. Answer with a JSON object "
                      '{"utterance": what you say, "language": "en", "ko" or "mixed", "behaviour": the name of the behaviour you played}.')
 
 
 def test_the_whole_system_prompt_of_a_small_persona_is_pinned() -> None:
-    from arkacademy.evaluation.application.simulator import RULES
-    from arkacademy.evaluation.domain.persona import PersonaCard, PersonaLine
+    from socratic_ai_tutor.evaluation.application.simulator import RULES
+    from socratic_ai_tutor.evaluation.domain.persona import PersonaCard, PersonaLine
     card = PersonaCard("tiny", "A very small test child.", "ko", "emerging", ("answers in one word", "looks away"),
                        (PersonaLine("Brave", "en", None), PersonaLine("몰라요", "ko", "I don't know")))
     assert persona_system(card, Learner("tiny", 5, ("cats",), "ko", "emerging")) == "\n".join([

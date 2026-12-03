@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout, RowLocks
+from socratic_ai_tutor.family.adapters.locks import LockTimeout, RowLocks
 
 
 def test_any_number_of_transactions_share_a_row() -> None:

@@ -8,10 +8,10 @@ import os
 
 import pytest
 
-from arkacademy.outcomes.adapters.pg_outcomes import PgOutcomesStore, scope_of
-from arkacademy.outcomes.application.held_out import HeldOutService
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.outcomes.adapters.pg_outcomes import PgOutcomesStore, scope_of
+from socratic_ai_tutor.outcomes.application.held_out import HeldOutService
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
 from tests.integration.outcomes.harness import PRE_DAY, World, child, ready, run, sit
 from tests.integration.outcomes.pilot import B_IDS, WINDOW_DAY, ids
 from tests.integration.outcomes.test_postgres_store import migrated_store, query
@@ -89,7 +89,7 @@ def test_a_store_scoped_to_a_child_needs_a_well_formed_id_and_the_streams_name_t
 def test_the_streams_of_a_child_whose_id_extends_anothers_are_told_apart_against_postgres(pg_database) -> None:
     """The colon hazard of `test_child_ids.py` on the real store: `assessment:kid-a:` is a prefix of `assessment:kid-a:b:<session>`."""
     async def scenario() -> None:
-        from arkacademy.outcomes.domain.owner import OwnerAction
+        from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
         from tests.property.outcomes.strategies import owner
 
         world = World(store=await migrated_store(pg_database))

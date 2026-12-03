@@ -21,10 +21,10 @@ NAMES = ("change-gate", "nightly", "release")
 ALLOWED_ACTIONS = {"actions/checkout", "actions/setup-python", "actions/setup-node"}
 FORBIDDEN = re.compile(r"deploy|docker\s+(?:push|login)|kubectl|terraform|gcloud|\baws\b|helm\s|ssh\s|scp\s|curl[^\n]*\|\s*(?:ba)?sh", re.IGNORECASE)
 
-_spec = importlib.util.spec_from_file_location("arkacademy_gate_for_workflows", ROOT / "tools" / "gate.py")
+_spec = importlib.util.spec_from_file_location("socratic_ai_tutor_gate_for_workflows", ROOT / "tools" / "gate.py")
 assert _spec is not None and _spec.loader is not None
 gate: Any = importlib.util.module_from_spec(_spec)
-sys.modules["arkacademy_gate_for_workflows"] = gate
+sys.modules["socratic_ai_tutor_gate_for_workflows"] = gate
 _spec.loader.exec_module(gate)
 
 
@@ -132,7 +132,7 @@ def test_the_nightly_runs_the_deep_gate_on_every_context_and_mutation_on_each_co
     matrix = workflow["jobs"]["mutation"]["strategy"]["matrix"]["context"]
     assert set(matrix) == set(gate.CONTEXTS) | {"shared"} and len(matrix) == len(set(matrix))
     assert workflow["jobs"]["mutation"]["strategy"]["fail-fast"] is False
-    built = {p.parent.name for p in (ROOT / "src" / "arkacademy").glob("*/domain")}
+    built = {p.parent.name for p in (ROOT / "src" / "socratic_ai_tutor").glob("*/domain")}
     assert built <= set(matrix), "a context with a domain package is not in the nightly mutation run"
     run = [str(step.get("run", "")) for step in workflow["jobs"]["mutation"]["steps"] if "run_mutmut" in str(step.get("run", ""))]
     assert run and '"$CONTEXT"' in run[0] and "--ephemeral" in run[0]
@@ -156,3 +156,13 @@ def test_only_the_repositorys_owner_can_run_the_release_check_with_an_unsigned_v
     assert guard["if"] == "${{ inputs.accept_unsigned && github.actor != github.repository_owner }}"
     assert "exit 1" in guard["run"] and "uses" not in guard  # it fails the run: a skipped job could be mistaken for a pass
     assert "echo" in guard["run"] and "${{" not in guard["run"]
+
+
+@pytest.mark.parametrize(("name", "job"), [("change-gate", "gate"), ("nightly", "deep")])
+def test_the_gate_jobs_install_chromium_for_the_browser_tests_and_play_the_golden_scenarios_on_the_real_adapters(name: str, job: str) -> None:
+    """009 T091 and 007 T091: without Chromium about 140 browser tests skip; without the two variables the golden runner plays the reference only."""
+    spec = load(name)["jobs"][job]
+    assert spec["env"] == dict(gate.GOLDEN_ENV)
+    commands = [str(step.get("run", "")) for step in spec["steps"]]
+    chromium = next(i for i, c in enumerate(commands) if "playwright install" in c and "chromium" in c)
+    assert next(i for i, c in enumerate(commands) if "npm ci --prefix web" in c) < chromium < next(i for i, c in enumerate(commands) if "tools/gate.py" in c)

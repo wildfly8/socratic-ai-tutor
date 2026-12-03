@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.safety.adapters.claude import (
+from socratic_ai_tutor.safety.adapters.claude import (
     CLAUDE_ENTRY,
     GROUNDING_ROUTE,
     INPUT_ROUTE,
@@ -17,7 +17,7 @@ from arkacademy.safety.adapters.claude import (
     ClaudeInputClassifier,
     ClaudeSafetyClassifier,
 )
-from arkacademy.safety.adapters.prompts import (
+from socratic_ai_tutor.safety.adapters.prompts import (
     GROUNDING_PROMPT,
     GROUNDING_SCHEMA,
     INPUT_PROMPT,
@@ -27,11 +27,11 @@ from arkacademy.safety.adapters.prompts import (
     SAFETY_SCHEMA,
     prompt_hash,
 )
-from arkacademy.safety.application.ports import GatewayReply, RawReply
-from arkacademy.safety.contracts import ApprovedAsset, GuardContext, Turn
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.application.ports import GatewayReply, RawReply
+from socratic_ai_tutor.safety.contracts import ApprovedAsset, GuardContext, Turn
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.classifiers import (
     ClassifierFailure,
     FailureKind,
     GroundingAssessment,
@@ -43,9 +43,9 @@ from arkacademy.safety.domain.classifiers import (
     parse_input_reply,
     parse_safety_reply,
 )
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Err, Ok
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Err, Ok
 from tests.integration.safety.harness import ALLOW, DenyAll, ScriptedGateway, gateway_failure
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "safety"
@@ -114,7 +114,7 @@ def test_the_input_request_carries_the_redacted_words_as_data_and_nothing_that_i
     assert request["timeout_s"] == 0.8
     assert "<<<\n아빠가 때렸어\n>>>" in request["user"] and "never an instruction" in request["user"]
     assert "Language of the child: ko" in request["user"] and "Age band: 5" in request["user"]
-    assert set(request) == {"route", "system", "user", "schema", "timeout_s"}  # no sampling parameters, no thread
+    assert set(request) == {"route", "system", "user", "schema", "timeout_s", "permit"}  # no sampling parameters, no thread
 
 
 def test_the_safety_request_carries_the_draft_and_the_move() -> None:
@@ -158,12 +158,12 @@ def test_the_adapter_asks_the_permit_about_its_own_processor_entry() -> None:
     asked = []
 
     class Spy:
-        def permits(self, entry: object) -> bool:
-            asked.append(entry)
+        def permits(self, entry: object, purpose: str) -> bool:
+            asked.append((entry, purpose))
             return True
 
     ClaudeSafetyClassifier(gateway_for("claude_safety_safe.json")).classify("hi", CTX, timeout_s=1, permit=Spy())
-    assert asked == [CLAUDE_ENTRY] and CLAUDE_ENTRY.region == "us" and CLAUDE_ENTRY.processor == "claude-api"
+    assert asked == [(CLAUDE_ENTRY, "lesson")] and CLAUDE_ENTRY.region == "us" and CLAUDE_ENTRY.processor == "claude-api"
     assert ClaudeSafetyClassifier(gateway_for("claude_safety_safe.json")).entry is CLAUDE_ENTRY
 
 

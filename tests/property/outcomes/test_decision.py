@@ -22,13 +22,13 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.outcomes.application.decision_service import DecisionService, pipeline
-from arkacademy.outcomes.application.ports import decision_stream
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import SnapshotTables
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.application.decision_service import DecisionService, pipeline
+from socratic_ai_tutor.outcomes.application.ports import decision_stream
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import UnseededAnalysis, lesson_row
 from tests.integration.outcomes.harness import World, child, run
 from tests.property.outcomes import oracles
@@ -109,7 +109,7 @@ async def act(world: World, ghost: Ghost, action: tuple) -> None:
         elif kind == "latency":
             world.facts.latency_samples.setdefault(child(2), []).append(2500)
         elif kind == "incident":
-            from arkacademy.outcomes.domain.rows import IncidentRow
+            from socratic_ai_tutor.outcomes.domain.rows import IncidentRow
 
             world.facts.incident_rows.setdefault(child(1), []).append(IncidentRow(True))
     elif name == "verify":

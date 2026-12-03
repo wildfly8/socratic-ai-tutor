@@ -8,7 +8,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.voice.domain.recognition import (
+from socratic_ai_tutor.voice.domain.recognition import (
     MAX_KEYTERM_CHARS,
     MAX_KEYTERMS,
     Recognition,

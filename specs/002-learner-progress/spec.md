@@ -1,6 +1,6 @@
 # Context: Learner progress
 
-**Spec**: `specs/002-learner-progress` · **Code**: LRN · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-11-29 (LRN-2026-11-29: `004`'s real gate under the stores, `003`'s types, the two `ProgressView`s reconciled)
+**Spec**: `specs/002-learner-progress` · **Code**: LRN · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-03 (LRN-2026-12-03: REMOVED the group-practice relation and the former partner's mentions; before: LRN-2026-11-29: `004`'s real gate under the stores, `003`'s types, the two `ProgressView`s reconciled)
 
 ## 1. Boundary
 
@@ -14,7 +14,7 @@
   feelings or attention); purge on deletion.
 - **Out of scope**: lesson decisions → `001-tutoring`; words and plans → `003-curriculum`; consent and deletion decisions
   → `004-family`; assessments and outcome metrics → `008-outcomes` (learning is measured there, not inferred from progress).
-- **Owns**: code `src/arkacademy/progress/{domain,application,adapters}`; data: schema `progress` (`learner`, `evidence`,
+- **Owns**: code `src/socratic_ai_tutor/progress/{domain,application,adapters}`; data: schema `progress` (`learner`, `evidence`,
   `lessons`, `word_state`, `reports`, `processed_events`); the evidence consumer; the progress screen in `web/`; supporting files
   [invariants.md](./invariants.md), [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
@@ -38,7 +38,6 @@
 | `001-tutoring` | Downstream, conformist to the session events (evidence); supplier of the due-review query | `001` contracts/session-events.md (`tutoring.evidence`, `tutoring.lifecycle`); `progress.contracts.ProgressPort` (`DueReviews` is its other name) |
 | `003-curriculum` | Conformist to `ItemRef` (progress is kept per item, across item versions); reads the words' labels for the guardian's text; converts its `ProgressView` into the one `next_plan` takes (LRN-D12) | `curriculum.contracts.ItemRef`, `curriculum.contracts.WordLabels`, `curriculum.contracts.ProgressView` |
 | `004-family` | Customer of the child gate (every evidence write takes its share lock, FAM-P1); conformist to `ChildId`; a manifest of the deletion job (`PurgeTarget`) | `family.contracts.ChildGate`, `GateToken`, `PurgeTarget`, `family.deletion` |
-| `011-facilitation` | Downstream, conformist (proposed, FAC-2026-12-02) to the group-practice events: evidence of a child's words in a live class, only for a `Known` attribution at or above the threshold, never independent recall, so it cannot count toward mastery (LRN-I2 unchanged); nothing is consumed until `002` amends (FAC-D16, FAC-Q13) | `011`'s [contracts/class-events.md](../011-facilitation/contracts/class-events.md) (topic `facilitation.practice`) |
 | `009-platform` | Customer of the outbox relay, database, telemetry and deploy | `platform.outbox`, `platform.db` |
 
 ## 3. Current model (as of 2026-11-29)
@@ -135,7 +134,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 
 - **LRN-Q1**: review intervals and whether supported recall should move a box · owner and lead educator · blocks nothing
   (defaults ship).
-- **LRN-Q2**: the weekly report's wording in Korean and English, and its day and time · owner and Ark Academy's lead
+- **LRN-Q2**: the weekly report's wording in Korean and English, and its day and time · owner and the lead
   educator · the templates ship with provisional wording (`application/templates.py`, golden texts in
   `tests/fixtures/progress/`), to be reviewed before any guardian sees one (FR-LRN-6).
 - **LRN-Q3**: `001`'s `SessionClosed@v1` carried no active time, and its outbox rows for `tutoring.evidence` and
@@ -151,6 +150,8 @@ Proofs and evidence: [invariants.md](./invariants.md).
 
 ## 5. History (newest first)
 
+- **2026-12-03** · LRN-2026-12-03 REMOVED: the group-practice relation and the former partner's mentions · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`: one-on-one only; the classroom program withdrawn; the former partner removed) · the relations row for the withdrawn group context (evidence of a child's words in a live class) is deleted, and the weekly report's wording is reviewed by the owner and the lead educator, neutrally; LRN-I2 and every other invariant are unchanged, and nothing was ever consumed from the withdrawn context · recorded (no code)
+
 - **2026-11-29** · LRN-2026-11-29 `004`'s real gate and `003`'s types · INTEGRATION 1, the coordinating session's brief (no new owner
   decision; no invariant weakened) · the stand-in `GateToken`, `ConsentStatus` and `ChildGate` are replaced by `family.contracts`' (LRN-D11),
   with the repository asking the token again before it writes (a strengthening of S2); `ItemRef`, `WordLabels` and the conversion of
@@ -164,8 +165,8 @@ Proofs and evidence: [invariants.md](./invariants.md).
   connection; (5) the two `ProgressView` types could not be one (progress cannot know completed plans); · implemented (the
   registration with `009`'s relay and the roles' grants wait for `009`)
 - **2026-11-28** · LRN-2026-11-28 b two follow-ups of the first build · the coordinating session, from the build's report ·
-  `.importlinter` now has the contract `no-model-on-the-report-path` (T039: `arkacademy.progress` may not import
-  `arkacademy.platform.model_gateway`; the gateway package exists as a placeholder, and a planted import in a scratch copy breaks
+  `.importlinter` now has the contract `no-model-on-the-report-path` (T039: `socratic_ai_tutor.progress` may not import
+  `socratic_ai_tutor.platform.model_gateway`; the gateway package exists as a placeholder, and a planted import in a scratch copy breaks
   it), and `001`'s contracts are amended for LRN-Q3 (`active_s?` on `SessionClosed@v1`, `learner_id` on every outbox row, the
   `async` `ProgressPort` with `progress_view`: TUT-2026-11-28) · done; `001`'s code that emits the fields is its own build
 - **2026-11-28** · LRN-2026-11-28 the first code · build request (2026-11-28, through the coordinating session): implement

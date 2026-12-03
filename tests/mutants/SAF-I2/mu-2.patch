@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/verdict.py
-+++ b/src/arkacademy/safety/domain/verdict.py
+--- a/src/socratic_ai_tutor/safety/domain/verdict.py
++++ b/src/socratic_ai_tutor/safety/domain/verdict.py
 @@ -118,7 +118,7 @@
      if result is None:
          return CheckRecord(name, Outcome.NOT_RUN), True

@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 
-from arkacademy.outcomes.adapters.memory import InMemoryOutcomesStore
-from arkacademy.outcomes.application.exposure import Handled, LifecycleDelivery
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.outcomes.adapters.memory import InMemoryOutcomesStore
+from socratic_ai_tutor.outcomes.application.exposure import Handled, LifecycleDelivery
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
 from tests.integration.outcomes.harness import DELAYED_DAY, PRE_DAY, World, child, ready, run
 from tests.integration.outcomes.pilot import WINDOW_DAY
 from tests.property.outcomes.strategies import at, owner

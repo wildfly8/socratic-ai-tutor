@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/application/templates.py
-+++ b/src/arkacademy/progress/application/templates.py
+--- a/src/socratic_ai_tutor/progress/application/templates.py
++++ b/src/socratic_ai_tutor/progress/application/templates.py
 @@ -75,5 +75,7 @@
          lines += [texts["undated"].format(word=labels[item]) for item in view.mastered]
          lines.append(texts["lessons"].format(count=view.lessons_completed))

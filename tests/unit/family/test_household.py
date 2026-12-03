@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.domain.household import AGE_BANDS, ChildProfile, Guardian, Household
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope
+from socratic_ai_tutor.family.domain.household import AGE_BANDS, ChildProfile, Guardian, Household
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope
 
 OFFERED = frozenset({"animals", "music", "sports"})
 

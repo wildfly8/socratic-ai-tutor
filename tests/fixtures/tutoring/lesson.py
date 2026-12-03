@@ -12,12 +12,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from arkacademy.curriculum.contracts import ItemRef, Pronunciation, PublishedItem
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.application import ids
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.curriculum.contracts import ItemRef, Pronunciation, PublishedItem
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.application import ids
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     Event,
@@ -42,8 +42,8 @@ from arkacademy.tutoring.domain import (
     evolve,
     policy,
 )
-from arkacademy.tutoring.domain.plan import required_fallbacks
-from arkacademy.tutoring.domain.values import text_hash
+from socratic_ai_tutor.tutoring.domain.plan import required_fallbacks
+from socratic_ai_tutor.tutoring.domain.values import text_hash
 
 BASE = datetime(2027, 1, 18, 0, 0, tzinfo=UTC)
 SESSION = "session-synthetic-1"
@@ -120,7 +120,7 @@ def brave_item() -> PublishedItem:
         ItemRef("w-brave", 1), BRAVE.leak, "Brave means trying even when you feel scared.", ("A brave bird jumps from the nest.",),
         ("A little bird sat on a high branch.",), ("Think of the little bird and the high branch.", "It means trying even when you feel afraid.",
                                                   "It starts with the sound b."),
-        Pronunciation(("brave",), ("브레이브",), 0.8, 0.6), None, {}, (5, 5), "ark-pilot-1")
+        Pronunciation(("brave",), ("브레이브",), 0.8, 0.6), None, {}, (5, 5), "pilot-1")
 
 
 def items() -> dict[ObjectiveId, PublishedItem]:
@@ -179,7 +179,7 @@ class Driver:
 
     def until_waiting(self) -> list[MoveType]:
         """Commit the policy's moves until the lesson waits for the child or is over."""
-        from arkacademy.tutoring.domain import allowed
+        from socratic_ai_tutor.tutoring.domain import allowed
 
         done = []
         while self.state is not None and allowed(self.state):

@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.platform.domain.costs import (
+from socratic_ai_tutor.platform.domain.costs import (
     CATEGORY_MODEL,
     DEFAULT_ZONE,
     UNKNOWN,
@@ -76,7 +76,7 @@ def test_a_cost_line_is_a_day_a_route_a_processor_a_category_and_an_amount_of_mi
     assert (made.local_day, made.route, made.processor, made.category, made.amount_micro_usd) == (
         date(2027, 1, 18), "tutoring.realize", "Anthropic", "model", 1500)
     assert line(amount_micro_usd=0).amount_micro_usd == 0 and line(route="none").route == "none" and line(category="speech").category == "speech"
-    assert line(processor="Microsoft Azure AI Speech").processor == "Microsoft Azure AI Speech"
+    assert line(processor="Speech Platform").processor == "Speech Platform"
     assert CATEGORY_MODEL == "model" and VARIABLE_CATEGORIES == ("model", "speech", "infrastructure")  # what `008` counts as the variable cost
 
 
@@ -185,7 +185,7 @@ def test_a_name_a_table_cannot_hold_is_tidied_or_filed_as_unknown_and_never_refu
     assert clean_key("Not A Route", "claude-opus-5-5", "Anthropic")[0] == "unknown"
     assert clean_key("tutoring.realize", "a-" + "b" * 70, "Anthropic")[1] == "unknown"  # a provider's model name that is no code name
     assert clean_key("tutoring.realize", "Claude Opus", "Anthropic")[1] == "unknown"
-    assert clean_key("tutoring.realize", "claude-opus-5-5", "  Microsoft \n Azure\tAI  ")[2] == "Microsoft Azure AI"
+    assert clean_key("tutoring.realize", "claude-opus-5-5", "  Speech \n Platform\tAI  ")[2] == "Speech Platform AI"
     assert clean_key("tutoring.realize", "claude-opus-5-5", "")[2] == "unknown" and clean_key("r", "", "  \n ")[2] == "unknown"
     assert clean_key("tutoring.realize", "claude-opus-5-5", "bad\x00name")[2] == "unknown"
     assert clean_key("tutoring.realize", "claude-opus-5-5", "x" * 200)[2] == "x" * 80

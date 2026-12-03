@@ -13,13 +13,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.curriculum import contracts as curriculum
-from arkacademy.family.contracts import GateToken
-from arkacademy.family.domain.child_gate import Consent
-from arkacademy.progress import contracts as progress
-from arkacademy.progress.application import ports as progress_ports
-from arkacademy.progress.application.reports import ReportService
-from arkacademy.progress.contracts import ProgressView, WordProgress
+from socratic_ai_tutor.curriculum import contracts as curriculum
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.progress import contracts as progress
+from socratic_ai_tutor.progress.application import ports as progress_ports
+from socratic_ai_tutor.progress.application.reports import ReportService
+from socratic_ai_tutor.progress.contracts import ProgressView, WordProgress
 
 WHEN = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
 

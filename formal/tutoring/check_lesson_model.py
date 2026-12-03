@@ -5,8 +5,13 @@ coherence conjuncts in terminal states not reached by a closing move; see specs/
 TUT-2026-11-29: the strengthenings found by building the domain are checked too: S6.4 (the word of the question that is open or
 about to be asked is concealed, and the `Ask` of a `Check` does not say it) and S9.4 (a recorded request to stop is never lost,
 and from the log alone no teaching move follows it)."""
-import copy, random, sys, time
+import copy
+import random
+import sys
+import time
+
 from lesson_model import *
+
 W_SPEC = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
 
 GRADED = ("Elicit", "Check")
@@ -161,7 +166,7 @@ def check(s, before, cmd, ev, hist):
         for e in mvs: need(e["mv"] not in TEACH, "TUT-I9", f"teaching move {e['mv']} after stop/budget")
     if ex_before: hist["exhausted"] = True
     if s.stopRequested or s.active >= p["B"] - p["Wr"]: hist["exhausted"] = True
-    if before.stopRequested or before.status in ("Active", "Paused") and before.active >= p["B"] - p["Wr"]:
+    if before.stopRequested or (before.status in ("Active", "Paused") and before.active >= p["B"] - p["Wr"]):
         for e in mvs: need(e["mv"] in CLOSE, "TUT-I9", "move after exhaustion not closing")
     # ---------- S9.4 a recorded request to stop is never lost; and from the log alone, no teaching move follows one
     if hist["stopped"]:

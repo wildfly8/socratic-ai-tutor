@@ -18,10 +18,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 if not (ROOT / "tools" / "gate.py").exists():  # a mutation working copy holds `src` and `tests` only, and the gate is not what it mutates
     pytest.skip("tools/gate.py is not in this copy of the repository", allow_module_level=True)
-_spec = importlib.util.spec_from_file_location("arkacademy_gate", ROOT / "tools" / "gate.py")
+_spec = importlib.util.spec_from_file_location("socratic_ai_tutor_gate", ROOT / "tools" / "gate.py")
 assert _spec is not None and _spec.loader is not None
 gate: Any = importlib.util.module_from_spec(_spec)
-sys.modules["arkacademy_gate"] = gate  # dataclasses look their module up
+sys.modules["socratic_ai_tutor_gate"] = gate  # dataclasses look their module up
 _spec.loader.exec_module(gate)
 
 DIGEST = "sha256:" + "ab" * 32
@@ -59,13 +59,14 @@ def make_gate(runner: Fake, **options: Any) -> Any:
 @pytest.mark.parametrize(
     ("files", "expected"),
     [
-        (["src/arkacademy/platform/domain/telemetry.py"], {"platform"}),
+        (["src/socratic_ai_tutor/platform/domain/telemetry.py"], {"platform"}),
         (["tests/unit/family/test_gate.py", "tests/integration/safety/pg_support.py"], {"family", "safety"}),
         (["tests/fixtures/family/pg.py", "tests/property/progress/x.py", "tests/contract/voice/y.py"], {"family", "progress", "voice"}),
         (["tests/mutants/PLT-P1/mu-1.patch", "tests/mutants/LRN-I3/mu-2.patch"], {"platform", "progress"}),
         (["specs/009-platform/spec.md", "specs/002-learner-progress/tasks.md"], {"platform", "progress"}),
-        (["README.md", "docs/x.md", ".github/workflows/change-gate.yml", "web/src/app.tsx", "tests/golden/logs.py"], set()),
-        (["src/arkacademy/shared/clock.py", "src/arkacademy/family/x.py"], None),
+        (["README.md", "docs/x.md", ".github/workflows/change-gate.yml", "web/src/app.tsx"], set()),
+        (["tests/golden/logs.py", "tests/golden/conftest.py"], {"evaluation"}),  # the scenarios and their runner belong to the evaluation (007 T091)
+        (["src/socratic_ai_tutor/shared/clock.py", "src/socratic_ai_tutor/family/x.py"], None),
         (["pyproject.toml"], None),
         (["tools/run_mutants.py"], None),
         (["tests/conftest.py"], None),
@@ -78,7 +79,7 @@ def test_the_contexts_a_change_touches(files: list[str], expected: set[str] | No
 
 
 def test_a_context_that_is_not_a_package_is_not_invented() -> None:
-    assert gate.changed_contexts(["src/arkacademy/shiny/x.py", "tests/unit/shiny/test_x.py", "specs/099-new/spec.md"]) == set()
+    assert gate.changed_contexts(["src/socratic_ai_tutor/shiny/x.py", "tests/unit/shiny/test_x.py", "specs/099-new/spec.md"]) == set()
 
 
 def test_every_context_code_of_the_curated_mutants_is_known_to_the_gate() -> None:
@@ -98,26 +99,26 @@ def test_the_invariants_of_a_context_are_the_directories_of_its_curated_mutants(
 
 
 def test_mutation_is_measured_on_contexts_that_have_a_domain_package_and_on_the_shared_kernel(tmp_path: Path) -> None:
-    (tmp_path / "src" / "arkacademy" / "platform" / "domain").mkdir(parents=True)
-    (tmp_path / "src" / "arkacademy" / "vision").mkdir(parents=True)
+    (tmp_path / "src" / "socratic_ai_tutor" / "platform" / "domain").mkdir(parents=True)
+    (tmp_path / "src" / "socratic_ai_tutor" / "vision").mkdir(parents=True)
     assert gate.built({"platform", "vision", "voice"}, tmp_path) == ["platform"]
     assert gate.built({"platform", "shared"}, tmp_path) == ["platform"]  # the kernel is not there
-    (tmp_path / "src" / "arkacademy" / "shared").mkdir(parents=True)
+    (tmp_path / "src" / "socratic_ai_tutor" / "shared").mkdir(parents=True)
     assert gate.built({"platform", "shared", "vision"}, tmp_path) == ["platform", "shared"]  # a kernel has no layers: it is itself the package
 
 
 @pytest.mark.parametrize(
     ("files", "expected"),
     [
-        (["src/arkacademy/platform/domain/telemetry.py", "src/arkacademy/family/application/gate_service.py"], {"platform", "family"}),
+        (["src/socratic_ai_tutor/platform/domain/telemetry.py", "src/socratic_ai_tutor/family/application/gate_service.py"], {"platform", "family"}),
         (["tests/unit/platform/test_x.py", "tests/property/voice/y.py", "tests/contract/family/z.py", "tests/integration/safety/w.py"],
          {"platform", "voice", "family", "safety"}),
-        (["src/arkacademy/shared/clock.py", "tests/unit/shared/test_kernel.py"], {"shared"}),
+        (["src/socratic_ai_tutor/shared/clock.py", "tests/unit/shared/test_kernel.py"], {"shared"}),
         # what no mutant of a package is judged by: specs, curated mutants, fixtures, golden scenarios, the tools and the shared settings
         (["specs/009-platform/spec.md", "tests/mutants/PLT-P1/mu-1.patch", "tests/fixtures/family/pg.py", "tests/golden/logs.py",
           "tests/architecture/test_import_contracts.py", "tests/conftest.py", "tools/gate.py", "pyproject.toml", ".importlinter",
           ".github/workflows/nightly.yml", "web/src/app.tsx", "README.md"], set()),
-        (["src/arkacademy/shiny/x.py", "tests/unit/shiny/test_x.py", "tests/unit/test_loose.py", "src/arkacademy/__init__.py"], set()),
+        (["src/socratic_ai_tutor/shiny/x.py", "tests/unit/shiny/test_x.py", "tests/unit/test_loose.py", "src/socratic_ai_tutor/__init__.py"], set()),
         ([], set()),
     ],
 )
@@ -148,7 +149,7 @@ def test_changes_are_read_from_git_against_the_merge_base_and_include_untracked_
 
 
 def test_findings_are_counted_under_the_first_three_components_of_their_folder() -> None:
-    assert gate.group_of("src/arkacademy/family/domain/gate.py") == "src/arkacademy/family"
+    assert gate.group_of("src/socratic_ai_tutor/family/domain/gate.py") == "src/socratic_ai_tutor/family"
     assert gate.group_of("tests/unit/family/test_x.py") == "tests/unit/family"
     assert gate.group_of("tools/check_invariants.py") == "tools" and gate.group_of("setup.py") == "."
 
@@ -162,23 +163,23 @@ def test_ruff_and_mypy_outputs_are_counted_per_file() -> None:
 
 
 def test_a_strict_path_may_have_no_finding_and_elsewhere_a_directory_may_not_exceed_its_record() -> None:
-    found = {"src/arkacademy/platform/x.py": 1, "src/arkacademy/family/a.py": 2, "src/arkacademy/family/b.py": 1, "tools/gate.py": 1, "tools/other.py": 3}
-    strict = ["src/arkacademy/platform", "tools/gate.py"]
-    failures, notes = gate.ratchet(found, strict, {"src/arkacademy/family": 3, "tools": 3})
-    assert failures == ["src/arkacademy/platform/x.py: 1 finding(s) in a strict path", "tools/gate.py: 1 finding(s) in a strict path"] and notes == []
-    failures, notes = gate.ratchet({"src/arkacademy/family/a.py": 2}, strict, {"src/arkacademy/family": 5, "src/arkacademy/gone": 1})
+    found = {"src/socratic_ai_tutor/platform/x.py": 1, "src/socratic_ai_tutor/family/a.py": 2, "src/socratic_ai_tutor/family/b.py": 1, "tools/gate.py": 1, "tools/other.py": 3}
+    strict = ["src/socratic_ai_tutor/platform", "tools/gate.py"]
+    failures, notes = gate.ratchet(found, strict, {"src/socratic_ai_tutor/family": 3, "tools": 3})
+    assert failures == ["src/socratic_ai_tutor/platform/x.py: 1 finding(s) in a strict path", "tools/gate.py: 1 finding(s) in a strict path"] and notes == []
+    failures, notes = gate.ratchet({"src/socratic_ai_tutor/family/a.py": 2}, strict, {"src/socratic_ai_tutor/family": 5, "src/socratic_ai_tutor/gone": 1})
     assert failures == [] and len(notes) == 2 and "lower it" in notes[0]  # debt that went down, and a record of a directory with none
-    failures, _ = gate.ratchet({"src/arkacademy/family/a.py": 4}, [], {"src/arkacademy/family": 3})
-    assert failures == ["src/arkacademy/family: 4 finding(s), the record allows 3"]
-    failures, _ = gate.ratchet({"src/arkacademy/new/a.py": 1}, [], {})
-    assert failures == ["src/arkacademy/new: 1 finding(s), the record allows 0"]  # a new directory starts at zero
-    assert gate.ratchet({"src/arkacademy/platformer/x.py": 1}, ["src/arkacademy/platform"], {"src/arkacademy/platformer": 1}) == ([], [])  # a prefix is a path
+    failures, _ = gate.ratchet({"src/socratic_ai_tutor/family/a.py": 4}, [], {"src/socratic_ai_tutor/family": 3})
+    assert failures == ["src/socratic_ai_tutor/family: 4 finding(s), the record allows 3"]
+    failures, _ = gate.ratchet({"src/socratic_ai_tutor/new/a.py": 1}, [], {})
+    assert failures == ["src/socratic_ai_tutor/new: 1 finding(s), the record allows 0"]  # a new directory starts at zero
+    assert gate.ratchet({"src/socratic_ai_tutor/platformer/x.py": 1}, ["src/socratic_ai_tutor/platform"], {"src/socratic_ai_tutor/platformer": 1}) == ([], [])  # a prefix is a path
 
 
 def test_the_baseline_is_printed_as_toml_the_gate_reads_back() -> None:
-    text = gate.baseline_toml({"src/arkacademy/family/a.py": 2, "src/arkacademy/platform/x.py": 5}, {"src/arkacademy/voice/v.py": 1}, ["src/arkacademy/platform"])
-    parsed = tomllib.loads(text)["tool"]["arkacademy"]["gate"]
-    assert parsed == {"ruff": {"src/arkacademy/family": 2}, "mypy": {"src/arkacademy/voice": 1}}
+    text = gate.baseline_toml({"src/socratic_ai_tutor/family/a.py": 2, "src/socratic_ai_tutor/platform/x.py": 5}, {"src/socratic_ai_tutor/voice/v.py": 1}, ["src/socratic_ai_tutor/platform"])
+    parsed = tomllib.loads(text)["tool"]["socratic_ai_tutor"]["gate"]
+    assert parsed == {"ruff": {"src/socratic_ai_tutor/family": 2}, "mypy": {"src/socratic_ai_tutor/voice": 1}}
 
 
 def test_the_repositorys_own_record_is_well_formed_and_its_strict_paths_exist() -> None:
@@ -187,7 +188,7 @@ def test_the_repositorys_own_record_is_well_formed_and_its_strict_paths_exist() 
     for table in ("ruff", "mypy"):
         assert all(isinstance(count, int) and count > 0 for count in config[table].values())
         assert not set(config[table]) & set(config["strict"]), "a strict path has no record"
-    assert "src/arkacademy/platform" in config["strict"] and "src/arkacademy/shared" in config["strict"]
+    assert "src/socratic_ai_tutor/platform" in config["strict"] and "src/socratic_ai_tutor/shared" in config["strict"]
 
 
 # --- the release gate's check -------------------------------------------------------------------------------------------------------
@@ -247,9 +248,9 @@ def test_mypy_is_judged_by_its_verdict_line_not_by_its_exit_status() -> None:
     assert make_gate(Fake({"mypy": done(0, "Success: no issues found in 3 source files\n")})).mypy().detail == "clean"
     missing = make_gate(Fake({"mypy": done(1, "", "/usr/bin/python: No module named mypy")})).mypy()
     assert not missing.ok and "did not run" in missing.detail
-    errors = "src/arkacademy/platform/x.py:3: error: bad  [misc]\nFound 1 error in 1 file (checked 9 source files)\n"
+    errors = "src/socratic_ai_tutor/platform/x.py:3: error: bad  [misc]\nFound 1 error in 1 file (checked 9 source files)\n"
     assert not make_gate(Fake({"mypy": done(1, errors)})).mypy().ok
-    config = {"strict": [], "mypy": {"src/arkacademy/platform": 1}}
+    config = {"strict": [], "mypy": {"src/socratic_ai_tutor/platform": 1}}
     assert make_gate(Fake({"mypy": done(1, errors)}), config=config).mypy().ok  # within a record
 
 
@@ -271,7 +272,7 @@ def test_the_tests_step_fails_when_integration_tests_were_skipped_for_want_of_po
 def test_the_tests_run_with_the_ci_profile_and_without_the_live_tests() -> None:
     fake = Fake()
     make_gate(fake, profile="mutants").tests()
-    assert fake.envs == [{"HYPOTHESIS_PROFILE": "mutants"}]
+    assert fake.envs == [{"HYPOTHESIS_PROFILE": "mutants", **gate.GOLDEN_ENV}]
     command = fake.commands[0]
     assert command[command.index("not live") - 1] == "-m" and command[:3] == ["python", "-m", "pytest"]
 
@@ -303,7 +304,7 @@ def test_the_curated_mutants_run_for_the_invariants_of_the_changed_contexts_and_
 
 def test_mutation_runs_only_when_asked_and_on_built_changed_contexts() -> None:
     assert "mutation" not in gate.DEFAULT_STEPS and gate.STEPS[-1] == "mutation"
-    assert gate.STEPS[:6] == ("ruff", "mypy", "imports", "invariants", "tools", "tests")  # the order CI runs them in
+    assert gate.STEPS[:7] == ("ruff", "mypy", "imports", "invariants", "tools", "web", "tests")  # the order CI runs them in
     fake = Fake({"run_mutmut": done(0, "domain 93.1 %, application 82.0 %")})
     outcome = make_gate(fake, contexts={"platform"}).mutation()
     assert outcome.ok and fake.commands[0][:3] == ["python", "tools/run_mutmut.py", "platform"]
@@ -353,12 +354,12 @@ def test_an_unknown_step_is_refused_and_the_steps_can_be_listed_and_skipped(caps
     assert gate.main(["--only", "ruff,lint"], Fake()) == 2 and "unknown step(s): lint" in capsys.readouterr().out
     assert gate.main(["--list"], Fake()) == 0 and capsys.readouterr().out.split() == list(gate.STEPS)
     fake = Fake()
-    assert gate.main(["--all-contexts", "--python", "python", "--skip", "ruff,mypy,imports,invariants,tests,mutants"], fake) == 0
+    assert gate.main(["--all-contexts", "--python", "python", "--skip", "ruff,mypy,imports,invariants,web,tests,mutants"], fake) == 0
     assert [c[2:] for c in fake.commands] == [["unittest", "discover", "-s", "tools", "-p", "test_*.py"]]
 
 
 def test_the_contexts_come_from_git_unless_all_are_asked_for(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(gate, "changed_files", lambda base: ["src/arkacademy/platform/domain/x.py"] if base == "origin/main" else None)
+    monkeypatch.setattr(gate, "changed_files", lambda base: ["src/socratic_ai_tutor/platform/domain/x.py"] if base == "origin/main" else None)
     fake = Fake({"run_mutants": done(0, "ok")})
     assert gate.main(["--base", "origin/main", "--only", "mutants", "--python", "python"], fake) == 0
     assert "PLT-P1" in fake.commands[0] and "FAM-I1" not in fake.commands[0]
@@ -369,7 +370,7 @@ def test_the_contexts_come_from_git_unless_all_are_asked_for(monkeypatch: pytest
 
 
 def test_the_mutation_flag_adds_the_step_at_the_end(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(gate, "changed_files", lambda base: ["src/arkacademy/platform/domain/x.py"])
+    monkeypatch.setattr(gate, "changed_files", lambda base: ["src/socratic_ai_tutor/platform/domain/x.py"])
     fake = Fake({"ruff": done(0, "[]")})
     gate.main(["--mutation", "--only", "", "--python", "python"], fake)  # --only given: the flag is not needed to name the step
     capsys.readouterr()
@@ -382,8 +383,8 @@ def test_the_mutation_flag_adds_the_step_at_the_end(monkeypatch: pytest.MonkeyPa
 @pytest.mark.parametrize(
     ("files", "measured"),
     [
-        (["src/arkacademy/platform/domain/x.py", "tests/unit/family/test_y.py"], ["family", "platform"]),
-        (["src/arkacademy/shared/clock.py"], ["shared"]),  # the kernel's curated mutants are every context's, its mutation score is its own
+        (["src/socratic_ai_tutor/platform/domain/x.py", "tests/unit/family/test_y.py"], ["family", "platform"]),
+        (["src/socratic_ai_tutor/shared/clock.py"], ["shared"]),  # the kernel's curated mutants are every context's, its mutation score is its own
         (["tools/gate.py", "pyproject.toml", "tests/conftest.py"], []),  # they touch every context's curated mutants and no package's code
         (["specs/009-platform/spec.md"], []),
     ],
@@ -428,6 +429,72 @@ def test_every_profile_the_gate_offers_is_registered_in_the_real_conftest_and_a_
         assert gate.profile_registered(name), name
     fake = Fake()
     assert gate.main(["--only", "tests", "--profile", "deep", "--python", "python"], fake) == 0
-    assert [dict(env) for env in fake.envs] == [{"HYPOTHESIS_PROFILE": "deep"}] and "pytest" in fake.commands[0]
+    assert [dict(env) for env in fake.envs] == [{"HYPOTHESIS_PROFILE": "deep", **gate.GOLDEN_ENV}] and "pytest" in fake.commands[0]
     typo = Fake()
     assert gate.main(["--only", "tests", "--profile", "deeep", "--python", "python"], typo) == 1 and typo.commands == []
+
+
+# --- the web client and the golden adapters (009 T091, 007 T091) -----------------------------------------------------------------------
+
+
+def test_the_web_step_runs_the_check_and_the_build_when_the_client_changed_and_nothing_when_it_did_not() -> None:
+    fake = Fake()
+    assert make_gate(fake, web_touched=False).web().ok and fake.commands == []
+    outcome = make_gate(fake, web_touched=True).web()
+    assert outcome.ok and fake.commands == [["npm", "--prefix", "web", "run", "check"], ["npm", "--prefix", "web", "run", "build"]]
+    broken = Fake({"run check": done(1, "", "sh: 1: tsc: not found")})
+    failed = make_gate(broken).web()
+    assert not failed.ok and "npm run check failed" in failed.detail and "npm ci --prefix web" in failed.detail
+    assert [c[-1] for c in broken.commands] == ["check"]  # the build is not tried after a check that failed
+    assert not make_gate(Fake({"run build": done(2, "", "error")})).web().ok
+
+
+def test_a_gate_that_cannot_start_npm_fails_the_web_step() -> None:
+    def no_npm(command: Sequence[str], env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError("npm")
+
+    outcome = gate.Gate("python", no_npm, None, config={}, web_touched=True).web()
+    assert not outcome.ok and "did not start" in outcome.detail
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (["web/src/App.tsx"], True), (["web/package.json"], True), (["tests/e2e/test_portal.py"], True),
+        (["src/socratic_ai_tutor/family/x.py", "specs/009-platform/tasks.md", "tools/gate.py"], False), ([], False), (None, True),
+    ],
+)
+def test_a_change_is_a_web_change_when_it_touches_web_or_the_browser_tests_and_when_git_cannot_say(files: list[str] | None, expected: bool) -> None:
+    assert gate.web_changed(files) is expected
+
+
+def test_browser_tests_that_skip_fail_a_change_under_web_and_are_tolerated_elsewhere() -> None:
+    reasons = (
+        "node is not installed", "web/node_modules is missing: run `npm ci` in web/",
+        "the Playwright library cannot be required from node (a global install, NODE_PATH)", "Chromium cannot be started here: no display",
+    )
+    for reason in reasons:
+        text = f"SKIPPED [43] tests/e2e/test_portal.py:83: {reason}\n6400 passed, 43 skipped in 80.2s"
+        outcome = make_gate(Fake({"pytest": done(0, text)}), web_touched=True).tests()
+        assert not outcome.ok and "43 browser test(s) skipped" in outcome.detail, reason
+        assert make_gate(Fake({"pytest": done(0, text)}), web_touched=True, allow_skips=True).tests().ok
+        assert make_gate(Fake({"pytest": done(0, text)}), web_touched=False).tests().ok  # a Python-only change does not need Chromium
+    other = "SKIPPED [2] tests/unit/x/test_y.py:3: node is not installed\n10 passed"  # not a browser test
+    assert make_gate(Fake({"pytest": done(0, other)}), web_touched=True).tests().ok
+
+
+def test_the_golden_scenarios_are_played_on_the_real_adapter_of_001() -> None:
+    assert set(gate.GOLDEN_ENV) == {"SOCRATIC_AI_TUTOR_GOLDEN_HARNESS"}
+    for name in gate.GOLDEN_ENV.values():
+        module, _, attribute = name.partition(":")
+        assert (ROOT / "src" / Path(*module.split("."))).with_suffix(".py").exists() and attribute == "make_harness"
+
+
+def test_the_web_package_is_named_for_the_three_pages_and_declares_playwright_pinned_in_its_lock_file() -> None:
+    package = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "web" / "package-lock.json").read_text(encoding="utf-8"))
+    assert package["name"] == "socratic-ai-tutor-web" == lock["name"] == lock["packages"][""]["name"]
+    pinned = package["devDependencies"]["playwright"]
+    assert pinned[0].isdigit(), "an exact version, not a range"
+    assert lock["packages"]["node_modules/playwright"]["version"] == pinned
+    assert lock["packages"][""]["devDependencies"]["playwright"] == pinned

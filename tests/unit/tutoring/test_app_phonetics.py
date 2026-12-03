@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.tutoring.application.phonetics import closeness, distance, similarity, sound_key
+from socratic_ai_tutor.tutoring.application.phonetics import closeness, distance, similarity, sound_key
 
 WORDS = st.text(alphabet="abcdefghijklmnopqrstuvwxyz", min_size=1, max_size=9)
 

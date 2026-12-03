@@ -8,8 +8,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.report import DatedItem, GuardianReport, ReportPeriod, build_report
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.report import DatedItem, GuardianReport, ReportPeriod, build_report
 from tests.property.progress.strategies import LEARNER, intro, lesson, local_day_of, at, progress_of, recall
 
 I = Outcome.INDEPENDENT

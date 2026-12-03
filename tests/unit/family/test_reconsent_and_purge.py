@@ -6,11 +6,11 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.family.application.ports import PurgeJob, ReconsentRequest
-from arkacademy.family.application.purge import FAMILY_SCHEMA, PURGE_WITHIN, PurgeReport, PurgeService
-from arkacademy.family.contracts import ChildDeleted, ConsentChanged, ProcessorEntry, RegistryRow
-from arkacademy.family.domain.child_gate import ChildGate, Consent, RequestDeletion, RevokeConsent, SetSafetyBlock
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, OTHER_CHILD, RecordingTarget, World
+from socratic_ai_tutor.family.application.ports import PurgeJob, ReconsentRequest
+from socratic_ai_tutor.family.application.purge import FAMILY_SCHEMA, PURGE_WITHIN, PurgeReport, PurgeService
+from socratic_ai_tutor.family.contracts import ChildDeleted, ConsentChanged, ProcessorEntry, RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, RequestDeletion, RevokeConsent, SetSafetyBlock
+from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, SPEECH_MOVED, RecordingTarget, World
 
 CORE = frozenset({"core"})
 
@@ -19,8 +19,8 @@ CORE = frozenset({"core"})
 
 
 def moved_registry(world: World) -> None:
-    world.registry.register(RegistryRow(AZURE_MOVED, CORE))
-    world.registry.retire(AZURE.hash)
+    world.registry.register(RegistryRow(SPEECH_MOVED, CORE))
+    world.registry.retire(SPEECH.hash)
 
 
 def test_nothing_is_asked_while_the_disclosure_covers_the_registry() -> None:
@@ -35,9 +35,9 @@ def test_a_vendor_that_moves_its_processing_asks_every_affected_guardian_once() 
     world.granted_child(OTHER_CHILD)
     moved_registry(world)
     requests = world.reconsent.scan()
-    assert requests == (ReconsentRequest(CHILD, frozenset({AZURE_MOVED.hash}), world.clock.now()),
-                        ReconsentRequest(OTHER_CHILD, frozenset({AZURE_MOVED.hash}), world.clock.now()))
-    assert world.notifier.asked == [(CHILD, frozenset({AZURE_MOVED.hash})), (OTHER_CHILD, frozenset({AZURE_MOVED.hash}))]
+    assert requests == (ReconsentRequest(CHILD, frozenset({SPEECH_MOVED.hash}), world.clock.now()),
+                        ReconsentRequest(OTHER_CHILD, frozenset({SPEECH_MOVED.hash}), world.clock.now()))
+    assert world.notifier.asked == [(CHILD, frozenset({SPEECH_MOVED.hash})), (OTHER_CHILD, frozenset({SPEECH_MOVED.hash}))]
     world.clock.advance(3600)
     assert world.reconsent.scan() == requests and len(world.notifier.asked) == 2  # asked once, not every night
 
@@ -52,7 +52,7 @@ def test_a_second_change_asks_again_with_what_is_now_missing() -> None:
                             "a notice to a guardian", ("guardian contact",))
     world.registry.register(RegistryRow(second, CORE))
     (request,) = world.reconsent.scan()
-    assert request.missing == frozenset({AZURE_MOVED.hash, second.hash}) and request.asked_at == world.clock.now()
+    assert request.missing == frozenset({SPEECH_MOVED.hash, second.hash}) and request.asked_at == world.clock.now()
     assert len(world.notifier.asked) == 2
 
 
@@ -73,7 +73,7 @@ def test_only_children_whose_consent_is_granted_are_asked_and_the_scopes_decide_
     world = World()
     world.new_child()  # never consented
     world.granted_child(OTHER_CHILD, scopes=frozenset({"core", "audio"}))
-    world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"vision"})))  # needs `vision`, which nobody consented to
+    world.registry.register(RegistryRow(SPEECH_MOVED, frozenset({"vision"})))  # needs `vision`, which nobody consented to
     assert world.reconsent.scan() == () and world.notifier.asked == []
 
 
@@ -88,21 +88,21 @@ def test_a_gate_that_is_not_granted_is_not_asked_even_if_it_still_holds_scopes()
 def test_a_child_that_needs_nothing_does_not_keep_the_scan_from_the_children_after_it() -> None:
     world = World()
     world.put(ChildGate("child-synthetic-0", Consent.REVOKED, CORE, None, frozenset(), 2))  # not granted: skipped
-    world.granted_child("child-synthetic-1", disclosure=frozenset({AZURE_MOVED.hash, CLAUDE.hash}))  # covered: nothing to ask
+    world.granted_child("child-synthetic-1", disclosure=frozenset({SPEECH_MOVED.hash, CLAUDE.hash}))  # covered: nothing to ask
     world.granted_child("child-synthetic-2")  # the one whose disclosure the vendor's move outdated
     moved_registry(world)
     assert [r.child_id for r in world.reconsent.scan()] == ["child-synthetic-2"]
-    assert world.notifier.asked == [("child-synthetic-2", frozenset({AZURE_MOVED.hash}))]
+    assert world.notifier.asked == [("child-synthetic-2", frozenset({SPEECH_MOVED.hash}))]
 
 
 def test_a_request_is_withdrawn_by_the_scan_once_the_disclosure_covers_the_registry_again() -> None:
-    from arkacademy.family.domain.child_gate import UpdateConsent
+    from socratic_ai_tutor.family.domain.child_gate import UpdateConsent
 
     world = World()
     world.granted_child()
     moved_registry(world)
     assert len(world.reconsent.scan()) == 1
-    world.command(CHILD, UpdateConsent(CORE, frozenset({AZURE_MOVED.hash, CLAUDE.hash}), frozenset()))  # not through the flow
+    world.command(CHILD, UpdateConsent(CORE, frozenset({SPEECH_MOVED.hash, CLAUDE.hash}), frozenset()))  # not through the flow
     assert world.reconsent_request(CHILD) is not None  # still on the books until the next scan
     assert world.reconsent.scan() == () and world.reconsent_request(CHILD) is None
 
@@ -155,7 +155,7 @@ def test_a_deletion_schedules_one_job_due_in_a_week_whatever_the_number_of_deliv
     world.purge.schedule(ConsentChanged(CHILD, 2, "deleted"))
     job = world.purge_job(CHILD)
     assert job == PurgeJob(CHILD, world.clock.now() - timedelta(hours=1), world.clock.now() - timedelta(hours=1) + PURGE_WITHIN)
-    assert PURGE_WITHIN == timedelta(days=7) and len(world.purge_jobs()) == 1
+    assert timedelta(days=7) == PURGE_WITHIN and len(world.purge_jobs()) == 1
 
 
 def test_the_purge_empties_every_schema_then_the_familys_own_rows_and_keeps_the_tombstone() -> None:
@@ -239,7 +239,7 @@ def test_a_job_is_overdue_only_after_its_week() -> None:
 def test_two_manifests_for_one_schema_and_one_for_the_familys_own_are_refused() -> None:
     world = World()
     args = (world.db, world.gates, world.households, world.purges)
-    PurgeService(*args, [RecordingTarget("a"), RecordingTarget("b")], world.clock)
+    PurgeService(*args, [RecordingTarget("a"), RecordingTarget("b")], world.clock, expected=())
     with pytest.raises(ValueError, match="^a schema has one manifest, and the family schema is this service's own$"):
         PurgeService(*args, [RecordingTarget("a"), RecordingTarget("a")], world.clock)
     with pytest.raises(ValueError, match="^a schema has one manifest, and the family schema is this service's own$"):

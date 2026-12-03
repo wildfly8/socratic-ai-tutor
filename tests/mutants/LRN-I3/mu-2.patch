@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/word.py
-+++ b/src/arkacademy/progress/domain/word.py
+--- a/src/socratic_ai_tutor/progress/domain/word.py
++++ b/src/socratic_ai_tutor/progress/domain/word.py
 @@ -53,9 +53,9 @@
      """One step of F: fold the record `e`, which must come after every record already in `word`."""
      if word.state is WordState.UNSEEN:  # a recall of an unseen word is first an introduction

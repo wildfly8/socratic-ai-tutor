@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/connection.py
-+++ b/src/arkacademy/voice/domain/connection.py
+--- a/src/socratic_ai_tutor/voice/domain/connection.py
++++ b/src/socratic_ai_tutor/voice/domain/connection.py
 @@ -205,7 +205,7 @@
              speech = VerifiedSpeech.verify(message)
          except UnverifiedSpeech as refusal:

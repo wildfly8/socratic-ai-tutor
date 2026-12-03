@@ -16,13 +16,13 @@ import threading
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.contracts import GateRefusal
-from arkacademy.family.domain.child_gate import Consent
-from arkacademy.progress.application.consumer import EvidenceConsumer
-from arkacademy.progress.application.ports import Handled
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.safety.contracts import TOPIC
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.contracts import GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.application.ports import Handled
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.safety.contracts import TOPIC
 from tests.integration.cross.rig import Stack
 from tests.integration.progress.fakes import AuditedUnitOfWork
 from tests.integration.progress.harness import KST, evidence_row

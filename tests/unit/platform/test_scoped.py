@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.platform.domain.scoped import (
+from socratic_ai_tutor.platform.domain.scoped import (
     APP_CHILD,
     APP_GUARDIAN,
     ScopedCache,
@@ -14,7 +14,7 @@ from arkacademy.platform.domain.scoped import (
     require_scope,
     scope_setting,
 )
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 A1, A2, B1 = LearnerScope("child-a1"), LearnerScope("child-a2"), LearnerScope("child-b1")
 GUARDIAN_A = GuardianScope("guardian-a1", frozenset({"child-a1", "child-a2"}))

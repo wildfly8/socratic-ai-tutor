@@ -9,18 +9,18 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.counterfactual import counterfactual_scenario, run_counterfactuals
-from arkacademy.evaluation.application.harness import HarnessSession, SessionSpec
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactStatus
-from arkacademy.evaluation.domain.canonical import canonical_json, sha256_hex
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.reader import Reader, SpecError
-from arkacademy.evaluation.domain.results import is_finite
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.counterfactual import counterfactual_scenario, run_counterfactuals
+from socratic_ai_tutor.evaluation.application.harness import HarnessSession, SessionSpec
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json, sha256_hex
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.reader import Reader, SpecError
+from socratic_ai_tutor.evaluation.domain.results import is_finite
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.result import Rejection
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 from tests.unit.evaluation.builders import accepted, frozen

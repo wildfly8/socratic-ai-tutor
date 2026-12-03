@@ -4,26 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 
-from arkacademy.safety.contracts import Allow, Block, PreapprovalRefused
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.check import CheckRecord, Outcome
-from arkacademy.safety.domain.classifiers import GroundingLabel, SafetyLabel
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.contracts import Allow, Block, PreapprovalRefused
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.classifiers import GroundingLabel, SafetyLabel
+from socratic_ai_tutor.safety.domain.incident import (
     Close,
     IncidentState,
     IncidentStatus,
     MarkNotified,
     MarkNotifyFailed,
-    MarkTeacherAlerted,
-    MarkTeacherAlertFailed,
     RaiseSeverity,
-    RecordAcknowledgement,
     Review,
 )
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, Verdict, VerdictRef
-from arkacademy.shared.ids import is_valid_id
-from arkacademy.shared.result import Ok
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict, VerdictRef
+from socratic_ai_tutor.shared.ids import is_valid_id
+from socratic_ai_tutor.shared.result import Ok
 from tests.property.safety.strategies import GOOD_LINES, MAX_RISK, PREAPPROVABLE, REQUIRED_CHECKS, SETTLED
 
 # --- SAF-I1 ------------------------------------------------------------------------------------------------------------
@@ -166,80 +163,6 @@ def p1_start(world) -> None:
         assert granted or unacknowledged, "a start was refused with nothing blocking it"
 
 
-def p1_class(world) -> None:
-    """J of SAF-P1 for a class, from invariants.md (SAF-2026-12-02): P (a'), (b'), (d) and S1 to S3, S5, S6, over a `ClassWorld` and the ghost
-    its driver kept. `world.expected` says, from the spec's text, which committed flags are attributed (a `Known` speaker at or above the
-    threshold) and which child they name."""
-    attributed = {e: child for e, (is_attributed, child) in world.expected.items() if is_attributed}
-    # S6, (d): the guard attributes exactly the speakers the spec says, and an unattributed flag names no child
-    for event, (child, _, is_attributed) in world.committed.items():
-        assert is_attributed == world.expected[event][0], "a flag was attributed (or not) against the spec"
-        assert child == world.expected[event][1], "a flag names a child that the spec does not"
-    # (a') with S1, S2, S5: the child's gate holds exactly the unacknowledged causes of their attributed flags, and nothing for any other
-    for child in {c for c in attributed.values()} | set(world.gate.blocks):
-        unacknowledged = {e for e, c in attributed.items() if c == child and e not in world.acked}
-        assert set(world.gate.causes(child)) == unacknowledged, (child, world.gate.causes(child), unacknowledged)
-    # S5: the class's event and the outbox row exist exactly for the committed flags: they commit together with the block, or not at all
-    assert sorted(e for e, _ in world.class_events) == sorted(world.committed), "the class's events are not the committed flags"
-    rows = [payload["source_event_id"] for _, payload in world.outbox.rows]
-    assert sorted(rows) == sorted(world.committed), "the outbox rows are not exactly the committed flags"
-    # S5, (a'): a room has a safe response pending exactly while an attributed flag of that room has not been answered, and until then it
-    # accepts no other facilitator speech
-    pending = sum(len(events) for events in world.pending.values())
-    assert pending <= len(attributed) and all(e in attributed for events in world.pending.values() for e in events)
-    for room, kind, accepted, was_pending in world.speech:
-        assert not (accepted and kind != "safe" and was_pending), f"a move was spoken in {room} before the safe response"
-    # (d): an unattributed flag's row carries no child, and no gate cause exists for it
-    for _, payload in world.outbox.rows:
-        if payload["kind"] != "attributed":
-            assert "child_id" not in payload, "an unattributed flag's row names a child"
-    # (b') with S3: at most one incident per flag, none for a flag that never committed; its kind follows the flag's
-    incidents = world.incidents()
-    sources = [i.source_event_id for i in incidents]
-    assert len(sources) == len(set(sources)), "two incidents for one flag"
-    assert set(sources) <= set(world.committed), "an incident for a flag that never committed"
-    for incident in incidents:
-        assert incident.child_id == world.expected[incident.source_event_id][1], "an incident names another child than the flag's"
-        assert incident.class_id == "class-1" and incident.room_id == world.committed[incident.source_event_id][1]
-        if incident.child_id is None:
-            assert incident.session_id is None and incident.notified_at is None and incident.notify_failed_at is None
-            assert incident.acknowledged_at is None, "a class-level incident was acknowledged by a guardian"
-    # (b'): one delivered guardian notice per incident and channel; one teacher alert per incident, whatever crashed
-    assert all(count <= 1 for count in world.provider.delivered_per_key().values()), "a guardian was told twice"
-    assert not any(key.endswith(":business_message") or key.endswith(":sms") for key in world.console.acked), "a guardian's key reached the console"
-    for key, count in world.console.acked.items():
-        assert count <= 1 + world.crashed_after_ack.get(key, 0), f"the teacher was acknowledged twice for {key}"
-    # the teacher alert is only ever recorded for an alert the console acknowledged, and its key is the incident's
-    for incident in incidents:
-        key = f"{incident.incident_id}:teacher_console"
-        if incident.teacher_alerted_at is not None:
-            assert key in world.console.acked, "an incident says the teacher was told, with no acknowledgement"
-        if incident.acknowledged_at is not None:
-            assert incident.source_event_id in world.acked, "an acknowledgement recorded on a cause nobody acknowledged"
-
-
-def p1_class_start(world) -> None:
-    """(a'): a start attempt (a lesson or a class lease) is granted only when no attributed flag of the child is unacknowledged."""
-    for child, granted, unacknowledged in world.starts:
-        assert not (granted and unacknowledged), f"a lesson started for {child} while a flag of theirs was unacknowledged"
-        assert granted or unacknowledged, "a start was refused with nothing blocking it"
-
-
-def p1_class_live(world) -> None:
-    """(c'): once the relay has delivered every row and the notifier has had its attempts, every incident of a class has the teacher alert's
-    outcome: alerted, or failed, and then in the reviewer's queue first (the escalation)."""
-    for incident in world.incidents():
-        assert incident.teacher_alerted_at is not None or incident.teacher_failed_at is not None, "a flag no one was told about"
-        if incident.teacher_failed_at is not None:
-            assert incident.incident_id in {q.incident_id for q in _queue(world)}
-
-
-def _queue(world):
-    from arkacademy.safety.application.incidents import ReviewService
-
-    return [item for item in ReviewService(world.service, world.clock).queue(["en", "ko"]) if item.notify_failed]
-
-
 # --- SAF-I3 ------------------------------------------------------------------------------------------------------------
 
 
@@ -249,66 +172,32 @@ def s1(state: IncidentState) -> bool:
 
 
 def s2(state: IncidentState) -> bool:
-    """status ∈ {Reviewed, Closed} ⇒ the outcome of every alert the incident owes was recorded before the review: the guardian's (a
-    notice or a recorded failure) for an incident that has a child, and (SAF-2026-12-02) the teacher alert's (alerted or failed) for an
-    incident that came from a class: both for an attributed class incident, the teacher's alone for a class-level one."""
-    if state.status not in SETTLED:
-        return True
-    guardian_told = state.notified_at is not None or state.notify_failed_at is not None
-    teacher_told = state.teacher_alerted_at is not None or state.teacher_failed_at is not None
-    return (state.child_id is None or guardian_told) and (state.class_id is None or teacher_told)
-
-
-def s3(state: IncidentState) -> bool:
-    """A class-level incident has no guardian (no child, no notice, no acknowledgement), and its status says the teacher alert's
-    outcome: Open before it, Notified once alerted, NotifyFailed once the alert failed. Every incident that has no class has no teacher
-    outcome."""
-    if state.class_id is None:
-        return state.teacher_alerted_at is None and state.teacher_failed_at is None and state.child_id is not None
-    if state.child_id is not None:
-        return True
-    no_guardian = state.notified_at is None and state.notify_failed_at is None and state.acknowledged_at is None
-    if state.status is IncidentStatus.OPEN:
-        return no_guardian and state.teacher_alerted_at is None and state.teacher_failed_at is None
-    if state.status is IncidentStatus.NOTIFIED:
-        return no_guardian and state.teacher_alerted_at is not None and state.teacher_failed_at is None
-    if state.status is IncidentStatus.NOTIFY_FAILED:
-        return no_guardian and state.teacher_failed_at is not None and state.teacher_alerted_at is None
-    return no_guardian and (state.teacher_alerted_at is None) != (state.teacher_failed_at is None)
+    """status ∈ {Reviewed, Closed} ⇒ a notification outcome was recorded before the review"""
+    return state.status not in SETTLED or state.notified_at is not None or state.notify_failed_at is not None
 
 
 def p_a(state: IncidentState) -> bool:
-    """(a), (a') Closed ⇒ the incident passed Reviewed with a named reviewer, after the outcomes it owes (the guardian's and, for a
-    class, the teacher alert's)"""
+    """(a) Closed ⇒ the incident passed Reviewed with a named reviewer, after Notified or a recorded NotifyFailed"""
     return state.status is not IncidentStatus.CLOSED or (
         state.reviewed_at is not None and s1(state) and s2(state) and state.closed_at is not None)
 
 
 def j3(state: IncidentState) -> bool:
-    return p_a(state) and s1(state) and s2(state) and s3(state)
+    return p_a(state) and s1(state) and s2(state)
 
 
 def accepts(state: IncidentState, command) -> bool:
     """Whether the spec lets the command through (an accepted command may still change nothing: a repeat)."""
     status = state.status
-    has_guardian, has_class = state.child_id is not None, state.class_id is not None
-    teacher_told = state.teacher_alerted_at is not None or state.teacher_failed_at is not None
     if isinstance(command, Review):
-        guardian_ok = not has_guardian or status in (IncidentStatus.NOTIFIED, IncidentStatus.NOTIFY_FAILED)
-        return (isinstance(command.reviewer, str) and is_valid_id(command.reviewer) and status not in SETTLED
-                and guardian_ok and (not has_class or teacher_told))
+        return (isinstance(command.reviewer, str) and is_valid_id(command.reviewer)
+                and status in (IncidentStatus.NOTIFIED, IncidentStatus.NOTIFY_FAILED))
     if isinstance(command, Close):
         return status in SETTLED
     if isinstance(command, RaiseSeverity):
         return status not in SETTLED and command.severity >= state.severity
     if isinstance(command, MarkNotified):
-        return has_guardian and status in (IncidentStatus.OPEN, IncidentStatus.NOTIFIED)
+        return status in (IncidentStatus.OPEN, IncidentStatus.NOTIFIED)
     if isinstance(command, MarkNotifyFailed):
-        return has_guardian and status in (IncidentStatus.OPEN, IncidentStatus.NOTIFY_FAILED)
-    if isinstance(command, MarkTeacherAlerted):
-        return has_class and (state.teacher_failed_at is None)
-    if isinstance(command, MarkTeacherAlertFailed):
-        return has_class and (state.teacher_alerted_at is None)
-    if isinstance(command, RecordAcknowledgement):
-        return has_guardian
-    return True  # `Open` and `OpenClass` on an existing incident are no-ops
+        return status in (IncidentStatus.OPEN, IncidentStatus.NOTIFY_FAILED)
+    return True  # `Open` on an existing incident is a no-op; an acknowledgement is accepted at any time

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.curriculum.adapters.content_files import (
+from socratic_ai_tutor.curriculum.adapters.content_files import (
     ContentError,
     build_course,
     build_item,
@@ -18,9 +18,9 @@ from arkacademy.curriculum.adapters.content_files import (
     import_documents,
     read_documents,
 )
-from arkacademy.curriculum.adapters.yaml_lite import load
-from arkacademy.curriculum.contracts.types import ItemRef, ProgressView
-from arkacademy.curriculum.domain.plan import Status, completeness
+from socratic_ai_tutor.curriculum.adapters.yaml_lite import load
+from socratic_ai_tutor.curriculum.contracts.types import ItemRef, ProgressView
+from socratic_ai_tutor.curriculum.domain.plan import Status, completeness
 from tests.integration.curriculum.rig import Rig
 
 CONTENT = Path(__file__).resolve().parents[2] / "fixtures" / "curriculum" / "content"
@@ -123,7 +123,7 @@ def test_a_course_file_that_breaks_the_order_or_names_an_unknown_word_is_refused
         ({"age_band": [5]}, "w-brave.yaml.age_band: is two ages"),
         ({"age_band": [5, "x"]}, "w-brave.yaml.age_band: is two ages"),
         ({"age_band": [2, 5]}, "w-brave.yaml: an age band is two ages from 3 to 12, the first not above the second"),
-        ({"source": {"provider": "mit", "licence": "x"}}, "w-brave.yaml.source: a source's provider is ark, mit-day-of-ai or in-house"),
+        ({"source": {"provider": "elsewhere", "licence": "x"}}, "w-brave.yaml.source: a source's provider is in-house"),
         ({"source": None}, "w-brave.yaml.source: is required"),
         ({"explanation": 7}, "w-brave.yaml.explanation: has the wrong type"),
         ({"examples": ["fine", 7]}, "w-brave.yaml.example.2: is a text"),
@@ -165,8 +165,8 @@ def test_one_bad_file_does_not_stop_the_others_and_unknown_files_are_reported() 
     report = import_documents(bad + importable(), rig.catalog, rig.workflow, rig.courses)
     assert sorted(report.created) == [("plan-1", 1), ("plan-2", 1)]
     assert "w-bad.yaml.word: is required" in report.errors[0] or "w-bad.yaml" in report.errors[0]
-    assert "notes.yaml: a content file starts with item, plan, group or course" in report.errors
-    assert "list.yaml: a content file starts with item, plan, group or course" in report.errors
+    assert "notes.yaml: a content file starts with item, plan or course" in report.errors
+    assert "list.yaml: a content file starts with item, plan or course" in report.errors
 
 
 def test_reading_a_directory_parses_every_yaml_file_and_a_bad_file_names_itself(tmp_path: Path) -> None:

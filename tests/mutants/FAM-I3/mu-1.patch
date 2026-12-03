@@ -1,11 +1,11 @@
---- a/src/arkacademy/family/domain/child_gate.py
-+++ b/src/arkacademy/family/domain/child_gate.py
-@@ -421,8 +421,6 @@
+--- a/src/socratic_ai_tutor/family/domain/child_gate.py
++++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+@@ -355,8 +355,6 @@
          return Rejection("consent-not-granted")
      if CORE not in gate.scopes:
          return Rejection("core-scope-missing")
 -    if gate.blocks:
 -        return Rejection("safety-block")
      if gate.lease is not None:
-         return Rejection("lease-held")  # of either kind: a child is never in a lesson and a class at once (FAM-D28)
+         return Rejection("lease-held")
      remaining = gate.remaining_s(command.day)

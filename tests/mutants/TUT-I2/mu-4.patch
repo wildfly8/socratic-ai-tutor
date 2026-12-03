@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -94,8 +94,6 @@
      expected = state.epoch + 1 if isinstance(command, ResumeSession) else state.epoch
      if command.epoch != expected:

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety import contracts
-from arkacademy.safety.contracts import (
+from socratic_ai_tutor.safety import contracts
+from socratic_ai_tutor.safety.contracts import (
     Allow,
     AllowRedacted,
     ApprovalRef,
@@ -25,12 +25,12 @@ from arkacademy.safety.contracts import (
     default_redaction,
     redact_text,
 )
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.verdict import VerdictRef
-from arkacademy.shared.childdata import ChildDataError, RedactedText
-from arkacademy.shared.result import Err, Ok
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.verdict import VerdictRef
+from socratic_ai_tutor.shared.childdata import ChildDataError, RedactedText
+from socratic_ai_tutor.shared.result import Err, Ok
 
 HASH = "c" * 64
 REF = VerdictRef("v-1", Direction.INPUT, HASH, "pol-1", VerdictKind.ESCALATE)
@@ -92,8 +92,7 @@ def test_a_context_carries_no_child_identity_and_hides_the_lessons_turns() -> No
         recent_turns=(Turn("tutor", text("Can you say brave?")), Turn("child", text("my words"))), policy_version="pol-1")
     assert "my words" not in repr(ctx) and "Can you say brave" not in repr(ctx)
     assert {f for f in ctx.__dataclass_fields__} == {
-        "language", "age_band", "move_type", "move_intent", "approved_assets", "recent_turns", "policy_version", "permit",
-        "room"}  # `room` (SAF-2026-12-02) is None for a lesson and holds the room's own context, with no child's identity
+        "language", "age_band", "move_type", "move_intent", "approved_assets", "recent_turns", "policy_version", "permit"}
 
 
 def test_a_context_defaults_are_the_safe_ones() -> None:
@@ -142,13 +141,13 @@ def test_assets_and_turns_validate_themselves() -> None:
 
 def test_a_context_reads_a_permit_it_does_not_show() -> None:
     class Yes:
-        def permits(self, entry: ProcessorEntry) -> bool:
+        def permits(self, entry: ProcessorEntry, purpose: str) -> bool:
             return True
 
     ctx = GuardContext(permit=Yes())
     assert ctx.permit is not None and "Yes" not in repr(ctx)
     entry = ProcessorEntry("p", "Entity", "us", ("https://api.example.test",), "classification", ("transcript",))
-    assert ctx.permit.permits(entry)
+    assert ctx.permit.permits(entry, "lesson")
     assert GuardContext(permit=Yes()) == GuardContext(permit=None)  # a permit is not part of what a context is
 
 
@@ -249,7 +248,7 @@ def test_an_escalation_validates_itself() -> None:
 
 
 def test_the_processor_entry_and_the_permit_are_the_family_contracts_own_types_and_no_stand_in_is_left() -> None:
-    from arkacademy.family import contracts as family
+    from socratic_ai_tutor.family import contracts as family
 
     assert contracts.ProcessorEntry is family.ProcessorEntry and contracts.ProcessorPermit is family.ProcessorPermit
     assert contracts.GuardContext.__dataclass_fields__["permit"].type in ("ProcessorPermit | None", family.ProcessorPermit | None)
@@ -258,7 +257,7 @@ def test_the_processor_entry_and_the_permit_are_the_family_contracts_own_types_a
 def test_the_escalation_recording_takes_the_transaction_the_gate_takes() -> None:
     import typing
 
-    from arkacademy.family.contracts import Tx
+    from socratic_ai_tutor.family.contracts import Tx
 
     hints = typing.get_type_hints(contracts.EscalationRecording.record)
     assert hints["tx"] is Tx and hints["escalation"] is Escalation and hints["return"] is type(None)

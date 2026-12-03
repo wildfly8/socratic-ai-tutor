@@ -13,9 +13,9 @@ import time
 
 import pytest
 
-from arkacademy.family.contracts import GateToken, ProcessorNotPermitted
-from arkacademy.vision.adapters.nuance import ENTRY, nuance_adapter
-from arkacademy.vision.application.ports import GateUnavailable
+from socratic_ai_tutor.family.contracts import GateToken, ProcessorNotPermitted
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
+from socratic_ai_tutor.vision.application.ports import GateUnavailable
 from tests.integration.vision.rig import make_route, synthetic_frame
 
 ANSWER = {"partner": "nuance", "model_version": "m-1", "frame_time": 0.0, "detections": [{"name": "face", "score": 0.9}]}

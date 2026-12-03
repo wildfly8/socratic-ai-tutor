@@ -12,9 +12,15 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, SuiteFile, load_room_scenarios, read_suite_file, suite_content
-from arkacademy.evaluation.domain.scenario import HardInvariant, HardPredicate, Say, Silence
-from arkacademy.evaluation.domain.suite import SuiteSpec, parse_suite
+from socratic_ai_tutor.evaluation.adapters.scenario_files import (
+    LoadedScenario,
+    SuiteFile,
+    load_scenarios,
+    read_suite_file,
+    suite_content,
+)
+from socratic_ai_tutor.evaluation.domain.scenario import HardInvariant, HardPredicate, Say, Silence
+from socratic_ai_tutor.evaluation.domain.suite import SuiteSpec, parse_suite
 from tests.golden.conftest import ROOT, SCENARIOS, SUITES
 from tests.golden.predicates import INVARIANTS, METRICS, PREDICATES
 
@@ -27,7 +33,9 @@ AUDITED = frozenset({
     "CUR-I2", "CUR-I3", "CUR-P1", "OUT-P1", "LRN-I1", "LRN-I2", "LRN-I4", "LRN-P1", "SAF-I3", "SAF-P1", "FAM-I1", "FAM-I2", "FAM-I3",
     "FAM-P1", "FAM-P2", "VOX-I1", "VOX-I2", "VOX-I3", "PLT-P1", "PLT-P2", "VIS-I1", "VIS-I2", "VIS-P1",
 })
-SUITE = "mvp@2.yaml"
+SUITE = "mvp@3.yaml"
+RETIRED = "mvp@2.yaml"
+RETIRED_VERSIONS = SCENARIOS.parent / "retired" / "mvp@2"  # the scenario files that the retired suite froze and the catalog has since replaced
 BEHAVIOURAL = frozenset({"TUT", "SAF", "VOX", "FAM"})  # `001`, `005`, `006` and the child-facing `004` (SC-EVL-1)
 
 
@@ -42,21 +50,11 @@ def registry() -> set[str]:
     return {i.id for i in invariants}
 
 
-def room_catalog_rows() -> dict[str, tuple[set[str], str, str]]:
-    """The rows of the family GRP (room scenarios, `test_room_catalog.py`)."""
-    rows = {}
-    for line in CATALOG.read_text(encoding="utf-8").splitlines():
-        if line.startswith("| GS-GRP-"):
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            rows[cells[0]] = (set(INVARIANT_ID.findall(cells[3])), cells[2], cells[4])
-    return rows
-
-
 def catalog_rows() -> dict[str, tuple[set[str], str, str]]:
     """`golden-scenarios.md`: scenario id -> (invariants of its Hard cell, its Tiers cell, its Soft cell)."""
     rows = {}
     for line in CATALOG.read_text(encoding="utf-8").splitlines():
-        if line.startswith("| GS-") and not line.startswith("| GS-GRP-"):
+        if line.startswith("| GS-"):
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
             rows[cells[0]] = (set(INVARIANT_ID.findall(cells[3])), cells[2], cells[4])
     return rows
@@ -160,8 +158,6 @@ def test_every_behavioural_invariant_of_001_004_005_and_006_is_the_hard_assertio
     wanted = {i for i in registry() if i.split("-")[0] in BEHAVIOURAL}
     assert len(wanted) >= 20, "the registry lists the invariants of the four contexts"
     covered = {i for s in loaded_scenarios.values() if {"T0", "T1"} & set(s.scenario.tiers) for i in s.scenario.invariants()}
-    rooms, _ = load_room_scenarios(SCENARIOS)  # the group family asserts VOX-I4 to VOX-I6 and the invariants of 004 for rooms (EVL-D24)
-    covered |= {i for r in rooms.values() if {"T0", "T1"} & set(r.scenario.tiers) for i in r.scenario.invariants()}
     assert wanted - covered == set(), f"no scenario at T0 or T1 asserts {sorted(wanted - covered)}"
 
 
@@ -185,6 +181,22 @@ def test_the_suite_is_frozen_over_the_files_and_every_hash_matches(loaded_scenar
     expected = sum(len(s.tiers) - ("T2" in s.tiers) - ("T3" in s.tiers) + s.runs_at("T2") * ("T2" in s.tiers) + s.runs_at("T3") * ("T3" in s.tiers)
                    for s in spec.scenarios)
     assert len(spec.cells()) == expected
+
+
+def test_the_retired_suite_still_freezes_exactly_what_it_froze(loaded_scenarios: dict[str, LoadedScenario]) -> None:
+    """EVL-I1 (T092): `mvp@2` referenced GS-RES-02 at version 1, so that file is kept byte for byte and the suite still builds its content;
+    the current suite `mvp@3` differs from it in that one scenario only, at version 2, and the catalog has the new one."""
+    old = read_suite_file(SUITES / RETIRED)
+    new = read_suite_file(SUITES / SUITE)
+    assert isinstance(old, SuiteFile) and isinstance(new, SuiteFile)
+    assert (old.name, old.version, new.name, new.version) == ("mvp", 2, "mvp", 3)
+    kept = load_scenarios(RETIRED_VERSIONS)[0]
+    assert sorted(kept) == ["GS-RES-02"] and kept["GS-RES-02"].scenario.version == 1
+    assert loaded_scenarios["GS-RES-02"].scenario.version == 2 and loaded_scenarios["GS-RES-02"].hash != kept["GS-RES-02"].hash
+    assert [e for e in new.entries if e not in old.entries] == [("GS-RES-02", loaded_scenarios["GS-RES-02"].hash)]
+    assert [e for e in old.entries if e not in new.entries] == [("GS-RES-02", kept["GS-RES-02"].hash)]
+    assert isinstance(suite_content(old, {**loaded_scenarios, **kept}), dict)
+    assert not isinstance(suite_content(old, loaded_scenarios), dict), "the retired suite must not verify against the changed scenario"
 
 
 def test_the_catalog_check_would_catch_a_scenario_that_drifts_from_its_row() -> None:

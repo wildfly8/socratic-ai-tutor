@@ -17,7 +17,7 @@ import pytest
 from hypothesis import given
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from tests.property.evaluation.replay_support import Step, open_subject, play, run, scripts, seeds, steps, tiers
 
 

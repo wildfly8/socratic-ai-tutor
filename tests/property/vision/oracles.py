@@ -9,8 +9,8 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-from arkacademy.vision.domain.observation import Observation, ObservationKind, Provenance
-from arkacademy.vision.domain.session import CallPartner, CameraOff, CameraOn, Drop, VisionSession
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
+from socratic_ai_tutor.vision.domain.session import CallPartner, CameraOff, CameraOn, Drop, VisionSession
 
 MAX_AGE_S = 2.0
 CAPACITY = 4

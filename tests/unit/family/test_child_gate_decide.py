@@ -10,7 +10,7 @@ from datetime import date, datetime
 
 import pytest
 
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     DEFAULT_DAILY_LIMIT_S,
     AcknowledgeSafety,
     AcquireLease,
@@ -42,8 +42,8 @@ from arkacademy.family.domain.child_gate import (
     handle,
     replay,
 )
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope
 
 CHILD = "child-synthetic-1"
 D0, D1, D2 = date(2027, 1, 18), date(2027, 1, 19), date(2027, 1, 20)

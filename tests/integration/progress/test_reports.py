@@ -9,14 +9,14 @@ from datetime import date
 
 import pytest
 
-from arkacademy.progress.application.audit import audit_outbox, audit_reports
-from arkacademy.progress.application.ports import Handled, ProcessedRecord
-from arkacademy.progress.application.reports import ReportService, to_view
-from arkacademy.progress.application.templates import MissingWordLabel
-from arkacademy.progress.contracts import DatedWord, GuardianReportView, ReportPeriodView
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.shared.childdata import Nickname
-from arkacademy.shared.scope import GuardianScope, ScopeError
+from socratic_ai_tutor.progress.application.audit import audit_outbox, audit_reports
+from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord
+from socratic_ai_tutor.progress.application.reports import ReportService, to_view
+from socratic_ai_tutor.progress.application.templates import MissingWordLabel
+from socratic_ai_tutor.progress.contracts import DatedWord, GuardianReportView, ReportPeriodView
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope, ScopeError
 from tests.integration.progress.fakes import DELETED, REVOKED
 from tests.integration.progress.harness import FakeLabels, World, closed_row, evidence_row, run
 from tests.property.progress import oracles

@@ -1,5 +1,5 @@
---- a/src/arkacademy/platform/domain/collector.py
-+++ b/src/arkacademy/platform/domain/collector.py
+--- a/src/socratic_ai_tutor/platform/domain/collector.py
++++ b/src/socratic_ai_tutor/platform/domain/collector.py
 @@ -49,7 +49,7 @@
          },
          "exporters": {"otlphttp": {"endpoint": BACKEND}},

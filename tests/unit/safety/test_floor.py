@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.floor import FloorResult, floor_input
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.text import normalize
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.floor import FloorResult, floor_input
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.text import normalize
 
 POLICY = default_policy()
 RULES = {rule.id: rule for _, rules in POLICY.escalation + POLICY.redirect for rule in rules}

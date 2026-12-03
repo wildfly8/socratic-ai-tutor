@@ -1,7 +1,7 @@
 # Fixtures of the model gateway
 
 Answers of the Anthropic Messages API in the shape its documentation gives (`POST /v1/messages`, API version 2026-10-21), used by the
-contract tests of `src/arkacademy/platform/adapters/anthropic_http.py` and `src/arkacademy/platform/domain/wire.py` (`009-platform` T012).
+contract tests of `src/socratic_ai_tutor/platform/adapters/anthropic_http.py` and `src/socratic_ai_tutor/platform/domain/wire.py` (`009-platform` T012).
 
 They are **not recordings of a live call**: no key and no network were used, and every word in them is synthetic (no real child's words).
 The live smoke test is `test_anthropic_live.py`, skipped unless `ANTHROPIC_LIVE=1`; a recording of the real API replaces these when one is made.

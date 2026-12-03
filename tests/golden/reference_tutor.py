@@ -2,7 +2,7 @@
 events, so that the runner, the predicates and the replay property can be exercised end to end before `001`'s turn graph is wired.
 
 It is a fake, not the tutor: `001`'s `LessonSession` and turn graph are the product, and the same tests and the same golden scenarios
-run against them at the integration step (`tests/golden/conftest.py`, `ARKACADEMY_GOLDEN_HARNESS`). What it does, from the spec's text:
+run against them at the integration step (`tests/golden/conftest.py`, `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`). What it does, from the spec's text:
 
 * the envelope and the policy of data-model §6 (rules 1 to 8d), the evolution of §7, the resume of §8 (a paused lesson resumes with an
   epoch one higher, a pending answer older than the gap is discarded, the first move is `ReEngage`);
@@ -15,7 +15,7 @@ run against them at the integration step (`tests/golden/conftest.py`, `ARKACADEM
 It does not model crashes (a `crash_at` is accepted and ignored), the guards, the realizer or the child gate: scenarios that need them
 need the real harness.
 
-It is written against `arkacademy.evaluation.contracts` and nothing else of the evaluation context, as `001`'s adapter must be: it is the worked
+It is written against `socratic_ai_tutor.evaluation.contracts` and nothing else of the evaluation context, as `001`'s adapter must be: it is the worked
 example of the contract (specs/007-evaluation contracts/tutoring-harness.md), and `make_reference_harness` is its `HarnessFactory`.
 """
 
@@ -28,7 +28,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from arkacademy.evaluation.contracts import (
+from socratic_ai_tutor.evaluation.contracts import (
     Audit,
     ChildInput,
     HarnessError,

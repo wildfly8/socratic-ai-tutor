@@ -18,7 +18,7 @@ from asyncpg import exceptions as pg  # noqa: E402
 
 from tests.fixtures.family.pg import migrated as platform_migrated  # noqa: E402
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "family" / "adapters" / "migrations" / "0001_family.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "family" / "adapters" / "migrations" / "0001_family.sql"
 TABLES = {"households", "guardians", "children", "child_gate", "gate_ledger", "gate_log", "consent_records", "outbox",
           "purge_jobs", "purge_done", "entitlements", "reconsent_requests"}
 GATE = "INSERT INTO family.child_gate (child_id) VALUES ('child-synthetic-1')"

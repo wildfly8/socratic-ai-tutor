@@ -7,11 +7,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from arkacademy.outcomes.domain import offer as O
-from arkacademy.outcomes.domain import survey as S
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import SurveyRow
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import offer as O
+from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import SurveyRow
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import at, owner
 
 # --- the instruments ---------------------------------------------------------------------------------------------------------------
@@ -134,8 +134,8 @@ def test_an_acceptance_cannot_precede_the_offer_and_needs_an_offer_and_the_owner
     refused(O.decide(None, O.ImportAcceptance("billing-1", MADE, WORD_IMPORT)), "no_offer", "no offer was made to this child")
     for word in (None, WORD_OFFER):
         refused(O.decide(made(), O.ImportAcceptance("billing-1", MADE, word)), "owner_word_required",
-                "importing what Ark Academy's billing recorded runs only on the owner's word")
-        refused(O.decide(made(), O.ImportDecline(MADE, word)), "owner_word_required", "importing what Ark Academy's billing recorded runs only on the owner's word")
+                "importing what the billing recorded runs only on the owner's word")
+        refused(O.decide(made(), O.ImportDecline(MADE, word)), "owner_word_required", "importing what the billing recorded runs only on the owner's word")
 
 
 def test_an_accepted_offer_is_resolved_and_the_same_acceptance_again_is_a_no_op() -> None:

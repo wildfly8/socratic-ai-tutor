@@ -1,6 +1,6 @@
 # Context: Tutoring
 
-**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-12-02 (TUT-2026-12-02: a note that the group facilitator is `011-facilitation`; no decision or invariant changed; before: TUT-2026-11-30: part B built, the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph; before: TUT-2026-11-29, part A finished and measured)
+**Spec**: `specs/001-tutoring` · **Code**: TUT · **Kind**: bounded context (core) · **Status**: Draft · **Last amended**: 2026-12-03 (TUT-2026-12-03: REMOVED the group-facilitator note and the former partner's mentions; no decision or invariant changed; before: TUT-2026-11-30: part B built, the application layer, the adapters, the golden adapter and the process invariants' evidence over the real turn graph; before: TUT-2026-11-29, part A finished and measured)
 
 ## 1. Boundary
 
@@ -8,7 +8,7 @@
   concept story, ask, hint, reveal, confirm, check recall, wrap up), says it through a guarded realization, and keeps the
   lesson resumable at any moment. Users: the child, through `006-voice`; the guardian, who starts and stops lessons through
   `004-family`'s portal; `007-evaluation`, which drives lessons in golden scenarios; `008-outcomes`, which reads them. In
-  the January 2027 pilot the child is a five-year-old in Korea, from an Ark Academy family, learning English as a foreign
+  the January 2027 pilot the child is a five-year-old in Korea, learning English as a foreign
   language (`008-outcomes` OUT-D3); the tutor speaks English and uses approved Korean lines only where the plan allows
   (TUT-D19).
 - **In scope**:
@@ -23,14 +23,14 @@
 - **Out of scope**:
   - audio, voice activity detection, transport, speech recognition and synthesis, barge-in → `006-voice`
   - guard policies, classifiers, verdicts, safety incidents, guardian safety notifications → `005-safety`
-  - words, lesson plans, teaching assets, fallback texts, leak specs, the retrieval index, Ark Academy's curriculum →
+  - words, lesson plans, teaching assets, fallback texts, leak specs, the retrieval index, the curriculum →
     `003-curriculum`
   - mastery and the review schedule → `002-learner-progress`
   - consent, the child gate, daily limits, leases, deletion → `004-family`
   - scenarios, rubric, judges, educator review → `007-evaluation`; assessments, held-out assignment, outcome metrics →
     `008-outcomes`
   - the model SDK, telemetry pipeline, database operations and deploy → `009-platform`
-- **Owns**: code `src/arkacademy/tutoring/{domain,application,adapters}`; data: schema `tutoring` (`events`, `outbox`,
+- **Owns**: code `src/socratic_ai_tutor/tutoring/{domain,application,adapters}`; data: schema `tutoring` (`events`, `outbox`,
   `session_index`) and schema `tutoring_cp` (LangGraph checkpoints, a cache); processes: the turn-graph worker (in the API
   service) and the inactivity and abandonment job; supporting files [data-model.md](./data-model.md),
   [invariants.md](./invariants.md), [research.md](./research.md), [contracts/](./contracts/),
@@ -73,19 +73,18 @@
 | `007-evaluation` | Upstream: `007` drives the turn graph through its test ports and conforms to the session events | [contracts/turn-graph.md](./contracts/turn-graph.md); [contracts/session-events.md](./contracts/session-events.md) |
 | `008-outcomes` | Upstream of the outcome metrics (session events); customer of the held-out query for enrolled learners | [contracts/session-events.md](./contracts/session-events.md); `outcomes.contracts.HeldOut` |
 | `009-platform` | Customer of the model gateway, telemetry, configuration, database and deploy; conformist to the learner-isolation scope (PLT-P2) and the processor registry (FAM-P2) | `platform.model_gateway`, `platform.telemetry`, `platform.scope` |
-| `011-facilitation` | Supplier of reused ports to the group facilitator: the realization and classification ports, the stop floor and `Matcher`; customer of nothing: `LessonSession` is untouched (TUT-2026-12-02) | `tutoring.contracts` (the ports of [contracts/ports.md](./contracts/ports.md)) |
 | `010-vision` | Customer, only after the vision gate opens (none in the pilot build): attention and object cues that may prompt a check-in question and nothing else (TUT-D22) | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
 
 ## 3. Current model (as of 2026-11-30)
 
-Proposed. Built (TUT-2026-11-28 b and TUT-2026-11-29, part A): the `LessonSession` aggregate in `src/arkacademy/tutoring/domain` (values, the frozen plan
+Proposed. Built (TUT-2026-11-28 b and TUT-2026-11-29, part A): the `LessonSession` aggregate in `src/socratic_ai_tutor/tutoring/domain` (values, the frozen plan
 and WF1 to WF5, commands, events, `decide` and `evolve`, the envelope and the policy, the plan's fallback for a move, `resume` and `next_step`) and the published
-events' codec with its upcaster in `src/arkacademy/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 and the domain's share of TUT-P1 to TUT-P3.
-Built (TUT-2026-11-30, part B): the application layer in `src/arkacademy/tutoring/application` (the ids, the stop floor, the matcher with the evidence grade, the
+events' codec with its upcaster in `src/socratic_ai_tutor/tutoring/contracts`, with the evidence of TUT-I1 to TUT-I10 and the domain's share of TUT-P1 to TUT-P3.
+Built (TUT-2026-11-30, part B): the application layer in `src/socratic_ai_tutor/tutoring/application` (the ids, the stop floor, the matcher with the evidence grade, the
 classifier and the realizer over the platform's model port, the committer that decides in the transaction, the assembler, the service, the turn graph as a
 framework-free runner with its checkpoint, the jobs), the PostgreSQL repository and its migration and the in-memory reference
-(`src/arkacademy/tutoring/adapters`), the adapter of the golden scenarios (`adapters/golden_harness.py`), the fakes of the neighbours and the scripted models
-(`src/arkacademy/tutoring/testing`), and the process invariants' evidence over the real graph, repository and speech check (plan.md, "As built"). Not built: picture
+(`src/socratic_ai_tutor/tutoring/adapters`), the adapter of the golden scenarios (`adapters/golden_harness.py`), the fakes of the neighbours and the scripted models
+(`src/socratic_ai_tutor/tutoring/testing`), and the process invariants' evidence over the real graph, repository and speech check (plan.md, "As built"). Not built: picture
 cards (T076, TUT-Q3), the latency bake-off (T090, TUT-Q2), the TLA+ model of TUT-P2 (T033: the checker cannot run in the build environment, and an unchecked model would be
 false comfort), the wiring to the voice gateway, the model gateway and the relay (the integration step), and what only the neighbours can answer in the golden
 scenarios (the guardian's notice of `005`, the progress report of `002`, the partner of `010`: plan.md, "As built"). The model is [data-model.md](./data-model.md); the
@@ -195,11 +194,10 @@ architecture is [plan.md](./plan.md) and [research.md](./research.md).
   asked, the tutor says it is a computer helper, not a person (the guardian is told before the first lesson that the tutor
   is an AI, `004-family` FAM-D12).
 - **FR-TUT-19** (questions outside the lesson): a child's question that the lesson's approved content does not answer
-  ("Why is the sky blue?") is acknowledged warmly and handed to a grown-up ("That's a great question for your teacher or
-  your mom or dad!"), and the lesson continues; the tutor does not improvise facts, and the output guard's grounding check
+  ("Why is the sky blue?") is acknowledged warmly and handed to a grown-up ("That's a great question for a grown-up
+  you trust!"), and the lesson continues; the tutor does not improvise facts, and the output guard's grounding check
   blocks a draft that asserts unsupported content (TUT-D21, SAF-I2).
-- **FR-TUT-20** (first-language support): `l1Support ∈ {none, hints}` is a plan parameter chosen with Ark Academy's
-  educators per course level (TUT-Q6); with `hints`, the meaning-cue hint and a re-explanation after "뭐라고?" ("what?")
+- **FR-TUT-20** (first-language support): `l1Support ∈ {none, hints}` is a plan parameter chosen with educators per course level (TUT-Q6); with `hints`, the meaning-cue hint and a re-explanation after "뭐라고?" ("what?")
   may use the step's approved Korean lines; a Korean answer that shows the meaning is acknowledged and gets the next hint,
   never a confirmation (TUT-D19).
 - **FR-TUT-21** (perception cues, after the vision gate only): when `010-vision`'s gate is open for a deployment and the
@@ -254,7 +252,7 @@ Proofs and evidence: [invariants.md](./invariants.md).
 
 | TUT-D27 | The application layer is synchronous, except `LessonService.start`, which awaits the progress query of `002`; a caller on an event loop runs the rest in a thread, and the ports (the repository, the child gate, the guard, the curriculum, the models) are synchronous | The ports of the neighbours that a turn uses are synchronous (`SyncModelPort`, `ChildGate`, `Guard`), and the crash points, the checkpoint and the proofs are about one worker doing one thing at a time; an async runner would add interleavings that P2 would then have to exclude |
 | TUT-D28 | A realization attempt is counted in the checkpoint **before** the model is called, with a mark that it is in flight; a worker that finds the mark after a restart counts that attempt as failed. A response is therefore realized by at most `k = 2` calls and then the step's fallback, whatever the crashes | S-P3.3 with a crash inside the call: counting after the call gives a crash a free retry, and a worker that dies inside every call would never reach the fallback (`TUT-P3/mu-1`) |
-| TUT-D29 | The fakes of the neighbours, the scripted and stand-in models and the world that wires them are in `src/arkacademy/tutoring/testing`, not in `adapters/` | The family context's static scan (FAM-P2 S3) reads the modules directly under `adapters/` for a function that takes a child's words without a permit; a test double of the in-process guard is not an outbound adapter and must not look like one |
+| TUT-D29 | The fakes of the neighbours, the scripted and stand-in models and the world that wires them are in `src/socratic_ai_tutor/tutoring/testing`, not in `adapters/` | The family context's static scan (FAM-P2 S3) reads the modules directly under `adapters/` for a function that takes a child's words without a permit; a test double of the in-process guard is not an outbound adapter and must not look like one |
 | TUT-D30 | In the log, the command id is unique on the **first** event of each command: `(session_id, cmd_id) WHERE cmd_seq = 0`; the events of one command (a move and the question it resolves) share its id and are numbered `cmd_seq` 0, 1, ... | A command yields several events; a unique index over every row would refuse the second event of a command, and none at all would store a command twice (A2, `TUT-P2/mu-2`) |
 
 Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and TUT-D14 amended TUT-2026-11-30).
@@ -288,7 +286,7 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and 
   educators · blocks nothing (the MVP rejects it and re-asks).
 - **TUT-Q5**: the tutor's character, name and voice · owner and educators · blocks the voice selection in `006-voice`.
 - **TUT-Q6**: first-language support per course level (`none` or `hints`), the Korean lines' wording, and whether the
-  welcome and goodbye are bilingual · owner and Ark Academy's lead educator · blocks the pilot course's authoring (`003`).
+  welcome and goodbye are bilingual · owner and the lead educator · blocks the pilot course's authoring (`003`).
 - **TUT-Q7**: the recognizer-confidence threshold and the two tolerance bands that separate `Confident` from `Doubtful`,
   set from the speech bake-off on Korean children's English (`006` VOX-D10) · owner, on the measured trade-off · blocks
   SC-TUT-7's target.
@@ -304,19 +302,12 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and 
   owner approve the library after all (the nodes, the ids and the checkpoint are the contract's either way, so the change would be an adapter), or does the
   runner stay · owner · blocks nothing (the runner ships).
 - **TUT-Q10**: the jobs that scan the sessions of every child (the inactivity and abandonment job, the retention of checkpoints) read the session index through the
-  platform's cross-child role `arkacademy_purge`, which the migration lets read and delete across children; a role of their own (a sweeper that reads the index and writes
+  platform's cross-child role `socratic_ai_tutor_purge`, which the migration lets read and delete across children; a role of their own (a sweeper that reads the index and writes
   nothing) would say what they do · `009-platform` and the owner · blocks nothing (the migration's grants are the ones the lint allows).
 
 ## 5. History (newest first)
 
-- **2026-12-02** · TUT-2026-12-02 the group facilitator is `011-facilitation` · the owner's instruction of 2026-12-02 ("draft that analysis and implement ALL autonomously"), recorded in `docs/group-facilitation-analysis.md`
-  as the approval of the new context `011-facilitation` and of the amendments of its section 4 (constitution 1.2.0; `006-voice` VOX-D11 superseded) · a note and nothing more: Lumi as a facilitator in live group classes
-  is a different aggregate with a different actor and its own invariants, so it is **not** a mode of this context; `LessonSession` keeps one learner, its ten invariants and its turn graph, untouched. `011` **reuses this
-  context's ports** (contracts/ports.md): the realization port (words a move the domain chose, `Realizer`, with the same guard and fallback discipline, TUT-P1 as FAC-P1 for rooms), the classification port (an
-  utterance read against what the activity expects, `Classifier`), the stop floor (a child's request to stop is honoured, TUT-I9, per child) and `Matcher` (accepted pronunciations); it reads nothing of a
-  `LessonSession` and writes nothing to this context's store. The 1:1 tablet tutor stays a supported mode and the reference implementation of the lesson rules (hint ladder, concealment, evidence grades), no
-  longer the January focus. A child is never in a lesson and a class at once (`004` FAM-D28: one lease). No invariant or decision changes here; if `011`'s use of a port needs a change to it, that is an amendment
-  of this context, dated, with the port's contract · recorded (no code)
+- **2026-12-03** · TUT-2026-12-03 REMOVED: the group facilitator's reuse of this context's ports, and the former partner's mentions · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`: one-on-one only; the classroom program withdrawn; the former partner removed) · the 2026-12-02 note that a group facilitator reused this context's ports is withdrawn with that program; `LessonSession` is unchanged (one learner, its ten invariants, its turn graph); the ports stay published as this context's own contracts; the pilot learner's description and the first-language support's authorship no longer name the former partner or its educators (educators are neutral) · no invariant or decision changes here; the redefinition to an inquiry session follows in its own amendment · recorded (no code)
 
 - **2026-11-30** · TUT-2026-11-30 part B built: the application layer, the adapters, the golden adapter and the process invariants' evidence · the request of the
   coordinating session (2026-11-29), after part A · no invariant is weakened; what the build found and amended: (1) **the turn graph is not LangGraph**
@@ -362,7 +353,7 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and 
   (the domain and the codec; not the application layer, the adapters, the process invariants' own evidence or T033)
 - **2026-11-28** · TUT-2026-11-28 b the domain built (part A) and what building it found · the build request (2026-11-28) of the
   coordinating session: the `LessonSession` aggregate and the evidence of TUT-I1 to TUT-I10, tests first, with the executable model of
-  `formal/tutoring/` as a second, independent oracle · built: `src/arkacademy/tutoring/{domain,contracts}`, the evidence (plan.md, "As
+  `formal/tutoring/` as a second, independent oracle · built: `src/socratic_ai_tutor/tutoring/{domain,contracts}`, the evidence (plan.md, "As
   built"). Gaps and defects found by the tests and amended in the same change, none weakening an invariant: (1) **TUT-I9 was not
   inductive**: a state with a recorded `StopRequest` and `stopRequested` false satisfied J9 and was offered a hint, so J9 gains **S9.4**
   (found by `pt-step` over J-states drawn from the conjuncts alone, which the model check of reachable states could not see); (2)
@@ -386,8 +377,8 @@ Technical decisions TUT-D12 to TUT-D17 are in [plan.md](./plan.md) (TUT-D12 and 
   `consent_epoch_at_start` the lesson was granted (found by the build of `004-family`: without it a lesson that started under an
   older consent epoch could still commit) · amended in `contracts/` (no code yet)
 - **2026-11-27** · TUT-2026-11-27 c the owner's strategy analysis · owner request (2026-11-27): "Based on below ChatGPT
-  analysis as reference, improve ALL your SpecKit artifacts and analysis accordingly" (Korea first; Ark Academy's
-  curriculum and families; a voice partner and a vision partner; the PoC and the MVP as parallel tracks; "never represent
+  analysis as reference, improve ALL your SpecKit artifacts and analysis accordingly" (Korea first; the product's own
+  curriculum; a voice partner and a vision partner; the PoC and the MVP as parallel tracks; "never represent
   an uncertain observation as a confirmed fact", "never fabricate student learning progress", "never present unsupported
   educational answers as authoritative") · the pilot learner is a Korean child learning English as a foreign language;
   `Correct` carries an evidence grade and only a confident, independent recall is learned (TUT-D7 amended, TUT-D18,

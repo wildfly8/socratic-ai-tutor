@@ -15,16 +15,16 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.outcomes.adapters.pinned_analysis import PinnedAnalysis
-from arkacademy.outcomes.application.decision_service import pipeline
-from arkacademy.outcomes.application.ports import decision_stream
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import metrics as M
-from arkacademy.outcomes.domain.canonical import to_jsonable
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import CostRow, IncidentRow
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.adapters.pinned_analysis import PinnedAnalysis
+from socratic_ai_tutor.outcomes.application.decision_service import pipeline
+from socratic_ai_tutor.outcomes.application.ports import decision_stream
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import metrics as M
+from socratic_ai_tutor.outcomes.domain.canonical import to_jsonable
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import CostRow, IncidentRow
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import lesson_row
 from tests.integration.outcomes.harness import World, child, run
 from tests.integration.outcomes.pilot import run_pilot

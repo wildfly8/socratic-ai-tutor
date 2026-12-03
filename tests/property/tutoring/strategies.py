@@ -16,8 +16,8 @@ from functools import cache, lru_cache
 
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -45,7 +45,7 @@ from arkacademy.tutoring.domain import (
     Status,
     StepKind,
 )
-from arkacademy.tutoring.domain.values import PhaseKind, responded
+from socratic_ai_tutor.tutoring.domain.values import PhaseKind, responded
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import (
     ASK_OPEN,

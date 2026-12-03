@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/adapters/audio_store.py
-+++ b/src/arkacademy/voice/adapters/audio_store.py
+--- a/src/socratic_ai_tutor/voice/adapters/audio_store.py
++++ b/src/socratic_ai_tutor/voice/adapters/audio_store.py
 @@ -33,7 +33,7 @@
              if not (token.consent_granted and AUDIO_SCOPE in token.scopes):
                  raise AudioNotPermitted("the audio scope is not granted")

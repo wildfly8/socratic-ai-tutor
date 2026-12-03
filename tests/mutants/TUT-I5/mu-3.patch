@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -66,7 +66,7 @@
      ladder = MoveType.HINT if q.hint < params.hint_levels else MoveType.REVEAL
      if classification in (Classification.SILENCE, Classification.OFF_TOPIC) and q.redirects < params.redirects:

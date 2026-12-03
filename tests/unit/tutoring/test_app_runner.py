@@ -7,10 +7,10 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.platform.contracts import FailureKind
-from arkacademy.tutoring.application import checkpoint as cp
-from arkacademy.tutoring.application.realization import Draft, RealizationFailure
-from arkacademy.tutoring.application.runner import (
+from socratic_ai_tutor.platform.contracts import FailureKind
+from socratic_ai_tutor.tutoring.application import checkpoint as cp
+from socratic_ai_tutor.tutoring.application.realization import Draft, RealizationFailure
+from socratic_ai_tutor.tutoring.application.runner import (
     ACCEPTED,
     CLOSED,
     DUPLICATE,
@@ -27,9 +27,9 @@ from arkacademy.tutoring.application.runner import (
     Submission,
     TurnRunner,
 )
-from arkacademy.tutoring.application.understanding import ClassificationFailure
-from arkacademy.tutoring.domain import Classification as C
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.application.understanding import ClassificationFailure
+from socratic_ai_tutor.tutoring.domain import Classification as C
+from socratic_ai_tutor.tutoring.domain import (
     EndReason,
     Grade,
     MoveCommitted,
@@ -40,8 +40,8 @@ from arkacademy.tutoring.domain import (
     Status,
     rehydrate,
 )
-from arkacademy.tutoring.testing.doubles import WorkerCrash
-from arkacademy.tutoring.testing.golden_world import KOREAN
+from socratic_ai_tutor.tutoring.testing.doubles import WorkerCrash
+from socratic_ai_tutor.tutoring.testing.golden_world import KOREAN
 from tests.fixtures.tutoring.world import CHILD, SCOPE, SESSION, TutoringWorld, events, lesson, moves, names, responses, say
 
 

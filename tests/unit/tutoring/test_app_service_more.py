@@ -7,12 +7,12 @@ import asyncio
 
 import pytest
 
-from arkacademy.family.contracts import GateRefusal
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.application.inactivity import InactivityJob, JobReport
-from arkacademy.tutoring.application.ports import CommitResult
-from arkacademy.tutoring.application.service import StartRefused
-from arkacademy.tutoring.domain import EndReason, PauseReason
+from socratic_ai_tutor.family.contracts import GateRefusal
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.application.inactivity import InactivityJob, JobReport
+from socratic_ai_tutor.tutoring.application.ports import CommitResult
+from socratic_ai_tutor.tutoring.application.service import StartRefused
+from socratic_ai_tutor.tutoring.domain import EndReason, PauseReason
 from tests.fixtures.tutoring.world import SCOPE, SESSION, TutoringWorld, lesson
 
 

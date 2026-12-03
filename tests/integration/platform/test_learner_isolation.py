@@ -4,7 +4,7 @@ reaches another learner or another family, as seen by the role the application c
 The database is the real one: every context's migrations applied by the platform's migrator (`family`, `progress`, `safety`, `evaluation`,
 `platform`), and two households with siblings in it (`household-a`: `guardian-a` with `child-a1` and `child-a2`; `household-b`:
 `guardian-b` with `child-b1`), every value of a child's data a unique canary (`ZQ0201 ...`, in English and Korean, with a phone number and
-an address among them). The application connects as a login account that is a member of `arkacademy_app` (what a deployment does, PLT-Q1):
+an address among them). The application connects as a login account that is a member of `socratic_ai_tutor_app` (what a deployment does, PLT-Q1):
 not a superuser, not `BYPASSRLS`, not the owner of a table, so row-level security applies to it. Data is put in by the deployment's
 superuser, which bypasses it, as a migration or an import would.
 
@@ -34,21 +34,21 @@ from datetime import UTC, date, datetime, timedelta
 import asyncpg
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.fake_model import ScriptedModel, reply_for
-from arkacademy.platform.adapters.pg_catalog import read_table_facts, sweep
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.migrator import ensure_roles, migrate
-from arkacademy.platform.application.scope import RlsNotEnforced, assert_rls_enforced, scoped_transaction
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.contracts.model import ModelReply, ModelRequest
-from arkacademy.platform.domain.migrations import MigrationFile, plan
-from arkacademy.platform.domain.rls import is_child_data
-from arkacademy.platform.domain.scoped import ScopedValue, require_scope
-from arkacademy.platform.domain.telemetry import Level, wire_form
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import ChildId, GuardianId
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.fake_model import ScriptedModel, reply_for
+from socratic_ai_tutor.platform.adapters.pg_catalog import read_table_facts, sweep
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.migrator import ensure_roles, migrate
+from socratic_ai_tutor.platform.application.scope import RlsNotEnforced, assert_rls_enforced, scoped_transaction
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts.model import ModelReply, ModelRequest
+from socratic_ai_tutor.platform.domain.migrations import MigrationFile, plan
+from socratic_ai_tutor.platform.domain.rls import is_child_data
+from socratic_ai_tutor.platform.domain.scoped import ScopedValue, require_scope
+from socratic_ai_tutor.platform.domain.telemetry import Level, wire_form
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import ChildId, GuardianId
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.pg import PgDatabase
 from tests.property.platform.oracles import foreign, leaked, text_of
 from tests.property.platform.strategies import Node
@@ -77,7 +77,7 @@ TODAY = date(2026, 11, 29)
 MISSING_GRANTS = """
 SELECT DISTINCT n.nspname AS schema_name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
  WHERE c.relkind = 'r' AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'public')
-   AND NOT has_table_privilege('arkacademy_app', c.oid, 'SELECT')
+   AND NOT has_table_privilege('socratic_ai_tutor_app', c.oid, 'SELECT')
 """
 
 
@@ -97,8 +97,8 @@ async def grant_what_a_deployment_will_grant(owner: asyncpg.Connection) -> None:
     give it; the schemas that grant their own tables are left as their migrations made them."""
     for row in await owner.fetch(MISSING_GRANTS):
         schema = row["schema_name"]
-        await owner.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO arkacademy_app')
-        await owner.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "{schema}" TO arkacademy_app')
+        await owner.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO socratic_ai_tutor_app')
+        await owner.execute(f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "{schema}" TO socratic_ai_tutor_app')
 
 
 async def seed(c: asyncpg.Connection) -> None:
@@ -188,7 +188,7 @@ async def seed(c: asyncpg.Connection) -> None:
 class Deployment:
     owner: asyncpg.Connection  # the deployment's superuser: it migrates and seeds, and reads everything
     database: PgDatabase
-    login: str  # a login account that is a member of arkacademy_app: what the application connects as
+    login: str  # a login account that is a member of socratic_ai_tutor_app: what the application connects as
     opened: list[asyncpg.Connection] = field(default_factory=list)
 
     async def connect_as(self, role: str) -> asyncpg.Connection:
@@ -217,7 +217,7 @@ async def deployment(database: PgDatabase, *, through_migrator: bool = True) -> 
             for migration in plan(files, []).pending:
                 await owner.execute(migration.sql)
         await grant_what_a_deployment_will_grant(owner)
-        await owner.execute(f'CREATE ROLE "{login}" LOGIN IN ROLE arkacademy_app')
+        await owner.execute(f'CREATE ROLE "{login}" LOGIN IN ROLE socratic_ai_tutor_app')
         await seed(owner)
         yield deployed
     finally:
@@ -455,14 +455,14 @@ CREATE SCHEMA probe;
 CREATE TABLE probe.notes (child_id text NOT NULL, note text NOT NULL);
 ALTER TABLE probe.notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE probe.notes FORCE ROW LEVEL SECURITY;
-CREATE POLICY by_child ON probe.notes TO arkacademy_app
+CREATE POLICY by_child ON probe.notes TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true)) WITH CHECK (child_id = current_setting('app.child_id', true));
-CREATE POLICY across_children_read ON probe.notes FOR SELECT TO arkacademy_notifier USING (true);
-CREATE POLICY across_children_delete ON probe.notes FOR DELETE TO arkacademy_purge USING (true);
-GRANT USAGE ON SCHEMA probe TO arkacademy_app, arkacademy_notifier, arkacademy_purge, arkacademy_reviewer;
-GRANT SELECT, INSERT, UPDATE ON probe.notes TO arkacademy_app, arkacademy_notifier;
-GRANT SELECT, UPDATE, DELETE ON probe.notes TO arkacademy_purge;
-GRANT SELECT ON probe.notes TO arkacademy_reviewer;
+CREATE POLICY across_children_read ON probe.notes FOR SELECT TO socratic_ai_tutor_notifier USING (true);
+CREATE POLICY across_children_delete ON probe.notes FOR DELETE TO socratic_ai_tutor_purge USING (true);
+GRANT USAGE ON SCHEMA probe TO socratic_ai_tutor_app, socratic_ai_tutor_notifier, socratic_ai_tutor_purge, socratic_ai_tutor_reviewer;
+GRANT SELECT, INSERT, UPDATE ON probe.notes TO socratic_ai_tutor_app, socratic_ai_tutor_notifier;
+GRANT SELECT, UPDATE, DELETE ON probe.notes TO socratic_ai_tutor_purge;
+GRANT SELECT ON probe.notes TO socratic_ai_tutor_reviewer;
 """
 """A table of this test's own, locked the way the lint lets a cross-child role into one: the application by scope, the notifier to read, the purge to
 delete, the reviewer by no policy at all. The roles are granted more than their policies allow, so that what is checked is the policies and
@@ -487,22 +487,22 @@ def test_the_roles_that_cross_children_read_or_delete_only_where_a_policy_says_s
                         await owner.execute("SELECT set_config('app.child_id', $1, true)", scope)
                     return int(await owner.fetchval("SELECT count(*) FROM probe.notes"))
 
-            assert await count_as("arkacademy_app") == 0 and await count_as("arkacademy_app", A1) == 1  # by scope, and none without one
-            assert await count_as("arkacademy_notifier") == 3  # it reaches every child's row
-            assert await count_as("arkacademy_purge") == 0 and await count_as("arkacademy_reviewer") == 0  # a cross-child role has no standing by itself
+            assert await count_as("socratic_ai_tutor_app") == 0 and await count_as("socratic_ai_tutor_app", A1) == 1  # by scope, and none without one
+            assert await count_as("socratic_ai_tutor_notifier") == 3  # it reaches every child's row
+            assert await count_as("socratic_ai_tutor_purge") == 0 and await count_as("socratic_ai_tutor_reviewer") == 0  # a cross-child role has no standing by itself
 
             with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):  # the notifier may insert as far as its privileges go; no policy lets it
                 async with owner.transaction():
-                    await owner.execute("SET LOCAL ROLE arkacademy_notifier")
+                    await owner.execute("SET LOCAL ROLE socratic_ai_tutor_notifier")
                     await owner.execute("INSERT INTO probe.notes (child_id, note) VALUES ('child-x', 'x')")
-            for role in ("arkacademy_notifier", "arkacademy_purge"):
+            for role in ("socratic_ai_tutor_notifier", "socratic_ai_tutor_purge"):
                 async with owner.transaction():
                     await owner.execute(f"SET LOCAL ROLE {role}")
                     assert await owner.execute("UPDATE probe.notes SET note = 'changed'") == "UPDATE 0"  # no policy, no row to change
             assert await owner.fetchval("SELECT count(*) FROM probe.notes WHERE note = 'changed' OR child_id = 'child-x'") == 0
 
             async with owner.transaction():
-                await owner.execute("SET LOCAL ROLE arkacademy_purge")
+                await owner.execute("SET LOCAL ROLE socratic_ai_tutor_purge")
                 assert await owner.execute("DELETE FROM probe.notes") == "DELETE 3"  # the purge deletes across children
             assert await owner.fetchval("SELECT count(*) FROM probe.notes") == 0
         finally:

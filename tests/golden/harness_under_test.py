@@ -1,6 +1,6 @@
 """Which tutoring harness the golden evidence drives (specs/007-evaluation contracts/tutoring-harness.md, T044).
 
-`ARKACADEMY_GOLDEN_HARNESS=module:attribute` names `001-tutoring`'s adapter. The attribute is a `TutoringHarness` (an object with `open`), a
+`SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=module:attribute` names `001-tutoring`'s adapter. The attribute is a `TutoringHarness` (an object with `open`), a
 function of no argument that returns one, or a `HarnessFactory` (a function of one `HarnessOptions`: the only form that can be given
 recordings and a shuffle seed, which the replay evidence of EVL-P2 needs). With nothing named the evidence runs on the reference harness
 (`reference_tutor.py`), so every test that uses `harness_under_test` runs now and runs unchanged against the adapter.
@@ -13,9 +13,9 @@ import inspect
 import os
 from typing import Any
 
-from arkacademy.evaluation.contracts import HarnessOptions, TutoringHarness
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions, TutoringHarness
 
-HARNESS_VARIABLE = "ARKACADEMY_GOLDEN_HARNESS"
+HARNESS_VARIABLE = "SOCRATIC_AI_TUTOR_GOLDEN_HARNESS"
 POSITIONAL = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.VAR_POSITIONAL)
 
 

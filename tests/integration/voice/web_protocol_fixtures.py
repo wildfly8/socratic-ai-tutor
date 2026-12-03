@@ -3,7 +3,7 @@
 The talk screen (`web/`) speaks contracts/voice-protocol.md from the tablet's side: it encodes `hello` and `talk_button`,
 decodes `state`, `display` and `closed`, and sends and receives 16 kHz mono PCM16 little-endian audio. Two codecs in two
 languages agree only if they are tested against the same bytes, so this module derives the bytes from the Python codecs
-(`arkacademy.voice.application.protocol` and `gateway`) and writes them to `tests/fixtures/voice/web_protocol.json`:
+(`socratic_ai_tutor.voice.application.protocol` and `gateway`) and writes them to `tests/fixtures/voice/web_protocol.json`:
 
     python -m tests.integration.voice.web_protocol_fixtures          # rewrite the file
     python -m tests.integration.voice.web_protocol_fixtures --check  # exit 1 when the file is out of date
@@ -22,9 +22,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from arkacademy.shared.ids import Uuid7Generator
-from arkacademy.voice.application import protocol as codec
-from arkacademy.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES
+from socratic_ai_tutor.shared.ids import Uuid7Generator
+from socratic_ai_tutor.voice.application import protocol as codec
+from socratic_ai_tutor.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES
 
 FIXTURE_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "voice" / "web_protocol.json"
 

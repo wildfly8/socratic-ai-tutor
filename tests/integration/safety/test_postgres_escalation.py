@@ -18,12 +18,12 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.contracts import GateGrant, GateRefusal
-from arkacademy.family.domain.child_gate import RequestDeletion
-from arkacademy.safety.application.notifier import EscalationCommit
-from arkacademy.safety.contracts import TOPIC, BlockRefused, Escalation, decode_escalation
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.shared.result import Ok
+from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion
+from socratic_ai_tutor.safety.application.notifier import EscalationCommit
+from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation, decode_escalation
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.shared.result import Ok
 from tests.fixtures.family.pg import pg_storage
 from tests.fixtures.family.world import World
 from tests.integration.safety.pg_support import Session, skip_in_mutation_runs, wait_until_blocked
@@ -31,9 +31,9 @@ from tests.integration.safety.pg_support import Session, skip_in_mutation_runs, 
 STANDIN = """
 CREATE SCHEMA safety_standin;
 CREATE TABLE safety_standin.outbox (id serial PRIMARY KEY, topic text NOT NULL, payload jsonb NOT NULL);
-GRANT USAGE ON SCHEMA safety_standin TO arkacademy_app;
-GRANT SELECT, INSERT ON safety_standin.outbox TO arkacademy_app;
-GRANT USAGE ON SEQUENCE safety_standin.outbox_id_seq TO arkacademy_app;
+GRANT USAGE ON SCHEMA safety_standin TO socratic_ai_tutor_app;
+GRANT SELECT, INSERT ON safety_standin.outbox TO socratic_ai_tutor_app;
+GRANT USAGE ON SEQUENCE safety_standin.outbox_id_seq TO socratic_ai_tutor_app;
 """
 UNSAFE = Escalation("sess-1", "child-1", "evt-1", "v-1", E.SELF_HARM)
 

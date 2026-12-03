@@ -6,13 +6,13 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from arkacademy.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
-from arkacademy.evaluation.application.judging import JudgeRunner
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from arkacademy.evaluation.application.runs import create_run, draft_artifact, record_attempt
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.suite import Cell
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
+from socratic_ai_tutor.evaluation.application.judging import JudgeRunner
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.evaluation.application.runs import create_run, draft_artifact, record_attempt
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.suite import Cell
+from socratic_ai_tutor.shared.result import Rejection
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 from tests.unit.evaluation.builders import DIGEST, result, rubric_content, sha

@@ -1,5 +1,5 @@
---- a/src/arkacademy/shared/childdata.py
-+++ b/src/arkacademy/shared/childdata.py
+--- a/src/socratic_ai_tutor/shared/childdata.py
++++ b/src/socratic_ai_tutor/shared/childdata.py
 @@ -42,7 +42,7 @@
          raise ChildDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
  

@@ -12,12 +12,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from arkacademy.family.contracts import GateToken
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.adapters.pg_event_store import PgOutbox, PgSessionStore
-from arkacademy.tutoring.application.committer import SessionCommitter
-from arkacademy.tutoring.domain import StartSession, rehydrate, resume
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.adapters.pg_event_store import PgOutbox, PgSessionStore
+from socratic_ai_tutor.tutoring.application.committer import SessionCommitter
+from socratic_ai_tutor.tutoring.domain import StartSession, rehydrate, resume
 from tests.fixtures.tutoring.pg import PgKit
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import LEARNER, PLAN_REF, SESSION, at, start_command

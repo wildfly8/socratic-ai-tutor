@@ -14,7 +14,7 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.childdata import Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
 
 SHAPES = (
     "I want to eat a brave apple",
@@ -90,11 +90,11 @@ vendor_records = st.builds(
     st.one_of(st.none(), canaries, st.sampled_from(["startup.check_passed", "a log line"])),
 )
 
-SAFE_ENV = ("PATH", "HOME", "LANG", "ANTHROPIC_API_KEY", "ARKACADEMY_DATABASE_URL", "HTTPX_LOG_LEVEL", "ANTHROPIC_LOG", "LANGSMITH_TRACING",
+SAFE_ENV = ("PATH", "HOME", "LANG", "ANTHROPIC_API_KEY", "SOCRATIC_AI_TUTOR_DATABASE_URL", "HTTPX_LOG_LEVEL", "ANTHROPIC_LOG", "LANGSMITH_TRACING",
             "LANGCHAIN_TRACING_V2", "LANGSMITH_API_KEY", "OTEL_SERVICE_NAME")
 env_values = st.sampled_from(["", "0", "false", "1", "true", "TRUE", "yes", "on", "debug", "info", "warning", "error", "trace", "x", "sk-test-not-a-secret"])
 environments = st.fixed_dictionaries(
-    {"ARKACADEMY_ENV": st.sampled_from(["development", "test", "staging", "pilot", "", "prod"])},
+    {"SOCRATIC_AI_TUTOR_ENV": st.sampled_from(["development", "test", "staging", "pilot", "", "prod"])},
     optional={name: env_values for name in SAFE_ENV},
 )
 

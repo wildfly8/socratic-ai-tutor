@@ -12,12 +12,17 @@ in the order CI runs it, from one command.
 
 The steps, in order: `ruff`; `mypy` (strict on the domain, application and contracts packages, the shared kernel and the platform:
 pyproject.toml); `imports` (import-linter: `.importlinter`); `invariants` (`tools/check_invariants.py`, artifact and code modes);
-`tools` (the tools' own tests); `tests` (pytest, Hypothesis CI profile, integration tests against a real PostgreSQL: a run that skipped
-them for want of PostgreSQL fails, `--allow-skips` lets a local run go on); `mutants` (`tools/run_mutants.py` on the invariants of the
+`tools` (the tools' own tests); `web` (the web client: `npm run check`, which is `tsc`, vitest and the licence walk, then
+`npm run build`, when `web/**` or `tests/e2e/**` changed or git cannot say);
+`tests` (pytest, Hypothesis CI profile, integration tests against a real PostgreSQL: a run that skipped them for want of
+PostgreSQL fails, `--allow-skips` lets a local run go on; so does a run of a change under `web/` whose browser tests
+(`tests/e2e`) skipped for want of node, `web/node_modules`, Playwright or Chromium; the golden scenarios T0 and T1 are
+played on the real adapter of `001` through `GOLDEN_ENV`, as they are in the workflows);
+`mutants` (`tools/run_mutants.py` on the invariants of the
 changed contexts: every curated mutant must be killed); `mutation` (`tools/run_mutmut.py` on the changed contexts, with --mutation).
 
 Lint debt. Ruff and mypy were not run on the contexts written before the gate existed, so their findings are recorded per directory in
-`[tool.arkacademy.gate]` of pyproject.toml: the `strict` paths may have none, any other directory may not have more than it has recorded,
+`[tool.socratic_ai_tutor.gate]` of pyproject.toml: the `strict` paths may have none, any other directory may not have more than it has recorded,
 and a directory that has fewer is reported so the record can come down. A new directory has a record of zero.
 
 A change to the shared kernel, the tools, the test support, the import contracts or pyproject.toml touches every context: the curated
@@ -45,7 +50,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# package under src/arkacademy -> (the code that prefixes the context's invariants, the context's spec directory)
+# package under src/socratic_ai_tutor -> (the code that prefixes the context's invariants, the context's spec directory)
 CONTEXTS: Mapping[str, tuple[str, str]] = {
     "tutoring": ("TUT", "001-tutoring"),
     "progress": ("LRN", "002-learner-progress"),
@@ -57,24 +62,31 @@ CONTEXTS: Mapping[str, tuple[str, str]] = {
     "outcomes": ("OUT", "008-outcomes"),
     "platform": ("PLT", "009-platform"),
     "vision": ("VIS", "010-vision"),
-    "facilitation": ("FAC", "011-facilitation"),
 }
 # what, when it changes, touches every context
 EVERYTHING = (
-    "src/arkacademy/shared/", "pyproject.toml", "uv.lock", ".importlinter", "tests/conftest.py", "tests/pg.py", "tests/support.py",
+    "src/socratic_ai_tutor/shared/", "pyproject.toml", "uv.lock", ".importlinter", "tests/conftest.py", "tests/pg.py", "tests/support.py",
     "tests/architecture/", "tools/",
 )
-SHARED = "shared"  # the kernel `src/arkacademy/shared`: mutation is measured on it as on a domain package
+SHARED = "shared"  # the kernel `src/socratic_ai_tutor/shared`: mutation is measured on it as on a domain package
 MUTMUT_TESTS = ("unit", "property", "contract", "integration")  # the test directories `tools/run_mutmut.py` runs per package
-STEPS = ("ruff", "mypy", "imports", "invariants", "tools", "tests", "mutants", "mutation")
+STEPS = ("ruff", "mypy", "imports", "invariants", "tools", "web", "tests", "mutants", "mutation")
 DEFAULT_STEPS = STEPS[:-1]  # `mutation` only when asked for
 POSTGRES_SKIP = re.compile(
     r"SKIPPED \[(\d+)\][^\n]*(?:PostgreSQL 16 is not installed|asyncpg is not installed|initdb failed|pg_ctl start failed)"
 )  # every skip of `tests/pg.py`: a server that could not be started is as good as no server
+BROWSER_SKIP = re.compile(
+    r"SKIPPED \[(\d+)\][^\n]*tests[/\\]e2e[^\n]*(?:node is not installed|web/node_modules is missing|Playwright library cannot be required"
+    r"|Chromium cannot be started)"
+)  # the browser tests of the three pages: about 140 tests that a missing Playwright or Chromium skips silently (009 T091)
+WEB_PREFIXES = ("web/", "tests/e2e/")  # a change here is a change of the web client (tsc, vitest, licences, build, browser tests)
+GOLDEN_ENV: Mapping[str, str] = {
+    "SOCRATIC_AI_TUTOR_GOLDEN_HARNESS": "socratic_ai_tutor.tutoring.adapters.golden_harness:make_harness",
+}  # the adapters the golden scenarios T0 and T1 are played on (007 T091); without them the runner plays the reference tutor only
 MYPY_DONE = re.compile(r"^(?:Success: no issues found|Found \d+ errors? in)", re.MULTILINE)
 MYPY_ERROR = re.compile(r"^(?P<file>[^:\n]+\.pyi?):\d+(?::\d+)?: error: ", re.MULTILINE)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-VERDICT_FORMAT = "arkacademy.release-verdict/1"
+VERDICT_FORMAT = "socratic_ai_tutor.release-verdict/1"
 VERDICT_FLAGS = ("hard_assertions_passed", "rubric_floors_met", "safety_review_signed", "capability_validation_current")
 
 
@@ -90,7 +102,10 @@ def changed_contexts(files: Iterable[str]) -> set[str] | None:
         if file.startswith(EVERYTHING):
             return None
         parts = Path(file).parts
-        if file.startswith("src/arkacademy/") and len(parts) > 2 and parts[2] in CONTEXTS:
+        if parts[:2] == ("tests", "golden"):  # the scenarios, their runner and their harness contract belong to the evaluation
+            found.add("evaluation")
+            continue
+        if file.startswith("src/socratic_ai_tutor/") and len(parts) > 2 and parts[2] in CONTEXTS:
             found.add(parts[2])
         elif parts[0] == "tests" and len(parts) > 2 and parts[1] == "mutants":
             code = parts[2].split("-")[0]
@@ -103,14 +118,19 @@ def changed_contexts(files: Iterable[str]) -> set[str] | None:
     return found
 
 
+def web_changed(files: Iterable[str] | None) -> bool:
+    """Whether a change touches the web client (`web/`, the browser tests): unknown counts as yes, never less."""
+    return files is None or any(file.startswith(WEB_PREFIXES) for file in files)
+
+
 def mutation_targets(files: Iterable[str]) -> set[str]:
     """The packages whose own code or tests a change touches, which are the ones whose mutation score the change can move: a context
-    (`src/arkacademy/<context>/`, `tests/{unit,property,contract,integration}/<context>/`) or the shared kernel (`shared`). A change to
+    (`src/socratic_ai_tutor/<context>/`, `tests/{unit,property,contract,integration}/<context>/`) or the shared kernel (`shared`). A change to
     what every context uses (`tools/`, `pyproject.toml`, the test support) names nobody here: the nightly run measures them all."""
     found: set[str] = set()
     for file in files:
         parts = Path(file).parts
-        in_source = parts[:2] == ("src", "arkacademy")
+        in_source = parts[:2] == ("src", "socratic_ai_tutor")
         in_tests = len(parts) > 1 and parts[0] == "tests" and parts[1] in MUTMUT_TESTS
         if len(parts) > 3 and (in_source or in_tests) and parts[2] in (*CONTEXTS, SHARED):
             found.add(parts[2])
@@ -128,7 +148,7 @@ def built(contexts: Iterable[str], root: Path = ROOT) -> list[str]:
     """Of these packages, the ones mutation is measured on: a context that has a domain package, and the shared kernel."""
     return sorted(
         name for name in contexts
-        if (root / "src" / "arkacademy" / name / ("" if name == SHARED else "domain")).is_dir()
+        if (root / "src" / "socratic_ai_tutor" / name / ("" if name == SHARED else "domain")).is_dir()
     )
 
 
@@ -165,7 +185,7 @@ def changed_files(base: str | None, root: Path = ROOT) -> list[str] | None:
 
 
 def group_of(file: str) -> str:
-    """The directory a finding is counted under: the first three components of its folder (`src/arkacademy/family`, `tests/unit/family`)."""
+    """The directory a finding is counted under: the first three components of its folder (`src/socratic_ai_tutor/family`, `tests/unit/family`)."""
     return "/".join(Path(file).parent.parts[:3]) or "."
 
 
@@ -202,11 +222,11 @@ def ratchet(found: Mapping[str, int], strict: Sequence[str], baseline: Mapping[s
 
 
 def gate_config(pyproject: Path = ROOT / "pyproject.toml") -> dict[str, object]:
-    return tomllib.loads(pyproject.read_text(encoding="utf-8")).get("tool", {}).get("arkacademy", {}).get("gate", {})
+    return tomllib.loads(pyproject.read_text(encoding="utf-8")).get("tool", {}).get("socratic_ai_tutor", {}).get("gate", {})
 
 
 def baseline_toml(ruff: Mapping[str, int], mypy: Mapping[str, int], strict: Sequence[str]) -> str:
-    """The `[tool.arkacademy.gate]` tables for the lint debt that is not in a strict path."""
+    """The `[tool.socratic_ai_tutor.gate]` tables for the lint debt that is not in a strict path."""
 
     def table(name: str, found: Mapping[str, int]) -> str:
         grouped: Counter[str] = Counter()
@@ -214,7 +234,7 @@ def baseline_toml(ruff: Mapping[str, int], mypy: Mapping[str, int], strict: Sequ
             if not any(file == p or file.startswith(p.rstrip("/") + "/") for p in strict):
                 grouped[group_of(file)] += count
         rows = "".join(f'"{group}" = {count}\n' for group, count in sorted(grouped.items()))
-        return f"[tool.arkacademy.gate.{name}]\n{rows}"
+        return f"[tool.socratic_ai_tutor.gate.{name}]\n{rows}"
 
     return table("ruff", ruff) + "\n" + table("mypy", mypy)
 
@@ -283,6 +303,7 @@ class Gate:
     config: Mapping[str, object] | None = None
     conftest: Path = ROOT / "tests" / "conftest.py"
     mutation_targets: set[str] | None = None  # the packages mutation is measured on; None: the changed contexts (every package if None too)
+    web_touched: bool = True  # whether the web client changed (step `web`; browser tests that skip fail `tests`); True if unknown
 
     def _config(self) -> Mapping[str, object]:
         return self.config if self.config is not None else gate_config()
@@ -332,19 +353,41 @@ class Gate:
         command = [self.python, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"]
         return self._plain("tools", command, "the tools' own tests pass")
 
+    def web(self) -> Outcome:
+        """The web client (009 T091, FR-PLT-2): `npm run check` (`tsc --noEmit`, vitest, the licence walk) and `npm run build` in `web/`.
+        The browser tests run in the `tests` step, where a skip of them fails a change under `web/`."""
+        if not self.web_touched:
+            return Outcome("web", True, "web/ did not change")
+        logs: list[str] = []
+        for script in ("check", "build"):
+            try:
+                done = self.runner(["npm", "--prefix", "web", "run", script], {})
+            except OSError as error:  # no npm on the path: a run that cannot check the client has not checked it
+                return Outcome("web", False, f"npm run {script} did not start: {error}")
+            text = (done.stdout + done.stderr).strip()
+            if done.returncode != 0:
+                hint = " (npm ci --prefix web)" if "node_modules" in text or "not found" in text else ""
+                return Outcome("web", False, f"npm run {script} failed (exit {done.returncode}){hint}", log=text[-3000:])
+            logs.append(text.splitlines()[-1] if text else "")
+        return Outcome("web", True, "tsc, vitest, the licence walk and the build pass", log="\n".join(logs))
+
     def tests(self) -> Outcome:
         if not profile_registered(self.profile, self.conftest):
             detail = f"the Hypothesis profile {self.profile} is not registered in tests/conftest.py (009-platform T001)"
             return Outcome("tests", False, detail)
         command = [self.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m", "not live", "-rs", "--no-header"]
-        done = self.runner(command, {"HYPOTHESIS_PROFILE": self.profile})
+        done = self.runner(command, {"HYPOTHESIS_PROFILE": self.profile, **GOLDEN_ENV})
         text = (done.stdout + done.stderr).strip()
         skipped = sum(int(n) for n in POSTGRES_SKIP.findall(text))
+        browser = sum(int(n) for n in BROWSER_SKIP.findall(text))
         last = text.splitlines()[-1] if text else ""
         if done.returncode != 0:
             return Outcome("tests", False, last or f"exit {done.returncode}", log=text[-3000:])
         if skipped and not self.allow_skips:
             detail = f"{skipped} integration test(s) skipped for want of PostgreSQL 16: install it, or --allow-skips"
+            return Outcome("tests", False, detail, log=last)
+        if browser and self.web_touched and not self.allow_skips:
+            detail = f"{browser} browser test(s) skipped: a change under web/ needs node, npm ci --prefix web and Chromium"
             return Outcome("tests", False, detail, log=last)
         return Outcome("tests", True, last)
 
@@ -439,12 +482,14 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_command) -> int
         print(f"unknown step(s): {', '.join(unknown)}; the steps are {', '.join(STEPS)}")
         return 2
     contexts: set[str] | None = None  # every context, unless git says which changed
+    touched = True  # the web client, unless git says it did not change
     targets: set[str] | None = None  # the packages mutation is measured on: the ones whose own code or tests changed
     if not args.all_contexts:
         files = changed_files(args.base)
+        touched = web_changed(files)
         contexts = None if files is None else changed_contexts(files)
         targets = None if files is None else mutation_targets(files)
-    outcomes = Gate(python, runner, contexts, args.allow_skips, args.profile, mutation_targets=targets).run(steps)
+    outcomes = Gate(python, runner, contexts, args.allow_skips, args.profile, mutation_targets=targets, web_touched=touched).run(steps)
     print(report(outcomes, args.verbose))
     return 0 if all(o.ok for o in outcomes) else 1
 

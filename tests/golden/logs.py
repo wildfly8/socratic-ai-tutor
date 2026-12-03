@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from arkacademy.evaluation.domain.session_log import LogView, SessionEvent, SpokenUtterance
+from socratic_ai_tutor.evaluation.domain.session_log import LogView, SessionEvent, SpokenUtterance
 
 START = datetime(2027, 1, 18, 9, 0, tzinfo=UTC)
 

@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/application/runs.py
-+++ b/src/arkacademy/evaluation/application/runs.py
+--- a/src/socratic_ai_tutor/evaluation/application/runs.py
++++ b/src/socratic_ai_tutor/evaluation/application/runs.py
 @@ -85,11 +85,11 @@
                       judges: Sequence[ArtifactRef], at: datetime, required: Sequence[CapabilityRequirement] = (),
                       capabilities: Sequence[CapabilityPin] = ()) -> EvaluationRun | Rejection:

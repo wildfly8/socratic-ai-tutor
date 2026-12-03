@@ -9,24 +9,24 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from arkacademy.evaluation.adapters.pg_evaluation import PgEventStore
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.execution import PinnedScenario, Tools, execute_run
-from arkacademy.evaluation.application.runs import (
+from socratic_ai_tutor.evaluation.adapters.pg_evaluation import PgEventStore
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.execution import PinnedScenario, Tools, execute_run
+from socratic_ai_tutor.evaluation.application.runs import (
     attach_scores,
     create_run,
     draft_artifact,
     record_attempt,
     sign_safety,
 )
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.results import CapabilityPin, CapabilityRequirement, Score
-from arkacademy.evaluation.domain.run import EvaluationRun
-from arkacademy.evaluation.domain.suite import Cell
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.results import CapabilityPin, CapabilityRequirement, Score
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.suite import Cell
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.result import Rejection
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 from tests.integration.evaluation.test_pg_store import World
@@ -76,7 +76,7 @@ async def play_deterministic(world: World, ids: Sequence[str], run_id: str = "ru
     assert not isinstance(created, Rejection), created
     done = await execute_run(world.events, run_id, pinned(ids), tools(), ("T0", "T1"), lambda: NOW, concurrency=3)
     assert not isinstance(done, Rejection) and done.refused == (), done
-    from arkacademy.evaluation.application.runs import load_run
+    from socratic_ai_tutor.evaluation.application.runs import load_run
     loaded = await load_run(world.events, run_id)
     assert loaded is not None
     return loaded

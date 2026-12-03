@@ -12,15 +12,15 @@ from typing import Any
 import asyncpg
 import pytest
 
-from arkacademy.platform.adapters import jobs_admin as cli
-from arkacademy.platform.adapters.memory_jobs import MemoryJobStore
-from arkacademy.platform.adapters.pg_jobs import PgJobStore
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.jobs import Job, RunOutcome, Scheduler
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.domain.outbox import RetryPolicy
-from arkacademy.platform.domain.schedule import Daily, Every
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters import jobs_admin as cli
+from socratic_ai_tutor.platform.adapters.memory_jobs import MemoryJobStore
+from socratic_ai_tutor.platform.adapters.pg_jobs import PgJobStore
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.jobs import Job, RunOutcome, Scheduler
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.domain.outbox import RetryPolicy
+from socratic_ai_tutor.platform.domain.schedule import Daily, Every
+from socratic_ai_tutor.shared.clock import ManualClock
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
 
@@ -43,7 +43,7 @@ async def migrated(pg_database: Any) -> Any:
 def as_app(pg_database: Any):
     async def connect() -> Any:
         connection = await pg_database.connect()
-        await connection.execute("SET ROLE arkacademy_app")
+        await connection.execute("SET ROLE socratic_ai_tutor_app")
         return connection
 
     return connect
@@ -254,7 +254,7 @@ def test_the_command_refuses_a_request_that_is_not_one(pg_database, arguments: l
 
 
 def test_the_command_says_when_it_cannot_run(pg_database, capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["runs"], {}) == 2 and capsys.readouterr().out == "ARKACADEMY_DATABASE_URL is not set\n"
+    assert cli.main(["runs"], {}) == 2 and capsys.readouterr().out == "SOCRATIC_AI_TUTOR_DATABASE_URL is not set\n"
     missing = pg_database.dsn.replace(pg_database.name, "no_such_database")
     assert cli.main(["runs"], {cli.ENV: missing}) == 2
     refused = capsys.readouterr().out

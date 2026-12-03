@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/progress.py
-+++ b/src/arkacademy/progress/domain/progress.py
+--- a/src/socratic_ai_tutor/progress/domain/progress.py
++++ b/src/socratic_ai_tutor/progress/domain/progress.py
 @@ -74,9 +74,6 @@
          return self.words.get(item_id, UNSEEN)
  

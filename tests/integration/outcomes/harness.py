@@ -8,25 +8,25 @@ import asyncio
 from datetime import datetime
 from typing import Any
 
-from arkacademy.outcomes.adapters.memory import InMemoryHeldOut, InMemoryOutcomesStore
-from arkacademy.outcomes.application.assessment_service import AssessmentService
-from arkacademy.outcomes.application.decision_service import DecisionService
-from arkacademy.outcomes.application.enrollment_service import EnrollmentService
-from arkacademy.outcomes.application.exposure import ExposureConsumer
-from arkacademy.outcomes.application.held_out import HeldOutService
-from arkacademy.outcomes.application.offers import OfferService
-from arkacademy.outcomes.application.protocol_service import ProtocolService
-from arkacademy.outcomes.application.snapshot import SnapshotExporter
-from arkacademy.outcomes.application.surveys import SurveyService
-from arkacademy.outcomes.application.window_job import DelayWindowJob
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.owner import OwnerAction, OwnerWord
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.outcomes.adapters.memory import InMemoryHeldOut, InMemoryOutcomesStore
+from socratic_ai_tutor.outcomes.application.assessment_service import AssessmentService
+from socratic_ai_tutor.outcomes.application.decision_service import DecisionService
+from socratic_ai_tutor.outcomes.application.enrollment_service import EnrollmentService
+from socratic_ai_tutor.outcomes.application.exposure import ExposureConsumer
+from socratic_ai_tutor.outcomes.application.held_out import HeldOutService
+from socratic_ai_tutor.outcomes.application.offers import OfferService
+from socratic_ai_tutor.outcomes.application.protocol_service import ProtocolService
+from socratic_ai_tutor.outcomes.application.snapshot import SnapshotExporter
+from socratic_ai_tutor.outcomes.application.surveys import SurveyService
+from socratic_ai_tutor.outcomes.application.window_job import DelayWindowJob
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction, OwnerWord
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.integration.outcomes.fakes import (
     FakeAssets,
     FakeCosts,
@@ -103,10 +103,6 @@ class World:
     async def enroll_cohort(self, count: int) -> list[E.Enrollment]:
         return [await self.enroll(n) for n in range(1, count + 1)]
 
-    async def store_ledger(self, child_id: str):  # the child's ledger as the store holds it
-        async with self.store.begin() as tx:
-            return await tx.ledger(child_id)
-
     async def register(self) -> E.EnrollmentRegister:
         found = await self.enrollment.register()
         assert found is not None
@@ -117,7 +113,7 @@ async def inject(world: World, spec) -> None:
     """Put a generated pilot (`strategies.PilotSpec`) into a world that has locked its protocol: the register's log as the commands would have
     written it, the lessons in `001`'s fake, and the clock at the world's `now`. Nothing here goes through `decide`: the state is J by the
     oracle's rules, not by the code under test."""
-    from arkacademy.outcomes.domain.exposure import SessionFact
+    from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
     from tests.integration.outcomes.fakes import Lesson
 
     events: list[object] = []

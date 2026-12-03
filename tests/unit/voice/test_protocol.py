@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.voice.application.protocol import (
+from socratic_ai_tutor.voice.application.protocol import (
     MAX_FRAME_CHARS,
     Ack,
     ClosedMessage,
@@ -31,8 +31,8 @@ from arkacademy.voice.application.protocol import (
     encode_tablet,
     encode_tutoring,
 )
-from arkacademy.voice.domain.connection import Transcript
-from arkacademy.voice.domain.speech import SpeakMessage
+from socratic_ai_tutor.voice.domain.connection import Transcript
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage
 
 HASH = "a" * 64
 

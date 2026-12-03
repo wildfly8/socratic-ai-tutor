@@ -7,9 +7,9 @@ import math
 
 import pytest
 
-from arkacademy.evaluation.domain.canonical import canonical_json, content_hash, is_json, sha256_hex
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.reader import Invalid, Reader, SpecError, join
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json, content_hash, is_json, sha256_hex
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, Reader, SpecError, join
 
 # --- canonical JSON ---------------------------------------------------------------------------------------------------
 

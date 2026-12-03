@@ -3,9 +3,9 @@
 **Owner**: `008-outcomes` · **Status**: proposed; every threshold is ratified at the protocol lock (OUT-Q3) · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: the count of receptive items per condition depends on OUT-Q13) · before it 2026-11-27 (OUT-2026-11-27 b)
 
 Success is defined before the pilot's data is seen, and it is more than a working demo, and more than existing revenue:
-Ark Academy's current business (about $100k a month) is the channel through which the pilot reaches families, not
+Any other revenue of the owner is not
 evidence that the AI product is valued (OUT-D12). Every metric is computed on the AI product itself, from the event logs,
-assessment records, survey responses and Ark Academy's billing record of the offer (OUT-D7) for the pilot's enrolled
+assessment records, survey responses and the billing record of the offer (OUT-D7) for the pilot's enrolled
 children, over the pilot window of [pilot-protocol.md](./pilot-protocol.md), from the frozen snapshot (OUT-I5).
 
 ## Criteria
@@ -30,7 +30,7 @@ children, over the pilot window of [pilot-protocol.md](./pilot-protocol.md), fro
 | SC-OUT-8 | Responsiveness | p95 of `MoveCommitted.latency_ms` over the pilot's turns (`001` FR-TUT-15) | event logs | ≤ 3.0 s | guardrail |
 | SC-OUT-9 | Unit economics | (model + speech + infrastructure cost attributable to the product during the pilot) ÷ active learner-months, as a share of the target monthly price; cost per completed lesson also reported | the platform's cost exports by route and processor (`009` PLT-D14) | ≤ 15 % of the target monthly price (about $19 at $1,500 a year, decided by the owner on 2026-11-27; OUT-D13) | guardrail |
 | SC-OUT-10 | Independent use | Completed lessons without a guardian help or stop event ÷ completed lessons | lifecycle and portal events | reported (≥ 80 % expected) | secondary |
-| SC-OUT-11 | Willingness to pay | Completing families who accept Ark Academy's offer to continue at the target price within 7 days of receiving it ÷ completing families | Ark Academy's billing record of the offer and acceptance (OUT-D12) | ≥ 30 %, reported with its 95 % interval | primary |
+| SC-OUT-11 | Willingness to pay | Completing families who accept the offer to continue at the target price within 7 days of receiving it ÷ completing families | The billing record of the offer and acceptance (OUT-D12) | ≥ 30 %, reported with its 95 % interval | primary |
 | SC-OUT-11b | Stated price acceptance | Families whose acceptable price range (the survey's four price questions) includes the target price ÷ respondents | survey | reported | secondary |
 
 In the protocol's content and in the code, SC-OUT-3c is two endpoints with a threshold each: `SC-OUT-3c1` (premature reveals) and `SC-OUT-3c2` (withheld help); with
@@ -59,8 +59,8 @@ receptive items per condition per test (two four-picture sets for each of six wo
 
 Willingness to pay is a smaller sample of families, not of items: with 30 completing families and an acceptance of 30 %,
 the 95 % interval runs from about 17 % to about 48 % (Wilson). It is a directional commercial signal, reported with its
-interval and never as a market estimate; Ark Academy's families are already its customers, so the rate is an upper-side
-estimate for families outside that channel.
+interval and never as a market estimate; the pilot's learners are volunteers, so the rate is an upper-side
+estimate for learners outside that group.
 
 ## Why these criteria
 
@@ -79,7 +79,7 @@ estimate for families outside that channel.
 
 ## Evidence the decision does not use
 
-- Ark Academy's existing revenue and customer base: the channel, not the product's evidence.
+- The owner's other revenue and customer base: not the product's evidence.
 - The technical track's capability benchmarks (group audio, vision): they inform the roadmap and the fundraising review
   (OUT-D14), not the acceptance of a voice-only, one-child MVP.
 - Demonstrations: a scripted demo shows that something can work; the criteria above show whether it does, with children

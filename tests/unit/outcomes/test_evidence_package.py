@@ -6,12 +6,12 @@ from __future__ import annotations
 import dataclasses
 from fractions import Fraction as F
 
-from arkacademy.outcomes.application import evidence_package as EP
-from arkacademy.outcomes.application.ports import CapabilityEntry, CapabilityReport, ReleaseVerdict
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain.rows import EnrollmentRow, SnapshotTables
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.application import evidence_package as EP
+from socratic_ai_tutor.outcomes.application.ports import CapabilityEntry, CapabilityReport, ReleaseVerdict
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain.rows import EnrollmentRow, SnapshotTables
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import at, locked_state, owner, synthetic_content
 from tests.unit.outcomes.test_decision import baseline
 
@@ -24,7 +24,7 @@ def decision(**changes) -> D.Decision:
     snapshot = Snapshot.build(PROTOCOL.locked_hash, at(days=30), SnapshotTables(enrollments=(EnrollmentRow("p-1", "A", "typical", "completed"),)))
     numbers = {**baseline(), **changes}
     command = D.Issue(PROTOCOL, snapshot, lambda request: D.AnalysisOutput("analysis-digest-0123456789", numbers),
-                      owner(__import__("arkacademy.outcomes.domain.owner", fromlist=["OwnerAction"]).OwnerAction.ISSUE_DECISION), at(days=31))
+                      owner(__import__("socratic_ai_tutor.outcomes.domain.owner", fromlist=["OwnerAction"]).OwnerAction.ISSUE_DECISION), at(days=31))
     outcome = D.decide(D.AcceptanceDecisions(), command)
     assert not isinstance(outcome, Rejection)
     return outcome[0].decision
@@ -78,8 +78,8 @@ def test_the_value_part_is_the_decisions_numbers_against_the_protocols_threshold
 
 def test_the_channels_pull_is_stated_and_revenue_and_demonstrations_are_not_evidence() -> None:
     package = EP.build_evidence_package(decision(), PROTOCOL, CAPABILITY, RELEASE, at())
-    assert package.caveats == (EP.CHANNEL_CAVEAT,) and "existing customers of Ark Academy" in EP.CHANNEL_CAVEAT and "upper-side estimate" in EP.CHANNEL_CAVEAT
-    assert len(package.not_evidence) == 2 and "existing revenue" in package.not_evidence[0] and "demonstration" in package.not_evidence[1]
+    assert package.caveats == (EP.CHANNEL_CAVEAT,) and "volunteers" in EP.CHANNEL_CAVEAT and "upper-side estimate" in EP.CHANNEL_CAVEAT
+    assert len(package.not_evidence) == 2 and "other revenue" in package.not_evidence[0] and "demonstration" in package.not_evidence[1]
     everything = " ".join(line for part in package.parts for line in part.lines).lower()
     assert "revenue" not in everything and "$" not in everything  # no figure of the existing business anywhere in the evidence itself
 

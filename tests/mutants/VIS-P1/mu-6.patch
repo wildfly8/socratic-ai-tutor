@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/domain/session.py
-+++ b/src/arkacademy/vision/domain/session.py
+--- a/src/socratic_ai_tutor/vision/domain/session.py
++++ b/src/socratic_ai_tutor/vision/domain/session.py
 @@ -112,7 +112,7 @@
      def camera_off(self) -> Step:
          """The tap on the camera indicator (FR-VIS-4): the camera closes and the frames held are forgotten, so that nothing

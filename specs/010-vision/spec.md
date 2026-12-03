@@ -1,6 +1,6 @@
 # Context: Vision (visual context, gated)
 
-**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in the pilot build; the technical core is built and tested with fakes · **Last amended**: 2026-11-29 (VIS-2026-11-29: the swap to `004`'s contracts)
+**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in the pilot build; the technical core is built and tested with fakes · **Last amended**: 2026-12-03 (VIS-2026-12-03: REMOVED the room and class mentions; before: VIS-2026-12-02: the voice tripwire and the golden partner)
 
 ## 1. Boundary
 
@@ -17,7 +17,7 @@
 - **Out of scope**: pedagogical decisions → `001-tutoring` (cues may only prompt a check-in question, TUT-D22); the value
   experiment and its admission criteria → `008-outcomes` (OUT-D6); consent → `004-family` (the `vision` scope);
   evaluation runs and capability verdicts → `007-evaluation`; the storage of any image → nowhere (never).
-- **Owns**: code `src/arkacademy/vision/{domain,application,adapters,contracts}` (created with the PoC harness); data: none (no frames,
+- **Owns**: code `src/socratic_ai_tutor/vision/{domain,application,adapters,contracts}` (created with the PoC harness); data: none (no frames,
   no observations stored; the PoC keeps metrics only); supporting files [invariants.md](./invariants.md),
   [plan.md](./plan.md), [tasks.md](./tasks.md)
 - **Ubiquitous language**:
@@ -40,12 +40,11 @@
 | `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2): the gate token is read for each batch and for each partner call (VIS-D11), and the partner's client is built through a `ProcessorGuard` | `family.contracts.ChildGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `ProcessorNotPermitted` |
 | `007-evaluation` | Supplier of the PoC runs that capability benchmarks are computed from, and of recorded partner payloads for the T1 scenarios GS-VIS | `evaluation.contracts.CapabilityBenchmark` |
 | `008-outcomes` | Downstream, conformist to the vision-gate decision of OUT-D6; supplier of the instrumented "show me" and check-in activities for that experiment, after MVP acceptance | `outcomes.contracts.VisionGate` (planned) |
-| `006-voice` | None, by design: the room adapter subscribes to audio tracks only (FAC-P3, VOX-D29) and this context's tripwire scans `voice/adapters` for a video subscription | `tests/unit/vision/test_gate_closed.py` |
-| `011-facilitation` | None, by design: no video track is subscribed in a class (FAC-P3); the tripwire is extended to the room code; VIS-P1 is unchanged | `tests/unit/vision/test_gate_closed.py` |
+| `006-voice` | None, by design: the voice connection carries audio only and this context's tripwire scans `voice` for a video subscription | `tests/unit/vision/test_gate_closed.py` |
 | `009-platform` | Customer of deploy, configuration (the gate flag), the processor registry and telemetry | `platform.config`, `platform.processors` |
 | Nuance Lab (outside) | Anti-corruption layer: partner payloads are translated into observations of the taxonomy; everything else is dropped and counted | `vision.adapters.nuance` |
 
-## 3. Current model (as of 2026-11-29)
+## 3. Current model (as of 2026-12-03)
 
 Approved by the owner as a specification (2026-11-27). Built (VIS-2026-11-28), tested with fakes of every neighbour: the
 `VisionSession` aggregate and the observation language, the vision route (batches, events, ephemeral frames, partner calls),
@@ -135,6 +134,14 @@ Proofs and evidence: [invariants.md](./invariants.md).
 
 ## 5. History (newest first)
 
+- **2026-12-03** · VIS-2026-12-03 REMOVED: the room and class mentions · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`: one-on-one only; the classroom program withdrawn) · the relations row for the withdrawn group context is deleted; the gate-closed tripwire no longer scans room modules (they no longer exist) and scans `voice` and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`); the gate stays closed and no invariant changes (VIS-P1, VIS-D1 unchanged) · implemented
+- **2026-12-03** · VIS-2026-12-02 the golden partner and the import tripwire · convergence tasks T051 to T053 and T055 (no new owner decision, the gate stays
+  closed and no invariant is weakened) · the gate-closed tripwire (`tests/unit/vision/test_gate_closed.py`) asserts that no module outside `vision` imports `socratic_ai_tutor.vision` (VIS-D1); `tests/golden/vision_partner.py` is the golden harness's vision partner: three checkers
+  (`VIS-I1`, `VIS-I2`, `VIS-P1`, `VISION_AUDITS`) that drive the real `VisionRoute` over `tests/fixtures/vision/partner_payloads.json` and
+  canary frames under `malformed_partner_scores`, `partner_outage`, `partner_scope_removed` and a fence, each shown to fail when its invariant
+  is broken (`tests/golden/test_vision_partner.py`), and `001`'s adapter has only to register them in `NEIGHBOURS.audits` to close the four
+  pinned T1 cells; `mypy` (2 errors in `domain/observation.py`) and `ruff` (16 findings) are at zero, and the context and its four test
+  trees are in the gate's `strict` list · implemented
 - **2026-11-29** · VIS-2026-11-29 the swap to `004`'s contracts · INTEGRATION 1, the coordinating session's brief (no new owner
   decision; the gate stays closed and no invariant is weakened) · the stand-ins of `application/ports.py` are gone: `ProcessorEntry`,
   `ProcessorPermit` and `ProcessorNotPermitted` are `family.contracts`' (a refusal is an `Exception` and not a `PartnerError`); the

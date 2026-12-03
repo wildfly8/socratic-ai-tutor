@@ -7,15 +7,15 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.progress import (
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.progress import (
     AppliedEvidence,
     AppliedLesson,
     ApplyResult,
     DueWord,
     LearnerProgress,
 )
-from arkacademy.progress.domain.word import UNSEEN, WordState, fold
+from socratic_ai_tutor.progress.domain.word import UNSEEN, WordState, fold
 from tests.property.progress.strategies import LEARNER, at, intro, lesson, progress_of, recall
 
 I = Outcome.INDEPENDENT

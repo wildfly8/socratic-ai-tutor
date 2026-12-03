@@ -6,13 +6,13 @@ import dataclasses
 
 import pytest
 
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactStatus
-from arkacademy.evaluation.domain.canonical import sha256_hex
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.results import AttemptResult, CapabilityPin, CapabilityRequirement, HardOutcome, Pin, Score
-from arkacademy.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt, SignSafety
-from arkacademy.evaluation.domain.suite import Cell
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, CapabilityPin, CapabilityRequirement, HardOutcome, Pin, Score
+from socratic_ai_tutor.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt, SignSafety
+from socratic_ai_tutor.evaluation.domain.suite import Cell
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import (
     DIGEST,
     NOW,
@@ -120,7 +120,7 @@ def test_a_judge_or_a_capability_is_pinned_once() -> None:
     judge = frozen_judge(1)
     same_hash = Artifact.rehydrate(accepted(Artifact.draft(dataclasses.replace(judge.ref, version=2), judge.value)))
     assert same_hash is not None
-    twin = apply_all(same_hash, accepted(same_hash.decide(__import__("arkacademy.evaluation.domain.artifacts", fromlist=["Freeze"]).Freeze())))
+    twin = apply_all(same_hash, accepted(same_hash.decide(__import__("socratic_ai_tutor.evaluation.domain.artifacts", fromlist=["Freeze"]).Freeze())))
     assert EvaluationRun.create("r", DIGEST, frozen_suite(), frozen_rubric(), [judge, twin]) == Rejection(
         "duplicate_judge", "a judge configuration is pinned once")
     need = CapabilityRequirement("asr", "v", "c")

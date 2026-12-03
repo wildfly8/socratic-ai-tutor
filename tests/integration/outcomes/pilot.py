@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import CostRow, ReviewRow
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import CostRow, ReviewRow
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import Lesson, lesson_row
 from tests.integration.outcomes.harness import World, child, sit
 from tests.property.outcomes import oracles

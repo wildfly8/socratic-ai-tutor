@@ -13,8 +13,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.family.contracts import AUDIO_REVIEW, GUARDIAN_NOTICE, LESSON, RESEARCH, VISION
-from arkacademy.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.contracts import AUDIO_REVIEW, GUARDIAN_NOTICE, LESSON, RESEARCH, VISION
+from socratic_ai_tutor.family.domain.child_gate import Consent
 from tests.property.family.protocol import VENDOR_REGIONS, ProcessorWorld, check_p2
 from tests.property.family.strategies import admin_changes, p2_gates, processor_operations, slots, writer_kinds
 
@@ -105,9 +105,9 @@ def test_a_vendor_that_moves_is_a_new_entry_that_no_old_disclosure_covers(gate, 
     before = {"speech": pw.adapters["speech"].guard.entry.hash}
     pw.vendor_moves(region)
     moved = pw.adapters[f"speech-{region}"]
-    assert (moved.guard.entry.hash == before["speech"]) == (region == "koreacentral")
+    assert (moved.guard.entry.hash == before["speech"]) == (region == "region-a")
     outcome_before = pw.transfer(f"speech-{region}", LESSON)
-    if region != "koreacentral" and moved.guard.entry.hash not in gate.disclosure:
+    if region != "region-a" and moved.guard.entry.hash not in gate.disclosure:
         assert outcome_before in ("refused",)  # until the guardian re-consents
     if pw.reconsent(with_audio) == "ok":
         assert pw.transfer(f"speech-{region}", LESSON) == "sent"
@@ -125,7 +125,7 @@ class ProcessorTrace(RuleBasedStateMachine):
         super().__init__()
         self.pw = ProcessorWorld()
 
-    @rule(name=st.sampled_from(["speech", "model", "vision", "speech-japaneast", "speech-westeurope", "rogue"]),
+    @rule(name=st.sampled_from(["speech", "model", "vision", "speech-region-b", "speech-region-c", "rogue"]),
           purpose=st.sampled_from([LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION]))
     def a_transfer(self, name, purpose) -> None:
         self.pw.transfer(name, purpose)

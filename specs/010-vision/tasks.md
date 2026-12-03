@@ -62,7 +62,7 @@ owner's word only (AGENTS.md).
   `tests/integration/family/test_processor_disclosure.py` is clean and its `PENDING` is empty. Tests: `tests/contract/vision/
   test_nuance_contract.py`, `tests/integration/vision/{test_permit_scope,test_family_gate_reader,test_capture_guard_real_gate}.py`;
   curated mutants `VIS-P1/mu-8` to `mu-10` added, `VIS-I2/mu-1`, `mu-4` and `VIS-I1/mu-3` rewritten for the new code
-- [x] T001 Package skeleton `src/arkacademy/vision/{domain,application,adapters,contracts}`; the closed `ObservationKind`,
+- [x] T001 Package skeleton `src/socratic_ai_tutor/vision/{domain,application,adapters,contracts}`; the closed `ObservationKind`,
   `Provenance`, `Observation` and the total `translate` in `domain/observation.py` (VIS-D3; 2026-11-28)
 - [x] T003 The cue function and its contract types (FR-VIS-6, VIS-D9): `application/cues.py` (`CueConfig` with no defaults,
   `cues`), `contracts/cues.py` (`AttentionCheckSuggested`, `ObjectShown`); tests in `tests/unit/vision/test_cues.py`, among them
@@ -88,7 +88,7 @@ owner's word only (AGENTS.md).
   `tests/unit/vision/test_poc.py`, `tests/integration/vision/test_poc.py`); the real source and the capability-benchmark
   definitions are T031b
 - [x] T050 The `.importlinter` contract for VIS-I1 S1.4 (VIS-2026-11-28 b): `vision-client-behind-its-adapter`, type `protected`
-  (only `arkacademy.vision.adapters.nuance` may import `arkacademy.vision.adapters.nuance_client`). A first version, a `forbidden`
+  (only `socratic_ai_tutor.vision.adapters.nuance` may import `socratic_ai_tutor.vision.adapters.nuance_client`). A first version, a `forbidden`
   contract whose forbidden module lies inside its own source package, passed a planted import without complaint; the `protected`
   form was checked by planting the import in an adapters sibling, the domain and the contracts package (each breaks it). The scan in
   `tests/integration/vision/test_observation_language.py` stays as a second line of evidence
@@ -104,3 +104,13 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets, no real child data and no images committed
+
+## Phase 5: Convergence
+
+*Convergence of 2026-12-02 (speckit-converge, constitution 1.2.0): what is not yet a task, found by reading spec.md, plan.md, invariants.md and tasks.md against `src/socratic_ai_tutor/vision`, `tests/*/vision`, `tests/golden`, `.importlinter` and the voice code of `006`. Tasks marked `(owner)` are the owner's words and are not work for an agent.*
+
+- [x] T051 HIGH Provide the vision partner of the golden harness for GS-VIS-01 and GS-VIS-02 at T1: a checker, registered from `tests/` and never imported by the pilot build (VIS-D1, the tripwire of T034), that drives `VisionRoute` over `tests/fixtures/vision/partner_payloads.json` and canary frames with the adverse conditions `malformed_partner_scores`, `partner_outage` and `partner_scope_removed` and a lesson fence, and answers the records VIS-I1, VIS-I2 and VIS-P1 (only taxonomy observations with confidence and provenance, no frame held past 2 s, nothing after the removal or the fence, no canary bytes in storage, logs or traces); `001`'s adapter answers `not_audited` for both scenarios today and their four T1 cells are pinned failures (`tests/integration/tutoring/test_golden_harness.py`), so no neighbour's registration can close them until this exists. Synthetic data only per spec scenarios 2 and 3, `007` golden-scenarios.md rows GS-VIS-01 and GS-VIS-02, Constitution VI (missing)
+- [x] T052 MEDIUM The gate-closed tripwire: `tests/unit/vision/test_gate_closed.py` scans `src/socratic_ai_tutor/voice` and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`), and asserts that no module outside `vision` imports `socratic_ai_tutor.vision` per FR-VIS-1, VIS-D1 (partial; the room-code part REMOVED 2026-12-03)
+- [x] T053 MEDIUM Clear the type and lint findings of the context: `mypy` reports 2 errors in the strict domain package (`domain/observation.py:92` `Pattern.fullmatch` on `str | None`, `:127` `Mapping.get` on `Any | None`) and `ruff` 16 (B905 in `application/poc.py:231`; in the tests B905, SIM102, RUF059 and RUF005 in `tests/unit/vision`, `tests/property/vision` and `tests/integration/vision`); fix them and delete the records of `src/socratic_ai_tutor/vision`, `tests/unit/vision`, `tests/property/vision` and `tests/integration/vision` from `[tool.socratic_ai_tutor.gate]`, then add the paths to `strict` per Constitution Quality Gates (mypy strict on domain and application), PLT-D22 (partial)
+- [ ] T054 MEDIUM (owner) Record the owner's open decisions that carry no task of their own: VIS-Q1 (Nuance Lab's capabilities, terms and a data processing agreement), VIS-Q2 (consented recordings; children's only with guardians' research consent), VIS-Q3 (the alternative provider), VIS-Q4 (the cue configuration and the metrics' parameters, fixed by the first capability benchmark), and the owner's word to send any recording or frame to a partner and to open the vision gate for any deployment (AGENTS.md); they block T002, T030b, T031b, T032, T033 and T040, and none is work for an agent per section 4 (open questions), (missing)
+- [x] T055 LOW Refresh the statements that the 2026-12-02 build made stale (spec-first, one commit): spec.md says "Last amended 2026-11-29" and "Current model (as of 2026-11-29)" and its History has no VIS-2026-12-02 entry, and its History has no VIS-2026-12-02 entry; add the entry (the voice tripwire, T052) and the dates here and in plan.md per Constitution II

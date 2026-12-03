@@ -9,11 +9,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.platform.application.deadletters import DeadLetter, NothingNamed, Requeued, Selection, dead_letters, requeue
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.application.deadletters import DeadLetter, NothingNamed, Requeued, Selection, dead_letters, requeue
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryDeadLetters, MemoryRelayStore
 
 SOURCE, OTHER = "tutoring.outbox", "family.outbox"

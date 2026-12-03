@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/word.py
-+++ b/src/arkacademy/progress/domain/word.py
+--- a/src/socratic_ai_tutor/progress/domain/word.py
++++ b/src/socratic_ai_tutor/progress/domain/word.py
 @@ -61,7 +61,7 @@
  
  

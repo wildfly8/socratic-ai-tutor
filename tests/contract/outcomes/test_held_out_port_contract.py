@@ -10,11 +10,11 @@ from dataclasses import dataclass
 
 import pytest
 
-from arkacademy.curriculum import contracts as curriculum_contracts
-from arkacademy.outcomes import contracts
-from arkacademy.outcomes.adapters.memory import InMemoryHeldOut
-from arkacademy.outcomes.domain.enrollment import EnrollmentStatus
-from arkacademy.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.curriculum import contracts as curriculum_contracts
+from socratic_ai_tutor.outcomes import contracts
+from socratic_ai_tutor.outcomes.adapters.memory import InMemoryHeldOut
+from socratic_ai_tutor.outcomes.domain.enrollment import EnrollmentStatus
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
 from tests.integration.outcomes.harness import World, child, run
 from tests.integration.outcomes.pilot import A_IDS, B_IDS, WINDOW_DAY, ids
 from tests.property.outcomes.strategies import owner
@@ -114,51 +114,5 @@ def test_the_port_caches_nothing_so_a_set_read_before_the_window_is_not_the_set_
         second = port.held_out(child(1))
         assert ids(second) == A_IDS | B_IDS and second != first and ids(first) == B_IDS  # the first answer was not changed behind the caller's back
         assert isinstance(second, frozenset)
-
-    run(scenario())
-
-
-# --- the class extension (OUT-2026-12-02, OUT-P1 S5, OUT-D31) --------------------------------------------------------------------------
-
-
-def test_the_class_query_is_synchronous_takes_a_roster_an_optional_arm_and_an_optional_transaction() -> None:
-    signature = inspect.signature(contracts.HeldOutPort.held_out_for_class)
-    assert not inspect.iscoroutinefunction(contracts.HeldOutPort.held_out_for_class)
-    assert list(signature.parameters) == ["self", "roster", "arm", "tx"]
-    assert signature.parameters["arm"].default is None and signature.parameters["tx"].default is None
-    assert signature.parameters["roster"].default is inspect.Parameter.empty
-    assert typing.get_type_hints(contracts.HeldOutPort.held_out_for_class)["return"] == frozenset[curriculum_contracts.ItemRef]
-
-
-@pytest.mark.parametrize("factory", FACTORIES)
-def test_an_implementation_has_the_class_querys_shape(factory) -> None:
-    port = factory(World())
-    expected = inspect.signature(contracts.HeldOutPort.held_out_for_class)
-    given = inspect.signature(port.held_out_for_class)
-    assert list(given.parameters) == list(expected.parameters)[1:] and not inspect.iscoroutinefunction(port.held_out_for_class)
-
-
-@pytest.mark.invariant("OUT-P1", "integration")
-@pytest.mark.parametrize("factory", FACTORIES)
-def test_the_class_set_is_the_union_over_the_roster_empty_for_nobody_and_never_cached(factory) -> None:
-    async def scenario() -> None:
-        from tests.integration.outcomes.class_fakes import ClassPilot
-
-        world = World()
-        port = factory(world)
-        assert port.held_out_for_class([child(1)]) == frozenset() and port.held_out_for_class([], "A") == frozenset()  # nothing is drafted
-        await world.lock()
-        await world.enroll_cohort(3)  # child 1 is taught A and held out of B, child 2 the other way round
-        assert port.held_out_for_class([]) == frozenset() and port.held_out_for_class(["child-stranger"]) == frozenset()
-        assert port.held_out_for_class([], "A") == frozenset()  # the class pilot's protocol is not locked: no other arm yet
-        assert ids(port.held_out_for_class([child(1)])) == B_IDS and ids(port.held_out_for_class([child(2), child(1)], None, StubTx())) == A_IDS | B_IDS
-        await ClassPilot(world).lock()
-        assert ids(port.held_out_for_class([], "A")) == B_IDS and ids(port.held_out_for_class([child(2)], "A")) == A_IDS | B_IDS
-        first = port.held_out_for_class([child(1)])
-        world.go_to(WINDOW_DAY)
-        await world.window.run_for(child(1))
-        assert ids(port.held_out_for_class([child(1)])) == A_IDS | B_IDS and ids(first) == B_IDS  # the roster's sets as they stand now
-        await world.enrollment.withdraw(child(2), "guardian")
-        assert port.held_out_for_class([child(2)]) == frozenset()
 
     run(scenario())

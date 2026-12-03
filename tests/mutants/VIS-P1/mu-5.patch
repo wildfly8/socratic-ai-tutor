@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/application/route.py
-+++ b/src/arkacademy/vision/application/route.py
+--- a/src/socratic_ai_tutor/vision/application/route.py
++++ b/src/socratic_ai_tutor/vision/application/route.py
 @@ -62,7 +62,6 @@
              view = await self._gate.read()
          except GateUnavailable:

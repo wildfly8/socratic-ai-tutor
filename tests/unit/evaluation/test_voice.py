@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.harness import AudioClip, ChildInput, HarnessError
-from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.application.voice import SynthesisFailure, VoicedChild, VoiceProfiles, voice_profile
-from arkacademy.evaluation.domain.scenario import Learner, Say
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.harness import AudioClip, ChildInput, HarnessError
+from socratic_ai_tutor.evaluation.application.runner import run_attempt
+from socratic_ai_tutor.evaluation.application.voice import SynthesisFailure, VoicedChild, VoiceProfiles, voice_profile
+from socratic_ai_tutor.evaluation.domain.scenario import Learner, Say
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 

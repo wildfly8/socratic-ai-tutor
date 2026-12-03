@@ -14,15 +14,17 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.application.purge import PurgeReport, PurgeService
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.domain.child_gate import Consent
-from arkacademy.progress.application.ports import Handled
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.progress import LearnerProgress
-from arkacademy.shared.childdata import Interests, Nickname
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.application.purge import PurgeReport, PurgeService
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.contracts import CHILD_DATA_SCHEMAS
+from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.progress.application.ports import Handled
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.shared.childdata import Interests, Nickname
 from tests.fixtures.family.world import RecordingTarget
+from tests.integration.cross.manifest import Manifest
 from tests.integration.cross.rig import Stack
 from tests.integration.vision.rig import synthetic_frame
 from tests.property.progress.strategies import intro, lesson, recall
@@ -30,14 +32,15 @@ from tests.property.progress.strategies import intro, lesson, recall
 INDEPENDENT = Outcome.INDEPENDENT
 
 
-def job_for(stack: Stack, *targets) -> PurgeService:
-    world = stack.family
-    return PurgeService(world.db, world.gates, world.households, world.purges, [stack.purge_target, stack.audio_purge_target, *targets], world.clock)
+def job_for(stack: Stack, manifest: Manifest, *extra) -> PurgeService:
+    return manifest.job(*extra)
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_and_nothing_comes_back(stack: Stack) -> None:
-    tutoring = RecordingTarget("tutoring")  # `001`'s manifest, which does not exist yet
+    manifest = Manifest(stack)  # every context's target on the stack's real gate: `safety` and `outcomes` are recording stand-ins
+    manifest.populate()
+    assert manifest.held(stack.child)["tutoring"] > 0
 
     async def scenario() -> None:
         # what every context holds of the child, and of the sibling
@@ -54,7 +57,7 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         sibling_voice = await stack.voice(stack.sibling).connect()
         await sibling_voice.child_says()
         assert len(stack.objects.keys()) == 4 and voice.vendor.heard == 3
-        job = job_for(stack, tutoring)
+        job = job_for(stack, manifest)
 
         # the guardian deletes: the gate closes at once, the message schedules the job
         assert stack.family.consent.delete(stack.guardian, stack.child) == ConsentDone(stack.child, 2, "deleted")
@@ -76,10 +79,12 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
 
         # the job: every manifest is called, and it finishes
         assert job.run() == PurgeReport((stack.child,), ())
-        assert tutoring.purged == [stack.child]
+        assert manifest.safety.purged == [stack.child] and manifest.outcomes.purged == [stack.child]
+        assert manifest.held(stack.child) == {"tutoring": 0}  # the lessons are gone
+        assert all(n > 0 for n in manifest.held(stack.sibling).values())  # the sibling's lessons stay
         done = stack.family.purge_job(stack.child)
         assert done is not None and done.completed_at is not None
-        assert {schema for schema, _ in done.done} == {"progress", "audio", "tutoring", "family"}
+        assert {schema for schema, _ in done.done} == {*CHILD_DATA_SCHEMAS, "family"}
         assert await stack.progress_of() == LearnerProgress(stack.child)  # nothing of the child is left in the progress schema
         assert stack.objects.keys() == [f"children/{stack.sibling}/audio/{sibling_voice.session}/conn-1/0"], "the child's audio survived its purge"
         assert all(r.learner_id != stack.child for r in await stack.store.processed_records()), "a processed row of the child survived"
@@ -129,15 +134,15 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_a_manifest_that_fails_leaves_the_job_open_and_the_next_run_finishes_it_without_purging_twice(stack: Stack) -> None:
     """The job is overdue only after a week; until then a schema that cannot be reached is retried, and the ones that finished are not run again."""
-    tutoring = RecordingTarget("tutoring", fail_times=1)
+    tutoring = RecordingTarget("zz-unreachable", fail_times=1)  # a schema that is not reachable on the first run
 
     async def scenario() -> None:
         await stack.deliver(intro("evt-1", 0))
-        job = job_for(stack, tutoring)
+        job = job_for(stack, Manifest(stack), tutoring)
         stack.family.consent.delete(stack.guardian, stack.child)
         stack.family.relay.pump()
         first = job.run()
-        assert first == PurgeReport((), ((stack.child, "tutoring"),))  # progress and audio are purged; tutoring could not be reached
+        assert first == PurgeReport((), ((stack.child, "zz-unreachable"),))  # the others are purged; this one could not be reached
         assert await stack.progress_of() == LearnerProgress(stack.child) and tutoring.purged == []
         assert job.overdue() == ()  # inside its week
         assert job.run() == PurgeReport((stack.child,), ()) and tutoring.purged == [stack.child]
@@ -145,3 +150,29 @@ def test_a_manifest_that_fails_leaves_the_job_open_and_the_next_run_finishes_it_
         assert [schema for schema, _ in stack.family.purge_job(stack.child).done].count("audio") == 1
 
     stack.run(scenario())
+
+
+@pytest.mark.invariant("FAM-P1", "integration")
+def test_a_deletion_with_a_schema_that_has_no_target_never_completes_and_nothing_of_the_family_is_removed(stack: Stack) -> None:
+    """Fail closed (T110, FAM-D33): the job is open and overdue after a week while a schema that holds child data has no registered target;
+    the profile and the tombstone are not touched, the other schemas are purged, and registering the missing one lets the next run finish."""
+    manifest = Manifest(stack)
+    manifest.populate()
+    world = stack.family
+    targets = [t for t in manifest.targets() if t.schema != "outcomes"]  # the outcomes stand-in was never registered
+    job = PurgeService(world.db, world.gates, world.households, world.purges, targets, world.clock)
+    assert job.missing() == {"outcomes"}
+    stack.family.consent.delete(stack.guardian, stack.child)
+    stack.family.relay.pump()
+
+    assert job.run() == PurgeReport((), ((stack.child, "outcomes"),))
+    assert manifest.held(stack.child)["tutoring"] == 0 and manifest.outcomes.purged == []  # purged where a target exists
+    open_job = stack.family.purge_job(stack.child)
+    assert open_job is not None and open_job.completed_at is None and "family" not in {schema for schema, _ in open_job.done}
+    world.clock.advance(7 * 24 * 3600 + 1)
+    assert [j.child_id for j in job.overdue()] == [stack.child]  # visible: a deletion that cannot be carried out is overdue, not complete
+    assert job.run() == PurgeReport((), ((stack.child, "outcomes"),))  # and stays so
+
+    complete = PurgeService(world.db, world.gates, world.households, world.purges, manifest.targets(), world.clock)
+    assert complete.run() == PurgeReport((stack.child,), ()) and manifest.outcomes.purged == [stack.child]
+    assert job.overdue() == () and complete.missing() == frozenset()

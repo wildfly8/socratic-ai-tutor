@@ -16,19 +16,19 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from arkacademy.outcomes.adapters.pg_outcomes import PgOutcomesStore
-from arkacademy.outcomes.adapters.pinned_analysis import PinnedAnalysis
-from arkacademy.outcomes.application.held_out import HeldOutService
-from arkacademy.outcomes.application.ports import decision_stream, register_stream
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.rows import IncidentRow
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.adapters.pg_outcomes import PgOutcomesStore
+from socratic_ai_tutor.outcomes.adapters.pinned_analysis import PinnedAnalysis
+from socratic_ai_tutor.outcomes.application.held_out import HeldOutService
+from socratic_ai_tutor.outcomes.application.ports import decision_stream, register_stream
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.rows import IncidentRow
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import Lesson
 from tests.integration.outcomes.harness import PRE_DAY, World, child, delayed_ready, ready, run, sit
 from tests.integration.outcomes.pilot import ids, simulated_pilot
@@ -38,7 +38,7 @@ from tests.property.outcomes.strategies import at, owner
 pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
                                 reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "outcomes" / "adapters" / "migrations" / "0001_outcomes.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "outcomes" / "adapters" / "migrations" / "0001_outcomes.sql"
 ARMS = "ABBABAAB"
 
 
@@ -189,7 +189,7 @@ def test_the_delayed_test_on_postgres_postpones_for_a_lesson_the_ledger_has_not_
         word, now = session.items[0].word.item_id, world.clock.now()
         from datetime import timedelta
 
-        from arkacademy.outcomes.domain.exposure import SessionFact
+        from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
 
         world.tutoring.lessons["lesson-x"] = Lesson(child(1), SessionFact("lesson-x", frozenset({word}), frozenset(), now - timedelta(days=9),
                                                                          now - timedelta(days=6)), (word,))
@@ -210,7 +210,7 @@ def test_the_delayed_test_on_postgres_postpones_for_a_lesson_the_ledger_has_not_
 @pytest.mark.invariant("OUT-I4", "integration")
 def test_the_exposure_ledger_is_kept_per_child_with_set_semantics_in_postgres(pg_database) -> None:
     async def scenario() -> None:
-        from arkacademy.outcomes.application.exposure import Handled, LifecycleDelivery
+        from socratic_ai_tutor.outcomes.application.exposure import Handled, LifecycleDelivery
 
         world = World(store=await migrated_store(pg_database))
         await ready(world)

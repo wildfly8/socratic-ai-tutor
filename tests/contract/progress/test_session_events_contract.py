@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from arkacademy.progress.application.intake import Delivery, Dropped, Ignored, decode_evidence, decode_lesson
-from arkacademy.progress.domain.evidence import Evidence, LessonFact
+from socratic_ai_tutor.progress.application.intake import Delivery, Dropped, Ignored, decode_evidence, decode_lesson
+from socratic_ai_tutor.progress.domain.evidence import Evidence, LessonFact
 
 FIXTURES = sorted((Path(__file__).resolve().parents[2] / "fixtures" / "progress" / "session_events").glob("*.json"))
 SEOUL = ZoneInfo("Asia/Seoul")

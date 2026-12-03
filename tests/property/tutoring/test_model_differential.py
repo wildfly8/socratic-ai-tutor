@@ -25,9 +25,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -44,7 +44,7 @@ from arkacademy.tutoring.domain import (
     evolve,
     rehydrate,
 )
-from arkacademy.tutoring.domain.values import text_hash
+from socratic_ai_tutor.tutoring.domain.values import text_hash
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import CONSENT_EPOCH, LEARNER, PLAN_REF, SESSION, at, verdict
 from tests.property.tutoring.machine import J

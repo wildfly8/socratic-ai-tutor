@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import (
+from socratic_ai_tutor.shared.childdata import (
     ChildDataError,
     Frame,
     GuardianContact,
@@ -20,11 +20,11 @@ from arkacademy.shared.childdata import (
     RedactedText,
     Transcript,
 )
-from arkacademy.shared.clock import ManualClock, SystemClock
-from arkacademy.shared.events import EventEnvelope
-from arkacademy.shared.ids import SequentialIds, Uuid7Generator, is_valid_id, require_id
-from arkacademy.shared.result import Err, Ok, Rejection
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.shared.clock import ManualClock, SystemClock
+from socratic_ai_tutor.shared.events import EventEnvelope
+from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, is_valid_id, require_id
+from socratic_ai_tutor.shared.result import Err, Ok, Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 UTC = UTC
 

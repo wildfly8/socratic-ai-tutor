@@ -8,10 +8,10 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.protocol import ProtocolState, Status
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.protocol import ProtocolState, Status
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import at, draft_state, locked_state, owner, synthetic_content
 
 PROTOCOL = locked_state(synthetic_content(blocks=("ABBA", "BAAB"), target=8))

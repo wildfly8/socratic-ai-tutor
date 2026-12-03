@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.benchmarks import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.benchmarks import (
     BenchmarkReport,
     DatasetItem,
     MeasureFailure,
@@ -18,8 +18,8 @@ from arkacademy.evaluation.application.benchmarks import (
     report_of,
     run_benchmark,
 )
-from arkacademy.evaluation.application.ports import StreamId
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.application.ports import StreamId
+from socratic_ai_tutor.evaluation.domain.capability import (
     BenchmarkVerdict,
     CapabilityBenchmark,
     Definition,
@@ -28,7 +28,7 @@ from arkacademy.evaluation.domain.capability import (
     PartnerConfig,
     validated,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import DEFINITION, NOW, sha
 
 ITEMS = [DatasetItem(f"clip-{n}", sha(f"clip-{n}")) for n in (3, 1, 2)]
@@ -150,14 +150,14 @@ def test_a_benchmark_that_was_never_defined_has_no_report() -> None:
 
 
 def test_the_report_carries_the_dataset_and_definition_hashes_a_release_pins() -> None:
-    from arkacademy.evaluation.domain.capability import dataset_hash
+    from socratic_ai_tutor.evaluation.domain.capability import dataset_hash
     report = run(InMemoryEventStore(), Adapter())
     assert isinstance(report, BenchmarkReport)
     assert report.dataset_hash == dataset_hash([(i.item_id, i.content_hash) for i in ITEMS]) and report.definition_hash == DEFINITION.hash
 
 
 def test_the_capability_rows_list_every_measured_metric_of_every_concluded_benchmark_for_the_outcomes_report() -> None:
-    from arkacademy.evaluation.application.benchmarks import CapabilityRow, capability_rows
+    from socratic_ai_tutor.evaluation.application.benchmarks import CapabilityRow, capability_rows
     two_metrics = Definition("asr", (Metric("wer", "ratio", "errors", "words", "<=", 0.3), Metric("clips", "min", "words", None, ">=", 5.0)))
     a, b, c = InMemoryEventStore(), InMemoryEventStore(), InMemoryEventStore()
     asyncio.run(run_benchmark(a, "bench-a", "asr", two_metrics, Adapter("cfg-a"), ITEMS, NOW))

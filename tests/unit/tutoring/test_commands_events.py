@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText, Transcript
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -33,8 +33,8 @@ from arkacademy.tutoring.domain import (
     Status,
     StepKind,
 )
-from arkacademy.tutoring.domain.commands import COMMANDS, Command
-from arkacademy.tutoring.domain.events import EVENT_TYPES, Event
+from socratic_ai_tutor.tutoring.domain.commands import COMMANDS, Command
+from socratic_ai_tutor.tutoring.domain.events import EVENT_TYPES, Event
 from tests.property.tutoring.factories import CONSENT_EPOCH, LEARNER, NEUTRAL, PLAN_REF, SESSION, at, brave_plan, oid, verdict
 
 NOW = at(5)

@@ -10,11 +10,11 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.outcomes.adapters.memory import InMemoryOutcomesStore
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.exposure import ExposureLedger, SessionFact
-from arkacademy.outcomes.domain.rows import EnrollmentRow, SnapshotTables
-from arkacademy.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.outcomes.adapters.memory import InMemoryOutcomesStore
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.exposure import ExposureLedger, SessionFact
+from socratic_ai_tutor.outcomes.domain.rows import EnrollmentRow, SnapshotTables
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from tests.property.outcomes.strategies import at
 
 CHILD_1, CHILD_2 = "child-synthetic-1", "child-synthetic-2"

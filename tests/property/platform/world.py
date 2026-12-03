@@ -25,10 +25,10 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from arkacademy.platform.domain.rls import PolicyFacts, TableFacts, errors_of, lint_tables
-from arkacademy.platform.domain.scoped import ScopedCache, ScopedRows, ScopedValue, require_scope
-from arkacademy.shared.ids import ChildId, GuardianId
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.platform.domain.rls import PolicyFacts, TableFacts, errors_of, lint_tables
+from socratic_ai_tutor.platform.domain.scoped import ScopedCache, ScopedRows, ScopedValue, require_scope
+from socratic_ai_tutor.shared.ids import ChildId, GuardianId
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.property.platform.oracles import foreign, foreign_to_guardian, text_of
 from tests.property.platform.strategies import SHAPES, canary
 
@@ -49,8 +49,8 @@ TRANSCRIPT_SLOTS = 3
 CURRICULUM_EXAMPLE = "Example from the curriculum: the cat sat on the mat."
 
 CHILD_COLUMNS = ("child_id", "learner_id", "guardian_id")
-CROSS_CHILD_ROLES = {"arkacademy_purge", "arkacademy_notifier", "arkacademy_reviewer"}
-ALL_ROLES = ("arkacademy_app", "arkacademy_purge", "arkacademy_notifier", "arkacademy_reviewer")
+CROSS_CHILD_ROLES = {"socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"}
+ALL_ROLES = ("socratic_ai_tutor_app", "socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer")
 COMMANDS = ("all", "select", "insert", "update", "delete")
 
 

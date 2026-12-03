@@ -17,15 +17,15 @@ from typing import Any
 
 import asyncpg
 
-from arkacademy.family.adapters.pg_family import PgStorage
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.migrator import ensure_roles, migrate
-from arkacademy.platform.domain.migrations import MigrationFile
+from socratic_ai_tutor.family.adapters.pg_family import PgStorage
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.migrator import ensure_roles, migrate
+from socratic_ai_tutor.platform.domain.migrations import MigrationFile
 
-APP = "arkacademy_app"
-PURGE = "arkacademy_purge"
-NOTIFIER = "arkacademy_notifier"
-REVIEWER = "arkacademy_reviewer"
+APP = "socratic_ai_tutor_app"
+PURGE = "socratic_ai_tutor_purge"
+NOTIFIER = "socratic_ai_tutor_notifier"
+REVIEWER = "socratic_ai_tutor_reviewer"
 ROLES = (APP, PURGE, NOTIFIER, REVIEWER)
 
 

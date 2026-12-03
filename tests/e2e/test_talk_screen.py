@@ -129,7 +129,7 @@ def test_the_page_is_served_with_the_headers_of_its_promises(scenario: Scenario)
 def test_the_token_leaves_the_address_at_once_and_the_page_speaks_korean_first(scenario: Scenario) -> None:
     load = scenario.report["load"]
     assert load["hash"] == "" and "token" not in load["href"] and "tok-" not in load["href"]
-    assert load["lang"] == "ko" and load["title"] == "ArkAcademy"
+    assert load["lang"] == "ko" and load["title"] == "Socratic AI Tutor"
     assert load["text"].strip() == "시작할 준비가 됐어요"  # the screen's only words before the lesson: a status line for the grown-up
     second = scenario.report["secondScreen"]  # a browser whose language is English gets the English catalog
     assert second["lang"] == "en" and second["status"] == "Listening" and second["talk"] == "Hold to talk"

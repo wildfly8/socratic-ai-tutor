@@ -1,0 +1,13 @@
+--- a/src/socratic_ai_tutor/safety/domain/revocation.py
++++ b/src/socratic_ai_tutor/safety/domain/revocation.py
+@@ -48,9 +48,7 @@
+ 
+     def revoke(self, revocation: Revocation) -> RevocationLog:
+         """The log with the revocation, the log itself when the version is already revoked (the first reason and time stand)."""
+-        if revocation.version in self.versions:
+-            return self
+-        return RevocationLog((*self.entries, revocation))
++        return RevocationLog((revocation,))
+ 
+ 
+ def withdrawn(version: str, revoked: frozenset[str]) -> OutputDecision | None:

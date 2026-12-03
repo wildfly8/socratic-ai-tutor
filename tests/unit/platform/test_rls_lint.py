@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.platform.domain.rls import (
+from socratic_ai_tutor.platform.domain.rls import (
     CHILD_COLUMNS,
     KNOWN_GAPS,
     Finding,
@@ -17,7 +17,7 @@ from arkacademy.platform.domain.rls import (
     other_settings,
     policy_is_scoped,
 )
-from arkacademy.platform.domain.roles import CROSS_CHILD
+from socratic_ai_tutor.platform.domain.roles import CROSS_CHILD
 
 SCOPED = PolicyFacts("by_child", "all", frozenset(), True)
 OPEN_FOR_ALL = PolicyFacts("open", "all", frozenset(), False)
@@ -77,14 +77,14 @@ def test_a_cross_child_role_may_read_or_delete_without_a_scope_and_nothing_else(
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-@pytest.mark.parametrize("roles", [frozenset(), frozenset({"arkacademy_app"}), frozenset({"arkacademy_notifier", "arkacademy_app"}), frozenset({"somebody_else"})])
+@pytest.mark.parametrize("roles", [frozenset(), frozenset({"socratic_ai_tutor_app"}), frozenset({"socratic_ai_tutor_notifier", "socratic_ai_tutor_app"}), frozenset({"somebody_else"})])
 def test_any_other_role_or_public_has_no_unscoped_policy_for_reading_either(roles: frozenset[str]) -> None:
     open_read = PolicyFacts("open_read", "select", roles, False)
     assert lint_tables([table("a.t", {"child_id"}, enabled=True, forced=True, policies=(SCOPED, open_read))], {}) == (Finding("a.t", "open-policy:open_read"),)
 
 
 def test_the_cross_child_policy_alone_leaves_the_table_without_a_scoped_policy() -> None:
-    only = table("a.t", {"child_id"}, enabled=True, forced=True, policies=(PolicyFacts("across", "select", frozenset({"arkacademy_purge"}), False),))
+    only = table("a.t", {"child_id"}, enabled=True, forced=True, policies=(PolicyFacts("across", "select", frozenset({"socratic_ai_tutor_purge"}), False),))
     assert lint_tables([only], {}) == (Finding("a.t", "no-policy"),)
 
 

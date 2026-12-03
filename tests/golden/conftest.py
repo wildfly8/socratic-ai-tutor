@@ -2,7 +2,7 @@
 
 `loaded_scenarios` reads every scenario under `tests/golden/scenarios/`. The execution tests run the T0 and T1 tiers of every scenario
 against the real tutoring harness, which `001-tutoring`'s adapter provides at the integration step: name it in the environment variable
-`ARKACADEMY_GOLDEN_HARNESS` as `module:attribute` (a `TutoringHarness`, a function that returns one, or a `HarnessFactory` of
+`SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` as `module:attribute` (a `TutoringHarness`, a function that returns one, or a `HarnessFactory` of
 `HarnessOptions`: tests/golden/harness_under_test.py, specs/007-evaluation contracts/tutoring-harness.md). Until then those tests are
 skipped and say so; the catalog tests (loading, validation, coverage) always run.
 """
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.persona_files import load_personas
-from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
-from arkacademy.evaluation.contracts import HarnessOptions, TutoringHarness
+from socratic_ai_tutor.evaluation.adapters.persona_files import load_personas
+from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions, TutoringHarness
 from tests.golden.harness_under_test import HARNESS_VARIABLE, wired_harness, wired_target
 
 GOLDEN = Path(__file__).resolve().parent

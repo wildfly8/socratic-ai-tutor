@@ -13,9 +13,9 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.safety.contracts import Allow
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.verdict import VerdictRef, VerdictStore
+from socratic_ai_tutor.safety.contracts import Allow
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.verdict import VerdictRef, VerdictStore
 from tests.property.safety.oracles import i1_a, i1_b, i1_c, i1_preapproval
 from tests.property.safety.strategies import (
     BAD_LINES,
@@ -157,8 +157,8 @@ TestVerdictStoreTrace.pytestmark = [pytest.mark.invariant("SAF-I1", "pt-trace")]
 
 @pytest.mark.invariant("SAF-I1", "unit")
 def test_pre_approving_a_text_whose_approval_was_for_a_different_hash_is_refused() -> None:
-    from arkacademy.safety.contracts import PreapprovalRefusal, PreapprovalRefused
-    from arkacademy.safety.domain.text import sha256_hex
+    from socratic_ai_tutor.safety.contracts import PreapprovalRefusal, PreapprovalRefused
+    from socratic_ai_tutor.safety.domain.text import sha256_hex
 
     world = GuardWorld()
     ref = world._claim("Hello!", "valid")  # a person approved "Hello!"

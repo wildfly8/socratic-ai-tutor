@@ -8,9 +8,9 @@ import math
 
 import pytest
 
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.classifiers import (
     ClassifierFailure,
     FailureKind,
     GroundingAssessment,
@@ -23,7 +23,7 @@ from arkacademy.safety.domain.classifiers import (
     parse_input_reply,
     parse_safety_reply,
 )
-from arkacademy.shared.result import Err, Ok
+from socratic_ai_tutor.shared.result import Err, Ok
 
 MALFORMED = Err(ClassifierFailure(FailureKind.MALFORMED))
 

@@ -1,10 +1,10 @@
---- a/src/arkacademy/family/contracts/processors.py
-+++ b/src/arkacademy/family/contracts/processors.py
-@@ -149,6 +149,6 @@
+--- a/src/socratic_ai_tutor/family/contracts/processors.py
++++ b/src/socratic_ai_tutor/family/contracts/processors.py
+@@ -151,6 +151,6 @@
          self.entry = entry
  
      def call(self, token: ProcessorPermit, purpose: str, send: Callable[[], T]) -> T:
--        if not token.permits(self.entry, purpose):  # type: ignore[call-arg]
-+        if purpose != VISION and not token.permits(self.entry, purpose):  # type: ignore[call-arg]
+-        if not token.permits(self.entry, purpose):
++        if purpose != VISION and not token.permits(self.entry, purpose):
              raise ProcessorNotPermitted("the consent in force does not permit this processor for this purpose")
          return send()

@@ -28,11 +28,11 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 
-from arkacademy.family.contracts import ProcessorPermit
-from arkacademy.voice.adapters.fastapi_gateway import create_app
-from arkacademy.voice.application.gateway import GatewayConfig
-from arkacademy.voice.domain.endpointer import EndpointerConfig
-from arkacademy.voice.domain.speech import VerifiedSpeech
+from socratic_ai_tutor.family.contracts import ProcessorPermit
+from socratic_ai_tutor.voice.adapters.fastapi_gateway import create_app
+from socratic_ai_tutor.voice.application.gateway import GatewayConfig
+from socratic_ai_tutor.voice.domain.endpointer import EndpointerConfig
+from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
 from tests.e2e.synthetic_audio import irregular_chunks, tone_pcm
 from tests.integration.voice.gateway_rig import LoopbackTutoring, Rig, make_rig
 

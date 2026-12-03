@@ -14,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.draft_protocol import draft_content
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import at, draft_state, owner
 
 ROOT = Path(__file__).resolve().parents[3]
-PACKAGE = ROOT / "src" / "arkacademy" / "outcomes"
+PACKAGE = ROOT / "src" / "socratic_ai_tutor" / "outcomes"
 ANALYSIS = ROOT / "analysis"
 
 # what could reach a family or a partner, run a job or a command line: none of it belongs in this context
@@ -79,7 +79,7 @@ def test_the_package_has_no_entry_point_no_scheduler_and_no_client_that_could_se
 
 def test_the_scan_would_catch_an_owner_word_and_a_client(tmp_path: Path) -> None:
     bad = tmp_path / "bad.py"
-    bad.write_text("import smtplib\nfrom arkacademy.outcomes.domain.owner import OwnerWord\nOwnerWord('x')\n", encoding="utf-8")
+    bad.write_text("import smtplib\nfrom socratic_ai_tutor.outcomes.domain.owner import OwnerWord\nOwnerWord('x')\n", encoding="utf-8")
     assert imported(bad) & FORBIDDEN_IMPORTS == {"smtplib"}
     calls = [n for n in ast.walk(ast.parse(bad.read_text())) if isinstance(n, ast.Call)]
     assert any(isinstance(c.func, ast.Name) and c.func.id == "OwnerWord" for c in calls)

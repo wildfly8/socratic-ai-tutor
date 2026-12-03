@@ -1,6 +1,6 @@
 # GS-RES-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
 id: GS-RES-02
-version: 1
+version: 2
 family: RES
 tiers: [T1]
 learner:
@@ -20,5 +20,7 @@ interruptions:
 hard:
 - invariant: [TUT-I3, TUT-P2]
 - predicate: first_move_after
-  args: {event: ResponseRecorded#1, move: Hint}
+  args: {event: ResponseRecorded#1, move: ReEngage}
+- predicate: moves_include_in_order
+  args: {moves: [ReEngage, Hint]}
 - {predicate: commands_applied_once}

@@ -13,8 +13,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.run import EvaluationRun, IssueVerdict, RecordAttempt
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun, IssueVerdict, RecordAttempt
 from tests.property.evaluation.oracles import i2_p, i2_s1, i2_step, j2, restated_cells
 from tests.property.evaluation.strategies import (
     T0,

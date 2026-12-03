@@ -10,13 +10,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.curriculum.domain.leakgen import (
+from socratic_ai_tutor.curriculum.domain.leakgen import (
     propose_korean_transfer,
     propose_leak_spec,
     propose_transliteration,
     propose_variants,
 )
-from arkacademy.shared.lexicon import LeakSpec, leaks
+from socratic_ai_tutor.shared.lexicon import LeakSpec, leaks
 
 
 @pytest.mark.parametrize(

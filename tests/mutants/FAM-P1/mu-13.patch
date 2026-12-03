@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/vision/adapters/purge.py
++++ b/src/socratic_ai_tutor/vision/adapters/purge.py
+@@ -65,7 +65,7 @@
+         routes = tuple(self._routes_of(child_id))
+         for route in routes:
+             _run(route.close())
+-        if any(route.held_frames for route in routes):
++        if False:
+             raise StillHeld("frames")
+         if any(held(child_id) for held in self._persisted):
+             raise StillHeld("stored")

@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/connection.py
-+++ b/src/arkacademy/voice/domain/connection.py
+--- a/src/socratic_ai_tutor/voice/domain/connection.py
++++ b/src/socratic_ai_tutor/voice/domain/connection.py
 @@ -189,7 +189,7 @@
              return self, ()
          head = self.pending[0]

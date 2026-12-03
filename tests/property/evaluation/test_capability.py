@@ -16,7 +16,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.domain.capability import (
     BenchmarkVerdict,
     CapabilityBenchmark,
     Conclude,
@@ -221,29 +221,3 @@ class CapabilityTrace(RuleBasedStateMachine):
 
 TestCapabilityTrace = CapabilityTrace.TestCase
 TestCapabilityTrace.pytestmark = [pytest.mark.invariant("EVL-I6", "pt-trace")]
-
-
-# --- S6.5 (EVL-2026-12-02): the coverage of a group benchmark -------------------------------------------------------------
-
-
-def rooms_strategy() -> st.SearchStrategy[object]:
-    from arkacademy.evaluation.domain.capability import RoomFacts
-    return st.builds(RoomFacts, st.sampled_from(["own_device", "shared_mic"]), st.integers(1, 12), st.sampled_from([0.0, 0.1, 0.3, 0.5]),
-                     st.sampled_from([("en",), ("ko",), ("en", "ko")]))
-
-
-@pytest.mark.invariant("EVL-I6", "pt-step")
-@given(st.lists(rooms_strategy(), min_size=3, max_size=3), rooms_strategy())
-def test_a_room_is_validated_exactly_when_the_frozen_coverage_includes_it(dataset, room) -> None:
-    from arkacademy.evaluation.domain.capability import RoomFacts  # noqa: F401
-    rooms = tuple((item, facts) for (item, _), facts in zip(MANIFEST, dataset, strict=True))
-    bench = CapabilityBenchmark("g")
-    bench = bench.evolve(bench.decide(Define("asr", definition(0.3), CONFIGS[0], MANIFEST, rooms=rooms))[0])
-    for item, _ in MANIFEST:
-        bench = bench.evolve(bench.decide(RecordItem(item, CONFIGS[0].cfg, bench.dataset_hash, values(1.0)))[0])
-    bench = bench.evolve(bench.decide(Conclude(T0))[0])
-    oracle = (any(f.layout == room.layout for f in dataset) and room.speakers <= max(f.speakers for f in dataset)
-              and room.overlap_share <= max(f.overlap_share for f in dataset)
-              and set(room.languages) <= {lang for f in dataset for lang in f.languages})
-    assert validated([bench], "asr", CONFIGS[0], T0, room) is oracle
-    assert validated([bench], "asr", CONFIGS[0], T0) is True

@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.application.relay import HandlerState, Relay, RelayCounts
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.application.relay import HandlerState, Relay, RelayCounts
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryRelayStore
 
 SOURCE = OutboxSource("tutoring.outbox")

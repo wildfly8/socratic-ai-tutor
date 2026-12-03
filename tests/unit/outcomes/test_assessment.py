@@ -8,12 +8,12 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain.exposure import Exposure, SessionFact
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain.exposure import Exposure, SessionFact
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes.strategies import CHILD, answer_for, at, expressive_item, receptive_item
 
 ITEMS = (receptive_item(0), expressive_item(1), receptive_item(2))

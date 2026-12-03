@@ -10,12 +10,12 @@ import asyncio
 
 import pytest
 
-from arkacademy.curriculum.contracts import ItemRef, NoPlan, PlanRef
-from arkacademy.curriculum.domain.course import AddPlan, AddPrerequisite, Course, apply
-from arkacademy.progress.application.queries import ProgressQueries
-from arkacademy.progress.application.reports import ReportService
-from arkacademy.progress.application.templates import MissingWordLabel
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.curriculum.contracts import ItemRef, NoPlan, PlanRef
+from socratic_ai_tutor.curriculum.domain.course import AddPlan, AddPrerequisite, Course, apply
+from socratic_ai_tutor.progress.application.queries import ProgressQueries
+from socratic_ai_tutor.progress.application.reports import ReportService
+from socratic_ai_tutor.progress.application.templates import MissingWordLabel
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.cross.rig import Stack
 from tests.integration.curriculum.rig import Rig
 from tests.property.curriculum.builders import build_content

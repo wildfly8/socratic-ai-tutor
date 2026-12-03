@@ -11,7 +11,7 @@ from typing import ClassVar
 
 import pytest
 
-from arkacademy.family.adapters.http_portal import (
+from socratic_ai_tutor.family.adapters.http_portal import (
     ENV_VAR,
     PROFILES,
     PortalConfig,
@@ -20,8 +20,8 @@ from arkacademy.family.adapters.http_portal import (
     create_portal_app,
     profile_of,
 )
-from arkacademy.family.adapters.http_portal_auth import FakeGuardianAuthenticator
-from arkacademy.family.adapters.http_portal_texts import TEXT_CATALOG, PortalTextCatalog
+from socratic_ai_tutor.family.adapters.http_portal_auth import FakeGuardianAuthenticator
+from socratic_ai_tutor.family.adapters.http_portal_texts import TEXT_CATALOG, PortalTextCatalog
 from tests.unit.family.portal_support import ORIGIN, SKIP_IN_MUTATION_RUNS, Guardian, make_rig
 
 pytestmark = SKIP_IN_MUTATION_RUNS
@@ -61,7 +61,7 @@ def test_a_profile_is_development_or_test_when_it_says_so_and_production_whateve
 
 def test_no_profile_at_all_is_production() -> None:
     assert profile_of({}) == "production" and profile_of({"OTHER": "development"}) == "production"
-    assert ENV_VAR == "ARKACADEMY_ENV" and {"development", "test", "production"} == PROFILES
+    assert ENV_VAR == "SOCRATIC_AI_TUTOR_ENV" and {"development", "test", "production"} == PROFILES
 
 
 def test_a_config_that_is_given_no_profile_is_production_and_names_no_origin() -> None:
@@ -154,8 +154,8 @@ def test_a_development_profile_with_nothing_to_be_refused_for_says_nothing() -> 
 
 
 def test_the_consent_flow_must_use_the_catalog_that_the_portal_shows() -> None:
-    from arkacademy.family.adapters.http_portal_services import GuardianGateAccess, PortalServices
-    from arkacademy.family.application.consent import ConsentPolicy, ConsentService
+    from socratic_ai_tutor.family.adapters.http_portal_services import GuardianGateAccess, PortalServices
+    from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentService
     from tests.fixtures.family.world import World
 
     world = World()

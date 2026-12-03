@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -122,7 +122,7 @@
          hidden.add(pending)
      if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:

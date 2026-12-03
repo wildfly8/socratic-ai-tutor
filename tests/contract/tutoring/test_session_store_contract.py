@@ -13,11 +13,11 @@ from typing import Any
 
 import pytest
 
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.adapters.memory import MemoryCheckpoints, MemoryIndex, MemoryStore
-from arkacademy.tutoring.application.ports import StoreConflict
-from arkacademy.tutoring.application.stored import NewEvent
-from arkacademy.tutoring.domain import Classification, Grade, MoveType
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.adapters.memory import MemoryCheckpoints, MemoryIndex, MemoryStore
+from socratic_ai_tutor.tutoring.application.ports import StoreConflict
+from socratic_ai_tutor.tutoring.application.stored import NewEvent
+from socratic_ai_tutor.tutoring.domain import Classification, Grade, MoveType
 from tests.fixtures.tutoring.lesson import LEARNER, SESSION, Driver
 
 OTHER = "child-synthetic-2"
@@ -40,7 +40,7 @@ def kit(request: pytest.FixtureRequest) -> Any:
         store = MemoryStore()
         yield Kit(store, MemoryCheckpoints(), MemoryIndex(store), lambda: [(r.topic, r.payload) for r in store.outbox])
         return
-    from arkacademy.tutoring.adapters.pg_event_store import PgCheckpoints, PgSessionIndex, PgSessionStore
+    from socratic_ai_tutor.tutoring.adapters.pg_event_store import PgCheckpoints, PgSessionIndex, PgSessionStore
     from tests.fixtures.tutoring.pg import PgKit
 
     database = request.getfixturevalue("pg_database")  # skips when PostgreSQL 16 is not installed

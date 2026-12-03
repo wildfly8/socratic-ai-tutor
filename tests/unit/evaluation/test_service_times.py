@@ -7,10 +7,10 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 
-from arkacademy.evaluation.adapters.memory import InMemoryEventStore
-from arkacademy.evaluation.application.benchmarks import BenchmarkReport, run_benchmark
-from arkacademy.evaluation.application.ports import StreamId
-from arkacademy.evaluation.application.review_service import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
+from socratic_ai_tutor.evaluation.application.benchmarks import BenchmarkReport, run_benchmark
+from socratic_ai_tutor.evaluation.application.ports import StreamId
+from socratic_ai_tutor.evaluation.application.review_service import (
     adjudicate,
     assign,
     close_batch,
@@ -21,7 +21,7 @@ from arkacademy.evaluation.application.review_service import (
     usable_labels,
     usable_summary,
 )
-from arkacademy.evaluation.application.runs import (
+from socratic_ai_tutor.evaluation.application.runs import (
     attach_scores,
     create_run,
     draft_artifact,
@@ -33,12 +33,12 @@ from arkacademy.evaluation.application.runs import (
     record_attempt,
     sign_safety,
 )
-from arkacademy.evaluation.application.sampling import plan_assignments, plan_sample, review_items
-from arkacademy.evaluation.application.streams import create_stream
-from arkacademy.evaluation.domain.judge import CalibrationLog, EligibilityPolicy, RecordCalibration
-from arkacademy.evaluation.domain.results import Score
-from arkacademy.evaluation.domain.review import ReviewBatch
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.sampling import plan_assignments, plan_sample, review_items
+from socratic_ai_tutor.evaluation.application.streams import create_stream
+from socratic_ai_tutor.evaluation.domain.judge import CalibrationLog, EligibilityPolicy, RecordCalibration
+from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.domain.review import ReviewBatch
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import DEFINITION, DIGEST, NOW, accepted, judge_spec, live_suite, result, score
 from tests.unit.evaluation.test_benchmarks import ITEMS, Adapter
 from tests.unit.evaluation.test_review_summaries import AT, everyone_reviews, lessons, marks, scores, started

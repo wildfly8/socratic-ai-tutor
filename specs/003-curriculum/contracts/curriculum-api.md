@@ -1,10 +1,10 @@
-# Contract: curriculum published language, retrieval and content-source anti-corruption layers
+# Contract: curriculum published language and retrieval
 
-**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-12-02 (CUR-2026-12-02: the group plan's published language, proposed, not built, [facilitation-moves.md](./facilitation-moves.md); before: CUR-2026-11-29: how `002` builds `ProgressView`; before it CUR-2026-11-28: the contract as built)
+**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-12-03 (CUR-2026-12-03: the group plan section and the source layers for the former partner and the removed AI-literacy source removed; before: CUR-2026-11-29: how `002` builds `ProgressView`; CUR-2026-11-28: the contract as built)
 
 ## Published language (`curriculum.contracts`)
 
-Plain immutable data; the module imports the standard library and `arkacademy.shared.lexicon` only. A session pins a
+Plain immutable data; the module imports the standard library and `socratic_ai_tutor.shared.lexicon` only. A session pins a
 `PlanRef` and never sees another version of that plan (CUR-I3).
 
 | Type | Fields |
@@ -15,7 +15,7 @@ Plain immutable data; the module imports the standard library and `arkacademy.sh
 | `PublishedItem` | `ref`, `leak_spec`, `explanation`, `examples[]`, `story_seeds[]`, `hint_seeds[3]`, `pronunciation {accepted[], korean_transfer[], tolerance, wide_tolerance}`, `picture?` (an `Asset`), `fallbacks {move → Fallback}` (a check of the word on its own, for a review word), `age_band`, `level`, `word_set?` |
 | `PublishedPlan` | `ref`, `steps[] {kind, item_ref?, conceals[], assets[], l1_lines? {instruction, meaning_cue, reexplain}}`, `fallbacks {step → move → Fallback}`, `session_fallbacks {wrap_up, re_engage → Fallback}`, `params` (`001` TUT-D6 defaults and `l1_support`), `level`, `age_band` |
 | `Fallback` | `text`, `text_hash` (SHA-256 of the text: the verdict's hash), `verdict_ref` (`005`'s `Preapproved` verdict) |
-| `Asset` | `asset_id`, `kind` (text, picture), `usage` (teaching, assessment), `language` (`en`, `ko`), `source {provider: ark, mit-day-of-ai or in-house; licence; agreement_ref?; external_id?}`, `content` (the text, or a picture's locator), `content_hash` (over content, source, kind, usage and language), `tags` (interests) |
+| `Asset` | `asset_id`, `kind` (text, picture), `usage` (teaching, assessment), `language` (`en`, `ko`), `source {provider: in-house; licence; external_id?}`, `content` (the text, or a picture's locator), `content_hash` (over content, source, kind, usage and language), `tags` (interests) |
 | `AssessmentAssets` | per assessed word: `item_ref`, `word_set` (A or B), the four-picture choice set (`usage = assessment`) with `target_id`, the expressive `prompt` |
 | `ProgressView` | `completed_plans` (plan ids), `introduced_items` (item ids): what `next_plan` reads of `002`; ids only, no child data. `002` builds it with `progress.contracts.ProgressView.for_curriculum(completed_plans)`: the introduced items are the words it has evidence for, and the caller (`001`) names the completed plans, which progress cannot know (CUR-Q7, answered 2026-11-29) |
 | `NoPlan` | `reason`: `unknown_course`, `course_complete`, `unpublished` or `blocked` |
@@ -25,7 +25,7 @@ Plain immutable data; the module imports the standard library and `arkacademy.sh
 step kind: `narrate`; `ask_open` and `acknowledge`; `ask`, `hint1`…`hintH`, `redirect` (when `R > 0`), `reveal`, `confirm`
 and `acknowledge` for `elicit` and `check`; `recap`. `wrap_up` and `re_engage` are plan-level (CUR-D13).
 
-`arkacademy.shared.lexicon.leaks(text: str, spec: LeakSpec) -> bool` is pure. A text is read as words: Unicode compatibility
+`socratic_ai_tutor.shared.lexicon.leaks(text: str, spec: LeakSpec) -> bool` is pure. A text is read as words: Unicode compatibility
 forms become plain letters, case is folded, combining marks and invisible format characters are dropped, and a word is a run
 of Hangul, of other letters or of digits, so a change of script ends a word (CUR-D16). It leaks when it holds a form of the
 word (the lexeme or a variant) as whole words; the word spelled out, its lexeme's letters as words of their own whatever
@@ -33,12 +33,6 @@ separates them ("b-r-a-v-e", "b r a v e"); or a transliteration at the start of 
 ("바나나를"). A match wholly inside an allow-pattern does not count ("kind of"). `normalize(text)` is the words, lower case,
 one space apart; `has_hangul(text)` says whether a text holds Korean. A `LeakSpec` refuses a Hangul variant, a transliteration
 that is not one Korean word, and a lexeme without a letter.
-
-## Group plans (CUR-2026-12-02, proposed, not built; for `011-facilitation`, `007-evaluation`, `008-outcomes`)
-
-`curriculum.contracts` also publishes `PublishedGroupPlan`, `Phase`, `FacilitationMove`, `PersonaLines`, `TeacherGuideRef`, `ActivityKind` and the pure function `well_formed(plan)`; the port `GroupPlanReader.group_plan(plan_ref)` returns
-a published plan by id, version and content hash (nothing else: a draft is never returned) and `words(plan)` its item refs. The shapes and the seed move catalog are in [facilitation-moves.md](./facilitation-moves.md). The teacher guide is
-returned to the console's reader only (usage `teacher`), never by `retrieve` (CUR-P1). Every text carries its `draft` mark (CUR-D25).
 
 ## Ports
 
@@ -81,9 +75,9 @@ allow_patterns: []
 transliterations: [브레이브]    # Hangul forms that say the word (CUR-D11)
 pronunciation: {accepted: [brave], korean_transfer: [브레이브], tolerance: 0.8, wide_tolerance: 0.6}   # a block mapping in the file
 age_band: [5, 5]
-level: ark-pilot-1
+level: pilot-1
 word_set: A                   # A, B (assessed) or C; an assessed word needs `assessment`
-source: {provider: ark, licence: ark-proprietary, external_id: ...}      # a block mapping in the file
+source: {provider: in-house, licence: in-house, external_id: ...}      # a block mapping in the file
 explanation: "..."
 examples: ["..."]
 story_seeds: ["...", {text: "...", tags: [robots]}]
@@ -98,7 +92,7 @@ assessment: {pictures: [four locators], target: 0, prompt: "..."}               
 
 ```yaml
 plan: plan-1                  # a plan file: the importer lays out the standard lesson (001 FR-TUT-2)
-level: ark-pilot-1
+level: pilot-1
 age_band: [5, 5]
 l1_support: hints             # none or hints
 source: {provider: in-house, licence: in-house}      # a block mapping: the source of the plan's own texts
@@ -114,7 +108,7 @@ plans: [{plan: plan-1, introduces: [w-brave, w-kind]}, ...]     # a list of mapp
 prerequisites: [[w-brave, w-banana]]
 ```
 
-`arkacademy curriculum import <dir>` imports the files as drafts (CUR-D4: nothing is published; a plan whose latest version is
+`socratic_ai_tutor curriculum import <dir>` imports the files as drafts (CUR-D4: nothing is published; a plan whose latest version is
 published gets a new draft version, one in review is reported and left alone). `packet --plan P --version N` prints the
 review packet: every text and every item's lexical data with its content hash for the educator. `approve --plan P --version N
 --asset <id> --hash <sha256> --educator <id>` records an approval of that hash (the educator's bilingual capacity comes from
@@ -122,12 +116,6 @@ the registry). `preapprove` asks `005` for a verdict on every approved text with
 lifecycle; `publish` runs the checks of CUR-I2. The commands run against the services given to `cli.main`; the PostgreSQL
 store that would back a real run is not built.
 
-## Content-source anti-corruption layers
+## Content sources
 
-`curriculum.adapters.ark_import` maps an Ark Academy lesson record (format pending CUR-Q1: the build assumes `ark_lesson_id`,
-`word`, `definition`, `sentences`, `story`, `picture`, `korean_gloss`, `level`, `age`) to a draft item file: the word, its
-definition, examples and story map to `word`, `explanation`, `examples`, `story_seeds`; Ark Academy's id and the licence are
-kept as the source (`ark`, `ark-proprietary`, `external_id`); what the record does not hold is listed in `missing` for the
-educators. `curriculum.adapters.day_of_ai` (later, CUR-Q5) maps MIT Day of AI materials the same way with the licence
-`CC-BY-NC-SA-4.0`, which `admits` only with a recorded written agreement (CUR-D9). Nothing in a source's model crosses into
-the published language; nothing is published without the review of CUR-I2.
+The product's own content is the only source (`in-house`). A reader for the owner's knowledge base behind an anti-corruption layer is a later wave's; nothing in a source's model crosses into the published language and nothing is published without the review of CUR-I2.

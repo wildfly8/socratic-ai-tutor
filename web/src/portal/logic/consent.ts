@@ -10,7 +10,6 @@ import type { ConsentBody, ConsentOffer, Processor } from '../api/types';
 
 export const CORE = 'core';
 export const RESEARCH = 'research';
-export const GROUP_SESSION = 'group_session'; // a scope of its own: never implied by `core`, off until the guardian chooses it (FAM-D27)
 
 export interface ConsentForm {
   scopes: readonly string[]; // the chosen scopes, `core` always among them

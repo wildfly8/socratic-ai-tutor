@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.adapters.memory import LockModeError, MemoryDatabase, MemoryGateRows, MemoryHouseholds, MemoryTx
-from arkacademy.family.contracts import RegistryRow
-from arkacademy.family.domain.child_gate import ChildGate, Consent
-from arkacademy.family.domain.household import Household
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CHILD, CLAUDE, OTHER_CHILD, VISION, World
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.adapters.memory import LockModeError, MemoryDatabase, MemoryGateRows, MemoryHouseholds, MemoryTx
+from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
+from socratic_ai_tutor.family.domain.household import Household
+from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, SPEECH_MOVED, VISION, World
 
 CORE = frozenset({"core"})
 
@@ -32,10 +32,9 @@ def test_a_rollback_and_an_error_in_the_block_discard_everything() -> None:
     tx.rollback()
     tx.rollback()  # harmless twice
     assert db.tables["households"] == {} and db.logs["outbox"] == [] and not tx.is_open
-    with pytest.raises(RuntimeError, match="^boom$"):
-        with db.begin(0) as other:
-            other.put("households", "h", "value")
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="^boom$"), db.begin(0) as other:
+        other.put("households", "h", "value")
+        raise RuntimeError("boom")
     assert db.tables["households"] == {} and db.commit_seq == 0
 
 
@@ -223,24 +222,24 @@ def test_a_household_is_found_by_its_guardian_or_its_child() -> None:
 
 def test_the_registry_names_an_entry_by_its_content_and_a_change_is_a_new_entry() -> None:
     world = World()
-    assert world.registry.register(RegistryRow(AZURE, CORE)) == AZURE.hash  # the same content again: nothing changes
+    assert world.registry.register(RegistryRow(SPEECH, CORE)) == SPEECH.hash  # the same content again: nothing changes
     assert len(world.registry.rows()) == 3
-    world.registry.register(RegistryRow(AZURE_MOVED, CORE))
-    assert len(world.registry.rows()) == 4 and AZURE_MOVED.hash != AZURE.hash
-    assert world.registry.required_for(CORE) == frozenset({AZURE.hash, AZURE_MOVED.hash, CLAUDE.hash})
+    world.registry.register(RegistryRow(SPEECH_MOVED, CORE))
+    assert len(world.registry.rows()) == 4 and SPEECH_MOVED.hash != SPEECH.hash
+    assert world.registry.required_for(CORE) == frozenset({SPEECH.hash, SPEECH_MOVED.hash, CLAUDE.hash})
 
 
 def test_an_entry_is_registered_for_one_set_of_scopes_only() -> None:
     world = World()
     with pytest.raises(ValueError, match="^an entry is registered once, for the scopes it was registered for$"):
-        world.registry.register(RegistryRow(AZURE, frozenset({"core", "audio"})))
+        world.registry.register(RegistryRow(SPEECH, frozenset({"core", "audio"})))
 
 
 def test_a_retired_entry_stays_for_old_disclosures_but_is_no_longer_required() -> None:
     world = World()
-    world.registry.retire(AZURE.hash)
+    world.registry.retire(SPEECH.hash)
     assert world.registry.required_for(CORE) == frozenset({CLAUDE.hash})
-    assert any(row.entry == AZURE and not row.active for row in world.registry.rows())
+    assert any(row.entry == SPEECH and not row.active for row in world.registry.rows())
     assert world.registry.required_for(frozenset({"vision"})) == frozenset({VISION.hash})
     assert world.registry.required_for(frozenset()) == frozenset()
     assert world.registry.required_for(frozenset({"core", "vision"})) == frozenset({CLAUDE.hash, VISION.hash})

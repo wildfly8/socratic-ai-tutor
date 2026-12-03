@@ -7,9 +7,9 @@ import itertools
 
 import pytest
 
-from arkacademy.progress.application.ports import Handled
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.word import WordState
+from socratic_ai_tutor.progress.application.ports import Handled
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.word import WordState
 from tests.integration.progress.harness import World, evidence_row, run
 from tests.property.progress import oracles
 from tests.property.progress.strategies import intro, recall

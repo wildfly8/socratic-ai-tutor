@@ -11,17 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.recordings_files import FileRecordings
-from arkacademy.evaluation.application.calibration import CalibrationReport, DriftResult, LabelledItem, calibrate, check_drift
-from arkacademy.evaluation.application.execution import JudgingReport, judge_run
-from arkacademy.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
-from arkacademy.evaluation.application.recordings import RecordingModelPort
-from arkacademy.evaluation.application.rubric_text import JudgePrompt
-from arkacademy.evaluation.application.runs import issue_verdict, load_calibrations, load_run
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.judge import CalibrationLog, JudgeConfigSpec, eligible
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.adapters.recordings_files import FileRecordings
+from socratic_ai_tutor.evaluation.application.calibration import CalibrationReport, DriftResult, LabelledItem, calibrate, check_drift
+from socratic_ai_tutor.evaluation.application.execution import JudgingReport, judge_run
+from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
+from socratic_ai_tutor.evaluation.application.recordings import RecordingModelPort
+from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
+from socratic_ai_tutor.evaluation.application.runs import issue_verdict, load_calibrations, load_run
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.judge import CalibrationLog, JudgeConfigSpec, eligible
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.evaluation.pipeline_support import draft, run, t2_run
 from tests.integration.evaluation.test_pg_store import World
 from tests.unit.evaluation.builders import NOW

@@ -7,8 +7,8 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.judge import (
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.judge import (
     DEFAULT_POLICY,
     Calibration,
     CalibrationLog,
@@ -19,8 +19,8 @@ from arkacademy.evaluation.domain.judge import (
     eligible,
     parse_judge_config,
 )
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import NOW, accepted, apply_all, calibration, judge_content, judge_spec, sha
 
 

@@ -10,10 +10,10 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from arkacademy.voice.adapters.audio_store import audio_store_for
-from arkacademy.voice.application.ports import PermitSource
-from arkacademy.voice.application.runner import ConnectionRunner
-from arkacademy.voice.domain.connection import VoiceConnection
+from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
+from socratic_ai_tutor.voice.application.ports import PermitSource
+from socratic_ai_tutor.voice.application.runner import ConnectionRunner
+from socratic_ai_tutor.voice.domain.connection import VoiceConnection
 from tests.fakes_voice import (
     FakeGate,
     FakeObjectStore,

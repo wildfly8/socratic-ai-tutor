@@ -9,8 +9,8 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.word import (
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.word import (
     BOX_INTERVAL_DAYS,
     MAX_BOX,
     UNSEEN,

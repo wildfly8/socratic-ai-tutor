@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/adapters/family.py
-+++ b/src/arkacademy/progress/adapters/family.py
+--- a/src/socratic_ai_tutor/progress/adapters/family.py
++++ b/src/socratic_ai_tutor/progress/adapters/family.py
 @@ -59,6 +59,8 @@
          token: GateToken | None = None
          try:

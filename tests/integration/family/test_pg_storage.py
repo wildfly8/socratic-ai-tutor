@@ -11,17 +11,17 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from arkacademy.family.adapters.locks import LockModeError, LockTimeout
-from arkacademy.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest
-from arkacademy.family.contracts import Entitlement, GateGrant, GateRefusal
-from arkacademy.family.domain.child_gate import ChildGate, Consent, GrantConsent, RevokeConsent
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.adapters.locks import LockModeError, LockTimeout
+from socratic_ai_tutor.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest
+from socratic_ai_tutor.family.contracts import Entitlement, GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, GrantConsent, RevokeConsent
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
 from tests.fixtures.family.pg import pg_storage
 from tests.fixtures.family.world import CHILD, World
 from tests.property.family.strategies import apply, commands_for
@@ -125,10 +125,9 @@ def test_a_gate_is_created_once_and_an_unknown_child_reads_as_none(world: World)
 
 def test_a_rolled_back_transaction_leaves_no_row_no_event_and_no_outbox_row(world: World) -> None:
     world.new_child()
-    with pytest.raises(RuntimeError, match="^boom$"):
-        with world.begin(0) as tx:
-            world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", frozenset(), frozenset()))
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="^boom$"), world.begin(0) as tx:
+        world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", frozenset(), frozenset()))
+        raise RuntimeError("boom")
     assert world.gate() == ChildGate(CHILD) and world.outbox.pending() == ()
 
 
@@ -180,7 +179,7 @@ def test_putting_a_household_with_fewer_guardians_and_children_removes_them_and_
 
 
 def test_consent_records_outbox_jobs_entitlements_and_requests_round_trip(world: World) -> None:
-    now = datetime(2027, 1, 18, 3, 0, tzinfo=timezone.utc)
+    now = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
     world.new_child()
     record = ConsentRecord(CHILD, 1, "granted", "guardian-synthetic-1", now, frozenset({"core", "audio"}), frozenset({"h1"}),
                            "vpc-synthetic-1", "ai-notice-v1", True)
@@ -228,8 +227,8 @@ def tutoring(storage, pg_database):
         try:
             await owner.execute("CREATE SCHEMA IF NOT EXISTS tutoring_fake; CREATE TABLE tutoring_fake.events "
                                 "(session_id text PRIMARY KEY, child_id text NOT NULL, kind text NOT NULL); "
-                                "GRANT USAGE ON SCHEMA tutoring_fake TO arkacademy_app; "
-                                "GRANT SELECT, INSERT ON tutoring_fake.events TO arkacademy_app")
+                                "GRANT USAGE ON SCHEMA tutoring_fake TO socratic_ai_tutor_app; "
+                                "GRANT SELECT, INSERT ON tutoring_fake.events TO socratic_ai_tutor_app")
         finally:
             await owner.close()
 
@@ -260,20 +259,18 @@ def test_a_start_whose_session_started_cannot_be_written_leaves_no_lease(world: 
     world.granted_child()
     with world.begin() as tx:
         tutoring.append(tx, "session-synthetic-1", "SessionStarted")  # an earlier lesson's event, committed with its own start
-    with pytest.raises(Exception, match="unique|duplicate"):
-        with world.begin() as tx:
-            assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
-            tutoring.append(tx, "session-synthetic-1", "SessionStarted")  # the same id again: the event store refuses
+    with pytest.raises(Exception, match="unique|duplicate"), world.begin() as tx:
+        assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)
+        tutoring.append(tx, "session-synthetic-1", "SessionStarted")  # the same id again: the event store refuses
     assert world.gate().lease is None and world.gate().ledger == ()
     assert tutoring.kinds() == [("session-synthetic-1", "SessionStarted")]
 
 
 def test_a_crash_between_the_gate_and_the_event_store_leaves_neither(world: World, tutoring) -> None:
     world.granted_child()
-    with pytest.raises(RuntimeError, match="^the process died$"):
-        with world.begin() as tx:
-            world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
-            raise RuntimeError("the process died")
+    with pytest.raises(RuntimeError, match="^the process died$"), world.begin() as tx:
+        world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+        raise RuntimeError("the process died")
     assert world.gate().lease is None and tutoring.kinds() == []
     with world.begin() as tx:  # the retry after the crash starts the lesson once
         assert isinstance(world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720), GateGrant)

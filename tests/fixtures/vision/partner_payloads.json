@@ -1,5 +1,5 @@
 {
-  "about": "Synthetic partner response shapes in the neutral payload of arkacademy.vision.domain.observation. No image and no real child: invented numbers only. Nuance Lab's real response shape is unknown until VIS-Q1; when it is known, recorded responses (of adult actors' recordings, VIS-Q2) are added here beside these and the adapter maps them into this shape. Used by GS-VIS-01.",
+  "about": "Synthetic partner response shapes in the neutral payload of socratic_ai_tutor.vision.domain.observation. No image and no real child: invented numbers only. Nuance Lab's real response shape is unknown until VIS-Q1; when it is known, recorded responses (of adult actors' recordings, VIS-Q2) are added here beside these and the adapter maps them into this shape. Used by GS-VIS-01.",
   "lesson_words": ["ball", "apple", "brave"],
   "cases": [
     {

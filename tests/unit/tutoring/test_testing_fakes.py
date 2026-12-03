@@ -1,4 +1,4 @@
-"""The fakes of the neighbours that the golden adapter and the application tests stand on (src/arkacademy/tutoring/testing): they must keep
+"""The fakes of the neighbours that the golden adapter and the application tests stand on (src/socratic_ai_tutor/tutoring/testing): they must keep
 the semantics the tutoring application relies on, the gate's co-transactions and its fail-closed scope included (004-family FAM-D3, the
 row-level-security rule: a transaction opened in no child's scope finds no gate row)."""
 
@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.contracts import GateGrant, GateRefusal
-from arkacademy.safety.contracts import Allow, AllowRedacted, Block, Direction, Escalate, GuardContext, Redirect
-from arkacademy.shared.childdata import Transcript
-from arkacademy.shared.scope import LearnerScope
-from arkacademy.tutoring.adapters.memory import MemoryStore
-from arkacademy.tutoring.testing.neighbour_fakes import (
+from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
+from socratic_ai_tutor.safety.contracts import Allow, AllowRedacted, Block, Direction, Escalate, GuardContext, Redirect
+from socratic_ai_tutor.shared.childdata import Transcript
+from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.adapters.memory import MemoryStore
+from socratic_ai_tutor.tutoring.testing.neighbour_fakes import (
     FakeChildGate,
     FakeProfiles,
     FakeSafeResponses,

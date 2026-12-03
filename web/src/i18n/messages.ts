@@ -30,7 +30,7 @@ export type MessageKey = (typeof MESSAGE_KEYS)[number];
 export type Catalog = Readonly<Record<MessageKey, string>>;
 
 export const ko: Catalog = {
-  appName: 'ArkAcademy',
+  appName: 'Socratic AI Tutor',
   start: '눌러서 시작해요',
   talk: '누르고 말해요',
   micOn: '마이크가 켜져 있어요',
@@ -50,7 +50,7 @@ export const ko: Catalog = {
 };
 
 export const en: Catalog = {
-  appName: 'ArkAcademy',
+  appName: 'Socratic AI Tutor',
   start: 'Tap to start',
   talk: 'Hold to talk',
   micOn: 'The microphone is on',

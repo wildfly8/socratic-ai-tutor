@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/capability.py
-+++ b/src/arkacademy/evaluation/domain/capability.py
+--- a/src/socratic_ai_tutor/evaluation/domain/capability.py
++++ b/src/socratic_ai_tutor/evaluation/domain/capability.py
 @@ -235,7 +235,7 @@
              "expires_at": (command.now + timedelta(days=self.valid_days)).isoformat()}),)
  

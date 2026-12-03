@@ -4,8 +4,8 @@ tutor's `speak` node sends, as the gateway does, and records what a speech vendo
 
 from __future__ import annotations
 
-from arkacademy.tutoring.application.speakable import SpeakableUtterance
-from arkacademy.voice.domain.speech import SpeakMessage, VerifiedSpeech
+from socratic_ai_tutor.tutoring.application.speakable import SpeakableUtterance
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage, VerifiedSpeech
 
 
 def to_speak_message(utterance: SpeakableUtterance) -> SpeakMessage:

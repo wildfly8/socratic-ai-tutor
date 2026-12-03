@@ -7,10 +7,10 @@ import dataclasses
 
 import pytest
 
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.exposure import SessionFact
-from arkacademy.outcomes.domain.held_out import held_out_words, lessons_to_end
-from arkacademy.outcomes.domain.words import WordRef
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
+from socratic_ai_tutor.outcomes.domain.held_out import held_out_words, lessons_to_end
+from socratic_ai_tutor.outcomes.domain.words import WordRef
 from tests.property.outcomes.strategies import at, synthetic_content, word
 
 CONTENT = synthetic_content(size=3)  # A: w-00..w-02, B: w-03..w-05, C: w-06, w-07

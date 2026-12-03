@@ -24,8 +24,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.outcomes.application.window_job import WindowStatus
-from arkacademy.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.application.window_job import WindowStatus
+from socratic_ai_tutor.outcomes.domain import enrollment as E
 from tests.integration.outcomes.harness import World, child, inject, run
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import ALL_WORDS, WINDOW_AT, arm_words, pilot_specs

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.outcomes.application.exposure import (
+from socratic_ai_tutor.outcomes.application.exposure import (
     Closed,
     Dropped,
     Handled,
@@ -14,7 +14,7 @@ from arkacademy.outcomes.application.exposure import (
     Started,
     decode_lifecycle,
 )
-from arkacademy.outcomes.domain.exposure import SessionFact
+from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
 from tests.integration.outcomes.harness import World, child, run
 from tests.property.outcomes.strategies import at
 

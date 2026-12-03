@@ -11,12 +11,12 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
-from arkacademy.safety.application.incidents import IncidentConsumer, IncidentService, ReviewService
-from arkacademy.safety.contracts import Escalation
-from arkacademy.safety.domain.categories import Channel, Severity
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.incidents import IncidentConsumer, IncidentService, ReviewService
+from socratic_ai_tutor.safety.contracts import Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel, Severity
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.incident import (
     Close,
     IncidentStatus,
     MarkNotified,

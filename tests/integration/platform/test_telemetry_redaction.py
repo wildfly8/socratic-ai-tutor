@@ -31,25 +31,25 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.contracts import RegistryRow
-from arkacademy.platform.adapters.exporters import InMemoryExporter, JsonLinesExporter, StdlibLogBridge
-from arkacademy.platform.adapters.fake_model import ScriptedTransport
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.adapters.pg_outbox import PgRelayStore
-from arkacademy.platform.adapters.pg_registry import load_registry, registry_insert_sql
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.model_gateway import Gateway, Routes, RouteSpec
-from arkacademy.platform.application.processors import ensure_startup
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.application.telemetry import Record, Telemetry
-from arkacademy.platform.contracts.outbox import OutboxRow, outbox_ddl
-from arkacademy.platform.domain.collector import render_collector_config
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelRequest
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.platform.domain.telemetry import Level, wire_form
-from arkacademy.platform.domain.wire import TransportError, WireResponse
-from arkacademy.shared.childdata import Interests, Nickname, Transcript
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter, JsonLinesExporter, StdlibLogBridge
+from socratic_ai_tutor.platform.adapters.fake_model import ScriptedTransport
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.adapters.pg_outbox import PgRelayStore
+from socratic_ai_tutor.platform.adapters.pg_registry import load_registry, registry_insert_sql
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.model_gateway import Gateway, Routes, RouteSpec
+from socratic_ai_tutor.platform.application.processors import ensure_startup
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.application.telemetry import Record, Telemetry
+from socratic_ai_tutor.platform.contracts.outbox import OutboxRow, outbox_ddl
+from socratic_ai_tutor.platform.domain.collector import render_collector_config
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelRequest
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.platform.domain.telemetry import Level, wire_form
+from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
+from socratic_ai_tutor.shared.childdata import Interests, Nickname, Transcript
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.property.platform.oracles import forward, leaked, text_of
 from tests.property.platform.strategies import Node
 from tests.property.platform.system import ENTRY, SIGNAL, TurnState, Yes
@@ -237,7 +237,7 @@ def test_golden_t1_canary_transcripts_leave_nothing_the_backend_standard_output_
                 assert leaked(text, CANARIES) == [], place
                 assert [c for c in CANARIES if as_json_escaped(c) in text] == [], place  # as an ASCII log line would write it
                 assert MARKER not in text, place  # nor a part of one
-            for seen in ('"ark.node"', '"ark.error.type": "ValueError"', '"ark.error.frames"', '"body": "dropped"', '"outbox.dead"'):
+            for seen in ('"socratic.node"', '"socratic.error.type": "ValueError"', '"socratic.error.frames"', '"body": "dropped"', '"outbox.dead"'):
                 assert seen in backend, seen  # the backend did receive our spans, error summaries and metrics, and the vendors' bodies were dropped
             assert tables["public.outbox_dead_letters"].count("error:valueerror") == len(CANARIES)
         finally:

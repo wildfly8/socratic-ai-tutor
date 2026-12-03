@@ -18,7 +18,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, SignedVerdict, Verdict, check_release
+from socratic_ai_tutor.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, SignedVerdict, Verdict, check_release
 from tests.property.evaluation.oracles import p1_allowed
 from tests.property.evaluation.strategies import T0, sha
 

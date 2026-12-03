@@ -17,10 +17,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.judge import DEFAULT_POLICY, Calibration, EligibilityPolicy
-from arkacademy.evaluation.domain.results import AttemptResult, HardOutcome, Score
-from arkacademy.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt, SignSafety
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.judge import DEFAULT_POLICY, Calibration, EligibilityPolicy
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome, Score
+from socratic_ai_tutor.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt, SignSafety
 from tests.property.evaluation.oracles import i3_conditions, i3_p
 from tests.property.evaluation.strategies import (
     T0,
@@ -135,7 +135,7 @@ class GateTrace(RuleBasedStateMachine):
 
     @initialize(content=suite_contents(tiers=("T0", "T2")), rubric=rubric_contents(), spec=judge_specs(rubric_version="1.1"))
     def create(self, content: dict, rubric: dict, spec) -> None:
-        from arkacademy.evaluation.domain.artifacts import Artifact
+        from socratic_ai_tutor.evaluation.domain.artifacts import Artifact
 
         suite = frozen_artifact(ArtifactRef(ArtifactKind.SUITE, "main", 1), content)
         rub = frozen_artifact(ArtifactRef(ArtifactKind.RUBRIC, "main", 1), rubric)

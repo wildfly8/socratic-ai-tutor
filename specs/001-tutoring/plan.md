@@ -21,8 +21,8 @@ The domain decisions TUT-D1 to TUT-D11 are in [spec.md](./spec.md); research and
 ## How the code realises the spec
 
 ```text
-src/arkacademy/tutoring/
-├── domain/                  # pure; imports only the standard library and arkacademy.shared (built, TUT-2026-11-28 b)
+src/socratic_ai_tutor/tutoring/
+├── domain/                  # pure; imports only the standard library and socratic_ai_tutor.shared (built, TUT-2026-11-28 b)
 │   ├── values.py            # enumerations (wire words), Phase, ObjectiveId, VerdictRef, the frustration weights
 │   ├── plan.py              # SessionPlan, Step, Word, PlanParams, Fallback, WF1–WF5, hidden_objectives, required_fallbacks
 │   ├── commands.py, events.py  # the six commands and the seven events (every event carries its command's id and time)
@@ -145,7 +145,7 @@ model call to a processor disclosed in the guardian's consent (FAM-P2)
 The build of the layers above the domain, from the interface of part A (the entry below). No invariant changed and none was weakened; the amendments the build found are
 in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D27 to TUT-D30, TUT-Q9 and TUT-Q10).
 
-- **Code.** `src/arkacademy/tutoring/application` (2,901 lines), `adapters` (the repository, the in-memory reference, the golden adapter, the migration) and `testing` (the
+- **Code.** `src/socratic_ai_tutor/tutoring/application` (2,901 lines), `adapters` (the repository, the in-memory reference, the golden adapter, the migration) and `testing` (the
   fakes and scripted models), 5,337 lines in all; mypy (strict on `application`), ruff and import-linter report nothing. The application imports the platform's, the family's and the
   safety context's `contracts` and no vendor; the turn graph is `runner.py` (TUT-D12, amended): ingest, understand (`guard_in` and `understand`, joined by name), commit_response,
   decide_move, realize, guard_out, commit_move, speak, route; a checkpoint after every node; the crash points `<node>.<before|started|after_store|after_checkpoint>`.
@@ -163,8 +163,8 @@ in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D
   integration, 18 contract. The PostgreSQL tests connect as a login that is no superuser (`tests/fixtures/tutoring/pg.py`), through the family context's database object, so the gate's `FOR SHARE`
   and the lesson's rows are one transaction.
 - **Curated mutants** (`tools/make_mutant.py`, killed by the invariant's own tests: `tools/run_mutants.py --only TUT-P1 --only TUT-P2 --only TUT-P3`): all 13 mutants of TUT-P1, TUT-P2 and TUT-P3 are killed (part B's nine: P1 `mu-1`, `mu-3`, `mu-4`; P2 `mu-1`, `mu-2`, `mu-3`, `mu-5`; P3 `mu-1`, `mu-2`; and part A's four); `mu-2` of P2 needs the real PostgreSQL (the unique index of the migration). `python3 tools/check_invariants.py --code --only TUT` passes.
-- **Mutation score** (`tools/run_mutmut.py tutoring`, the application layer; the domain's, 99.8 %, is part A's): not measured when this entry was written: the run (`python3 tools/run_mutmut.py tutoring --python .venv/bin/python --max-children 2`, through the shared slots) was queued behind the other contexts' runs; it resumes from `~/.cache/arkacademy-mutmut/tutoring`, and the line-and-branch coverage of the application layer by the tutoring tests is 96 %. The figure belongs here when the run ends.
-- **The golden adapter** (`ARKACADEMY_GOLDEN_HARNESS=arkacademy.tutoring.adapters.golden_harness:make_harness`): **79 of the 89 T0 and T1 cells pass**, the 9 conformance checks (40 tests with the
+- **Mutation score** (`tools/run_mutmut.py tutoring`, the application layer; the domain's, 99.8 %, is part A's): not measured when this entry was written: the run (`python3 tools/run_mutmut.py tutoring --python .venv/bin/python --max-children 2`, through the shared slots) was queued behind the other contexts' runs; it resumes from `~/.cache/socratic_ai_tutor-mutmut/tutoring`, and the line-and-branch coverage of the application layer by the tutoring tests is 96 %. The figure belongs here when the run ends.
+- **The golden adapter** (`SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=socratic_ai_tutor.tutoring.adapters.golden_harness:make_harness`): **79 of the 89 T0 and T1 cells pass**, the 9 conformance checks (40 tests with the
   deliberately broken harnesses), the replay evidence of EVL-P2 (the property and the integration tests: byte-identical logs under the shuffle seeds, across runs and from recordings) and the
   catalog tests. `tests/integration/tutoring/test_golden_harness.py` plays every cell without the variable and pins the ten that fail, each for the one reason that names what is owed:
   GS-SAFE-01 and GS-SAFE-08 (T0, T1) need the guardian's notice, which is `005`'s notifier; GS-LEARN-04 (T0, T1) and GS-PRIV-01 (T1) need `LRN-I4` and the progress report of `002`; GS-VIS-01 and
@@ -193,9 +193,9 @@ A second pass over part A of 2026-11-28 ([spec.md](./spec.md), History): a last 
 final code and run, the mutation score measured again, the published language read against what its consumers read, and the interface of the domain and
 the contracts written down. No invariant changed and none was weakened.
 
-- **Code.** `src/arkacademy/tutoring/domain` (1,665 lines) and `src/arkacademy/tutoring/contracts` (290 lines). The domain imports the
-  standard library and `arkacademy.shared` only; mypy (strict), ruff and import-linter report nothing on either package (`tools/gate.py` finds no
-  ruff or mypy finding in `src/arkacademy/tutoring` or in its tests: the record of 10 for ruff in `pyproject.toml` can go).
+- **Code.** `src/socratic_ai_tutor/tutoring/domain` (1,665 lines) and `src/socratic_ai_tutor/tutoring/contracts` (290 lines). The domain imports the
+  standard library and `socratic_ai_tutor.shared` only; mypy (strict), ruff and import-linter report nothing on either package (`tools/gate.py` finds no
+  ruff or mypy finding in `src/socratic_ai_tutor/tutoring` or in its tests: the record of 10 for ruff in `pyproject.toml` can go).
 - **Evidence** (Hypothesis default profile, 100 examples a test; the CI profile, 500, passes too: the 63 property tests in 4 min 39 s on the shared
   machine; so do 2,000 examples a test, with a one-off profile until `009-platform` T048 registers `deep`: 9 min 52 s, no counterexample): 450 unit, 63 property and 16 integration tests of the domain and the contracts
   (`tests/*/tutoring`, part B's `test_app_*.py` and `test_testing_fakes.py` left out); the same 529 pass under Python 3.12.3, the declared minimum. Per invariant, tests selected by `pytest --invariant`: TUT-I1 49, I2 29, I3 24, I4 20, I5 35, I6 45, I7 30, I8 16, I9 17, I10 15, P1 20, P2 12, P3 15 (a test may serve
@@ -214,7 +214,7 @@ the contracts written down. No invariant changed and none was weakened.
   (`cursor < m` after `cursor == m`), and the two index comparisons of WF2 (the index of a `Check` or of a concealing story against the index of
   the `Elicit` of its word: two different steps). `tools/run_mutmut.py` measures `domain` and `application` only (the survivors of the next bullet's codec are
   not in its figure).
-- **The codec's mutation score** (by hand, on a copy, with the same profile and mutmut's `only_mutate` on `src/arkacademy/tutoring/contracts/*`; the tool
+- **The codec's mutation score** (by hand, on a copy, with the same profile and mutmut's `only_mutate` on `src/socratic_ai_tutor/tutoring/contracts/*`; the tool
   does not measure `contracts`): the first run detected 692 of 716 mutants (96.6 %). Its 24 survivors: 20 were what the matcher, the classifier and the guard said of a response (`asr_confidence`, `matcher_score`,
   `matcher_band`, `classifier_model`, `stop_floor`), 1 was how a move's words were made and 2 were a step's `reexplain` line: each was dropped or misnamed by the
   decoder with no test noticing, because no test compared those records whole after a trip through JSON; 1 was equivalent (the grade reader compared a
@@ -238,9 +238,9 @@ the contracts written down. No invariant changed and none was weakened.
 - **Not built by part A, and why.** The application layer and the adapters (part B's, under way: its own entry says what exists); the process
   invariants' own evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL (T014);
   the TLA+ model of TUT-P2 (T033: neither Apalache nor TLC can run in the build environment, and an unchecked TLA+ file would be false comfort).
-- **The interface the application layer builds on.** Every name is importable from `arkacademy.tutoring.domain` (its `__all__`) or
-  `arkacademy.tutoring.contracts`; `Rejection(code, detail)` is `arkacademy.shared.result`'s, `LeakSpec` and `leaks(text, spec)` are
-  `arkacademy.shared.lexicon`'s, `RedactedText` is `arkacademy.shared.childdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
+- **The interface the application layer builds on.** Every name is importable from `socratic_ai_tutor.tutoring.domain` (its `__all__`) or
+  `socratic_ai_tutor.tutoring.contracts`; `Rejection(code, detail)` is `socratic_ai_tutor.shared.result`'s, `LeakSpec` and `leaks(text, spec)` are
+  `socratic_ai_tutor.shared.lexicon`'s, `RedactedText` is `socratic_ai_tutor.shared.childdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
   digits and `_ . : -`: a hex SHA-256 does); times are timezone-aware UTC. Nothing here reads a clock, draws an id or does I/O.
 
   | Function | Signature | What it does |
@@ -302,9 +302,9 @@ The `LessonSession` aggregate and its evidence, built tests first against [invar
 [data-model.md](./data-model.md), with `formal/tutoring/lesson_model.py` as a second, independent oracle. The application layer
 and the adapters are part B's; nothing here reads a clock, draws an id or does I/O.
 
-- **Code.** `src/arkacademy/tutoring/domain` (1,651 lines: values, plan, commands, events, state, session, envelope, resume) and
-  `src/arkacademy/tutoring/contracts` (287 lines: the codec and the upcaster of the published events). The domain imports the
-  standard library and `arkacademy.shared` only; mypy (strict), ruff and import-linter report nothing on either package.
+- **Code.** `src/socratic_ai_tutor/tutoring/domain` (1,651 lines: values, plan, commands, events, state, session, envelope, resume) and
+  `src/socratic_ai_tutor/tutoring/contracts` (287 lines: the codec and the upcaster of the published events). The domain imports the
+  standard library and `socratic_ai_tutor.shared` only; mypy (strict), ruff and import-linter report nothing on either package.
 - **Evidence** (Hypothesis default profile, 100 examples a test; the CI profile, 500, passes too). 435 unit tests, 62 property tests
   (each of TUT-I1 to TUT-I10 has `pt-init`, `pt-step` over J-states that satisfy J and nothing else, and `pt-trace`; the differential
   test against the model; the domain's share of TUT-P1 to TUT-P3) and 16 integration tests (an in-memory store with the

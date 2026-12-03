@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/application/committer.py
-+++ b/src/arkacademy/tutoring/application/committer.py
+--- a/src/socratic_ai_tutor/tutoring/application/committer.py
++++ b/src/socratic_ai_tutor/tutoring/application/committer.py
 @@ -80,7 +80,8 @@
      def run(self, t: StoreTx, scope: LearnerScope, session_id: str, command: Command) -> CommitResult:
          """The command inside an open transaction `t` of `scope` (the caller commits it, or `run` rolls it back when it wrote nothing)."""

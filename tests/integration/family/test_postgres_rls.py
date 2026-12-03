@@ -23,9 +23,9 @@ import asyncpg
 import pytest
 from asyncpg import exceptions as pg
 
-from arkacademy.family.adapters import pg_family
-from arkacademy.platform.adapters.pg_catalog import read_table_facts
-from arkacademy.platform.domain.rls import errors_of, lint_tables
+from socratic_ai_tutor.family.adapters import pg_family
+from socratic_ai_tutor.platform.adapters.pg_catalog import read_table_facts
+from socratic_ai_tutor.platform.domain.rls import errors_of, lint_tables
 from tests.fixtures.family.pg import (
     APP,
     NOTIFIER,
@@ -645,7 +645,7 @@ def test_a_login_that_is_not_a_member_of_a_role_cannot_take_it_so_the_app_cannot
 
 
 def test_the_lint_of_the_platform_finds_the_ten_known_gaps_protected_and_nothing_to_exempt(pg_database) -> None:
-    from arkacademy.platform.domain.rls import KNOWN_GAPS
+    from socratic_ai_tutor.platform.domain.rls import KNOWN_GAPS
 
     async def scenario() -> None:
         owner = await migrated(pg_database)
@@ -683,8 +683,8 @@ def test_the_migration_can_be_applied_again_and_leaves_the_schema_as_sound(pg_da
 def test_a_fresh_database_takes_the_migration_through_the_platforms_lint_with_no_exemption_at_all(pg_database) -> None:
     """The lint runs after every migration over every table, so the tables must be protected by the migration that makes them: with
     the platform's list of known gaps empty, the family's migration is still accepted on an empty database."""
-    from arkacademy.platform.adapters.pg_migrations import PgMigrationStore
-    from arkacademy.platform.application.migrator import migrate
+    from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore
+    from socratic_ai_tutor.platform.application.migrator import migrate
     from tests.fixtures.family.pg import family_files
 
     async def scenario() -> None:
@@ -692,11 +692,10 @@ def test_a_fresh_database_takes_the_migration_through_the_platforms_lint_with_no
         try:
             report = await migrate(family_files(), PgMigrationStore(connection), exemptions={})
             applied = [(a.context, a.version) for a in report.applied]
-            # the platform's own migrations (however many it has by now) come first, in order, then the family's two
-            # (0002_family_group.sql, FAM-2026-12-02, adds columns and constraints and no table)
-            assert applied[-2:] == [("family", 1), ("family", 2)] and applied[0] == ("platform", 1)
-            assert [version for context, version in applied[:-2]] == sorted(version for context, version in applied[:-2])
-            assert {context for context, _ in applied[:-2]} == {"platform"}
+            # the platform's own migrations (however many it has by now) come first, in order, then the family's one
+            assert applied[-1] == ("family", 1) and applied[0] == ("platform", 1)
+            assert [version for context, version in applied[:-1]] == sorted(version for context, version in applied[:-1])
+            assert {context for context, _ in applied[:-1]} == {"platform"}
             assert report.notices == ()  # nothing is exempt, so nothing is stale
         finally:
             await connection.close()
@@ -709,35 +708,35 @@ def test_a_fresh_database_takes_the_migration_through_the_platforms_lint_with_no
 FORCE_GATE = "ALTER TABLE family.child_gate FORCE ROW LEVEL SECURITY;\n"
 ENABLE_JOBS = "ALTER TABLE family.purge_jobs ENABLE ROW LEVEL SECURITY;\n"
 LOG_POLICY = """DROP POLICY IF EXISTS by_child ON family.gate_log;
-CREATE POLICY by_child ON family.gate_log TO arkacademy_app
+CREATE POLICY by_child ON family.gate_log TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true))
     WITH CHECK (child_id = current_setting('app.child_id', true));
 """
-GATE_POLICY = """CREATE POLICY by_child ON family.child_gate TO arkacademy_app
+GATE_POLICY = """CREATE POLICY by_child ON family.child_gate TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true))
     WITH CHECK (child_id = current_setting('app.child_id', true));
 """
-GUARDIAN_POLICY = """CREATE POLICY by_household ON family.guardians TO arkacademy_app
+GUARDIAN_POLICY = """CREATE POLICY by_household ON family.guardians TO socratic_ai_tutor_app
     USING (household_id IN (SELECT h.household_id FROM family.households h
                              WHERE NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)))
     WITH CHECK (household_id IN (SELECT h.household_id FROM family.households h
                                   WHERE NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)));
 """
-HOUSEHOLD_POLICY = """CREATE POLICY by_guardian ON family.households TO arkacademy_app
+HOUSEHOLD_POLICY = """CREATE POLICY by_guardian ON family.households TO socratic_ai_tutor_app
     USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))
     WITH CHECK (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
 """
-ENTITLEMENT_POLICY = """CREATE POLICY by_child ON family.entitlements TO arkacademy_app
+ENTITLEMENT_POLICY = """CREATE POLICY by_child ON family.entitlements TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true))
     WITH CHECK (child_id = current_setting('app.child_id', true));
 """
-NOTIFIER_GRANT = "GRANT SELECT ON family.households, family.guardians, family.children TO arkacademy_notifier;\n"
-NOTIFIER_GATE_GRANT = "GRANT SELECT (child_id, consent) ON family.child_gate TO arkacademy_notifier;\n"
-PURGE_GRANT = "GRANT SELECT ON family.purge_jobs, family.purge_done TO arkacademy_purge;\n"
-LOG_GRANT = "GRANT SELECT, INSERT ON family.gate_log TO arkacademy_app;\n"
-CONSENT_GRANT = "GRANT SELECT, INSERT ON family.consent_records TO arkacademy_app;\n"
-SEQUENCE_GRANT = "GRANT USAGE ON SEQUENCE family.outbox_row_id_seq TO arkacademy_app;\n"
-CHILD_PROFILE_POLICY = """CREATE POLICY by_child ON family.children FOR SELECT TO arkacademy_app
+NOTIFIER_GRANT = "GRANT SELECT ON family.households, family.guardians, family.children TO socratic_ai_tutor_notifier;\n"
+NOTIFIER_GATE_GRANT = "GRANT SELECT (child_id, consent) ON family.child_gate TO socratic_ai_tutor_notifier;\n"
+PURGE_GRANT = "GRANT SELECT ON family.purge_jobs, family.purge_done TO socratic_ai_tutor_purge;\n"
+LOG_GRANT = "GRANT SELECT, INSERT ON family.gate_log TO socratic_ai_tutor_app;\n"
+CONSENT_GRANT = "GRANT SELECT, INSERT ON family.consent_records TO socratic_ai_tutor_app;\n"
+SEQUENCE_GRANT = "GRANT USAGE ON SEQUENCE family.outbox_row_id_seq TO socratic_ai_tutor_app;\n"
+CHILD_PROFILE_POLICY = """CREATE POLICY by_child ON family.children FOR SELECT TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true));
 """
 
@@ -756,24 +755,24 @@ MUTANTS = {
         "NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)))", "USING (true)")),
     "a guardian can put themself into any household": (HOUSEHOLD_POLICY, HOUSEHOLD_POLICY.replace(
         "USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))", "USING (true)")),
-    "a child's scope may not change its own entitlement": (ENTITLEMENT_POLICY, """CREATE POLICY by_child ON family.entitlements FOR SELECT TO arkacademy_app
+    "a child's scope may not change its own entitlement": (ENTITLEMENT_POLICY, """CREATE POLICY by_child ON family.entitlements FOR SELECT TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true));
 """),
     "a child cannot read its own profile": (CHILD_PROFILE_POLICY, ""),
     "the notifier may write what it reads": (NOTIFIER_GRANT, NOTIFIER_GRANT.replace("GRANT SELECT ON", "GRANT SELECT, INSERT, UPDATE, DELETE ON")),
     "the notifier reads a whole gate, not the child and its consent status": (
-        NOTIFIER_GATE_GRANT, "GRANT SELECT ON family.child_gate TO arkacademy_notifier;\n"),
+        NOTIFIER_GATE_GRANT, "GRANT SELECT ON family.child_gate TO socratic_ai_tutor_notifier;\n"),
     "the notifier reads the safety blocks of a gate as well": (
-        NOTIFIER_GATE_GRANT, "GRANT SELECT (child_id, consent, blocks) ON family.child_gate TO arkacademy_notifier;\n"),
+        NOTIFIER_GATE_GRANT, "GRANT SELECT (child_id, consent, blocks) ON family.child_gate TO socratic_ai_tutor_notifier;\n"),
     "the notifier may change the consent of a gate": (
-        NOTIFIER_GATE_GRANT, NOTIFIER_GATE_GRANT + "GRANT UPDATE (consent) ON family.child_gate TO arkacademy_notifier;\n"),
+        NOTIFIER_GATE_GRANT, NOTIFIER_GATE_GRANT + "GRANT UPDATE (consent) ON family.child_gate TO socratic_ai_tutor_notifier;\n"),
     "the notifier cannot reach a gate's consent status": (NOTIFIER_GATE_GRANT, ""),
-    "the purge may read the gates": (PURGE_GRANT, PURGE_GRANT + "CREATE POLICY purge_reads ON family.child_gate FOR SELECT TO arkacademy_purge "
-                                     "USING (true);\nGRANT SELECT ON family.child_gate TO arkacademy_purge;\n"),
-    "the gate log may be changed by the application": (LOG_GRANT, "GRANT SELECT, INSERT, UPDATE, DELETE ON family.gate_log TO arkacademy_app;\n"),
+    "the purge may read the gates": (PURGE_GRANT, PURGE_GRANT + "CREATE POLICY purge_reads ON family.child_gate FOR SELECT TO socratic_ai_tutor_purge "
+                                     "USING (true);\nGRANT SELECT ON family.child_gate TO socratic_ai_tutor_purge;\n"),
+    "the gate log may be changed by the application": (LOG_GRANT, "GRANT SELECT, INSERT, UPDATE, DELETE ON family.gate_log TO socratic_ai_tutor_app;\n"),
     # TRUNCATE is not subject to row-level security and the append-only triggers are row triggers: a grant of it would wipe the log
-    "the gate log may be truncated by the application": (LOG_GRANT, "GRANT SELECT, INSERT, TRUNCATE ON family.gate_log TO arkacademy_app;\n"),
-    "the application may take a trigger on the consent records": (CONSENT_GRANT, "GRANT SELECT, INSERT, TRIGGER ON family.consent_records TO arkacademy_app;\n"),
+    "the gate log may be truncated by the application": (LOG_GRANT, "GRANT SELECT, INSERT, TRUNCATE ON family.gate_log TO socratic_ai_tutor_app;\n"),
+    "the application may take a trigger on the consent records": (CONSENT_GRANT, "GRANT SELECT, INSERT, TRIGGER ON family.consent_records TO socratic_ai_tutor_app;\n"),
     "the outbox's sequence is not the application's": (SEQUENCE_GRANT, ""),
     "a scope that was never set makes the gate policy fail instead of showing nothing": (GATE_POLICY, GATE_POLICY.replace(
         "current_setting('app.child_id', true)", "current_setting('app.child_id')")),

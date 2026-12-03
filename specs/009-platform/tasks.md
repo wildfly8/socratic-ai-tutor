@@ -16,12 +16,10 @@ description: "Tasks of the platform context"
   sandbox; the integration tests use the throwaway server of `tests/pg.py`)
 - [ ] T005 Import contracts of FR-PLT-4 (`.importlinter` is the coordinator's file, not the platform's). The contracts that exist: layers,
   independence of contexts through `contracts`, vendors only in adapters, no model on the report path, the vision client. What FR-PLT-4 names
-  and is not there, as of 2026-11-30: `tutoring-speech` has no vendor module to forbid, because Azure's SDK is proprietary (Dependency Rule 4)
-  and `voice.adapters.azure_speech` speaks REST over `httpx`, which `vendors-only-in-adapters` already confines to adapters; the rule that
+  and is not there, as of 2026-11-30: `tutoring-speech` has no vendor module to forbid, and the speech vendor is an open decision (`006` VOX-Q17; the Azure speech adapter is withdrawn, 2026-12-03); the rule that
   the speech port accepts only `SpeakableUtterance` is a type, checked by mypy on `tutoring.application.ports`; the `GateToken` rule is the
   static scan of `004`'s T042 (`tests/integration/family/test_processor_disclosure.py`), because an import contract cannot see a
-  parameter. What is left is a decision: whether to add a `protected` contract that only `arkacademy.voice.adapters` imports
-  `arkacademy.voice.adapters.azure_speech` (the vision client has one), and to amend FR-PLT-4's wording to the above
+  parameter. The `protected` contract for a speech-adapter module is withdrawn with the adapter; FR-PLT-4's wording is amended to the above
 - [ ] T013b The OpenTelemetry SDK exporter adapter and the collector's configuration as a file under `infra/` (FR-PLT-6, PLT-Q2). Both wait:
   the backend is the owner's (PLT-Q2); `SpanRecord` carries no trace, span or parent id, so a trace of a turn needs a small design (ids from a
   port, nesting by the emitter) before an SDK is the batching worker behind `Exporter` (`opentelemetry-api` is in the lock; the SDK and the OTLP
@@ -29,7 +27,7 @@ description: "Tasks of the platform context"
   policy refuses `github.com` release downloads). What is known: the rendered configuration's options were checked against the processors'
   package documentation on 2026-11-29 (`redaction`, `transform`, OTTL `set`, `IsString`, `IsMatch`, `memory_limiter`), never run; the documentation
   names no span events, links, resource or scope attributes (A7 in `invariants.md`)
-- [ ] T051 PLT-Q11: add `arkacademy_auditor` (cross-child, reads only) to `domain/roles.py` in the same change as to `APP_ROLES` of
+- [ ] T051 PLT-Q11: add `socratic_ai_tutor_auditor` (cross-child, reads only) to `domain/roles.py` in the same change as to `APP_ROLES` of
   `tests/pg.py` (the coordinator's file), a case for it in `tests/integration/platform/test_learner_isolation.py`, and `domain/roles.py`'s tests;
   waits for the coordinator's word, because the two lists must be equal (`tests/infra/test_app_roles.py`)
 - [ ] T047 Decide PLT-Q9 with `008-outcomes`: a policy opened by `app.role = 'ops'` is a notice (`setting-bypass`); a role would be
@@ -55,19 +53,6 @@ description: "Tasks of the platform context"
 - [ ] T042 Backups with point-in-time recovery and the monthly restore drill (FR-PLT-9, SC-PLT-3)
 - [ ] T043 Web build with a licence check (constitution, Dependency Rules)
 
-### Phase 6: The platform of a facilitated class (PLT-2026-12-02; built 2026-12-02 except what is listed here; `011-facilitation` is the consumer)
-
-- [ ] T067 The composition root (T053) starts the room gateway's process dependencies and registers the class jobs; the hosting of the real-time path in Seoul (PLT-Q15). What exists: `class_jobs(...)` returns the four jobs
-  for the root to register (and the scheduler must be served with a poll interval of at most 5 s: `Scheduler.serve(stop, poll_interval_s=5)`); what waits: the root itself (T053), the room gateway's process (`006`'s) and PLT-Q15
-- [ ] T069 Reconcile with `011` (FAC-D21, ports.md): `011` plans a timer as a row of its outbox delivered by `ClassTimers.arm(class_id, ...)`; the platform built the row as `public.class_timers` under `ClassScope`
-  (`ClassTimers.arm(scope, timer_id, kind, at)`, and `PgTimerStore.arm_in(connection, timer)` inside the class store's own transaction, so that a deadline and its event commit together). One of the two specs follows the other
-  (the coordinator's word); until then `011` arms through `arm_in` in its transaction and implements `TimerSink` (`011`'s `Tick(timer_id, now)`)
-- [ ] T070 `job_runs` grows by one row per slot and `class.timer_sweep` has a slot every 5 s (17,280 rows a day, kept for ever): a retention rule for `public.job_runs` (a reviewed migration that deletes `ok` runs older than N days,
-  or a sweep that does not need a slot per poll), decided with the owner of PLT-D26
-- [ ] T071 The guards of the console and the portal are two copies of one idea (`http_console_security`, `family/adapters/http_portal_security`): hoist them to one platform module that both mount (touches `004`'s adapters:
-  the coordinator's word)
-- [ ] T072 The operator's sign-in (how a session token is issued; `004` FAM-Q14) and the console's screen (`011`); until then `FakeOperatorAuthenticator` and the production profile's refusal of it
-
 ### Final phase
 
 - [ ] T053 The composition root that starts what the platform provides in the API process (the usage recorder, the relay with every consumer
@@ -78,28 +63,6 @@ description: "Tasks of the platform context"
 
 ## Done
 
-- [x] 2026-12-02 T060 `ClassScope` and `OperatorScope` are in `shared.scope` (added by the `004` session, with `require_child_scope`; read, not duplicated); the platform's side:
-  `platform/domain/class_prompt.py` (`ClassPromptContext.from_class_scope`, the allow-list `FIELDS`, `PlanContent`, `FloorState`, `SpokenLine`, `InvitedChild`), `domain/scoped.py` (`child_of`, `class_of`, `class_setting`,
-  `ClassScopedValue`, `require_class_scope`, `ClassScopedCache`, `ClassRows`; every child-record helper refuses a class or operator scope), `application/scope.scoped_transaction` accepts a `ClassScope` (`app.class_id`),
-  `contracts/scope.py`; tests `tests/unit/platform/test_class_scope.py` (21)
-- [x] 2026-12-02 T061 PLT-P2 evidence for the group extension: `tests/property/platform/group_world.py` and `test_group_isolation.py` (pt-init, pt-step, pt-trace and six negative controls; a class of three children from two
-  households, a guest and a second class), curated mutants `PLT-P2/mu-5` to `mu-7` written as patches and killed (`mu-2` and `mu-4` re-made on the changed code), `tests/integration/platform/test_class_isolation_pg.py` (class tables
-  under `app.class_id` as the application's role, through the migrator, the canary sweep over the class store with a planted leak); `check_invariants.py --code --only PLT` passes
-- [x] 2026-12-02 T062 The room transport port (`application/room.py`, `domain/room_transport.py`), `adapters/fake_room.py` (`FakeRoomTransport`: scripted participants, a virtual clock, overlap, echo, a lost track, a lost room, a lost
-  console) and its contract tests (`tests/contract/platform/test_room_transport.py`: no video method, a video-bearing session delivers no frame); no real adapter (PLT-Q13)
-- [x] 2026-12-02 T063 The latency budget (`LatencyBudget`, `LatencyMeter`, `evaluate`, `LatencyReport`, the harness `adapters/room_harness.run_group_floor`), the spans and metrics of the room in the telemetry registries
-  (`room.*`, `class.*`, `console.*`; keys `class_id`, `room_id`, `timer_id`), the gateway route of a model-worded invitation with its timeout from the budget (`class_invitation_route`, purpose `class-model`);
-  tests `test_room_transport.py`, `test_room_meter.py` (PLT-P1 unit evidence for the new registries)
-- [x] 2026-12-02 T064 The teacher console's hosting: `domain/console.py` (every route classified), `application/console.py` (`ConsoleHost`, `OperatorAuthenticator`, `ConsoleBackend`, `require_authenticator`),
-  `adapters/{http_console, http_console_security, fake_console}.py`, `contracts/console.py`; tests `test_console_domain.py`, `test_console_host.py`, `test_console_http.py` (the route-classification test, every guard on every
-  command, the stream, the access log); the operator's sign-in and the screen are T072
-- [x] 2026-12-02 T065 Class timers and jobs: `domain/class_timers.py` (the states and transitions), `application/class_timers.py` (`ClassTimers`, `class_jobs`: `class.timer_sweep`, `class.orphan_sweep`, `class.ledger_close`,
-  `class.audit`), `adapters/{memory_class_timers, pg_class_timers}.py`, `0005_platform_class_timers.sql`; tests `test_class_timers.py` (a crash loses no timer: the lease lapses; a double fire is a no-op; two processes, one
-  slot) and `test_class_timers_pg.py` (the table held to the reference for three seeds, the application's role, two sweeps at one instant, the scheduler on PostgreSQL). Also fixed: `application/jobs` imported the
-  contracts package while that package was loading (`import arkacademy.platform.application.jobs` alone failed)
-- [x] 2026-12-02 T066 The migration lint for class tables (`domain/rls.py`: `is_class_data`, `policy_is_class_scoped`, `class_violations`; `adapters/pg_catalog.py` reads the class setting); no new database role: the console's reads
-  and the timers run as `arkacademy_app` under `app.class_id` (PLT-D16 needs no addition, so `tests/pg.py`'s list and PLT-Q11 are untouched); tests `test_class_rls.py`
-- [x] 2026-12-02 T068 Open questions to the owner PLT-Q13, PLT-Q14, PLT-Q15 are in the spec (section 4); nothing is built that they decide (no real adapter, no price, no hosting)
 
 
 - [x] 2026-11-30 T052 Scheduled jobs (FR-PLT-15, PLT-D26): `domain/schedule.py` (`Every`, `Daily`, `Weekly`, `latest_slot`, `next_slot`, DST gaps and folds),
@@ -116,7 +79,7 @@ description: "Tasks of the platform context"
 
 - [x] 2026-11-30 T050 The application's grants on the platform's own tables (PLT-D24): `0002_platform_grants.sql`; `outbox_grants(schema)` for a
   context's standard outbox (`contracts.outbox`; `004`'s real migration is its check); `tests/integration/platform/test_platform_grants.py` runs the
-  relay, the dead-letter command and the registry's loader as `arkacademy_app` on every context's real migrations (it failed with `permission
+  relay, the dead-letter command and the registry's loader as `socratic_ai_tutor_app` on every context's real migrations (it failed with `permission
   denied for table outbox_deliveries` before the migration existed) and shows that no other role, and the application for nothing but what 0002 grants,
   touches the tables; the four tests that assumed one platform migration read the number from the files
 - [x] 2026-11-30 T048 The Hypothesis profile `deep` (5000 examples, no deadline, `too_slow` suppressed) is registered in `tests/conftest.py` by the
@@ -143,10 +106,10 @@ description: "Tasks of the platform context"
   to `main` is not cancelled; the release check fails an unsigned verdict unless the owner started the run; the nightly's header says the schedule
   is the owner's decision (PLT-Q10); the three files pass the GitHub workflow schema and `actionlint`
 - [x] 2026-11-29 T001 `pyproject.toml`: ruff (rules E, F, W, I, B, UP, SIM, RUF, BLE; line length 140, which tests may exceed), mypy with
-  the flags of `--strict` on `*.domain`, `*.application`, `*.contracts`, `arkacademy.shared` and `arkacademy.platform`, the record of
-  lint debt and the strict paths of the gate (`[tool.arkacademy.gate]`), the dependencies `asyncpg` (Apache-2.0) and `pyyaml` (MIT);
+  the flags of `--strict` on `*.domain`, `*.application`, `*.contracts`, `socratic_ai_tutor.shared` and `socratic_ai_tutor.platform`, the record of
+  lint debt and the strict paths of the gate (`[tool.socratic_ai_tutor.gate]`), the dependencies `asyncpg` (Apache-2.0) and `pyyaml` (MIT);
   Hypothesis profiles `default`, `ci` (500 examples), `deep` (5000; T048) and `mutants` are in `tests/conftest.py`; the mutmut
-  paths and the `src/arkacademy/` layout existed. `uv lock` was run once
+  paths and the `src/socratic_ai_tutor/` layout existed. `uv lock` was run once
 - [x] 2026-11-29 T003 `.github/workflows/change-gate.yml`: `python3 tools/gate.py` on every push to `main` and every pull request, with
   PostgreSQL 16 and the web client's packages, and a second job for mutation on the changed contexts; read-only token, no environment, no
   secret (checked by `tests/unit/platform/test_workflows.py`); golden T0 and T1 are not wired (007's runner)
@@ -155,9 +118,9 @@ description: "Tasks of the platform context"
   cannot be verified: PLT-Q6; no deploy step, no environment, no secret); golden T2 and T3 are not wired
 - [x] 2026-11-29 T006 The migrator: `platform/application/migrator.py` with the plan (`domain/migrations.py`: names, checksums, order,
   history, destructive statements, role statements), the PostgreSQL store (`adapters/pg_migrations.py`, one transaction per
-  migration, an advisory lock) and the command (`python -m arkacademy.platform.adapters.migrate`, `ARKACADEMY_DATABASE_URL`); PLT-D9,
+  migration, an advisory lock) and the command (`python -m socratic_ai_tutor.platform.adapters.migrate`, `SOCRATIC_AI_TUTOR_DATABASE_URL`); PLT-D9,
   PLT-D12, PLT-D16, PLT-D17. Every context's real migrations apply on PostgreSQL 16
-- [x] 2026-11-29 T010 Shared kernel `src/arkacademy/shared/` verified and completed: ids, clock, event envelope, results, child-data
+- [x] 2026-11-29 T010 Shared kernel `src/socratic_ai_tutor/shared/` verified and completed: ids, clock, event envelope, results, child-data
   types, scopes, lexicon (semantics: 003). What changed: typing and lint only, no behaviour (`childdata._value` annotated,
   `__reduce__` is `NoReturn`, `__eq__` returns a `bool`; the id generator's parameters typed; `datetime.UTC`); strict mypy and ruff pass.
   Found, not changed: `specs/README.md` lists `Observation` in `shared.childdata` and `010-vision` defines its own; `EventEnvelope` has no
@@ -205,3 +168,14 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 7: Convergence
+
+*Convergence of 2026-12-02, minus its group tasks, removed 2026-12-03 (PLT-2026-12-03: T093 and T095, the group parts of T091, T094, T096 to T098) (speckit-converge, constitution 1.2.0): what is not yet a task, found by reading spec.md, plan.md, invariants.md and tasks.md against `src/socratic_ai_tutor/platform`, `src/socratic_ai_tutor/shared`, `tools/gate.py`, `.github/workflows`, `pyproject.toml`, `web/` and `tests/*/platform`. Not repeated here because another context's convergence carries it: golden T0 and T1 on every change and the `tests/golden` mapping in `changed_contexts` (`007` T091), the endpoint of `005`'s `CLAUDE_ENTRY` (`005` T092), the voice gateway's static handler (`006` T095). Tasks marked `(owner)` are the owner's words and are not work for an agent.*
+
+- [ ] T091 HIGH Make the change gate run the web client: add steps to `tools/gate.py` and `change-gate.yml` that run `npm run typecheck`, `npm test` (vitest, about 930 tests), `npm run licences` and `npm run build` in `web/` when `web/**` changes, and the browser tests (`tests/e2e/test_talk_screen.py`, `test_portal.py`: about 140 tests that skip silently when `playwright` cannot be required from node or Chromium is missing); declare `playwright` as a pinned devDependency of `web/package.json` (its licence checked by `check-licences.mjs`), install Chromium in the workflow, and count a skip of those tests as a gate failure for a change under `web/`, as the PostgreSQL skips are. Today neither `tools/gate.py` nor any workflow runs `tsc` or `vitest` (the workflow only does `npm ci --ignore-scripts`), and the only web check that runs is the licence walk of `tests/architecture/test_web_licences.py`. Closes `006` T045 per Constitution Quality Gates (unit and property tests on every change; TypeScript is a primary language), FR-PLT-2, PLT-D22 (partial)
+- [ ] T092 HIGH Bring `.venv/bin/python tools/gate.py --only ruff,mypy` back to green without raising any record (PLT-D22: records only go down): ruff is over its record in `formal/tutoring` (241 against 231), `tests/property/curriculum` (22 against 20) and `tests/unit/curriculum` (8 against 7), and has no record for `tests/property/safety` (3) and `tests/unit/safety` (8; `005` T095); mypy has none for `src/socratic_ai_tutor/tutoring` (3 errors, `testing/world.py:82-84`, the fakes against `ChildGate` and `HeldOutPort`); each owner clears its own, and this task checks the run and lowers the records that have fallen as `--print-baseline` prints them (measured 2026-12-02: `src/socratic_ai_tutor/curriculum` 10 to 7, `src/socratic_ai_tutor/family` 4 to 2, `src/socratic_ai_tutor/progress` 2 to 1, `tests/property/family` 5 to 3, mypy `src/socratic_ai_tutor/family` 15 to 9) per PLT-D22, FR-PLT-1, Constitution Quality Gates (partial)
+- [ ] T094 HIGH Write the composition table and its completeness test for the root that T053 names: for each process (the API process with the portal, the relay, the scheduler and the usage recorder; the voice gateway) list the servers mounted, the relay consumers registered and the jobs registered, and add `tests/integration/platform/test_composition.py` that fails when a topic a context publishes (`tutoring.evidence`, `tutoring.lifecycle`, the outboxes of `family` and `safety`) has no registered consumer and no recorded decision that it has none, when a job a spec names (`progress.weekly_report`, `004` T090, `008` T043) is not registered, and when a production profile starts with a development fake (the portal's development authenticator, a draft text). No module under `src/socratic_ai_tutor` starts a server or registers a consumer today: the only `__main__` modules are the admin commands and `curriculum/adapters/cli.py` per T053, FR-PLT-10, FR-PLT-15, plan.md "How a process starts" (partial)
+- [ ] T096 MEDIUM Add the paths that are already clean to `[tool.socratic_ai_tutor.gate] strict` so that they cannot regress: `src/socratic_ai_tutor/outcomes`, `src/socratic_ai_tutor/safety`, and the unit, property, integration and contract test directories of `outcomes` (ruff and mypy print nothing for them in `--print-baseline` on 2026-12-02; the evaluation paths are `007` T096) per PLT-D22, Constitution Quality Gates (missing)
+- [ ] T097 MEDIUM (owner) Record the owner's open decisions of the platform that no task carries, with the build's safe default: PLT-Q5 (the first registry rows: Anthropic, the voice platform once chosen, and Nuance Lab; none is inserted, so every route fails its startup check and nothing is sent), PLT-Q7 (the providers' prices), PLT-Q10 (the nightly's schedule; `nightly.yml` stays out of the repository until then), PLT-Q12 (who enters the invoices' figures), none is work for an agent per section 4 (open questions) (missing)
+- [ ] T098 LOW Refresh the statements that the 2026-12-02 b build made stale (spec-first, one commit): plan.md's tree says `formal/<context>/ # TLA+ models` while `formal/tutoring` holds Python models and no `.tla` file exists anywhere; T043 asks for a web licence check that exists (`web/tools/check-licences.mjs`, `tests/architecture/test_web_licences.py`) and should name only the build; `web/package.json` is still named `socratic_ai_tutor-talk-screen` ("The tablet talk screen") while the package builds three pages, and its lockfile carries the name per Constitution II (stale)

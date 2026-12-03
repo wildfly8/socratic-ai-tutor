@@ -5,8 +5,8 @@ from __future__ import annotations
 import dataclasses
 import inspect
 
-import arkacademy.curriculum.contracts as contracts
-from arkacademy.curriculum.contracts import ItemRef, WordLabels
+import socratic_ai_tutor.curriculum.contracts as contracts
+from socratic_ai_tutor.curriculum.contracts import ItemRef, WordLabels
 
 
 def test_the_contracts_name_what_the_progress_and_tutoring_contexts_import() -> None:
@@ -27,4 +27,4 @@ def test_the_word_labels_port_is_the_async_one_the_progress_context_declares() -
     method = WordLabels.labels
     assert inspect.iscoroutinefunction(method)
     assert list(inspect.signature(method).parameters) == ["self", "item_ids"]
-    assert WordLabels.__module__ == "arkacademy.curriculum.contracts.ports"
+    assert WordLabels.__module__ == "socratic_ai_tutor.curriculum.contracts.ports"

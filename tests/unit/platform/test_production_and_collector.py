@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from arkacademy.platform.domain.collector import (
+from socratic_ai_tutor.platform.domain.collector import (
     LOG_BODY,
     PIPELINES,
     REDACTION,
@@ -15,7 +15,7 @@ from arkacademy.platform.domain.collector import (
     render_collector_config,
     to_text,
 )
-from arkacademy.platform.domain.production import (
+from socratic_ai_tutor.platform.domain.production import (
     ENV_VAR,
     FORBIDDEN_LEVELS,
     FORBIDDEN_PRESENT,
@@ -26,7 +26,7 @@ from arkacademy.platform.domain.production import (
     require_safe_environment,
     validate_environment,
 )
-from arkacademy.platform.domain.telemetry import WIRE_KEYS
+from socratic_ai_tutor.platform.domain.telemetry import WIRE_KEYS
 
 SECRET = "sk-test-not-a-secret-123"
 
@@ -150,8 +150,8 @@ def test_the_text_is_json_which_is_yaml_and_round_trips() -> None:
 
 
 def test_a_chosen_allow_list_is_rendered_sorted_and_without_duplicates() -> None:
-    config = render_collector_config(["ark.node", "ark.count", "ark.node"])
-    assert config["processors"][REDACTION]["allowed_keys"] == ["ark.count", "ark.node"]  # type: ignore[index]
+    config = render_collector_config(["socratic.node", "socratic.count", "socratic.node"])
+    assert config["processors"][REDACTION]["allowed_keys"] == ["socratic.count", "socratic.node"]  # type: ignore[index]
     assert check_collector_config(config) == ()
 
 
@@ -181,8 +181,8 @@ def test_a_configuration_without_the_redaction_processor_is_refused() -> None:
         (lambda c: c["processors"][REDACTION].__delitem__("allow_all_keys"), "allow-all-keys"),
         (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", []), "no-allowed-keys"),
         (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", "all"), "no-allowed-keys"),
-        (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", ["ark.node", "ark.prompt"]), "unknown-allowed-key"),
-        (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", ["ark.node", 3]), "unknown-allowed-key"),
+        (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", ["socratic.node", "socratic.prompt"]), "unknown-allowed-key"),
+        (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", ["socratic.node", 3]), "unknown-allowed-key"),
         (lambda c: c["processors"][REDACTION].__setitem__("allowed_keys", ["node", "http.url"]), "unknown-allowed-key"),  # a key without our prefix
         (lambda c: c["service"]["pipelines"].__delitem__("traces"), "missing-pipeline:traces"),
         (lambda c: c["service"]["pipelines"]["logs"]["processors"].remove(LOG_BODY), "logs-keep-their-bodies"),

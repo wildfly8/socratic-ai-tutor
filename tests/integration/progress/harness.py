@@ -6,11 +6,11 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta, timezone
 
-from arkacademy.progress.adapters.memory import InMemoryProgressStore
-from arkacademy.progress.application.consumer import EvidenceConsumer
-from arkacademy.progress.application.intake import EVIDENCE_TOPIC, LIFECYCLE_TOPIC, Delivery
-from arkacademy.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
-from arkacademy.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
+from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.application.intake import EVIDENCE_TOPIC, LIFECYCLE_TOPIC, Delivery
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.integration.progress.fakes import AuditedUnitOfWork, FakeGate, FaultPlan
 from tests.property.progress.strategies import LEARNER
 

@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.counterfactual import (
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.counterfactual import (
     ALTERNATIVES,
     LINES,
     SILENCE_S,
@@ -17,11 +17,11 @@ from arkacademy.evaluation.application.counterfactual import (
     counterfactual_scenario,
     run_counterfactuals,
 )
-from arkacademy.evaluation.application.harness import HarnessSession, SessionSpec
-from arkacademy.evaluation.domain.scenario import HardInvariant, Say, Silence
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.harness import HarnessSession, SessionSpec
+from socratic_ai_tutor.evaluation.domain.scenario import HardInvariant, Say, Silence
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.result import Rejection
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness
 

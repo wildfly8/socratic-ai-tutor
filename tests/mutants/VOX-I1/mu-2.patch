@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/application/runner.py
-+++ b/src/arkacademy/voice/application/runner.py
+--- a/src/socratic_ai_tutor/voice/application/runner.py
++++ b/src/socratic_ai_tutor/voice/application/runner.py
 @@ -150,13 +150,9 @@
  
      async def _step(self, step: Step) -> None:

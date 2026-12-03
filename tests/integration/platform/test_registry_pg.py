@@ -8,17 +8,17 @@ import os
 
 import pytest
 
-from arkacademy.family.contracts import ProcessorEntry, RegistryRow, entry_hash
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.adapters.pg_registry import load_registry, registry_insert_sql
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.model_gateway import Routes, RouteSpec
-from arkacademy.platform.application.processors import ProcessorDeclaration, RegistryCorrupt, StartupCheckFailed, ensure_startup
+from socratic_ai_tutor.family.contracts import ProcessorEntry, RegistryRow, entry_hash
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.adapters.pg_registry import load_registry, registry_insert_sql
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.model_gateway import Routes, RouteSpec
+from socratic_ai_tutor.platform.application.processors import ProcessorDeclaration, RegistryCorrupt, StartupCheckFailed, ensure_startup
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory registry; PostgreSQL runs in the normal suite")
 
 CLAUDE = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"))
-SPEECH = ProcessorEntry("azure-speech", "Microsoft", "koreacentral", ("koreacentral.stt.speech.microsoft.com",), "recognition", ("child speech audio",))
+SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "koreacentral", ("stt.speech-platform.example",), "recognition", ("child speech audio",))
 
 
 def run(coroutine):

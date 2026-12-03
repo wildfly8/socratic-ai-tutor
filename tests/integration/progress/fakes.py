@@ -17,9 +17,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-from arkacademy.family.contracts import GateToken
-from arkacademy.progress.application.ports import CORE_SCOPE, ProcessedRecord
-from arkacademy.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.progress.application.ports import CORE_SCOPE, ProcessedRecord
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.property.progress.strategies import LEARNER
 
 GRANTED, REVOKED, DELETED, NONE = "granted", "revoked", "deleted", "none"  # `GateToken.consent_status` as `004` words it

@@ -13,13 +13,13 @@ import math
 from collections.abc import Sequence
 from datetime import datetime
 
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactStatus
-from arkacademy.evaluation.domain.capability import BenchmarkVerdict, CapabilityBenchmark, Metric
-from arkacademy.evaluation.domain.judge import Calibration, EligibilityPolicy, JudgeConfigSpec
-from arkacademy.evaluation.domain.release import CurrentVersions, SignedVerdict
-from arkacademy.evaluation.domain.review import ALLOWED_VIEW, CRITERIA, MARKS, ReviewBatch, ReviewItem, ReviewView
-from arkacademy.evaluation.domain.run import EvaluationRun
-from arkacademy.evaluation.domain.suite import Cell, SuiteSpec
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.capability import BenchmarkVerdict, CapabilityBenchmark, Metric
+from socratic_ai_tutor.evaluation.domain.judge import Calibration, EligibilityPolicy, JudgeConfigSpec
+from socratic_ai_tutor.evaluation.domain.release import CurrentVersions, SignedVerdict
+from socratic_ai_tutor.evaluation.domain.review import ALLOWED_VIEW, CRITERIA, MARKS, ReviewBatch, ReviewItem, ReviewView
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.suite import Cell, SuiteSpec
 
 # --- EVL-I1 -----------------------------------------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/application/route.py
-+++ b/src/arkacademy/vision/application/route.py
+--- a/src/socratic_ai_tutor/vision/application/route.py
++++ b/src/socratic_ai_tutor/vision/application/route.py
 @@ -113,7 +113,7 @@
          if call is None or frame is None:
              return

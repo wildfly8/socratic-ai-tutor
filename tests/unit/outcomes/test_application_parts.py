@@ -8,15 +8,15 @@ from dataclasses import replace
 from fractions import Fraction as F
 from pathlib import Path
 
-from arkacademy.curriculum.contracts import ItemRef
-from arkacademy.family.contracts import GateToken
-from arkacademy.outcomes.application import decision_service as DS
-from arkacademy.outcomes.application import ports
-from arkacademy.outcomes.application.held_out import held_out_refs
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain.rows import EnrollmentRow, SnapshotTables
-from arkacademy.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.curriculum.contracts import ItemRef
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.outcomes.application import decision_service as DS
+from socratic_ai_tutor.outcomes.application import ports
+from socratic_ai_tutor.outcomes.application.held_out import held_out_refs
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain.rows import EnrollmentRow, SnapshotTables
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from tests.property.outcomes.strategies import at, draft_state, locked_state, synthetic_content
 
 Obs = D.Observation

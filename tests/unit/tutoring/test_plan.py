@@ -6,8 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.tutoring.domain import (
     Fallback,
     L1Lines,
     MoveType,
@@ -21,7 +21,7 @@ from arkacademy.tutoring.domain import (
     Word,
     problems,
 )
-from arkacademy.tutoring.domain.plan import describe, hidden_objectives, required_fallbacks, static_forbidden
+from socratic_ai_tutor.tutoring.domain.plan import describe, hidden_objectives, required_fallbacks, static_forbidden
 from tests.property.tutoring.factories import (
     ASK_OPEN,
     BRAVE,

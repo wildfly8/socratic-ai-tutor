@@ -12,7 +12,7 @@ description: "Tasks of the curriculum context"
 
 ### Phase 1: Setup
 
-- [ ] T002 [P] Migration `src/arkacademy/curriculum/adapters/migrations/0001_curriculum.sql` with the published-content
+- [ ] T002 [P] Migration `src/socratic_ai_tutor/curriculum/adapters/migrations/0001_curriculum.sql` with the published-content
   trigger (CUR-D8). Not built: it needs the PostgreSQL adapter (T038) to be verified, and an unverified migration is not
   shipped; PostgreSQL 16 is installed here (`tests/pg.py` gives a throwaway database), so T038 can be done next
 
@@ -26,16 +26,9 @@ description: "Tasks of the curriculum context"
 
 ### Phase 4: Scenarios
 
-- [ ] T033 [US1] MVP course content: 18 words in sets A, B, C, 9 plans and assessment pictures in `content/curriculum/`;
+- [ ] T033 [US1] MVP course content: the words in sets A, B, C, the plans and assessment pictures in `content/curriculum/`;
   blocked on CUR-Q2 (pictures) and CUR-Q3 (educators). The format, the importer and an invented seed course that publishes
   are built (T031, `tests/fixtures/curriculum/content`)
-- [ ] T039 [P] [US4] Contract tests of `ark_import` against Ark Academy's real export and its licence terms; blocked on CUR-Q1
-  (the layer is built against the record the spec describes, with invented fixtures)
-
-### Phase 6: Group plans for Lumi in live classes (CUR-2026-12-02, built with fakes; the PostgreSQL side waits on T038)
-
-- [ ] T065 The migration for group plan versions and the `teacher` asset usage (`0002_curriculum_group.sql`), with the retrieval index unchanged for teaching (CUR-P1); the publication integration test of a group plan against PostgreSQL with `005`'s
-  real pre-approval (the in-memory publication and the real pre-approval service are tested: T061); blocked on T038 (the PostgreSQL adapter)
 
 ### Final phase
 
@@ -44,19 +37,8 @@ description: "Tasks of the curriculum context"
 
 ## Done
 
-- [x] T060 `GroupPlanContent`, `Phase`, `GroupMove`, `well_formed` and the group leak check over (phase, move) (CUR-D20 to CUR-D22, FR-CUR-10 to FR-CUR-13): `domain/group.py`, `domain/group_published.py` and `contracts/group.py` (the published language and `well_formed`, pure in the domain and re-exported by the contracts, which
-  `011` calls on what it read), `PlanVersion.content` a `PlanContent` or a `GroupPlanContent`; tests `test_group_plan.py`, `test_group_contract.py`
-- [x] T061 Evidence of the extended invariants: `tests/property/curriculum/test_group_publication.py` (CUR-I2: pt-init, pt-step, pt-trace over the defects of `group_builders.py`), `test_group_retrieval.py` (CUR-P1: pt-step and a trace), the integration
-  suite `test_group_workflow.py` (publication, the real `005` pre-approval, the reader, the profile), mutants `CUR-I2/mu-7` to `mu-11` and `CUR-P1/mu-4` written and killed; the PostgreSQL publication test is T065
-- [x] T062 The group plan workflow and the review packet: the same `PlanWorkflow` (approvals per hash of every move text, the guide and the persona lines; pre-approval by `005`, templates as templates, CUR-D26), `group_review_packet`, the importer for
-  `group:` files (`adapters/group_files.py`, equal to the seed plans); the authors' directory `content/curriculum/groups/` is not created (the files in `tests/fixtures/curriculum/groups/` are invented)
-- [x] T063 The `draft` mark and the production profile's refusal to load a published group plan that holds a draft text (CUR-D25, FR-CUR-14): `GroupPlanContent.drafts` (hashed), `GroupPlanReader`, `DraftTextRefused`
-- [x] T064 Seed group plans for tests and for `007`'s GS-GRP scenarios: `domain/group_seed.py` (synthetic practice words, the draft moves of contracts/facilitation-moves.md, one twin per word set, `seed_group_plan("A" | "B")`) and the YAML
-  fixtures equal to them; the contract test that a published plan is accepted by the shared `well_formed` (`011`'s `OpenClass` runs it)
-- [x] T066 Open questions to the owner and Ark Academy: CUR-Q8 (authors, the song's licence), CUR-Q9 (the persona's name, voice, tile), CUR-Q10 (the owner's approval of every group text), CUR-Q11 (level, size, languages, the first words) are in the
-  spec's open questions; the owner's replacement of the draft texts is the gate of any real class, and the build marks every seed text draft
-- [x] T001 Package skeleton `src/arkacademy/curriculum/{domain,application,adapters,contracts}/__init__.py` (CUR-2026-11-28)
-- [x] T010 `LeakSpec`, `leaks`, `normalize` and `has_hangul` in `src/arkacademy/shared/lexicon.py` (FR-CUR-1, CUR-D11, CUR-D16;
+- [x] T001 Package skeleton `src/socratic_ai_tutor/curriculum/{domain,application,adapters,contracts}/__init__.py` (CUR-2026-11-28)
+- [x] T010 `LeakSpec`, `leaks`, `normalize` and `has_hangul` in `src/socratic_ai_tutor/shared/lexicon.py` (FR-CUR-1, CUR-D11, CUR-D16;
   used by TUT-I6); examples in `tests/unit/shared/test_lexicon.py`, metamorphic and oracle properties in
   `tests/property/curriculum/test_lexicon.py` (the path of the task amended: the build may edit only these directories);
   mutmut over the module: 196 of 196 mutants killed
@@ -82,7 +64,7 @@ description: "Tasks of the curriculum context"
   (`tests/integration/curriculum/test_retrieval.py`: the crash between the index rows and the status leaves neither);
   mutants `mu-1`…`mu-3` killed
 - [x] T030 [US1] Domain: `item.py`, `plan.py`, `course.py` and their parts `content.py`, `canonical.py`, `licence.py`,
-  `readability.py` in `src/arkacademy/curriculum/domain/`
+  `readability.py` in `src/socratic_ai_tutor/curriculum/domain/`
 - [x] T031 [US1] Importer, review packet, approve and publish CLI (CUR-D7): `adapters/yaml_lite.py`,
   `adapters/content_files.py`, `adapters/cli.py`, `application/workflow.py`, `application/review_packet.py`; the CLI runs
   against injected services, and its PostgreSQL wiring is T038
@@ -90,9 +72,6 @@ description: "Tasks of the curriculum context"
   `AssessmentPort` reader in `application/reader.py` (FR-CUR-5, CUR-D15)
 - [x] T032a The `WordLabels` port in `curriculum.contracts` and its implementation on `CurriculumReader` (CUR-D19): `002`'s T040
   can swap its stand-in and its own `ItemRef` for `curriculum.contracts.WordLabels` and `curriculum.contracts.ItemRef`
-- [x] T034 [P] [US4] Ark Academy anti-corruption layer `adapters/ark_import.py` against the record the spec describes (invented
-  fixtures, contract tests in `tests/contract/curriculum/`), and the later Day of AI layer `adapters/day_of_ai.py`; the real
-  export is T039
 - [x] T035 [US6] Source and licence on assets (part of the hash), the `admits` table in `domain/licence.py`, the licence check
   at publication (`plan.licence_gaps`; FR-CUR-8, CUR-D9, CUR-D12)
 - [x] T036 [US7] Hangul transliterations in `LeakSpec` and `leaks` (eojeol-initial match, CUR-D16), the generators of
@@ -111,3 +90,11 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 7: Convergence
+
+*Trimmed on 2026-12-03 for the removal of the group program and the former partner and removed AI-literacy source: T094 and T095 (group texts and authors' directory) are removed; T092, T093 and T096 stay.*
+
+- [ ] T092 CRITICAL: Run `tools/run_mutmut.py curriculum --fresh` to the end (the last two runs stopped at 54.5 % and 51.4 % with about 2,000 mutants never checked; the record of 2026-12-02 reads 0 of 800 and 0 of 3,732), once the runner's copy of a changed non-Python file is fixed (`009`, `tools/run_mutmut.py` `sync_tree`), triage the survivors of `application/review_packet.py` and the domain, add tests until the scores are at least 90 % (domain) and 80 % (application), and write the figures into plan.md "As built" per Constitution III, SC-CUR-3 (missing)
+- [ ] T093 HIGH: Bring `curriculum` to the change gate's standard: mypy strict on domain and application (52 recorded findings) and ruff (45 recorded in `src` and its three test trees) to zero, then delete the records from `[tool.socratic_ai_tutor.gate]` and add the paths to `strict` per Constitution Quality Gates (partial)
+- [ ] T096 Amend the stale statements: "NOT MEASURED YET" for mutmut once T092 lands, the T002, T038 and T091 blockers (PostgreSQL 16 is available through `tests/pg.py` and `009`'s scheduler exists, PLT-D26), and invariants.md lists PostgreSQL integration evidence for CUR-I1, CUR-I2, CUR-I3 and CUR-P1 that exists only as the open T038 per Constitution II, Constitution III item 4 (contradicts)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 
-from arkacademy.platform.domain.roles import ROLES, RoleFacts, role_problems
+from socratic_ai_tutor.platform.domain.roles import ROLES, RoleFacts, role_problems
 from tests.pg import APP_ROLES, ensure_app_roles
 
 
@@ -45,13 +45,13 @@ def test_the_helper_leaves_a_role_that_already_exists_as_it_is(pg_database) -> N
         connection = await pg_database.connect()
         try:
             await ensure_app_roles(connection)
-            await connection.execute("ALTER ROLE arkacademy_app CREATEDB")  # someone gave it another attribute
+            await connection.execute("ALTER ROLE socratic_ai_tutor_app CREATEDB")  # someone gave it another attribute
             try:
                 await ensure_app_roles(connection)
-                assert await connection.fetchval("SELECT rolcreatedb FROM pg_roles WHERE rolname = 'arkacademy_app'") is True
-                assert await connection.fetchval("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'arkacademy\\_%'") == len(ROLES)
+                assert await connection.fetchval("SELECT rolcreatedb FROM pg_roles WHERE rolname = 'socratic_ai_tutor_app'") is True
+                assert await connection.fetchval("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'socratic_ai_tutor\\_%'") == len(ROLES)
             finally:
-                await connection.execute("ALTER ROLE arkacademy_app NOCREATEDB")  # the server outlives the test
+                await connection.execute("ALTER ROLE socratic_ai_tutor_app NOCREATEDB")  # the server outlives the test
         finally:
             await connection.close()
 

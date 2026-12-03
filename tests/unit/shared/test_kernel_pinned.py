@@ -13,12 +13,12 @@ from typing import Any
 
 import pytest
 
-from arkacademy.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.events import EventEnvelope
-from arkacademy.shared.ids import SequentialIds, Uuid7Generator, require_id
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.events import EventEnvelope
+from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, require_id
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 
 def refused(make: Callable[[], object], message: str, kind: type[Exception] = ValueError) -> None:
@@ -242,20 +242,3 @@ def test_an_envelope_read_back_is_in_utc_whatever_the_machine_says_the_local_tim
     finally:
         monkeypatch.undo()
         time.tzset()
-
-
-def test_the_class_operator_scopes_name_their_ids_and_no_child_and_a_child_repository_refuses_them() -> None:
-    from arkacademy.shared.scope import ClassScope, OperatorScope, require_child_scope
-
-    refused(lambda: OperatorScope(""), "an operator id is a short identifier")
-    refused(lambda: ClassScope("", "op-1"), "a class id is a short identifier")  # type: ignore[arg-type]
-    refused(lambda: ClassScope("class-1", "bad id"), "an operator id is a short identifier")  # type: ignore[arg-type]
-    scope = ClassScope("class-1", "op-1")  # type: ignore[arg-type]
-    assert scope.operator == OperatorScope("op-1")  # type: ignore[arg-type]
-    assert not hasattr(scope, "child_ids") and not hasattr(scope, "learner")
-    for bad in (scope, scope.operator):
-        refused(lambda bad=bad: require_child_scope(bad), "a class operator's scope reaches no child's record", ScopeError)
-    refused(lambda: require_child_scope("x"), "a scope is a LearnerScope or a GuardianScope", TypeError)
-    assert require_child_scope(LearnerScope("child-1")) == LearnerScope("child-1")
-    guardian = GuardianScope("guardian-1", frozenset({"child-1"}))
-    assert require_child_scope(guardian) is guardian

@@ -7,9 +7,9 @@ import threading
 
 import pytest
 
-from arkacademy.tutoring.application import checkpoint as cp
-from arkacademy.tutoring.application.checkpoint import Committed, Draft, Heard, Pending, TurnState
-from arkacademy.tutoring.application.parallel import SequentialParallel, ShuffledParallel, ThreadedParallel
+from socratic_ai_tutor.tutoring.application import checkpoint as cp
+from socratic_ai_tutor.tutoring.application.checkpoint import Committed, Draft, Heard, Pending, TurnState
+from socratic_ai_tutor.tutoring.application.parallel import SequentialParallel, ShuffledParallel, ThreadedParallel
 
 
 def full_state() -> TurnState:

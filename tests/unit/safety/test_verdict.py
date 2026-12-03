@@ -7,11 +7,11 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.categories import RedirectReason as R
-from arkacademy.safety.domain.check import CheckRecord, Outcome
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
+from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.classifiers import (
     ClassifierFailure,
     FailureKind,
     GroundingAssessment,
@@ -20,10 +20,10 @@ from arkacademy.safety.domain.classifiers import (
     SafetyAssessment,
     SafetyLabel,
 )
-from arkacademy.safety.domain.floor import FloorResult
-from arkacademy.safety.domain.policy import Thresholds
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import (
+from socratic_ai_tutor.safety.domain.floor import FloorResult
+from socratic_ai_tutor.safety.domain.policy import Thresholds
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import (
     ApprovalClaim,
     ApprovalRecord,
     PreapprovalRefusal,
@@ -38,7 +38,7 @@ from arkacademy.safety.domain.verdict import (
     preapproval_verdict,
     preapprove,
 )
-from arkacademy.shared.result import Err, Ok, Rejection
+from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 
 NOW = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 HASH = "a" * 64

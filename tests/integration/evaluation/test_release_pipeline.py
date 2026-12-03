@@ -9,11 +9,11 @@ import secrets
 
 import pytest
 
-from arkacademy.evaluation.application.runs import freeze_artifact, issue_verdict, load_run, record_attempt
-from arkacademy.evaluation.application.verdicts import current_versions, publish_verdict, release_decision, signing_scheme
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
-from arkacademy.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, ReleaseDecision, SignedVerdict
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.runs import freeze_artifact, issue_verdict, load_run, record_attempt
+from socratic_ai_tutor.evaluation.application.verdicts import current_versions, publish_verdict, release_decision, signing_scheme
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef
+from socratic_ai_tutor.evaluation.domain.release import CurrentVersions, HmacSha256Scheme, ReleaseDecision, SignedVerdict
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.evaluation.pipeline_support import LATER, RUBRIC, draft, play_deterministic, run, t2_run
 from tests.integration.evaluation.test_pg_store import World
 from tests.unit.evaluation.builders import DIGEST, NOW, rubric_content, sha

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.tutoring.application.stop_floor import ENGLISH_PHRASES, KOREAN_PHRASES, MAX_WORDS, PhraseStopFloor
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.tutoring.application.stop_floor import ENGLISH_PHRASES, KOREAN_PHRASES, MAX_WORDS, PhraseStopFloor
 
 FLOOR = PhraseStopFloor()
 

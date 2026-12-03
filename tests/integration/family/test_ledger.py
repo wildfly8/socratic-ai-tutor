@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
-from arkacademy.family.contracts import GateGrant, GateRefusal
-from arkacademy.family.domain.child_gate import LedgerDay, SetDailyLimit
+from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.child_gate import LedgerDay, SetDailyLimit
 from tests.fixtures.family.world import CHILD, World
 
 
@@ -23,7 +23,7 @@ def close(world: World, session: str, used: int) -> None:
 
 @pytest.mark.invariant("FAM-I2", "integration")
 def test_a_lesson_spanning_midnight_charges_the_day_it_started_on(make_world) -> None:
-    world = make_world(start=datetime(2027, 1, 18, 14, 50, tzinfo=timezone.utc))  # 23:50 on the 18th in Seoul
+    world = make_world(start=datetime(2027, 1, 18, 14, 50, tzinfo=UTC))  # 23:50 on the 18th in Seoul
     world.granted_child()
     grant = start(world, "session-synthetic-1", 12 * 60)
     assert isinstance(grant, GateGrant) and grant.day == date(2027, 1, 18)

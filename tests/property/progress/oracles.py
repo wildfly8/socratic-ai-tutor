@@ -12,10 +12,10 @@ import dataclasses
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from arkacademy.progress.domain.evidence import Evidence, Kind, Outcome
-from arkacademy.progress.domain.progress import AppliedEvidence, AppliedLesson, LearnerProgress
-from arkacademy.progress.domain.report import DatedItem, GuardianReport, ReportPeriod
-from arkacademy.progress.domain.word import LastRecall, WordSnapshot, WordState
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, Outcome
+from socratic_ai_tutor.progress.domain.progress import AppliedEvidence, AppliedLesson, LearnerProgress
+from socratic_ai_tutor.progress.domain.report import DatedItem, GuardianReport, ReportPeriod
+from socratic_ai_tutor.progress.domain.word import LastRecall, WordSnapshot, WordState
 
 INTERVAL_DAYS = {1: 0, 2: 1, 3: 2, 4: 4, 5: 7}  # "interval = [0, 1, 2, 4, 7] days for boxes 1-5"
 

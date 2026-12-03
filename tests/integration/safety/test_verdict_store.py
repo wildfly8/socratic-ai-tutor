@@ -8,17 +8,17 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
-from arkacademy.safety.application.guards import OutputEvaluator, SafetyGuard
-from arkacademy.safety.application.ports import Timeouts
-from arkacademy.safety.application.preapproval import PreapprovalService, SafeResponseCatalogue, VerdictPurger
-from arkacademy.safety.contracts import Allow, ApprovalRef
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, VerdictRef
-from arkacademy.shared.childdata import Transcript
+from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
+from socratic_ai_tutor.safety.application.ports import Timeouts
+from socratic_ai_tutor.safety.application.preapproval import PreapprovalService, SafeResponseCatalogue, VerdictPurger
+from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, VerdictRef
+from socratic_ai_tutor.shared.childdata import Transcript
 from tests.integration.safety.harness import ScriptedClassifier, context, grounded, new_clock, new_ids, safe
 
 POLICY = default_policy()

@@ -10,7 +10,6 @@ import type {
   ConsentView,
   DatedWord,
   DeletionChallenge,
-  GroupState,
   LegalText,
   LimitState,
   Me,
@@ -88,7 +87,6 @@ const options: Decoder<Options> = record<Options>({
   interests: list(str),
   age_bands: list(int),
   limit_minutes: record<Options['limit_minutes']>({ min: int, max: int, step: int }),
-  class_limit_minutes: record<Options['class_limit_minutes']>({ min: int, max: int, step: int }),
   lesson_minutes: int,
   min_start_minutes: int,
   purge_days: int,
@@ -101,15 +99,12 @@ const profile: Decoder<Profile> = record<Profile>({ nickname: str, age_band: int
 const consentState: Decoder<ConsentState> = record<ConsentState>({ status, scopes: list(str), reconsent_needed: bool });
 const limitState: Decoder<LimitState> = record<LimitState>({ minutes: int, today_minutes: int, used_minutes: int, remaining_minutes: int });
 
-const groupState: Decoder<GroupState> = record<GroupState>({ in_class: bool, limit: limitState });
-
 export const decodeChild: Decoder<Child> = record<Child>({
   child_id: str,
   profile: nullable(profile),
   consent: consentState,
   limit: limitState,
   lesson: record<Child['lesson']>({ running: bool }),
-  group: groupState,
   safety: record<Child['safety']>({ pending: list(str) }),
 });
 
@@ -147,11 +142,6 @@ export const decodeProgress: Decoder<Progress> = record<Progress>({
 
 export const decodeLimitSet: Decoder<{ minutes: number; applies_from: string }> = (value, place) =>
   record<{ limit: { minutes: number; applies_from: string } }>({ limit: record<{ minutes: number; applies_from: string }>({ minutes: int, applies_from: str }) })(value, place).limit;
-
-export const decodeClassLimitSet: Decoder<{ minutes: number; applies_from: string }> = (value, place) =>
-  record<{ class_limit: { minutes: number; applies_from: string } }>({
-    class_limit: record<{ minutes: number; applies_from: string }>({ minutes: int, applies_from: str }),
-  })(value, place).class_limit;
 
 export const decodeLessonStarted: Decoder<{ budget_minutes: number }> = (value, place) =>
   record<{ lesson: { running: boolean; budget_minutes: number } }>({ lesson: record<{ running: boolean; budget_minutes: number }>({ running: bool, budget_minutes: int }) })(value, place).lesson;

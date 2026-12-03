@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from arkacademy.family.contracts import GateRefusal
-from arkacademy.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
-from arkacademy.safety.application.incidents import (
+from socratic_ai_tutor.family.contracts import GateRefusal
+from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.incidents import (
     AckKind,
     AcknowledgementConsumer,
     Handled,
@@ -19,13 +19,13 @@ from arkacademy.safety.application.incidents import (
     ReviewService,
     decode_ack,
 )
-from arkacademy.safety.application.notifier import EscalationCommit
-from arkacademy.safety.application.ports import NoticeTarget, SafetyAck
-from arkacademy.safety.contracts import TOPIC, BlockRefused, Escalation
-from arkacademy.safety.domain.categories import Channel, Direction, Severity, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.check import CheckRecord, Outcome
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.application.notifier import EscalationCommit
+from socratic_ai_tutor.safety.application.ports import NoticeTarget, SafetyAck
+from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel, Direction, Severity, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.incident import (
     IncidentLogError,
     IncidentStatus,
     MarkNotified,
@@ -33,11 +33,11 @@ from arkacademy.safety.domain.incident import (
     RaiseSeverity,
     RecordAcknowledgement,
 )
-from arkacademy.safety.domain.review_queue import QueueItem
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import Verdict
-from arkacademy.shared.childdata import GuardianContact
-from arkacademy.shared.result import Err, Ok, Rejection
+from socratic_ai_tutor.safety.domain.review_queue import QueueItem
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import Verdict
+from socratic_ai_tutor.shared.childdata import GuardianContact
+from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 from tests.fixtures.family.world import World
 from tests.integration.safety.harness import Database, FakeGate, FakeOutbox, new_clock, new_ids
 
@@ -194,7 +194,7 @@ class Staged:
 def test_over_the_real_gate_a_known_child_is_blocked_an_unknown_one_is_refused_and_a_deleted_one_is_left_alone() -> None:
     """`family`'s own in-memory gate behind `EscalationCommit`: `set_safety_block` takes the row `FOR UPDATE` in the caller's
     transaction; a child without a gate is `unknown-child`; a deleted child's block is a no-op (FAM-I3)."""
-    from arkacademy.family.domain.child_gate import RequestDeletion
+    from socratic_ai_tutor.family.domain.child_gate import RequestDeletion
 
     world, outbox = World(), Staged()
     world.granted_child("child-1")
@@ -253,7 +253,7 @@ def test_a_refused_command_is_a_rejection_and_appends_nothing() -> None:
 
 
 def test_a_writer_that_lost_a_race_reads_the_log_again() -> None:
-    from arkacademy.safety.domain.incident import AcknowledgementRecorded
+    from socratic_ai_tutor.safety.domain.incident import AcknowledgementRecorded
 
     class Racy(InMemoryIncidents):
         raced = False

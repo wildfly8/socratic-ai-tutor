@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -63,7 +63,7 @@
          return frozenset({MoveType.CONFIRM}), "8a"
      if q.frus + weight(classification) >= params.frustration_threshold:

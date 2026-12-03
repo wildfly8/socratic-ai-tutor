@@ -17,8 +17,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
 
-from arkacademy.shared.lexicon import leaks, normalize
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.lexicon import leaks, normalize
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     EndReason,
     Event,
@@ -40,7 +40,7 @@ from arkacademy.tutoring.domain import (
     Status,
     StepKind,
 )
-from arkacademy.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, READY, responded
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, READY, responded
 
 C = Classification
 M = MoveType

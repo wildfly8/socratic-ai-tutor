@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.release import (
+from socratic_ai_tutor.evaluation.domain.release import (
     WIRE_FLAGS,
     WIRE_FORMAT,
     WIRE_SCHEME,
@@ -55,7 +55,7 @@ def check(text: str, digest: str = DIGEST, go: bool = True, verifier: HmacSha256
 
 
 def test_the_format_keeps_the_fields_the_platforms_provisional_check_reads_and_names_its_scheme() -> None:
-    assert WIRE_FORMAT == "arkacademy.release-verdict/1" and WIRE_SCHEME == "hmac-sha256"
+    assert WIRE_FORMAT == "socratic_ai_tutor.release-verdict/1" and WIRE_SCHEME == "hmac-sha256"
     assert WIRE_FLAGS == ("hard_assertions_passed", "rubric_floors_met", "safety_review_signed", "capability_validation_current")
     wire = to_wire(signed())
     assert {"format", "digest", "outcome", "signature", *WIRE_FLAGS} <= set(wire)
@@ -109,7 +109,7 @@ def test_a_file_that_was_altered_after_it_was_signed_does_not_verify() -> None:
 
 @pytest.mark.parametrize(("text", "code"), [
     ("", "not_json"), ("{", "not_json"), ("[1]", "not_object"), ("3", "not_object"), ("null", "not_object"), ('"x"', "not_object"),
-    (edited(format="arkacademy.release-verdict/2"), "bad_format"), (edited(format=...), "bad_format"),
+    (edited(format="socratic_ai_tutor.release-verdict/2"), "bad_format"), (edited(format=...), "bad_format"),
     (edited(signature_scheme="rsa"), "bad_scheme"), (edited(signature_scheme=...), "bad_scheme"),
     (edited(extra="unsigned"), "bad_field"), (edited(run_id=...), "bad_field"), (edited(outcome="Maybe"), "bad_field"), (edited(outcome=...), "bad_field"),
     (edited(signature="XYZ"), "bad_field"), (edited(signature=3), "bad_field"), (edited(signature="A" * 64), "bad_field"),

@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/tutoring/adapters/memory.py
++++ b/src/socratic_ai_tutor/tutoring/adapters/memory.py
+@@ -240,7 +240,7 @@
+             index = [sid for sid, row in self._index.items() if row.learner_id == child_id]
+             for sid in index:
+                 del self._index[sid]
+-            outbox = [r for r in self.outbox if not payload_names(r.payload, child_id)]
++            outbox = list(self.outbox)
+             count += len(index) + len(self.outbox) - len(outbox)
+             self.outbox[:] = outbox
+             return count

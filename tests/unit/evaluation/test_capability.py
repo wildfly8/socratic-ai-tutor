@@ -6,7 +6,7 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.domain.capability import (
     BenchmarkVerdict,
     CapabilityBenchmark,
     Conclude,
@@ -23,9 +23,9 @@ from arkacademy.evaluation.domain.capability import (
     parse_definition,
     validated,
 )
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import (
     CONFIG_A,
     CONFIG_B,

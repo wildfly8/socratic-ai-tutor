@@ -1,5 +1,5 @@
---- a/src/arkacademy/platform/domain/production.py
-+++ b/src/arkacademy/platform/domain/production.py
+--- a/src/socratic_ai_tutor/platform/domain/production.py
++++ b/src/socratic_ai_tutor/platform/domain/production.py
 @@ -41,7 +41,7 @@
  
  

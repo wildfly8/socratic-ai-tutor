@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.platform.domain.model import (
+from socratic_ai_tutor.platform.domain.model import (
     ERROR_TYPES,
     FailureKind,
     ModelFailure,
@@ -22,8 +22,8 @@ from arkacademy.platform.domain.model import (
     Usage,
     request_hash,
 )
-from arkacademy.platform.domain.routes import ADAPTER_VERSION, GEO_MULTIPLIER, PRICES, Route, cost_micro_usd
-from arkacademy.platform.domain.wire import (
+from socratic_ai_tutor.platform.domain.routes import ADAPTER_VERSION, GEO_MULTIPLIER, PRICES, Route, cost_micro_usd
+from socratic_ai_tutor.platform.domain.wire import (
     API_VERSION,
     BASE_URL,
     BETA_FALLBACKS,
@@ -144,7 +144,7 @@ def test_only_a_model_with_server_side_fallbacks_may_ask_for_them() -> None:
 
 @pytest.mark.invariant("PLT-P1", "unit")
 def test_the_inference_geography_is_the_us_and_never_global() -> None:
-    from arkacademy.platform.domain.routes import GEOS
+    from socratic_ai_tutor.platform.domain.routes import GEOS
 
     assert GEOS == ("us",)
     with pytest.raises(ValueError, match="^inference runs in the US \\(PLT-D11\\): no other geography is configured$"):
@@ -203,7 +203,7 @@ def test_the_request_a_route_makes_is_the_documented_one() -> None:
     }
     assert wire.url == "https://api.anthropic.com/v1/messages" and (wire.timeout_s, wire.connect_timeout_s) == (1.5, 1.0)
     assert dict(wire.headers) == {
-        "content-type": "application/json", "accept": "application/json", "anthropic-version": API_VERSION, "user-agent": "arkacademy-platform/0.1",
+        "content-type": "application/json", "accept": "application/json", "anthropic-version": API_VERSION, "user-agent": "socratic_ai_tutor-platform/0.1",
         "anthropic-beta": BETA_FALLBACKS,
     } and API_VERSION == "2026-10-21" and BETA_FALLBACKS == "server-side-fallback-2026-07-01"
     assert not any(name.lower() in ("x-api-key", "authorization") for name, _ in wire.headers)

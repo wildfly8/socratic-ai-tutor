@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, CriterionFloor, SuiteSpec, Threshold, parse_floors, parse_suite
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, CriterionFloor, SuiteSpec, Threshold, parse_floors, parse_suite
 from tests.unit.evaluation.builders import sha, suite_content, suite_scenario
 
 

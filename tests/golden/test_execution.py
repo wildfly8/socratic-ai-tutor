@@ -1,6 +1,6 @@
 """T031: the deterministic tiers of every golden scenario, executed against the wired tutoring harness (specs/007-evaluation FR-EVL-2, EVL-D9).
 
-Every scenario that lists T0 or T1 is played by the runner (`application/runner.py`) on the harness named in `ARKACADEMY_GOLDEN_HARNESS`
+Every scenario that lists T0 or T1 is played by the runner (`application/runner.py`) on the harness named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`
 (`001-tutoring`'s adapter, wired at the integration step; see `conftest.py`): the scenario's hard assertions, the invariants it names
 (read from the log after every step, or answered by the owning context's own checker), must all pass. Until a harness is wired these
 tests are skipped and say why; `tests/integration/evaluation/test_runner_reference.py` runs the same code on the reference harness. A T1
@@ -14,13 +14,13 @@ import asyncio
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.contracts import HarnessOptions
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.runner import run_attempt
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.conftest import SCENARIOS
 from tests.golden.predicates import LIBRARY
 

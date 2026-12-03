@@ -18,8 +18,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     CommitMove,
     MoveCommitted,
     MoveType,

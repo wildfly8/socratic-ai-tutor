@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.vision.domain.observation import (
+from socratic_ai_tutor.vision.domain.observation import (
     PARTNER_NAMES,
     Observation,
     ObservationKind,
@@ -155,7 +155,7 @@ def test_the_partner_vocabulary_is_closed_and_never_interprets() -> None:
 
 # --- property: the translator is total and publishes only valid observations ----------------------------------------------
 
-names = st.sampled_from(sorted(PARTNER_NAMES) + ["confused", "bored", "emotion", "trait", "", "FACE", "face "])
+names = st.sampled_from([*sorted(PARTNER_NAMES), "confused", "bored", "emotion", "trait", "", "FACE", "face "])
 scores = st.one_of(st.floats(allow_nan=True, allow_infinity=True), st.integers(-3, 3), st.integers(-10**450, 10**450), st.booleans(),
                    st.none(), st.text(max_size=3))
 detections = st.one_of(

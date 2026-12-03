@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.evaluation.domain.session_log import (
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.session_log import (
     LogView,
     SessionEvent,
     SpokenUtterance,

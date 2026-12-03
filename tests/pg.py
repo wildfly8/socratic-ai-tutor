@@ -172,10 +172,10 @@ def pg_database(pg_server: PgServer):
             pg_server.sql(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
-# The roles the platform's migrator creates before any context's migration runs (`arkacademy.platform.domain.roles.ROLES`, 009 PLT-D16;
+# The roles the platform's migrator creates before any context's migration runs (`socratic_ai_tutor.platform.domain.roles.ROLES`, 009 PLT-D16;
 # `tests/infra/test_app_roles.py` keeps this list equal to that registry). A test that applies a context's migration by hand to a bare
 # database creates them first, because a migration only grants to roles that exist.
-APP_ROLES = ("arkacademy_app", "arkacademy_purge", "arkacademy_notifier", "arkacademy_reviewer")
+APP_ROLES = ("socratic_ai_tutor_app", "socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer")
 
 
 async def ensure_app_roles(connection) -> None:

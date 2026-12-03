@@ -1,10 +1,10 @@
 # Plan: Curriculum
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-28 (CUR-2026-11-28)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (CUR-2026-12-03: the group program and the former partner and removed AI-literacy source removed; before: CUR-2026-11-28)
 
 ## Decisions in force
 
-Domain decisions CUR-D1 to CUR-D6 and CUR-D9 to CUR-D15 are in [spec.md](./spec.md).
+Domain decisions CUR-D1 to CUR-D6 and CUR-D9 to CUR-D15 (CUR-D1 and CUR-D9 withdrawn 2026-12-03) are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -18,16 +18,14 @@ Domain decisions CUR-D1 to CUR-D6 and CUR-D9 to CUR-D15 are in [spec.md](./spec.
 ## How the code realises the spec
 
 ```text
-src/arkacademy/curriculum/
-├── domain/        # pure: standard library and arkacademy.shared only
+src/socratic_ai_tutor/curriculum/
+├── domain/        # pure: standard library and socratic_ai_tutor.shared only
 │   ├── canonical.py   # canonical JSON and the SHA-256 content hash (A2)
 │   ├── content.py     # Source, Asset (hash over content and source), AgeBand, PlanParams, StepKind, the moves a step can produce
-│   ├── licence.py     # the fixed `admits(licence, agreement, use)` table (CUR-D9, CUR-D12)
+│   ├── licence.py     # the fixed `admits(licence, use)` table (CUR-D12)
 │   ├── readability.py # at most 2 sentences of at most 12 words
 │   ├── item.py        # ItemRef, ItemVersion, Pronunciation, AssessmentSpec; the item's lexical hash
 │   ├── plan.py        # PlanContent, Complete / Approved / Licensed, forbidden (WF5), index rows, the LessonPlan aggregate (decide, evolve)
-│   │                  #   (CUR-2026-12-02: the aggregate takes a PlanContent or a GroupPlanContent)
-│   ├── group.py, group_published.py, group_seed.py   # (CUR-2026-12-02) group plans: content and checks, the published language and well_formed, the seed drafts
 │   ├── course.py      # the Course aggregate: prerequisites and plan order (decide, evolve)
 │   └── leakgen.py     # proposals of variants, Hangul transliterations and Korean-transfer spellings (CUR-D11)
 ├── application/   # use cases and ports; no vendor, no framework
@@ -35,18 +33,15 @@ src/arkacademy/curriculum/
 │   ├── workflow.py    # PlanWorkflow: draft, edit, approve, pre-approve, submit, publish (rows and status in one transaction), retire, fork
 │   ├── retrieval.py   # RetrievalService (FR-CUR-5, CUR-D15)      reader.py: CurriculumReader, the CurriculumPort and AssessmentPort
 │   ├── published.py   # the domain's values mapped to the published language   review_packet.py   audit.py (SC-CUR-2)
-│   ├── group_reader.py # (CUR-2026-12-02) GroupPlanReader: published_plan, next_plan, the production profile's refusal of draft texts
 ├── adapters/      # the only place a format or a store appears
 │   ├── memory.py      # InMemoryCatalog (the schema's trigger and transaction in memory), educators, 005 stub, retrieval log
 │   ├── yaml_lite.py   # the YAML subset of the authoring files   content_files.py: item, plan and course files, the import as drafts
-│   ├── group_files.py # (CUR-2026-12-02) the `group:` files: a group plan as a draft
-│   ├── ark_import.py  # ACL to Ark Academy's lesson records (CUR-Q1)   day_of_ai.py: ACL to MIT Day of AI (later, CUR-Q5)
-│   ├── cli.py         # arkacademy curriculum import | packet | approve | preapprove | submit | publish
+│   ├── cli.py         # socratic_ai_tutor curriculum import | packet | approve | preapprove | submit | publish
 │   └── pg_curriculum.py, migrations/0001_curriculum.sql   # NOT BUILT (T002, T038)
 └── contracts/     # the published language and the ports of contracts/curriculum-api.md (standard library and the lexicon only)
-src/arkacademy/shared/lexicon.py   # LeakSpec, leaks, normalize, has_hangul (semantics owned here)
-tests/fixtures/curriculum/         # an invented seed course (content/), Ark and Day of AI records
-content/curriculum/                # YAML sources of the MVP course (CUR-D1): not yet written (T033)
+src/socratic_ai_tutor/shared/lexicon.py   # LeakSpec, leaks, normalize, has_hangul (semantics owned here)
+tests/fixtures/curriculum/         # an invented seed course (content/)
+content/curriculum/                # YAML sources of the MVP course: not yet written (T033)
 ```
 
 ## Technical context
@@ -60,17 +55,9 @@ on `curriculum/domain` and `shared/lexicon.py`) · **Constraints**: content file
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | CUR-I1 | `course.py` guards | random DAGs with a consistent order | `mu-1`…`mu-3` | YAML import refuses cycles | — |
-| CUR-I2 | `plan.py` `Publish` guard; `lexicon.py`; (CUR-2026-12-02, proposed) `group_plan.py` | versions in every status with stale and fresh approvals, licences and Korean lines; (proposed) group plans with moves reused across concealing phases | `mu-1`…`mu-6`; proposed `mu-7`…`mu-11` | seed course publishes; pre-approval stub | — |
+| CUR-I2 | `plan.py` `Publish` guard; `lexicon.py` | versions in every status with stale and fresh approvals, licences and Korean lines | `mu-1`…`mu-6` | seed course publishes; pre-approval stub | — |
 | CUR-I3 | `plan.py`, database trigger | published and retired versions | `mu-1`…`mu-2` | trigger refuses updates | — |
-| CUR-P1 | `publish.py`, `retrieval.py` | catalogs with drafts, assessment assets and (proposed) teacher guides | `mu-1`…`mu-3`; proposed `mu-4` | crash mid-publish; retrieval after fork | — |
-
-## Work of CUR-2026-12-02 (built 2026-12-02 with fakes)
-
-Tasks T060 to T064 and T066 done, T065 open; decisions CUR-D20 to CUR-D26 in spec.md; the seed catalog is contracts/facilitation-moves.md. Where it landed: `curriculum/domain/group.py` (`GroupPlanContent`, `Phase`, `GroupMove`, `group_completeness`, `group_leaks`, `slot_problems`, `group_view`),
-`domain/group_published.py` (the published language and `well_formed`, pure, re-exported by `contracts/group.py`), `domain/group_seed.py` (the draft seed plans, twins A and B), `domain/plan.py` (the aggregate takes either content and dispatches), `application/group_reader.py`
-(`GroupPlanReader`, the production profile), `application/published.py` and `review_packet.py`, `adapters/group_files.py` (the importer of `group:` files). Not built: the PostgreSQL adapter and the migration for group plan versions and the `teacher` usage (T065, behind T038),
-the authors' directory `content/curriculum/groups/`. No new dependency. Constitution check: I (synthetic rosters only in the guide), II, III (CUR-I2 and CUR-P1 extended with proofs and evidence), IV (moves are ids; a model words only the kinds allowed), VII (nothing here opens a
-class), X (all texts are drafts and say so).
+| CUR-P1 | `publish.py`, `retrieval.py` | catalogs with drafts and assessment assets | `mu-1`…`mu-3` | crash mid-publish; retrieval after fork | — |
 
 ## Constitution check
 
@@ -84,12 +71,7 @@ class), X (all texts are drafts and say so).
 
 ## As built and measurements (newest first)
 
-- **2026-12-02** (CUR-2026-12-02 b), group plans for Lumi in live classes (T060 to T064, T066). Built with fakes: `GroupPlanContent` in the plan aggregate (one workflow, one hash, one pin), `well_formed` and the published language, the leak check over (phase, move), the slot, persona and
-  guide rules, `Usage.TEACHER` and the guide's index rows, the draft marks (hashed) and the production profile's refusal, the seed draft plans (twins A and B) and their YAML (equal to them), the importer, the group review packet, the reader (`published_plan`, `next_plan`). **Tests now**:
-  unit 447 · property 73 · integration 110 · contract 18 (curriculum, before: 371 unit and the lexicon's, 39 property, 80 integration, 14 contract on 28 November, plus others' later work), tests marked as evidence: CUR-I2 145, CUR-P1 15. Curated mutants: CUR-I2 11 and CUR-P1 4, all killed
-  (`mu-7` to `mu-11` and `CUR-P1/mu-4` are the new ones; `CUR-I2/mu-4` and `mu-5` were re-made for the lines the build changed). **Mutation (`tools/run_mutmut.py curriculum`)**: NOT MEASURED YET: two runs of 2026-12-02 stopped at application 54.5 % and domain 51.4 % with about 2,000 mutants never checked (an incomplete run, not a score; a stale working copy is suspected); a fresh run is queued (thresholds 80 and 90; before 100 and 99.4). Defects found by the build:
-  a text with a slot cannot pass `005`'s output guard (CUR-D26 and SAF-D29); the architecture test forbids a domain from importing its own contracts, so the published language and `well_formed` live in the domain and the contracts re-export them; a check of each move text once, at its first
-  phase, is as strong as the pair for a literal text (concealment only shrinks) and weaker only for `{word}` and for a move a phase lists but does not script (mutant `mu-7` is that). Not built: T065 (PostgreSQL), `content/curriculum/groups/`, the owner's approval of any text.
+- **2026-12-03** (CUR-2026-12-03), removal. The group plan code, tests, fixtures and curated mutants (`CUR-I2/mu-7` to `mu-11`, `CUR-P1/mu-4`), the two source layers and their fixtures, the agreement reference of `Source` and the licences other than `in-house` are deleted; `src/socratic_ai_tutor/curriculum`, `tests/*/curriculum` are as they were on 2026-11-28 except the source and licence model (`CUR-I2/mu-5` re-made: only the first asset's licence is checked). Checked by running the context's unit, property, integration and contract tests (all pass); mutation (`tools/run_mutmut.py curriculum`) was not repeated.
 
 - **2026-11-28** (CUR-2026-11-28), the first build: the code tree above, less the PostgreSQL adapter. **Tests: 641 in about 15 s**
   (`pytest tests/{unit,property,integration,contract}/curriculum tests/unit/shared/test_lexicon.py`): 371 unit, 137 more on the
@@ -128,8 +110,7 @@ class), X (all texts are drafts and say so).
   CTI of CUR-P1 and is what `CUR-P1/mu-3` does, killed by a test of two drafts with different assets. Defects found in the
   specs are in the History of spec.md. **Not built**: the PostgreSQL schema, trigger and adapter (T002, T038: PostgreSQL 16 is
   installed here and `tests/pg.py` gives a throwaway database, so the integration evidence of the four invariants can be
-  repeated against it next), the CLI's real store, the 18-word MVP course and its pictures (T033, CUR-Q2, CUR-Q3), the reader
-  of Ark Academy's real export (T039, CUR-Q1), semantic retrieval (CUR-Q4), the nightly job of the audit (T091). Changes
+  repeated against it next), the CLI's real store, the MVP course and its pictures (T033, CUR-Q2, CUR-Q3), semantic retrieval (CUR-Q4), the nightly job of the audit (T091). Changes
   needed in shared files, by their owners: `tools/run_mutmut.py` to take extra source files (`shared/lexicon.py`); the
   mutant runner collects every context's tests, so one context's half-written test module fails every other context's
   baseline (`tools/run_mutants.py --root` with a copy of the tree was the workaround).

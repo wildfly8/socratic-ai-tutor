@@ -13,9 +13,9 @@ from datetime import timedelta
 import asyncpg
 import pytest
 
-from arkacademy.evaluation.adapters.pg_evaluation import PgEventStore, PgVerdictStore
-from arkacademy.evaluation.application.ports import StreamId, VerdictConflict, VersionConflict
-from arkacademy.evaluation.application.runs import (
+from socratic_ai_tutor.evaluation.adapters.pg_evaluation import PgEventStore, PgVerdictStore
+from socratic_ai_tutor.evaluation.application.ports import StreamId, VerdictConflict, VersionConflict
+from socratic_ai_tutor.evaluation.application.runs import (
     attach_scores,
     create_run,
     draft_artifact,
@@ -27,11 +27,11 @@ from arkacademy.evaluation.application.runs import (
     record_attempt,
     sign_safety,
 )
-from arkacademy.evaluation.domain.artifacts import ArtifactKind, ArtifactRef, ArtifactStatus
-from arkacademy.evaluation.domain.canonical import sha256_hex
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.release import HmacSha256Scheme, SignedVerdict
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.domain.artifacts import ArtifactKind, ArtifactRef, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.release import HmacSha256Scheme, SignedVerdict
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.evaluation.test_migration import MIGRATION
 from tests.unit.evaluation.builders import DIGEST, NOW, educator_scores, judge_content, live_suite, make_verdict, result, rubric_content
 

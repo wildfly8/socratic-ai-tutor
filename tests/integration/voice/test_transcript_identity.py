@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.voice.domain.connection import Mode
+from socratic_ai_tutor.voice.domain.connection import Mode
 from tests.fakes_voice import FakeTutoring, frame
 from tests.integration.voice.harness import make_rig
 from tests.support import run

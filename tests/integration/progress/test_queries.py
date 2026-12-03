@@ -9,10 +9,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.progress.application.queries import ProgressQueries
-from arkacademy.progress.contracts import ItemRef, ProgressView, WordProgress
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.progress.application.queries import ProgressQueries
+from socratic_ai_tutor.progress.contracts import ItemRef, ProgressView, WordProgress
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.progress.fakes import DELETED, NONE, REVOKED
 from tests.integration.progress.harness import World, evidence_row, run
 from tests.property.progress import oracles

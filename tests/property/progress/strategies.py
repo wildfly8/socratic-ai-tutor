@@ -15,9 +15,9 @@ from datetime import date, datetime, timedelta, timezone
 
 from hypothesis import strategies as st
 
-from arkacademy.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
-from arkacademy.progress.domain.progress import LearnerProgress
-from arkacademy.progress.domain.report import ReportPeriod
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.progress.domain.report import ReportPeriod
 
 UTC = timezone.utc
 KST = timezone(timedelta(hours=9))

@@ -12,16 +12,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.outcomes.adapters import codec
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import decision as D
-from arkacademy.outcomes.domain import enrollment as E
-from arkacademy.outcomes.domain import offer as O
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain import survey as S
-from arkacademy.outcomes.domain.canonical import to_jsonable
-from arkacademy.outcomes.domain.rows import SnapshotTables
-from arkacademy.shared.childdata import RedactedText
+from socratic_ai_tutor.outcomes.adapters import codec
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain import enrollment as E
+from socratic_ai_tutor.outcomes.domain import offer as O
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.canonical import to_jsonable
+from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
+from socratic_ai_tutor.shared.childdata import RedactedText
 from tests.property.outcomes.strategies import (
     assessment_sessions,
     at,
@@ -91,8 +91,7 @@ def test_every_event_type_of_every_aggregate_is_covered_by_the_codec() -> None:
         "enrollment.RegisterOpened", "enrollment.Enrolled", "enrollment.Withdrawn", "enrollment.DelayWindowOpened", "enrollment.EnrollmentCompleted",
         "assessment.Begun", "assessment.Prompted", "assessment.Repeated", "assessment.ResponseRecorded", "assessment.Acknowledged", "assessment.Ended",
         "assessment.Withdrawn", "decision.DecisionIssued", "offer.OfferRecorded", "offer.AcceptanceImported", "offer.DeclineImported", "offer.OfferExpired",
-        "survey.SurveySubmitted", "classprotocol.ClassProtocolDrafted", "classprotocol.ClassProtocolEdited", "classprotocol.ClassProtocolLocked",
-        "classprotocol.ClassProtocolClosed", "classregister.ClassRegisterOpened", "classregister.ClassEnrolled", "classregister.ClassWithdrawn"}
+        "survey.SurveySubmitted"}
     with pytest.raises(codec.DecodeError):
         codec.encode_event(object())
 
@@ -101,7 +100,7 @@ def test_every_event_type_of_every_aggregate_is_covered_by_the_codec() -> None:
 def test_a_snapshots_tables_round_trip_and_keep_their_name(tables: SnapshotTables) -> None:
     data = json.loads(json.dumps(codec.encode(tables)))
     assert codec.decode(SnapshotTables, data) == tables
-    from arkacademy.outcomes.domain.snapshot import Snapshot
+    from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 
     built = Snapshot.build("a" * 64, at(), tables)
     again = Snapshot(built.protocol_hash, built.taken_at, codec.decode(SnapshotTables, json.loads(json.dumps(codec.encode(built.tables)))), built.hash)

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.outcomes.application.exposure import Closed, Dropped, Ignored, LifecycleDelivery, Started, decode_lifecycle
-from arkacademy.outcomes.domain.rows import EndKind
+from socratic_ai_tutor.outcomes.application.exposure import Closed, Dropped, Ignored, LifecycleDelivery, Started, decode_lifecycle
+from socratic_ai_tutor.outcomes.domain.rows import EndKind
 
 FIXTURES = sorted((Path(__file__).resolve().parents[2] / "fixtures" / "outcomes" / "lifecycle").glob("*.json"))
 

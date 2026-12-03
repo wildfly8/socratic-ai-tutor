@@ -10,25 +10,25 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.safety.contracts import Allow, GuardContext
-from arkacademy.tutoring.application import checkpoint as cp
-from arkacademy.tutoring.application.checkpoint import Draft, TurnState
-from arkacademy.tutoring.application.realization import Draft as ModelDraft
-from arkacademy.tutoring.application.realization import RealizationFailure
-from arkacademy.tutoring.application.runner import FENCED, WAITING, Submission
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.safety.contracts import Allow, GuardContext
+from socratic_ai_tutor.tutoring.application import checkpoint as cp
+from socratic_ai_tutor.tutoring.application.checkpoint import Draft, TurnState
+from socratic_ai_tutor.tutoring.application.realization import Draft as ModelDraft
+from socratic_ai_tutor.tutoring.application.realization import RealizationFailure
+from socratic_ai_tutor.tutoring.application.runner import FENCED, WAITING, Submission
+from socratic_ai_tutor.tutoring.domain import (
     Classification as C,
 )
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.domain import (
     MoveCommitted,
     ResponseRecorded,
     SessionResumed,
     Status,
     rehydrate,
 )
-from arkacademy.tutoring.testing.doubles import CrashInjector, WorkerCrash
-from arkacademy.tutoring.testing.world import SESSION, TutoringWorld
-from arkacademy.voice.domain.speech import SpeakMessage, UnverifiedSpeech, VerifiedSpeech
+from socratic_ai_tutor.tutoring.testing.doubles import CrashInjector, WorkerCrash
+from socratic_ai_tutor.tutoring.testing.world import SESSION, TutoringWorld
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage, UnverifiedSpeech, VerifiedSpeech
 from tests.fixtures.tutoring.crashing import CrashingLesson
 from tests.fixtures.tutoring.gateway import RecordingSynthesizer, to_speak_message
 from tests.fixtures.tutoring.world import SCOPE, events, lesson, moves, names, responses, say
@@ -115,7 +115,7 @@ def test_a_transcript_delivered_again_after_every_death_is_recorded_once() -> No
 
 @pytest.mark.invariant("TUT-P2", "integration")
 def test_the_resume_context_after_a_restart_or_a_reconnection_is_the_stores_projection_at_every_crash_point() -> None:
-    from arkacademy.tutoring.application.runner import NullObserver
+    from socratic_ai_tutor.tutoring.application.runner import NullObserver
 
     class Watching(NullObserver):
         def __init__(self) -> None:
@@ -247,7 +247,7 @@ def test_a_draft_the_guard_blocked_is_not_spoken_by_a_worker_that_restarts_with_
 
 @pytest.mark.invariant("TUT-P1", "integration")
 def test_a_policy_revoked_after_the_commit_is_not_spoken() -> None:
-    from arkacademy.tutoring.application.ports import RevokedPolicies
+    from socratic_ai_tutor.tutoring.application.ports import RevokedPolicies
 
     class Revoked(RevokedPolicies):
         def revoked(self) -> frozenset[str]:

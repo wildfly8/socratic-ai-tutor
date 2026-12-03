@@ -6,8 +6,8 @@ from dataclasses import replace
 
 from hypothesis import strategies as st
 
-from arkacademy.vision.domain.observation import Observation, ObservationKind, Provenance
-from arkacademy.vision.domain.session import BufferedFrame, GateView, VisionSession
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
+from socratic_ai_tutor.vision.domain.session import BufferedFrame, GateView, VisionSession
 
 WORDS = frozenset({"ball", "apple", "brave"})
 FRAME_IDS = st.integers(0, 12).map(lambda n: f"f{n}")
@@ -66,7 +66,7 @@ def buffers(draw, now: float, *, fresh_only: bool) -> tuple[BufferedFrame, ...]:
     count = draw(st.integers(0, 4 if fresh_only else 6))
     ids = draw(st.lists(FRAME_IDS, min_size=count, max_size=count, unique=True))
     ages = [draw(st.floats(0, 2.0) if fresh_only else st.floats(0, 6.0)) for _ in ids]
-    return tuple(BufferedFrame(i, max(0.0, now - a)) for i, a in zip(ids, ages))
+    return tuple(BufferedFrame(i, max(0.0, now - a)) for i, a in zip(ids, ages, strict=True))
 
 
 @st.composite

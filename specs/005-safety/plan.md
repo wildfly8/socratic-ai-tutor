@@ -18,20 +18,17 @@ Domain decisions SAF-D1 to SAF-D8, SAF-D11 to SAF-D13 and SAF-D14 to SAF-D18 are
 ## How the code realises the spec
 
 ```text
-src/arkacademy/safety/
+src/socratic_ai_tutor/safety/
 ├── domain/        # built: text, categories, numbers, rule; rules_en, rules_ko, rules_pii, rules_output, scripts (the data, SAF-D19);
 │                  #   policy (GuardPolicy, its version), redaction, floor, check, output_checks, classifiers (answers and parsers),
-│                  #   verdict (decide_input, decide_output, VerdictStore, pre-approval), incident, incident_log, notice, review_queue;
-│                  #   (SAF-2026-12-02) room, group_scripts; check and output_checks gain the room-addressing check
+│                  #   verdict (decide_input, decide_output, VerdictStore, pre-approval), incident, incident_log, notice, review_queue
 ├── application/   # built: ports, guards (SafetyGuard, OutputEvaluator), preapproval (PreapprovalService, SafeResponseCatalogue,
 │                  #   VerdictPurger), incidents (IncidentService, IncidentConsumer, ReviewService, AcknowledgementConsumer),
-│                  #   notifier (EscalationCommit, Notifier); (SAF-2026-12-02) room_guard (RoomSafetyGuard), teacher_alerts
-│                  #   (ClassEscalationCommit, ClassEscalationConsumer, TeacherAlertNotifier)
+│                  #   notifier (EscalationCommit, Notifier)
 ├── adapters/      # built: memory (the repositories, in memory), claude and prompts (the three classifiers over a ModelGateway port),
-│                  #   FakeTeacherConsole, StaticRoster; migrations/0001_safety.sql (run against PostgreSQL 16 by the suite; it creates no role, the platform's
+│                  #   migrations/0001_safety.sql (run against PostgreSQL 16 by the suite; it creates no role, the platform's
 │                  #   migrator does: SAF-2026-11-29); not built: pg_safety.py, notify_kr.py, email.py
-└── contracts/     # built: guard, preapproval, redaction, escalation, permit (contracts/guard-port.md); (SAF-2026-12-02) room, room_guard,
-                   #   class_escalation, teacher_alert, template (contracts/group-scripts.md)
+└── contracts/     # built: guard, preapproval, redaction, escalation, permit (contracts/guard-port.md)
 content/safety/    # not created (SAF-D19); the red-team corpus index waits for the corpus
 ```
 
@@ -52,16 +49,7 @@ grids, parser fuzzing, protocol model of escalation), mutmut (≥ 90 % on `safet
 | SAF-I1 | `verdict.py`, `preapproval.py` | stores with random verdicts and approvals | `mu-1`…`mu-3` | threads; PostgreSQL: grants and trigger refuse updates, the shape of every row | — |
 | SAF-I2 | `decide_output` | grids of check results, safety and grounding classifier results and errors | `mu-1`…`mu-4` | scripted gateway with faults | — |
 | SAF-I3 | `incident.py` | incidents in every status | `mu-1`…`mu-3` | change-log round trip; PostgreSQL: through `jsonb`, two connections racing on one version | — |
-| SAF-P1 (and, proposed, SAF-2026-12-02: the class extension, `mu-5`…`mu-7`; SAF-I3 `mu-4`, `mu-5`) | co-transaction, consumers | unsafe events, blocks, outbox, incidents, notices | `mu-1`…`mu-4` | start racing an escalation; flaky provider; PostgreSQL: the co-transaction against `004`'s real gate (SAF-2026-11-29; a stand-in before), many consumers, a compare-and-set | — |
-
-## Work of SAF-2026-12-02 (built 2026-12-02 with fakes)
-
-Tasks T060 to T066 done, T067 open; decisions SAF-D23 to SAF-D29 in spec.md. Where it landed: `safety/domain/room.py` (`Known`, `Unattributed`, `effective`), `domain/group_scripts.py` (the five scripts as data), `domain/output_checks.py` and `domain/check.py` (the
-`room-addressing` check, `RoomRules`), `domain/incident.py` (scope `class`: `OpenClass`, `MarkTeacherAlerted`, `MarkTeacherAlertFailed`), `domain/notice.py` (the console's retry schedule); `application/room_guard.py`, `application/teacher_alerts.py` (the commit, the consumer, the
-notifier of the teacher alert), `application/preapproval.py` (`publish_group`, `group_safe_response`); `contracts/room.py`, `room_guard.py`, `class_escalation.py`, `teacher_alert.py`, `template.py`; `adapters/memory.py` (`FakeTeacherConsole`, `StaticRoster`). Not built: the
-migration for the class-level incident and the `teacher_console` channel value (`0002_safety_class.sql`) and its PostgreSQL tests, which need `004`'s class gate, `011`'s class store and `009`'s class scope (T067). Constitution check: I (no transcript in the teacher alert, no text of an
-unattributed speaker kept, the classifier only under every possible speaker's consent), II, III (SAF-P1 and SAF-I3 extended with proofs and evidence), IV (the facilitator proposes words; the scripts are fixed and pre-approved; a template is judged as one), VII (no class opens before
-`007`'s benchmark and `008`'s experiment), X (the scripts are drafts and say so).
+| SAF-P1 | co-transaction, consumers | unsafe events, blocks, outbox, incidents, notices | `mu-1`…`mu-4` | start racing an escalation; flaky provider; PostgreSQL: the co-transaction against `004`'s real gate (SAF-2026-11-29; a stand-in before), many consumers, a compare-and-set | — |
 
 ## Constitution check
 
@@ -76,12 +64,7 @@ unattributed speaker kept, the classifier only under every possible speaker's co
 
 ## As built and measurements (newest first)
 
-**2026-12-02 · Safety for Lumi in live classes (SAF-2026-12-02 b; T060 to T066).** Built with fakes: the room guard (the floor on every utterance of a room, the classifier only under `AllPermits`, `AttributedEscalation` and `UnattributedEscalation`, the class's threshold applied
-again, `room-addressing`), the class escalation commit and consumer, the class-level incident, the teacher alert notifier with its fake console, the five group scripts as data in the policy version with the catalogue's `group_safe_response`, and the template context (SAF-D29,
-found by the build: a facilitation template with a slot could not pass `speakable`). Tests now: unit 1,198 · property 48 · integration 66 (20 of them PostgreSQL, 7 static tests of the migration's text) · contract 34 = 1,346 (+148); tests marked as evidence: SAF-I1 34, SAF-I2 64,
-SAF-I3 30, SAF-P1 61. Curated mutants: SAF-P1 7 and SAF-I3 5, all killed (`mu-5` to `mu-7` and `mu-4`, `mu-5` are the new ones; `SAF-I3/mu-2` and `SAF-P1/mu-2` were re-made for the lines the build changed). **Mutation (`tools/run_mutmut.py safety`)**: application 99.2 % (1168 of 1178),
-domain 99.7 % (2478 of 2486) (thresholds 80 and 90; before 100 and 100). Defects found by the build: SAF-D29; the threshold needed a second application on the way to a flag; a review check that stood on `status` alone (a class-level incident's `Open` status and a missing teacher outcome were the same
-refusal) became two checks at two places, which is what lets `mu-4` and `mu-5` each remove one. Not built: T067 (the PostgreSQL rows and the co-transaction over `011`'s class store and `004`'s class gate), the real console route, the real classifier calls for a room, any script's wording.
+**2026-12-03 · The group program removed (SAF-2026-12-03).** The room guard, the class escalations, the class-level incident, the teacher alert channel, the group scripts and the template context of 2026-12-02 are deleted with their tests, fixtures and curated mutants (spec.md History); SAF-P1 and SAF-I3 have their statements of 2026-11-28, with their five curated mutants (SAF-P1 `mu-1` to `mu-4`, SAF-I3 `mu-1` to `mu-3`); the policy version no longer hashes group scripts. Verified by reading the suite's own results: unit, property, contract and integration tests of the context pass (the PostgreSQL tests skip without a database); this is not a mutation run (`tools/run_mutmut.py safety` was not repeated).
 
 **2026-11-29 · `004`'s real gate and the roles (SAF-2026-11-29; INTEGRATION 1, T040b and T040c).** `EscalationCommit` takes
 `family.contracts`' own types: `SafetyBlocks` is the signature of `ChildGate.set_safety_block` (`tx: Tx, child_id, cause_event_id`
@@ -132,7 +115,7 @@ two `typing.cast` calls, which no test can tell from their absence (the casts we
 delivered notice, which a clock that does not tick could not tell from the time of its repair (a ticking clock now does). The
 thresholds are 90 % and 80 %.
 
-**2026-11-28 · the build (SAF-2026-11-28).** `src/arkacademy/safety`: domain 21 modules, 2,411 lines; application 6, 855; adapters
+**2026-11-28 · the build (SAF-2026-11-28).** `src/socratic_ai_tutor/safety`: domain 21 modules, 2,411 lines; application 6, 855; adapters
 4 (the in-memory repositories, the three Claude classifiers over a `ModelGateway` port, the prompts) and a 129-line migration;
 contracts 6, 392. Tests: unit 20 files, 4,501 lines; property 8, 1,570; integration 10, 1,756; contract 2, 225; synthetic
 fixtures and a fault catalogue in `tests/fixtures/safety`. The first mutmut run (before the second pass) scored domain 91.8 %

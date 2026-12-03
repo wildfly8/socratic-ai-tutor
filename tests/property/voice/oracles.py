@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from arkacademy.voice.domain.connection import (
+from socratic_ai_tutor.voice.domain.connection import (
     Mode,
     SendTranscript,
     StartSynthesis,
     StopSynthesis,
     VoiceConnection,
 )
-from arkacademy.voice.domain.speech import VerifiedSpeech
+from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
 
 # --- VOX-I1 ----------------------------------------------------------------------------------------------------------
 

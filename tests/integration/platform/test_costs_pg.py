@@ -13,17 +13,17 @@ from typing import Any
 import asyncpg
 import pytest
 
-from arkacademy.platform.adapters import costs_admin as cli
-from arkacademy.platform.adapters.memory_costs import MemoryEntryStore, MemoryUsageStore
-from arkacademy.platform.adapters.pg_costs import PgCostEntries, PgUsageStore
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.costs import CostExporter, UsageRecorder, enter
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.model_gateway import UsageLedger
-from arkacademy.platform.domain.costs import CostLine, Totals, UsageDelta
-from arkacademy.platform.domain.model import ModelReply, Usage
-from arkacademy.platform.domain.routes import Price
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters import costs_admin as cli
+from socratic_ai_tutor.platform.adapters.memory_costs import MemoryEntryStore, MemoryUsageStore
+from socratic_ai_tutor.platform.adapters.pg_costs import PgCostEntries, PgUsageStore
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.costs import CostExporter, UsageRecorder, enter
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.model_gateway import UsageLedger
+from socratic_ai_tutor.platform.domain.costs import CostLine, Totals, UsageDelta
+from socratic_ai_tutor.platform.domain.model import ModelReply, Usage
+from socratic_ai_tutor.platform.domain.routes import Price
+from socratic_ai_tutor.shared.clock import ManualClock
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
 
@@ -47,7 +47,7 @@ async def migrated(pg_database: Any) -> Any:
 def as_app(pg_database: Any):
     async def connect() -> Any:
         connection = await pg_database.connect()
-        await connection.execute("SET ROLE arkacademy_app")
+        await connection.execute("SET ROLE socratic_ai_tutor_app")
         return connection
 
     return connect
@@ -150,7 +150,7 @@ def test_the_usage_table_refuses_what_is_not_a_count_of_an_hour_of_a_named_route
 
 
 def entry(**changes: object) -> CostLine:
-    fields: dict[str, object] = {"local_day": date(2027, 1, 18), "route": "voice.speech", "processor": "Microsoft Azure AI Speech",
+    fields: dict[str, object] = {"local_day": date(2027, 1, 18), "route": "voice.speech", "processor": "Speech Platform",
                                  "category": "speech", "amount_micro_usd": 5_250_000}
     return CostLine(**{**fields, **changes})  # type: ignore[arg-type]
 
@@ -265,15 +265,15 @@ def test_the_operators_command_enters_a_figure_in_dollars_and_lists_the_lines_of
     run(prepare())
     environ = {cli.ENV: pg_database.dsn}
     clock = ManualClock()
-    entering = ["enter", "--day", "2027-01-18", "--route", "voice.speech", "--processor", "Microsoft Azure AI Speech", "--category", "speech", "--usd", "5.25"]
+    entering = ["enter", "--day", "2027-01-18", "--route", "voice.speech", "--processor", "Speech Platform", "--category", "speech", "--usd", "5.25"]
     assert cli.main(entering, environ, clock) == 0
     out = capsys.readouterr().out
-    assert out == "entered 2027-01-18 voice.speech Microsoft Azure AI Speech speech $5.250000\n" and pg_database.dsn not in out
+    assert out == "entered 2027-01-18 voice.speech Speech Platform speech $5.250000\n" and pg_database.dsn not in out
     assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], environ, clock) == 0
     shown = capsys.readouterr().out
     assert shown == (
         "2027-01-18 tutoring.realize Anthropic model $1.234567\n"
-        "2027-01-18 voice.speech Microsoft Azure AI Speech speech $5.250000\n"
+        "2027-01-18 voice.speech Speech Platform speech $5.250000\n"
         "total model $1.234567, speech $5.250000\n"
         "no line yet for: infrastructure\n"
         "1 call(s) of a model with no price are in no line\n"
@@ -319,7 +319,7 @@ def test_the_command_refuses_a_request_that_is_not_one_with_a_message_and_no_cha
 
 def test_the_command_says_when_it_cannot_run(pg_database, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], {}) == 2
-    assert capsys.readouterr().out == "ARKACADEMY_DATABASE_URL is not set\n"
+    assert capsys.readouterr().out == "SOCRATIC_AI_TUTOR_DATABASE_URL is not set\n"
     missing = pg_database.dsn.replace(pg_database.name, "no_such_database")
     assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], {cli.ENV: missing}) == 2
     refused = capsys.readouterr().out

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import Classification, Grade, MoveType, OutcomeKind, RecordResponse, StepKind
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import Classification, Grade, MoveType, OutcomeKind, RecordResponse, StepKind
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, CALM, KIND, Lesson, two_words_plan
 
@@ -128,7 +128,7 @@ def test_the_response_kept_for_the_recovery_context_carries_its_grade() -> None:
 
 def test_a_check_before_the_elicit_of_its_word_is_refused_at_the_start() -> None:
     """WF2 at start (the enforcement the proof names): else a check of a new word could be answered before the word is introduced."""
-    from arkacademy.tutoring.domain import decide
+    from socratic_ai_tutor.tutoring.domain import decide
     from tests.property.tutoring.factories import check, elicit, plan_of, start_command
     bad = plan_of([check(BRAVE), elicit(BRAVE)], [BRAVE])
     assert decide(None, start_command(bad)) == Rejection("ill_formed_plan", "1 problem(s): WF2 step 0")

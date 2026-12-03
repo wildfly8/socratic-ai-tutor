@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
-from arkacademy.curriculum.domain.content import (
+from socratic_ai_tutor.curriculum.domain.content import (
     AgeBand,
     Asset,
     AssetKind,
@@ -23,8 +23,8 @@ from arkacademy.curriculum.domain.content import (
     Usage,
     hint_move,
 )
-from arkacademy.curriculum.domain.item import AssessmentSpec, ItemRef, ItemVersion, Pronunciation
-from arkacademy.curriculum.domain.plan import (
+from socratic_ai_tutor.curriculum.domain.item import AssessmentSpec, ItemRef, ItemVersion, Pronunciation
+from socratic_ai_tutor.curriculum.domain.plan import (
     Approval,
     L1Lines,
     PlanContent,
@@ -33,15 +33,14 @@ from arkacademy.curriculum.domain.plan import (
     Status,
     Step,
 )
-from arkacademy.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.lexicon import LeakSpec
 
 NOW = datetime(2027, 1, 18, 9, 0, tzinfo=timezone.utc)
 AGE = AgeBand(5, 5)
-LEVEL = "ark-pilot-1"
-ARK = Source("ark", "ark-proprietary", external_id="ark-synthetic")
-OWN = Source("in-house", "in-house")
-MIT = Source("mit-day-of-ai", "CC-BY-NC-SA-4.0")
-MIT_AGREED = Source("mit-day-of-ai", "CC-BY-NC-SA-4.0", agreement_ref="agreement-synthetic-1")
+LEVEL = "pilot-1"
+OWN = Source("in-house", "in-house", external_id="synthetic")
+UNLICENSED = Source("in-house", "synthetic-unlicensed")  # a licence that is not in the table admits nothing (S4)
+OTHER_OWN = Source("in-house", "in-house", external_id="synthetic-2")
 EDUCATOR, BILINGUAL = "educator-1", "educator-2"
 
 
@@ -140,7 +139,7 @@ def build_item(registry: Registry, word: Word, *, version: int = 1, word_set: st
 
 
 def build_content(
-    words: tuple[str, ...] = ("brave", "kind"), *, l1: bool = True, source: Source = ARK, word_sets: dict[str, str] | None = None,
+    words: tuple[str, ...] = ("brave", "kind"), *, l1: bool = True, source: Source = OWN, word_sets: dict[str, str] | None = None,
     attach_assessment: bool = False, params: PlanParams | None = None,
 ) -> PlanContent:
     """A plan that passes every check: per new word a concealing story, an `Elicit` and an `AskOpen`, then a `Check` per
@@ -248,7 +247,7 @@ def _three_sentences(content: PlanContent) -> PlanContent:
 
 
 def _unlicensed(content: PlanContent) -> PlanContent:
-    return _with_asset(content, f"{_first_word(content).lexeme}-explanation", source=MIT)
+    return _with_asset(content, f"{_first_word(content).lexeme}-explanation", source=UNLICENSED)
 
 
 def _unknown_asset(content: PlanContent) -> PlanContent:

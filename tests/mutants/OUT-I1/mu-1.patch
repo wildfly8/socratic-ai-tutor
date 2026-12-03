@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/protocol.py
-+++ b/src/arkacademy/outcomes/domain/protocol.py
+--- a/src/socratic_ai_tutor/outcomes/domain/protocol.py
++++ b/src/socratic_ai_tutor/outcomes/domain/protocol.py
 @@ -286,7 +286,7 @@
      if state is None:
          return Rejection("no_such_protocol", "the protocol is not drafted")

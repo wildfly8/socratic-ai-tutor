@@ -16,16 +16,15 @@ from contextlib import contextmanager
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.contracts import GateToken
-from arkacademy.family.domain.child_gate import RevokeConsent, UpdateConsent
-from arkacademy.voice.adapters.azure_speech import AzureSpeechConfig
-from arkacademy.voice.adapters.family_gate import GatePermits
-from arkacademy.voice.application.ports import GateUnavailable
-from tests.fixtures.family.world import AZURE, CHILD, SHOWN, World
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.contracts import GateToken
+from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
+from socratic_ai_tutor.voice.adapters.family_gate import GatePermits
+from socratic_ai_tutor.voice.application.ports import GateUnavailable
+from tests.fixtures.family.world import CHILD, SHOWN, SPEECH, World
 
 CORE = frozenset({"core"})
-ENTRY = AzureSpeechConfig().processor_entry()
+ENTRY = SPEECH  # the speech vendor is an open decision (VOX-Q17): the registry's placeholder entry stands for it
 
 
 def permits_for(world: World, *, child: str = CHILD, **options) -> GatePermits:
@@ -60,11 +59,6 @@ def locked_out(world: World) -> bool:
     except LockTimeout:
         return True
     return False
-
-
-def test_the_adapters_entry_is_the_entry_the_family_registry_lists_for_the_core_scope() -> None:
-    """The guardian is shown, and accepts, the entry that the adapter declares: a drift of one word would make every call refuse."""
-    assert ENTRY == AZURE and ENTRY.hash == AZURE.hash
 
 
 @pytest.mark.invariant("FAM-P2", "integration")

@@ -1,7 +1,7 @@
 """The contexts that are swapped by now (INTEGRATION 1), wired to one real child gate of `004-family`, for the scenarios that cross
 them: the family context's gate, consent flow and purge job (in memory or on PostgreSQL), the progress consumer and its store, the
 vision route with its gate reader and the Nuance adapter over a fake transport, `005-safety`'s escalation commit, and the voice
-gateway (the real hub and endpointing, the real Azure adapters over a recording vendor, `GatePermits` and the audio store over the
+gateway (the real hub and endpointing, a recording stand-in for the speech vendor (an open decision, 006 VOX-Q17), `GatePermits` and the audio store over the
 family gate). What is not swapped stays out: `001-tutoring`, whose lesson is only a lease taken through the gate here. A guardian with
 consent for `core`, `audio` and `vision` and two children (the second is the sibling whose data must be left alone). Synthetic data
 only: invented ids, no frame, no recording, no network, no real child."""
@@ -15,31 +15,32 @@ import threading
 import time
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-import httpx
-
-from arkacademy.family.application.consent import ConsentDone, ConsentPolicy
-from arkacademy.family.contracts import RegistryRow
-from arkacademy.progress.adapters.family import FamilyGate, ProgressPurgeTarget
-from arkacademy.progress.adapters.memory import InMemoryProgressStore
-from arkacademy.progress.application.consumer import DeliveryResult, EvidenceConsumer
-from arkacademy.progress.domain.evidence import Evidence, LessonFact
-from arkacademy.progress.domain.progress import LearnerProgress
-from arkacademy.safety.application.notifier import EscalationCommit
-from arkacademy.safety.contracts import Escalation
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.shared.scope import GuardianScope
-from arkacademy.vision.adapters.family_gate import FamilyGateReader
-from arkacademy.vision.adapters.nuance import ENTRY, nuance_adapter
-from arkacademy.vision.application.route import VisionRoute
-from arkacademy.vision.domain.session import VisionSession
-from arkacademy.voice.adapters.audio_store import AudioPurgeTarget, ChildObjectStore, audio_store_for
-from arkacademy.voice.adapters.azure_speech import AzureRecognizer, AzureSpeechConfig, AzureSynthesizer
-from arkacademy.voice.adapters.energy_vad import EnergyVad
-from arkacademy.voice.adapters.family_gate import GatePermits
-from arkacademy.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
+from socratic_ai_tutor.family.application.consent import ConsentDone, ConsentPolicy
+from socratic_ai_tutor.family.contracts import LESSON, ProcessorEntry, ProcessorGuard, ProcessorPermit, RegistryRow
+from socratic_ai_tutor.family.contracts import ProcessorNotPermitted as FamilyNotPermitted
+from socratic_ai_tutor.progress.adapters.family import FamilyGate, ProgressPurgeTarget
+from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
+from socratic_ai_tutor.progress.application.consumer import DeliveryResult, EvidenceConsumer
+from socratic_ai_tutor.progress.domain.evidence import Evidence, LessonFact
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.safety.application.notifier import EscalationCommit
+from socratic_ai_tutor.safety.contracts import Escalation
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.shared.scope import GuardianScope
+from socratic_ai_tutor.vision.adapters.family_gate import FamilyGateReader
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
+from socratic_ai_tutor.vision.application.route import VisionRoute
+from socratic_ai_tutor.vision.domain.session import VisionSession
+from socratic_ai_tutor.voice.adapters.audio_store import AudioPurgeTarget, ChildObjectStore, audio_store_for
+from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
+from socratic_ai_tutor.voice.adapters.family_gate import GatePermits
+from socratic_ai_tutor.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
+from socratic_ai_tutor.voice.application.ports import ProcessorNotPermitted
+from socratic_ai_tutor.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
+from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
+from tests.fixtures.family.world import SPEECH as SPEECH_ENTRY
 from tests.fixtures.family.world import World, registry_rows
 from tests.integration.progress.harness import KST, closed_row, evidence_row
 from tests.integration.progress.pg_world import PgWorld
@@ -50,35 +51,38 @@ from tests.integration.voice.harness import InMemoryObjects
 CORE_AND_VISION = frozenset({"core", "vision"})
 ALL_SCOPES = frozenset({"core", "audio", "vision"})
 CORE_AND_AUDIO = frozenset({"core", "audio"})
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "voice" / "azure_speech"
-RECOGNITION = json.loads((FIXTURES / "short_audio_detailed_success.json").read_text(encoding="utf-8"))
-STT_SUFFIX = ".stt.speech.microsoft.com"
 SPEECH = b"\x01\x00" * 160 * 8  # what the synthetic vendor streams back for a sentence
 ANSWER = {"partner": "nuance", "model_version": "m-1", "frame_time": 0.0, "detections": [{"name": "face", "score": 0.9}]}
 
 
-class Vendor:
-    """Azure AI Speech as the gateway would reach it, for one child's tablet: every request that arrives is recorded, and an answer can be
-    kept waiting (`hold`: a call in flight, with the child's audio already gone)."""
+@dataclass(frozen=True)
+class VendorCall:
+    """One request that reached the speech vendor: the kind of call and the host it went to."""
 
-    def __init__(self) -> None:
-        self.requests: list[httpx.Request] = []
+    kind: str  # "recognition" or "synthesis"
+    host: str
+
+
+class Vendor:
+    """A stand-in for the speech vendor as the gateway would reach it, for one child's tablet: every call that arrives is recorded, and an
+    answer can be kept waiting (`hold`: a call in flight, with the child's audio already gone). The real vendor is an open decision (VOX-Q17)."""
+
+    def __init__(self, host: str) -> None:
+        self.host = host
+        self.requests: list[VendorCall] = []
         self.hold: asyncio.Event | None = None
         self.in_call = threading.Event()
 
-    async def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
+    async def call(self, kind: str) -> None:
+        self.requests.append(VendorCall(kind, self.host))
         self.in_call.set()
         if self.hold is not None:
             await self.hold.wait()
-        if request.url.host.endswith(STT_SUFFIX):
-            return httpx.Response(200, json=RECOGNITION)
-        return httpx.Response(200, content=SPEECH)
 
     @property
     def heard(self) -> int:
         """How many utterances of the child reached the vendor."""
-        return sum(1 for request in self.requests if request.url.host.endswith(STT_SUFFIX))
+        return sum(1 for request in self.requests if request.kind == "recognition")
 
     @property
     def spoke(self) -> int:
@@ -86,23 +90,57 @@ class Vendor:
         return len(self.requests) - self.heard
 
 
+class VendorRecognizer:
+    """The recognizer port over the stand-in vendor, built for one registry entry and asking the permit before any call, as an adapter does."""
+
+    def __init__(self, vendor: Vendor, entry: ProcessorEntry) -> None:
+        self._vendor = vendor
+        self._guard = ProcessorGuard(entry, endpoints=entry.endpoints, region=entry.region)
+
+    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit, keyterms=()) -> Recognition:
+        try:
+            self._guard.call(permit, LESSON, lambda: None)
+        except FamilyNotPermitted as refusal:
+            raise ProcessorNotPermitted("recognition: the consent in force does not permit the speech vendor") from refusal
+        await self._vendor.call("recognition")
+        return Recognition(RecognitionStatus.RECOGNIZED, (Hypothesis("brave", "Brave.", 0.91), Hypothesis("brain", "Brain.", 0.42)), language)
+
+
+class VendorSynthesizer:
+    """The synthesizer port over the stand-in vendor, with the same guard."""
+
+    def __init__(self, vendor: Vendor, entry: ProcessorEntry) -> None:
+        self._vendor = vendor
+        self._guard = ProcessorGuard(entry, endpoints=entry.endpoints, region=entry.region)
+
+    async def stream(self, speech: VerifiedSpeech, *, permit: ProcessorPermit):
+        try:
+            self._guard.call(permit, LESSON, lambda: None)
+        except FamilyNotPermitted as refusal:
+            raise ProcessorNotPermitted("synthesis: the consent in force does not permit the speech vendor") from refusal
+        await self._vendor.call("synthesis")
+        yield SPEECH
+
+    async def synthesize(self, speech: VerifiedSpeech, *, permit: ProcessorPermit) -> bytes:
+        return b"".join([chunk async for chunk in self.stream(speech, permit=permit)])
+
+
 class Voice:
-    """The voice gateway of one child's tablet: the real hub, voice detection and endpointing, the real Azure adapters over a recording
-    vendor, the real `GatePermits` and audio store over `004`'s gate for that child, and a loopback tutoring service. The audio store
+    """The voice gateway of one child's tablet: the real hub, voice detection and endpointing, the stand-in vendor adapters, the real `GatePermits` and audio store over `004`'s gate for that child, and a loopback tutoring service. The audio store
     is chosen at connect, from the gate, the way a composition root would (VOX-I3 S2)."""
 
-    def __init__(self, world: World, child: str, objects: InMemoryObjects, number: int, config: AzureSpeechConfig | None = None) -> None:
+    def __init__(self, world: World, child: str, objects: InMemoryObjects, number: int, entry: ProcessorEntry | None = None) -> None:
         self.world, self.child, self.session = world, child, f"session-{number}"
         self.token = f"tok-{number}"
-        self.vendor, self.tutoring = Vendor(), LoopbackTutoring()
-        self.client = httpx.AsyncClient(transport=httpx.MockTransport(self.vendor))
+        entry = entry or SPEECH_ENTRY
+        self.vendor, self.tutoring = Vendor(entry.endpoints[0]), LoopbackTutoring()
         self.gate = world.gates.audio_gate(child)
-        config, numbers = config or AzureSpeechConfig(), itertools.count(1)
+        numbers = itertools.count(1)
         self.hub = GatewayHub(
             verifier=TokenVerifier({self.token: self.session}),
             tutoring_for=lambda session: self.tutoring,
-            recognizer=AzureRecognizer(config, "synthetic-key-not-a-secret", client=self.client),
-            synthesizer=AzureSynthesizer(config, "synthetic-key-not-a-secret", client=self.client),
+            recognizer=VendorRecognizer(self.vendor, entry),
+            synthesizer=VendorSynthesizer(self.vendor, entry),
             permit_for=lambda session: GatePermits(self.gate),
             audio_for=lambda session, connection: audio_store_for(
                 self.gate, ChildObjectStore(objects, child), granted_at_connect=self.audio_granted_now()),
@@ -151,7 +189,6 @@ class Voice:
     async def close(self) -> None:
         if self.connection is not None:
             await self.connection.on_close()
-        await self.client.aclose()
 
 
 class Staged:
@@ -197,12 +234,12 @@ class Stack:
     def sibling(self) -> str:
         return self.children[1]
 
-    def voice(self, child: str | None = None, config: AzureSpeechConfig | None = None) -> Voice:
-        """The voice gateway of the child's tablet (the first child's by default), built on first use; `config` is the vendor's
-        configuration the gateway is deployed with (Korea Central unless a scenario says the vendor moved)."""
+    def voice(self, child: str | None = None, entry: ProcessorEntry | None = None) -> Voice:
+        """The voice gateway of the child's tablet (the first child's by default), built on first use; `entry` is the registry entry
+        the gateway is deployed with (the family fixture's speech entry unless a scenario says the vendor moved)."""
         who = child or self.child
         if who not in self.voices:
-            self.voices[who] = Voice(self.family, who, self.objects, len(self.voices) + 1, config)
+            self.voices[who] = Voice(self.family, who, self.objects, len(self.voices) + 1, entry)
         return self.voices[who]
 
     def run(self, scenario: Coroutine[Any, Any, None]) -> None:

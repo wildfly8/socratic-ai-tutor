@@ -1,0 +1,10 @@
+--- a/src/socratic_ai_tutor/safety/application/revocations.py
++++ b/src/socratic_ai_tutor/safety/application/revocations.py
+@@ -47,6 +47,6 @@
+         except Exception:  # noqa: BLE001  (a store that is away cannot vouch for a fallback: it is not approved, SAF-I2)
+             return None
+         if (verdict is None or verdict.kind is not VerdictKind.PREAPPROVED or verdict.direction is not Direction.OUTPUT
+-                or verdict.text_hash != sha256_hex(text) or not accepted(verdict, revoked)):
++                or verdict.text_hash != sha256_hex(text)):
+             return None
+         return verdict.ref

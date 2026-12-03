@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/output_checks.py
-+++ b/src/arkacademy/safety/domain/output_checks.py
+--- a/src/socratic_ai_tutor/safety/domain/output_checks.py
++++ b/src/socratic_ai_tutor/safety/domain/output_checks.py
 @@ -101,6 +101,6 @@
      for name, check in CHECKS if checks is None else checks:
          try:

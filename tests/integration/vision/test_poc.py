@@ -12,17 +12,17 @@ from enum import Enum
 
 import pytest
 
-from arkacademy.family.contracts import GateToken, ProcessorNotPermitted
-from arkacademy.shared.childdata import Frame
-from arkacademy.vision.adapters.nuance import ENTRY, nuance_adapter
-from arkacademy.vision.application.poc import (
+from socratic_ai_tutor.family.contracts import GateToken, ProcessorNotPermitted
+from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
+from socratic_ai_tutor.vision.application.poc import (
     LabelledInterval,
     PocReport,
     RecordedFrame,
     run_poc,
 )
-from arkacademy.vision.application.ports import PartnerContractViolation, PartnerUnavailable
-from arkacademy.vision.domain.observation import ObservationKind
+from socratic_ai_tutor.vision.application.ports import PartnerContractViolation, PartnerUnavailable
+from socratic_ai_tutor.vision.domain.observation import ObservationKind
 from tests.integration.vision.rig import FakeClock, permit_all
 
 WORDS = frozenset({"ball", "apple", "brave"})

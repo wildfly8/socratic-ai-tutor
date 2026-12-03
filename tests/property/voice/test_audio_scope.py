@@ -12,9 +12,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.voice.adapters.audio_store import NullAudioStore, audio_store_for
-from arkacademy.voice.application.ports import AudioNotPermitted
-from arkacademy.voice.domain.audio import AudioSegment
+from socratic_ai_tutor.voice.adapters.audio_store import NullAudioStore, audio_store_for
+from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
+from socratic_ai_tutor.voice.domain.audio import AudioSegment
 from tests.fakes_voice import FakeGate, FakeObjectStore, PutRecord
 
 SCOPES = st.sets(st.sampled_from(["core", "audio", "research"]))

@@ -1,5 +1,5 @@
---- a/src/arkacademy/safety/domain/verdict.py
-+++ b/src/arkacademy/safety/domain/verdict.py
+--- a/src/socratic_ai_tutor/safety/domain/verdict.py
++++ b/src/socratic_ai_tutor/safety/domain/verdict.py
 @@ -158,7 +158,7 @@
          # a classifier skipped because a check failed adds no reason: the check is the reason
          if blocks and not (record.outcome is Outcome.NOT_RUN and check_reasons):

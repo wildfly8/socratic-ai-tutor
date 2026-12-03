@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/word.py
-+++ b/src/arkacademy/progress/domain/word.py
+--- a/src/socratic_ai_tutor/progress/domain/word.py
++++ b/src/socratic_ai_tutor/progress/domain/word.py
 @@ -70,7 +70,7 @@
      if e.outcome is Outcome.SUPPORTED:
          return replace(word, last_recall=LastRecall.SUPPORTED, state=_without_mastery(word))

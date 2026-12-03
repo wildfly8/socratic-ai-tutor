@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from arkacademy.voice.adapters.energy_vad import EnergyVad
+from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
 
 
 def constant(level: int, samples: int = 160) -> bytes:

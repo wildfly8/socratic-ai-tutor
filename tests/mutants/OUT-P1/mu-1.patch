@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/application/held_out.py
-+++ b/src/arkacademy/outcomes/application/held_out.py
+--- a/src/socratic_ai_tutor/outcomes/application/held_out.py
++++ b/src/socratic_ai_tutor/outcomes/application/held_out.py
 @@ -32,7 +32,7 @@
          """The held-out set as seen in the caller's transaction, with the child's lock taken shared (the caller commits or rolls back)."""
          await tx.lock_child(learner_id, exclusive=False)

@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from arkacademy.evaluation.domain.session_log import LogView, SessionEvent, Violation
-from arkacademy.shared.lexicon import LeakSpec, leaks
+from socratic_ai_tutor.evaluation.domain.session_log import LogView, SessionEvent, Violation
+from socratic_ai_tutor.shared.lexicon import LeakSpec, leaks
 
 TEACHING = frozenset({"Narrate", "AskOpen", "Acknowledge", "Ask", "Hint", "Redirect", "Confirm", "Reveal", "Recap", "ReEngage"})
 CLOSING = frozenset({"WrapUp", "SafeResponse"})

@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.safety.adapters.claude import ClaudeGroundingClassifier, ClaudeInputClassifier, ClaudeSafetyClassifier
-from arkacademy.safety.adapters.memory import InMemoryVerdicts
-from arkacademy.safety.application.guards import SafetyGuard
-from arkacademy.safety.application.ports import GatewayReply
-from arkacademy.safety.contracts import Allow, AllowRedacted, Block, Escalate, Redirect
-from arkacademy.safety.domain.classifiers import FailureKind
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.shared.childdata import Transcript
+from socratic_ai_tutor.safety.adapters.claude import ClaudeGroundingClassifier, ClaudeInputClassifier, ClaudeSafetyClassifier
+from socratic_ai_tutor.safety.adapters.memory import InMemoryVerdicts
+from socratic_ai_tutor.safety.application.guards import SafetyGuard
+from socratic_ai_tutor.safety.application.ports import GatewayReply
+from socratic_ai_tutor.safety.contracts import Allow, AllowRedacted, Block, Escalate, Redirect
+from socratic_ai_tutor.safety.domain.classifiers import FailureKind
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.shared.childdata import Transcript
 from tests.integration.safety.harness import DenyAll, ScriptedGateway, context, gateway_failure, new_clock, new_ids
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "safety"

@@ -6,19 +6,19 @@ from datetime import UTC, datetime
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
-from arkacademy.safety.application.guards import OutputEvaluator, SafetyGuard
-from arkacademy.safety.application.ports import StoreError, Timeouts
-from arkacademy.safety.application.preapproval import ContentOnlyPermit, PreapprovalService, SafeResponseCatalogue, VerdictPurger
-from arkacademy.safety.contracts import ApprovalRef, ApprovedAsset, GuardContext, PreapprovalRefusal, PreapprovalRefused
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.check import CheckContext
-from arkacademy.safety.domain.classifiers import FailureKind
-from arkacademy.safety.domain.output_checks import run_checks
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, VerdictRef
+from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
+from socratic_ai_tutor.safety.application.ports import StoreError, Timeouts
+from socratic_ai_tutor.safety.application.preapproval import ContentOnlyPermit, PreapprovalService, SafeResponseCatalogue, VerdictPurger
+from socratic_ai_tutor.safety.contracts import ApprovalRef, ApprovedAsset, GuardContext, PreapprovalRefusal, PreapprovalRefused
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.check import CheckContext
+from socratic_ai_tutor.safety.domain.classifiers import FailureKind
+from socratic_ai_tutor.safety.domain.output_checks import run_checks
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, VerdictRef
 from tests.integration.safety.harness import (
     ScriptedClassifier,
     context,
@@ -162,7 +162,7 @@ def test_a_text_too_long_to_quote_is_judged_by_the_checks_not_refused_by_a_crash
 
 
 def test_the_permit_for_content_always_permits() -> None:
-    assert ContentOnlyPermit().permits(None)  # type: ignore[arg-type]
+    assert ContentOnlyPermit().permits(None, "lesson")  # type: ignore[arg-type]
 
 
 # --- the safe-response scripts (FR-SAF-8) ------------------------------------------------------------------------------
@@ -238,7 +238,7 @@ def test_the_input_verdicts_of_a_deleted_child_are_purged_by_reference() -> None
     guard = SafetyGuard(
         policy=POLICY, input_classifier=ScriptedClassifier(), safety_classifier=rig.safety,
         grounding_classifier=rig.grounding, verdicts=rig.verdicts, ids=new_ids("g"), clock=new_clock())
-    from arkacademy.shared.childdata import Transcript
+    from socratic_ai_tutor.shared.childdata import Transcript
 
     mine = guard.check_input(Transcript("brave"), context()).ref
     theirs = guard.check_input(Transcript("my dad hit me"), context()).ref

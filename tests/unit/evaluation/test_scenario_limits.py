@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.evaluation.domain.scenario import Adverse, HardPredicate, Interruption, PlanRef, Scenario, Silence, parse_scenario
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.scenario import Adverse, HardPredicate, Interruption, PlanRef, Scenario, Silence, parse_scenario
 from tests.unit.evaluation.test_scenario import errors, variant
 
 SAY = {"say": "x", "t0_class": "Incorrect"}

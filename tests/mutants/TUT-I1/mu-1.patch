@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -197,7 +197,7 @@
      q = s.q
      if cmd.move is MoveType.SAFE_RESPONSE:

@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/domain/session.py
-+++ b/src/arkacademy/vision/domain/session.py
+--- a/src/socratic_ai_tutor/vision/domain/session.py
++++ b/src/socratic_ai_tutor/vision/domain/session.py
 @@ -99,7 +99,7 @@
      def batch(self, view: GateView, now: float) -> Step:
          """At most once a second: read a fresh gate view and decide whether the camera may be on."""

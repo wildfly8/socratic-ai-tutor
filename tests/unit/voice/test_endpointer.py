@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.voice.domain.endpointer import Endpointer, EndpointerConfig, SpeechEnded, SpeechStarted
+from socratic_ai_tutor.voice.domain.endpointer import Endpointer, EndpointerConfig, SpeechEnded, SpeechStarted
 
 CONFIG = EndpointerConfig()  # start 120, barge-in start 300, end silence 1200, longest utterance 60 s
 

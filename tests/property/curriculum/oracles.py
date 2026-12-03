@@ -82,7 +82,7 @@ def i1_p(course) -> bool:
 
 def model_step(plans: list[tuple[str, tuple[str, ...]]], edges: set[tuple[str, str]], command):
     """What the spec says a command does, on a plain model: ('refused', code) or ('ok', plans, edges)."""
-    from arkacademy.curriculum.domain.course import AddPlan, AddPrerequisite, MovePlan
+    from socratic_ai_tutor.curriculum.domain.course import AddPlan, AddPrerequisite, MovePlan
 
     ids = [plan_id for plan_id, _ in plans]
     introduced = {word for _, words in plans for word in words}
@@ -129,7 +129,7 @@ def model_step(plans: list[tuple[str, tuple[str, ...]]], edges: set[tuple[str, s
 def approved_oracle(content, approvals, preapprovals) -> bool:
     """`Approved(content)` from the spec's words: every asset's current hash has an educator approval, every text a verdict
     for its text hash, every Korean text and every item's Korean data an approval by a bilingual educator."""
-    from arkacademy.curriculum.domain.content import AssetKind, Language
+    from socratic_ai_tutor.curriculum.domain.content import AssetKind, Language
 
     for asset in content.assets:
         signed = [a for a in approvals if a.content_hash == asset.content_hash]
@@ -147,12 +147,8 @@ def approved_oracle(content, approvals, preapprovals) -> bool:
 
 
 def licensed_oracle(content) -> bool:
-    """`Licensed(content, commercial)`: the owned licences, and CC BY-NC-SA 4.0 with a recorded agreement."""
-    return all(
-        asset.source.licence in ("ark-proprietary", "in-house")
-        or (asset.source.licence == "CC-BY-NC-SA-4.0" and asset.source.agreement_ref is not None)
-        for asset in content.assets
-    )
+    """`Licensed(content, commercial)`: the owned licence; any other admits nothing."""
+    return all(asset.source.licence == "in-house" for asset in content.assets)
 
 
 def expected_publish_code(content, approvals, preapprovals, defects_of) -> str | None:
@@ -175,14 +171,14 @@ def publishable_oracle(state, defects_of) -> bool:
 
 def i2_p(state, defects_of) -> bool:
     """P: published or retired means complete, leak-free, readable, licensed and approved for the exact content."""
-    from arkacademy.curriculum.domain.plan import Status
+    from socratic_ai_tutor.curriculum.domain.plan import Status
 
     return state.status not in (Status.PUBLISHED, Status.RETIRED) or publishable_oracle(state, defects_of)
 
 
 def i2_s2(state) -> bool:
     """S2: a version in review, published or retired holds the content that was submitted."""
-    from arkacademy.curriculum.domain.plan import Status
+    from socratic_ai_tutor.curriculum.domain.plan import Status
 
     return state.status is Status.DRAFT or state.content.hash == state.submitted_hash
 
@@ -193,6 +189,6 @@ def j2(state, defects_of) -> bool:
 
 def i3_p(state) -> bool:
     """P of CUR-I3: a published or retired version's content hash is the one it was published with."""
-    from arkacademy.curriculum.domain.plan import Status
+    from socratic_ai_tutor.curriculum.domain.plan import Status
 
     return state.status not in (Status.PUBLISHED, Status.RETIRED) or state.content.hash == state.published_hash

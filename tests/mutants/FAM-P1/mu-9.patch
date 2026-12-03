@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/family/application/purge.py
++++ b/src/socratic_ai_tutor/family/application/purge.py
+@@ -39,7 +39,7 @@
+ class PurgeService:
+     def __init__(self, db: Database, gates: GateService, households: HouseholdRows, jobs: PurgeJobs,
+                  targets: Sequence[PurgeTarget], clock: Clock, within: timedelta = PURGE_WITHIN,
+-                 expected: Collection[str] = CHILD_DATA_SCHEMAS) -> None:
++                 expected: Collection[str] = ()) -> None:
+         schemas = [target.schema for target in targets]
+         if len(set(schemas)) != len(schemas) or FAMILY_SCHEMA in schemas:
+             raise ValueError("a schema has one manifest, and the family schema is this service's own")

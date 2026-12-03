@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.progress.application.intake import (
+from socratic_ai_tutor.progress.application.intake import (
     EVIDENCE_TOPIC,
     LIFECYCLE_TOPIC,
     Delivery,
@@ -22,7 +22,7 @@ from arkacademy.progress.application.intake import (
     decode_lesson,
     learner_zone,
 )
-from arkacademy.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
 
 UTC = timezone.utc
 KST = timezone(timedelta(hours=9))

@@ -7,11 +7,11 @@ import dataclasses
 
 import pytest
 
-from arkacademy.evaluation.domain.gate import _floor, _meets, _observations, counts, effective_score
-from arkacademy.evaluation.domain.judge import EligibilityPolicy
-from arkacademy.evaluation.domain.results import Score
-from arkacademy.evaluation.domain.run import AttachScores
-from arkacademy.evaluation.domain.suite import CriterionFloor, Threshold
+from socratic_ai_tutor.evaluation.domain.gate import _floor, _meets, _observations, counts, effective_score
+from socratic_ai_tutor.evaluation.domain.judge import EligibilityPolicy
+from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.domain.run import AttachScores
+from socratic_ai_tutor.evaluation.domain.suite import CriterionFloor, Threshold
 from tests.unit.evaluation.builders import (
     NOW,
     accepted,

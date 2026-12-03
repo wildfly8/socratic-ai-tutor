@@ -17,10 +17,10 @@ from fastapi.routing import APIRoute
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from arkacademy.family.adapters.http_portal_security import SESSION_COOKIE
-from arkacademy.family.contracts import TOPIC_SAFETY_ACK
-from arkacademy.family.domain.child_gate import SetSafetyBlock
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.family.adapters.http_portal_security import SESSION_COOKIE
+from socratic_ai_tutor.family.contracts import TOPIC_SAFETY_ACK
+from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.unit.family.portal_support import (
     A_NICKNAMES,
     B_NICKNAMES,
@@ -47,7 +47,6 @@ CHILD_ROUTES: dict[tuple[str, str], Body] = {
     ("PUT", "/api/children/{child_id}/consent"): lambda two: consent_body(two.b, two.b_children[1]),
     ("DELETE", "/api/children/{child_id}/consent"): lambda two: None,
     ("PUT", "/api/children/{child_id}/limit"): lambda two: {"minutes": 15},
-    ("PUT", "/api/children/{child_id}/class-limit"): lambda two: {"minutes": 30},
     ("POST", "/api/children/{child_id}/lesson"): lambda two: None,
     ("DELETE", "/api/children/{child_id}/lesson"): lambda two: None,
     ("POST", "/api/children/{child_id}/safety/acknowledgement"): lambda two: {"cause": "event-b"},
@@ -113,7 +112,7 @@ def scopes_opened(two: TwoHouseholds, since: int) -> list[tuple[Any, str]]:
 def assert_only_household_a_was_touched(two: TwoHouseholds, opened: list[tuple[Any, str]]) -> None:
     """Every transaction that the portal opened for guardian A named A's guardian id or one of A's children, as the application's role."""
     for scope, role in opened:
-        assert role == "arkacademy_app"  # the portal never reads across children: the cross-child roles are the jobs'
+        assert role == "socratic_ai_tutor_app"  # the portal never reads across children: the cross-child roles are the jobs'
         if isinstance(scope, GuardianScope):
             assert scope.guardian_id == two.a.scope.guardian_id and scope.child_ids <= set(two.a_children)
         else:

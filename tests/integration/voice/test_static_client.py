@@ -17,7 +17,7 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from arkacademy.voice.adapters.fastapi_gateway import (
+from socratic_ai_tutor.voice.adapters.fastapi_gateway import (
     CONTENT_SECURITY_POLICY,
     PERMISSIONS_POLICY,
     create_app,

@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-from arkacademy.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES, GatewayConfig, Phase
-from arkacademy.voice.domain.connection import Mode
+from socratic_ai_tutor.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_FRAME_BYTES, GatewayConfig, Phase
+from socratic_ai_tutor.voice.domain.connection import Mode
 from tests.fakes_voice import FakeSynthesizer, frames_in
 from tests.integration.voice.gateway_rig import (
     LoopbackTutoring,

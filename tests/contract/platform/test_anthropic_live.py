@@ -14,11 +14,11 @@ import os
 
 import pytest
 
-from arkacademy.family.contracts import ProcessorEntry
-from arkacademy.platform.adapters.anthropic_http import AnthropicAsyncTransport, key_from_environment
-from arkacademy.platform.application.model_gateway import Gateway, Routes, RouteSpec
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest
-from arkacademy.shared.clock import SystemClock
+from socratic_ai_tutor.family.contracts import ProcessorEntry
+from socratic_ai_tutor.platform.adapters.anthropic_http import AnthropicAsyncTransport, key_from_environment
+from socratic_ai_tutor.platform.application.model_gateway import Gateway, Routes, RouteSpec
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.shared.clock import SystemClock
 
 pytestmark = [pytest.mark.live, pytest.mark.skipif(os.environ.get("ANTHROPIC_LIVE") != "1", reason="live Anthropic test: set ANTHROPIC_LIVE=1")]
 

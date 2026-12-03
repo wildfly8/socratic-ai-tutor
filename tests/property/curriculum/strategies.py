@@ -1,6 +1,6 @@
 """Generators for the curriculum evidence (003-curriculum T010, T011).
 
-The first section draws texts and specs for `arkacademy.shared.lexicon`: pieces of English and Korean with near-misses
+The first section draws texts and specs for `socratic_ai_tutor.shared.lexicon`: pieces of English and Korean with near-misses
 ("bravery", "아바나나"), glued with separators that may be empty, so that word boundaries, script changes and particles are
 exercised. The words are the spec's own examples and invented ones; no child data.
 """
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from hypothesis import strategies as st
 
-from arkacademy.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.lexicon import LeakSpec
 
 # --- lexicon: specs and texts ----------------------------------------------------------------------------------------
 
@@ -87,7 +87,7 @@ KOREAN_SYLLABLES = st.text(alphabet="가나다라마바사아자차카타파하�
 
 # --- courses (CUR-I1) --------------------------------------------------------------------------------------------------
 
-from arkacademy.curriculum.domain.course import (  # noqa: E402
+from socratic_ai_tutor.curriculum.domain.course import (  # noqa: E402
     AddPlan,
     AddPrerequisite,
     Course,
@@ -136,8 +136,8 @@ from dataclasses import dataclass as _dataclass  # noqa: E402
 from datetime import timezone as _timezone  # noqa: E402
 from functools import lru_cache  # noqa: E402
 
-from arkacademy.curriculum.domain.content import AssetKind as _AssetKind  # noqa: E402
-from arkacademy.curriculum.domain.plan import (  # noqa: E402
+from socratic_ai_tutor.curriculum.domain.content import AssetKind as _AssetKind  # noqa: E402
+from socratic_ai_tutor.curriculum.domain.plan import (  # noqa: E402
     Approval,
     Approve,
     CreateDraft,
@@ -154,11 +154,10 @@ from arkacademy.curriculum.domain.plan import (  # noqa: E402
     Submit,
 )
 from tests.property.curriculum.builders import (  # noqa: E402
-    ARK,
     CONTENT_DEFECTS,
     EVIDENCE_DEFECTS,
-    MIT_AGREED,
     NOW,
+    OTHER_OWN,
     OWN,
     BILINGUAL,
     EDUCATOR,
@@ -169,7 +168,7 @@ from tests.property.curriculum.builders import (  # noqa: E402
     version_of,
 )
 
-SOURCES = {"ark": ARK, "in-house": OWN, "agreed": MIT_AGREED}
+SOURCES = {"in-house": OWN, "other-own": OTHER_OWN}
 DEFECTS_OF: dict[str, frozenset[str]] = {}  # content hash -> the content defects injected into it (the ghost record)
 
 
@@ -207,7 +206,7 @@ def scenarios(draw: st.DrawFn, *, clean: bool = False, small: bool = False, unif
     published once); `assessment` a plan whose first word is assessed and has an assessment picture attached to a step."""
     words = draw(st.sampled_from(SMALL_COMBINATIONS if small else WORD_COMBINATIONS))
     l1 = False if uniform else draw(st.booleans())
-    source = "ark" if uniform else draw(st.sampled_from(sorted(SOURCES)))
+    source = "in-house" if uniform else draw(st.sampled_from(sorted(SOURCES)))
     with_assessment = assessment and draw(st.booleans())
     content_names, evidence_names = _applicable(l1)
     if clean:

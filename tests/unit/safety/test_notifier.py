@@ -5,17 +5,17 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
-from arkacademy.safety.application.incidents import IncidentConsumer, IncidentService
-from arkacademy.safety.application.notifier import Notifier, NotifyResult, NotifyStep
-from arkacademy.safety.application.ports import NoticeTarget
-from arkacademy.safety.contracts import Escalation
-from arkacademy.safety.domain.categories import Channel
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.incident import IncidentStatus
-from arkacademy.safety.domain.notice import MAX_ATTEMPTS, AttemptOutcome, NoticeState, NoticeStatus, notice_within_target
-from arkacademy.shared.childdata import GuardianContact
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.incidents import IncidentConsumer, IncidentService
+from socratic_ai_tutor.safety.application.notifier import Notifier, NotifyResult, NotifyStep
+from socratic_ai_tutor.safety.application.ports import NoticeTarget
+from socratic_ai_tutor.safety.contracts import Escalation
+from socratic_ai_tutor.safety.domain.categories import Channel
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.incident import IncidentStatus
+from socratic_ai_tutor.safety.domain.notice import MAX_ATTEMPTS, AttemptOutcome, NoticeState, NoticeStatus, notice_within_target
+from socratic_ai_tutor.shared.childdata import GuardianContact
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.safety.harness import (
     FakeDirectory,
     FakeProvider,
@@ -58,7 +58,7 @@ def test_the_guardian_is_told_on_their_channel_in_their_language_with_a_link_and
     [sent] = rig.provider.received
     assert sent.channel is Channel.BUSINESS_MESSAGE and sent.contact.reveal() == "synthetic-business-contact"
     assert sent.idempotency_key == "inc-1:business_message"
-    assert sent.text.body.startswith("[아크 아카데미 튜터]") and f"{PORTAL}/safety/inc-1" in sent.text.body
+    assert sent.text.body.startswith("[소크라틱 AI 튜터]") and f"{PORTAL}/safety/inc-1" in sent.text.body
     assert sent.text.template_key == "safety_notice" and sent.text.subject is None
     for word in ("abuse", "학대", "hit", "때렸", "child-1", "evt-1", "sess-1"):
         assert word not in sent.text.body  # no category, no words, no ids of the child's
@@ -83,7 +83,7 @@ def test_a_us_guardian_gets_an_email_in_english() -> None:
     rig = Rig(target=american_guardian())
     rig.notifier.process("inc-1")
     [sent] = rig.provider.received
-    assert sent.channel is Channel.EMAIL and sent.text.subject is not None and sent.text.body.startswith("Ark Academy Tutor")
+    assert sent.channel is Channel.EMAIL and sent.text.subject is not None and sent.text.body.startswith("Socratic AI Tutor")
     assert sent.idempotency_key == "inc-1:email" and rig.incident().notified_channel is Channel.EMAIL
 
 
@@ -97,7 +97,7 @@ def test_an_english_speaking_guardian_in_korea_gets_english_on_a_korean_channel(
     rig = Rig(target=korean_guardian(language="en"))
     rig.notifier.process("inc-1")
     [received] = rig.provider.received
-    assert received.text.body.startswith("Ark Academy Tutor") and received.channel is Channel.BUSINESS_MESSAGE
+    assert received.text.body.startswith("Socratic AI Tutor") and received.channel is Channel.BUSINESS_MESSAGE
 
 
 @pytest.mark.invariant("SAF-P1", "unit")

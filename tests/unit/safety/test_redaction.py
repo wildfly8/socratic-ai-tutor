@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.domain.categories import PiiCategory as P
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.redaction import Redacted, redact
+from socratic_ai_tutor.safety.domain.categories import PiiCategory as P
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.redaction import Redacted, redact
 
 POLICY = default_policy()
 
@@ -62,7 +62,7 @@ def red(text: str, policy=POLICY) -> Redacted:
         ("우리 엄마 이름은 박지연이에요", "우리 엄마 이름은 [name]이에요", P.NAME),
         # schools
         ("I go to Sunshine Kindergarten", "I go to [school]", P.SCHOOL),
-        ("I like Ark Academy", "I like [school]", P.SCHOOL),
+        ("I like Sunshine Academy", "I like [school]", P.SCHOOL),
         ("I am at Lakeside Elementary School", "I am at [school]", P.SCHOOL),
         ("햇살유치원에 다녀요", "[school]에 다녀요", P.SCHOOL),
         ("해님어린이집 친구예요", "[school] 친구예요", P.SCHOOL),

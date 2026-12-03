@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -121,7 +121,7 @@
          return Rejection("reengage_pending", "the tutor has not welcomed the child back yet")
      if (cmd.classification is Classification.CORRECT) != (cmd.grade is not None):

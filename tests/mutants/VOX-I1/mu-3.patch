@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/connection.py
-+++ b/src/arkacademy/voice/domain/connection.py
+--- a/src/socratic_ai_tutor/voice/domain/connection.py
++++ b/src/socratic_ai_tutor/voice/domain/connection.py
 @@ -201,6 +201,10 @@
          """A committed utterance from `001`. Played only if its text matches its verdict hash, one stream at a time."""
          if self.mode is Mode.CLOSED:

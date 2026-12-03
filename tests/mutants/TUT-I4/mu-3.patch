@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -298,7 +298,7 @@
          return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text))
      if move is MoveType.ASK:

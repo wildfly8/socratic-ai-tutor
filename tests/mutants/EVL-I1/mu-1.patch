@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/artifacts.py
-+++ b/src/arkacademy/evaluation/domain/artifacts.py
+--- a/src/socratic_ai_tutor/evaluation/domain/artifacts.py
++++ b/src/socratic_ai_tutor/evaluation/domain/artifacts.py
 @@ -101,7 +101,11 @@
  
      def decide(self, command: Edit | Freeze) -> Decision:

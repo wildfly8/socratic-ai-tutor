@@ -14,8 +14,8 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, ArtifactStatus
-from arkacademy.evaluation.domain.capability import (
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, ArtifactStatus
+from socratic_ai_tutor.evaluation.domain.capability import (
     BenchmarkVerdict,
     CapabilityBenchmark,
     Definition,
@@ -25,8 +25,8 @@ from arkacademy.evaluation.domain.capability import (
     PartnerConfig,
     dataset_hash,
 )
-from arkacademy.evaluation.domain.judge import Calibration, JudgeConfigSpec
-from arkacademy.evaluation.domain.results import (
+from socratic_ai_tutor.evaluation.domain.judge import Calibration, JudgeConfigSpec
+from socratic_ai_tutor.evaluation.domain.results import (
     AttemptResult,
     CapabilityPin,
     CapabilityRequirement,
@@ -35,7 +35,7 @@ from arkacademy.evaluation.domain.results import (
     Pins,
     Score,
 )
-from arkacademy.evaluation.domain.review import (
+from socratic_ai_tutor.evaluation.domain.review import (
     CRITERIA,
     MARKS,
     Adjudication,
@@ -45,8 +45,8 @@ from arkacademy.evaluation.domain.review import (
     ReviewItem,
     draw_overlap,
 )
-from arkacademy.evaluation.domain.run import EvaluationRun
-from arkacademy.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell, parse_floors, parse_suite
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell, parse_floors, parse_suite
 
 UTC = UTC
 T0 = datetime(2027, 1, 20, 12, 0, tzinfo=UTC)
@@ -405,7 +405,7 @@ def run_soft_metrics(run: EvaluationRun, scenario_id: str) -> tuple[str, ...]:
 def run_commands(draw, run: EvaluationRun, now: datetime = T0, with_scores: bool = True):
     """A command on a run: a valid attempt, an attempt for a cell outside the suite, scores, the signature, a verdict (twice as
     likely as the rest, so that complete runs are decided)."""
-    from arkacademy.evaluation.domain.run import AttachScores, IssueVerdict, RecordAttempt, SignSafety
+    from socratic_ai_tutor.evaluation.domain.run import AttachScores, IssueVerdict, RecordAttempt, SignSafety
 
     cells = sorted(run.cells)
     kind = draw(st.sampled_from(["attempt", "attempt", "foreign", "scores", "sign", "verdict", "verdict"]))

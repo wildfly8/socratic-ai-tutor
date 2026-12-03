@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/application/runner.py
-+++ b/src/arkacademy/tutoring/application/runner.py
+--- a/src/socratic_ai_tutor/tutoring/application/runner.py
++++ b/src/socratic_ai_tutor/tutoring/application/runner.py
 @@ -476,7 +476,7 @@
          if intent.verbatim and intent.l1_line is not None:  # an approved Korean line is the whole text (TUT-D19): nothing is written
              return turn.at(cp.GUARD_OUT, attempts=turn.attempts + 1, draft=Draft(intent.l1_line, FOREIGN_MODEL))

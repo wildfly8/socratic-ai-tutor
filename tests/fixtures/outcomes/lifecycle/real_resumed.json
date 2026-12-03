@@ -2,7 +2,7 @@
   "expect": {
     "ignored": true
   },
-  "note": "synthetic row recorded with the real encoder of arkacademy.tutoring.contracts (001) on 2026-11-29; synthetic learner and words only",
+  "note": "synthetic row recorded with the real encoder of socratic_ai_tutor.tutoring.contracts (001) on 2026-11-29; synthetic learner and words only",
   "row": {
     "at": "2027-01-19T01:09:00+00:00",
     "event_id": "evt-synthetic-1",

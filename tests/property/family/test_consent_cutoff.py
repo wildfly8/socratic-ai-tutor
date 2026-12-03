@@ -17,14 +17,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.child_gate import Consent
 from tests.property.family.protocol import ProtocolWorld, check_p1, check_p1_liveness
 from tests.property.family.strategies import (
     SESSIONS,
     admin_changes,
     begin_writer_ops,
-    cutoff_ops_for,
     cutoff_operations,
+    cutoff_ops_for,
     p1_gates,
     slots,
     stale_kinds,

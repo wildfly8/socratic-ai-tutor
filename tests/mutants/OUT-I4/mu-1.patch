@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/exposure.py
-+++ b/src/arkacademy/outcomes/domain/exposure.py
+--- a/src/socratic_ai_tutor/outcomes/domain/exposure.py
++++ b/src/socratic_ai_tutor/outcomes/domain/exposure.py
 @@ -48,7 +48,7 @@
  
      def last_exposure(self, word: str, now: datetime) -> datetime | None:

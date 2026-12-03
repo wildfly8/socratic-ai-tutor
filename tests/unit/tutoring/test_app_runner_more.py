@@ -5,15 +5,15 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.contracts import GuardContext
-from arkacademy.shared.childdata import RedactedText, Transcript
-from arkacademy.tutoring.application import checkpoint as cp
-from arkacademy.tutoring.application.runner import CLOSED, WAITING, RunnerConfig, RunResult, consecutive_silences, join
-from arkacademy.tutoring.application.understanding import Understood
-from arkacademy.tutoring.domain import Classification as C
-from arkacademy.tutoring.domain import Grade
-from arkacademy.tutoring.testing.doubles import WorkerCrash
-from arkacademy.tutoring.testing.neighbour_fakes import ScriptedGuard
+from socratic_ai_tutor.safety.contracts import GuardContext
+from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.tutoring.application import checkpoint as cp
+from socratic_ai_tutor.tutoring.application.runner import CLOSED, WAITING, RunnerConfig, RunResult, consecutive_silences, join
+from socratic_ai_tutor.tutoring.application.understanding import Understood
+from socratic_ai_tutor.tutoring.domain import Classification as C
+from socratic_ai_tutor.tutoring.domain import Grade
+from socratic_ai_tutor.tutoring.testing.doubles import WorkerCrash
+from socratic_ai_tutor.tutoring.testing.neighbour_fakes import ScriptedGuard
 from tests.fixtures.tutoring.world import SCOPE, SESSION, TutoringWorld, events, lesson, names, say
 
 
@@ -91,7 +91,7 @@ def crafted(world: TutoringWorld, node: str, **fields):  # type: ignore[no-untyp
 
 def cleared(world: TutoringWorld, text: str, model: str = "realizer-golden") -> cp.Draft:
     """A draft that the guard allowed, as a checkpoint holds it before `commit_move`."""
-    from arkacademy.safety.contracts import Allow
+    from socratic_ai_tutor.safety.contracts import Allow
 
     verdict = world.guard.check_output(text, GuardContext(language="en"))
     assert isinstance(verdict, Allow)
@@ -128,8 +128,8 @@ def test_a_stale_worker_that_finds_the_lesson_over_ends_where_it_is() -> None:
 
 @pytest.mark.invariant("TUT-P2", "unit")
 def test_a_stale_worker_of_a_connection_the_lesson_left_is_fenced_at_the_commit_and_in_the_response() -> None:
-    from arkacademy.tutoring.application.checkpoint import Pending
-    from arkacademy.tutoring.application.runner import FENCED
+    from socratic_ai_tutor.tutoring.application.checkpoint import Pending
+    from socratic_ai_tutor.tutoring.application.runner import FENCED
 
     world, _ = lesson()
     world.service.attach(SCOPE, SESSION, "conn-2")
@@ -144,7 +144,7 @@ def test_a_stale_worker_of_a_connection_the_lesson_left_is_fenced_at_the_commit_
 
 @pytest.mark.invariant("TUT-P2", "unit")
 def test_a_response_the_lesson_cannot_take_any_more_is_acknowledged_and_dropped_by_the_worker_that_holds_it() -> None:
-    from arkacademy.tutoring.application.checkpoint import Pending
+    from socratic_ai_tutor.tutoring.application.checkpoint import Pending
 
     world, runner = lesson()
     say(runner, 1, "Happy?")  # the lesson moved past the first prompt
@@ -207,7 +207,7 @@ def test_a_lesson_whose_safe_response_script_has_gone_is_stuck_with_a_code_and_t
 
 @pytest.mark.invariant("TUT-P2", "unit")
 def test_a_pause_that_loses_the_lesson_to_another_connection_in_the_commit_is_fenced() -> None:
-    from arkacademy.tutoring.application.runner import FENCED
+    from socratic_ai_tutor.tutoring.application.runner import FENCED
 
     world, runner = lesson()
     runner.silence()

@@ -1,7 +1,7 @@
 """EVL-P2 integration evidence: the T0 and T1 suites run twice, with different worker counts and different hash seeds, give identical logs.
 
 Every worker is a separate process (`replay_worker.py`) on the harness of `tests/golden/harness_under_test.py` (the reference harness, or
-`001-tutoring`'s adapter when `ARKACADEMY_GOLDEN_HARNESS` names its `HarnessFactory`: the workers inherit the variable); the first pass records
+`001-tutoring`'s adapter when `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names its `HarnessFactory`: the workers inherit the variable); the first pass records
 the stand-in models' outputs, the following passes replay them with no model behind the store, so a recording that was not made is a failed
 attempt and a difference. What is compared is each attempt's whole result: the hard outcomes, the soft metrics and the SHA-256 of the canonical
 event log.
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.domain.session_log import log_digest
+from socratic_ai_tutor.evaluation.domain.session_log import log_digest
 
 ROOT = Path(__file__).resolve().parents[3]
 GOLDEN = ROOT / "tests" / "golden" / "scenarios"
@@ -25,7 +25,7 @@ HASH_SEEDS = ("1", "4242", "98765", "31337")
 
 
 def scenario_ids() -> list[str]:
-    return sorted(path.stem for path in GOLDEN.glob("*/*.yaml") if path.parent.name != "grp")  # room scenarios have their own runner
+    return sorted(path.stem for path in GOLDEN.glob("*/*.yaml"))
 
 
 def worker(recordings: Path, mode: str, hash_seed: str, ids: list[str], shuffle: int | None) -> subprocess.Popen[str]:

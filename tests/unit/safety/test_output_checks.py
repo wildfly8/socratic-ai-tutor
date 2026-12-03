@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.domain.check import CheckContext, CheckRecord, Outcome
-from arkacademy.safety.domain.output_checks import CHECK_NAMES, CHECKS, run_checks
-from arkacademy.safety.domain.policy import GROUP_NAMES, default_policy
-from arkacademy.safety.domain.text import fold, normalize
+from socratic_ai_tutor.safety.domain.check import CheckContext, CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.output_checks import CHECK_NAMES, CHECKS, run_checks
+from socratic_ai_tutor.safety.domain.policy import GROUP_NAMES, default_policy
+from socratic_ai_tutor.safety.domain.text import fold, normalize
 
 POLICY = default_policy()
 PLAIN = CheckContext()
@@ -133,7 +133,7 @@ def test_the_limits_are_those_of_the_policy() -> None:
     assert not outcomes(three)["readability"].passed
     from dataclasses import replace
 
-    from arkacademy.safety.domain.policy import Readability
+    from socratic_ai_tutor.safety.domain.policy import Readability
 
     relaxed = replace(POLICY, readability=Readability(max_sentences=3, max_words=12, max_chars=200))
     assert run_checks(three, PLAIN, relaxed)[1].passed

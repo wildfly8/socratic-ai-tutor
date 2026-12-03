@@ -14,8 +14,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.vision.domain.observation import Observation, Provenance
-from arkacademy.vision.domain.session import (
+from socratic_ai_tutor.vision.domain.observation import Observation, Provenance
+from socratic_ai_tutor.vision.domain.session import (
     BufferedFrame,
     CallPartner,
     CameraOff,
@@ -175,9 +175,9 @@ def test_a_frame_is_held_for_exactly_two_seconds_and_not_a_moment_longer() -> No
     assert kept.buffer == (BufferedFrame("f0", 10.0),) and effects == ()
     gone, effects = session.expire(12.0001)
     assert gone.buffer == () and effects == (Drop("f0"),)
-    sent, effects = session.process("f0", 12.0)
+    _sent, effects = session.process("f0", 12.0)
     assert effects == (CallPartner("f0"), Drop("f0"))
-    stale, effects = session.process("f0", 12.5)
+    _stale, effects = session.process("f0", 12.5)
     assert effects == (Drop("f0"), Refused("process", "the frame is not held"))
 
 
@@ -186,7 +186,7 @@ def test_a_processed_frame_leaves_the_buffer_and_cannot_be_sent_again() -> None:
     session, _ = armed_with_camera().capture("f0", 1.0)
     session, effects = session.process("f0", 1.2)
     assert session.buffer == () and effects == (CallPartner("f0"), Drop("f0"))
-    again, effects = session.process("f0", 1.3)
+    _again, effects = session.process("f0", 1.3)
     assert effects == (Refused("process", "the frame is not held"),)
 
 
@@ -217,7 +217,7 @@ def test_a_batch_that_passes_expires_the_stale_frames_before_it_judges() -> None
     after, effects = session.batch(passing_view(0), 12.5)  # f0 is 2.5 s old, f1 is 0.6 s old
     assert [f.frame_id for f in after.buffer] == ["f1"] and effects == (Drop("f0"),)
     assert after.now == 12.5
-    late, effects = after.process("f1", 12.6)
+    _late, effects = after.process("f1", 12.6)
     assert effects == (CallPartner("f1"), Drop("f1"))
 
 

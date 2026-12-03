@@ -12,9 +12,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.family.adapters.http_portal_routes import challenge_valid, deletion_challenge, refusal_error, typed_matches
-from arkacademy.family.adapters.http_portal_security import PortalError
-from arkacademy.family.adapters.http_portal_services import (
+from socratic_ai_tutor.family.adapters.http_portal_routes import challenge_valid, deletion_challenge, refusal_error, typed_matches
+from socratic_ai_tutor.family.adapters.http_portal_security import PortalError
+from socratic_ai_tutor.family.adapters.http_portal_services import (
     INVALID_STATES,
     NOT_FOUND_CODES,
     PLAIN_STATES,
@@ -24,9 +24,9 @@ from arkacademy.family.adapters.http_portal_services import (
     LimitSet,
     plain_state,
 )
-from arkacademy.family.application.refusal import Refused
-from arkacademy.family.contracts import RegistryRow
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.application.refusal import Refused
+from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import (
     AcquireLease,
     ChildGate,
     Consent,
@@ -36,8 +36,8 @@ from arkacademy.family.domain.child_gate import (
     RevokeConsent,
     SetSafetyBlock,
 )
-from arkacademy.shared.scope import GuardianScope, LearnerScope
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, SHOWN, START, World
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
+from tests.fixtures.family.world import SHOWN, SPEECH, SPEECH_MOVED, START, World
 from tests.unit.family.portal_support import SKIP_IN_MUTATION_RUNS
 
 pytestmark = SKIP_IN_MUTATION_RUNS
@@ -63,7 +63,7 @@ def guardian(world: World) -> tuple[GuardianScope, str]:
 
 def test_a_child_with_no_consent_has_the_defaults_of_a_new_gate(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
-    assert access(world).state_of(scope, cid) == ChildState(cid, "none", (), 0, 0, 1200, 1200, 0, 1200, None, (), 3600, 3600, 0, 3600, False)
+    assert access(world).state_of(scope, cid) == ChildState(cid, "none", (), 0, 0, 1200, 1200, 0, 1200, None, ())
 
 
 def test_the_state_shows_consent_scopes_and_the_epoch(world: World, guardian: tuple[GuardianScope, str]) -> None:
@@ -80,8 +80,8 @@ def test_the_state_counts_what_a_disclosure_that_changed_leaves_unaccepted_and_o
     scope, cid = guardian
     assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]
     world.granted_child(cid)
-    world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"core"})))
-    world.registry.retire(AZURE.hash)
+    world.registry.register(RegistryRow(SPEECH_MOVED, frozenset({"core"})))
+    world.registry.retire(SPEECH.hash)
     assert access(world).state_of(scope, cid).reconsent_missing == 1  # type: ignore[union-attr]
     world.command(cid, RevokeConsent())
     assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]  # nothing is asked of a guardian who gave none
@@ -164,7 +164,7 @@ def test_the_gate_is_read_in_the_scope_of_the_child_without_a_lock_and_the_displ
         holder.rollback()
     assert isinstance(state, ChildState)
     identities = world.db.identities[before:]
-    assert identities[1:] == [(LearnerScope(cid), "arkacademy_app")]  # the holder is the first; the read is the child's own scope, as the application
+    assert identities[1:] == [(LearnerScope(cid), "socratic_ai_tutor_app")]  # the holder is the first; the read is the child's own scope, as the application
 
 
 # --- the daily limit --------------------------------------------------------------------------------------------------------------------
@@ -221,7 +221,7 @@ def test_a_limit_is_set_in_the_scope_of_the_child_the_guardian_acts_for(world: W
     scope, cid = guardian
     before = len(world.db.identities)
     access(world).set_daily_limit(scope, cid, 900)
-    assert world.db.identities[before:] == [(LearnerScope(cid), "arkacademy_app")]  # a guardian's own scope sees no gate row (FAM-D18)
+    assert world.db.identities[before:] == [(LearnerScope(cid), "socratic_ai_tutor_app")]  # a guardian's own scope sees no gate row (FAM-D18)
 
 
 def test_a_limit_for_a_child_with_no_gate_is_unknown(world: World) -> None:
@@ -232,8 +232,7 @@ def test_a_limit_for_a_child_with_no_gate_is_unknown(world: World) -> None:
 # --- plain states -----------------------------------------------------------------------------------------------------------------------
 
 
-GATE_CODES = ("consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder",
-              "group-scope-missing", "no-class-minutes-left")
+GATE_CODES = ("consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder")
 FLOW_CODES = ("scope-not-offered", "ai-notice-not-shown", "research-assent-required", "not-verified", "consent-deleted",
               "consent-already-granted", "core-scope-required", "disclosure-incomplete")
 PROFILE_CODES = ("age-band-not-supported", "interest-not-offered", "limit-out-of-range", "no-such-block", "invalid-request")
@@ -291,7 +290,7 @@ def test_a_challenge_fits_its_guardian_its_child_and_its_time_only() -> None:
 
 
 def test_a_challenge_is_not_a_csrf_token_nor_the_other_way_round() -> None:
-    from arkacademy.family.adapters.http_portal_security import csrf_token_for
+    from socratic_ai_tutor.family.adapters.http_portal_security import csrf_token_for
 
     challenge = deletion_challenge(KEY, "guardian-1", "child-1", NOW + 600)
     assert not challenge_valid(KEY, csrf_token_for(KEY, "session"), "guardian-1", "child-1", NOW)

@@ -1,7 +1,7 @@
 # Contract: what outcomes offers and what it asks of its neighbours
 
-**Owner**: `008-outcomes` · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: what `003`'s real reader gives, the step shape of `001`'s real encoder, the contract tests) · Code: `src/arkacademy/outcomes/contracts/` (what is offered),
-`src/arkacademy/outcomes/application/ports.py` (what is asked)
+**Owner**: `008-outcomes` · **Last amended**: 2026-11-29 (OUT-2026-11-29 b: what `003`'s real reader gives, the step shape of `001`'s real encoder, the contract tests) · Code: `src/socratic_ai_tutor/outcomes/contracts/` (what is offered),
+`src/socratic_ai_tutor/outcomes/application/ports.py` (what is asked)
 
 Signatures are Python `Protocol`s. Every neighbour that is not built yet (`001-tutoring`'s session index and lesson control,
 `007-evaluation`'s reports, `009-platform`'s cost exports) has a fake in `tests/integration/outcomes/fakes.py`, and each fake is
@@ -13,19 +13,6 @@ held to the contract tests of `tests/contract/outcomes/`, so that the real imple
 class HeldOutPort(Protocol):                   # also exported as `HeldOut`
     def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]: ...
 ```
-
-**Class extension (OUT-2026-12-02, proposed; OUT-D31, for `011-facilitation`'s plan assembly):**
-
-```python
-class HeldOutPort(Protocol):   # addition
-    def held_out_for_class(self, roster: Sequence[str], arm: str | None = None, tx: Tx | None = None) -> frozenset[ItemRef]: ...
-```
-
-The union of `held_out(L)` over the roster's learners and, when the class pilot assigns an arm to the class, the other arm's words. Like `held_out`: a pure read, **nothing cached**, empty for a roster with no
-enrolled learner, and, with a `tx`, the enrollments' rows are read under their share locks in ascending learner order (a roster change between calls is a different call). A late joiner is checked with
-`held_out(L)` against the running activity's words (OUT-P1 S5). The contract tests gain a roster of two learners with different sets; `011`'s assembler must pass them.
-
-**Built (OUT-2026-12-02):** `HeldOutService.held_out_for_class_in(tx, roster, arm)` (the roster de-duplicated and locked shared in ascending order, then the enrollments and the protocols read; the other arm's words come from the locked class protocol, `outcomes.class_protocol_stream`, and only when `arm` is given), `held_out_for_class(roster, arm)`, `joiner_admitted_in(tx, activity_words, learner_id)`, and `InMemoryHeldOut.held_out_for_class`; the rules are `domain/class_held_out.py` (`class_held_out_words`, `grown`, `plan_conflicts`, `joiner_admitted`). Contract tests: `test_held_out_port_contract.py` (the class query's shape and behaviour), `test_class_assembler_contract.py` (add `011`'s factory to `FACTORIES`). **Not built**: the synchronous PostgreSQL implementation (with T041).
 
 `ItemRef` is `curriculum.contracts.ItemRef` (re-exported). The result is the words that the learner's lessons must not include in the plan or
 say: the held-out set U of the learner's arm until the delayed test is complete, plus the taught set T once the learner's delay window
@@ -65,8 +52,6 @@ today.
 | `AnalysisPort.digest`, `run(request)` | this context | `adapters.pinned_analysis.PinnedAnalysis` over `analysis/`: a pure function with a digest of its code (OUT-I5 S2) |
 | `CapabilityReports.report()`, `ReleaseVerdicts.verdict()` | `007` | The technical track's benchmarks (partner, configuration hash, metric, value, passed) and the signed release verdict (build digest, passed, hard assertions, rubric floors, safety signed), for the evidence package; absent is reported as "not provided", never guessed. **Built over `007`'s published types** (`adapters/evaluation.py`, `tests/contract/outcomes/test_evaluation_mapping.py`): `release_verdict(RunReport)` (none while the run has no verdict), `capability_report(CapabilityRow...)`, `review_row(ReviewSummary)` and `critical_incidents(ReviewSummary...)` (one critical failure for each item in which an educator found one, SC-OUT-7), and the two adapters `EvaluationReleaseVerdicts` and `EvaluationCapabilityReports`, which take a function that gives the latest report or rows (the composition root makes it from `007`'s services) |
 
-**The class pilot's ports (OUT-2026-12-02, `application/ports.py`)**: `ClassSessions.session(class_id) -> ClassSessionFact | None` (`011`: the plan's words, the held-out refs frozen into the class, the times and the roster with when each child joined and left) and `ClassSummaries.summaries(class_ids) -> tuple[ClassSummary, ...]` (the class-level rows: counts, codes and times, never a word of a child). Fakes: `tests/integration/outcomes/class_fakes.py`; contract tests `test_class_ports_contract.py`. `adapters/facilitation.py` reads `011`'s class stream through `arkacademy.facilitation.contracts.decode_event` (`session_fact`, `summary`; tests `test_facilitation_events.py` with `011`'s own factories). **What `011` does not give yet (reported)**: the held-out refs frozen into the class (`ClassOpened` has none: until it does, the adapter conceals nothing, which postpones a delayed item and never hastens it), the payload builders of `facilitation.session`, latencies (`009`) and the resolution of alerts (`005`); the on-plan time is this context's definition (the session less the episodes from a drift signal to its clearing).
-
 `AssessmentPort` and `CurriculumPort` are `003`'s (`curriculum.contracts`); `Clock` and `IdGenerator` are the shared kernel's.
 
 **What `AssessmentAssets` does not give** (reported to `003`; nothing here widens its types): (1) the instruction a child hears for a *receptive* item: only the expressive description is an asset (`prompt`), so the receptive instruction is a draft English template (`RECEPTIVE_PROMPT`) that names the word by the lexeme of the published item, and a Korean instruction line does not exist (OUT-D21, OUT-Q11); (2) **the second receptive set**: `003`'s reader returns one entry for each published *version* of an item, each with one four-picture set and the expressive description, so a word has one set and the protocol asks for two; the build uses the entries of the pinned version, the first `receptive_sets_per_word` of them as the receptive sets in the order the port gives them, and refuses with `assets_incomplete` when there are fewer (OUT-D29, OUT-Q13); entries of other versions are ignored, and the pinned version's missing while another is published is `assets_version_mismatch`; the expressive description is the first entry of the pinned version that has one; (3) the word's leak spec and lexeme, which
@@ -87,7 +72,7 @@ Deliveries arrive at least once and in any order; the ledger has set semantics (
 | anything else | nothing | dropped as `unknown_schema` (counted, never an exception) |
 
 A delivery whose payload is not of this shape is dropped as `malformed`; one for a child who is not an active enrollee, or whose consent
-no longer covers `research`, writes nothing (`not_enrolled`, `not_active`, `research_consent_missing`: data minimization, FAM-P1). The shapes are fixtures in `tests/fixtures/outcomes/lifecycle/*.json` (`tests/contract/outcomes/test_lifecycle_contract.py`): twelve written from [`001`'s session-events.md](../../001-tutoring/contracts/session-events.md), and six recorded on 2026-11-29 with the real encoder of `arkacademy.tutoring.contracts` (`real_*`: a start with and without held-out words, a pause, a resume, a completed close and a close by the protocol window) plus twelve derived from them for the branches of the decoder (a step naming a word that the objectives lack, once under each key, a step or an objective or a held-out reference that is malformed, null or a null entry, steps that are not objects, objectives that are not a list); the two recorded starts were recorded again after `001`'s encoder began to publish each step's objective as `o` (`item@version`) beside `objective` (the derived starts gained it in the same way): the decoder reads `objective` and ignores `o`, which names the same word, and the scan of the fixtures for an address knows an `item@version`. Replace them with rows recorded from the tutoring service when it emits them. `EndKind.of_lifecycle(status, reason)` is the mapping from a `SessionClosed@v1` to the way a lesson ended, for the real `ExternalFacts`.
+no longer covers `research`, writes nothing (`not_enrolled`, `not_active`, `research_consent_missing`: data minimization, FAM-P1). The shapes are fixtures in `tests/fixtures/outcomes/lifecycle/*.json` (`tests/contract/outcomes/test_lifecycle_contract.py`): twelve written from [`001`'s session-events.md](../../001-tutoring/contracts/session-events.md), and six recorded on 2026-11-29 with the real encoder of `socratic_ai_tutor.tutoring.contracts` (`real_*`: a start with and without held-out words, a pause, a resume, a completed close and a close by the protocol window) plus twelve derived from them for the branches of the decoder (a step naming a word that the objectives lack, once under each key, a step or an objective or a held-out reference that is malformed, null or a null entry, steps that are not objects, objectives that are not a list); the two recorded starts were recorded again after `001`'s encoder began to publish each step's objective as `o` (`item@version`) beside `objective` (the derived starts gained it in the same way): the decoder reads `objective` and ignores `o`, which names the same word, and the scan of the fixtures for an address knows an `item@version`. Replace them with rows recorded from the tutoring service when it emits them. `EndKind.of_lifecycle(status, reason)` is the mapping from a `SessionClosed@v1` to the way a lesson ended, for the real `ExternalFacts`.
 
 ## 4. Deletion: this context's entry in `004`'s manifest
 
@@ -99,5 +84,5 @@ The lock of the pilot protocol, an enrollment, the offer's record, the acceptanc
 `OwnerWord` for their own action as an argument and are refused without it (`owner_word_required`). **Nothing in this package constructs
 an `OwnerWord`, and nothing contacts a family, sends an offer or charges**: `tests/unit/outcomes/test_owner_only.py` scans the package
 and `analysis/` and fails if a production module calls `OwnerWord(...)`, or if the package gains an entry point, a scheduler or a
-network client. The owner's console that would make the word is not in this repository. The offer's wording and price are the owner's
-and Ark Academy's: the record keeps `terms_ref`, a reference, never text.
+network client. The owner's console that would make the word is not in this repository. The offer's wording and price are the owner's:
+the record keeps `terms_ref`, a reference, never text.

@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/envelope.py
-+++ b/src/arkacademy/tutoring/domain/envelope.py
+--- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
++++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -33,7 +33,7 @@
  def budget_spent(s: LessonSession) -> bool:
      """`active ≥ B − Wr`: the wrap-up reserve is all that is left of the active budget."""

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write a curated mutant of the Invariant Evidence Standard as a patch (constitution III; tools/run_mutants.py applies it).
 
-    python3 tools/make_mutant.py VOX-I1/mu-2 src/arkacademy/voice/application/runner.py \\
+    python3 tools/make_mutant.py VOX-I1/mu-2 src/socratic_ai_tutor/voice/application/runner.py \\
         --old-file /tmp/old.txt --new-file /tmp/new.txt
 
 `--old` and `--new` take the text itself, `--old-file` and `--new-file` read it from a file (for several lines). The old

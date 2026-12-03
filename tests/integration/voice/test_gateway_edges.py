@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from arkacademy.voice.application.gateway import GatewayConfig, Phase
-from arkacademy.voice.domain.connection import Mode
+from socratic_ai_tutor.voice.application.gateway import GatewayConfig, Phase
+from socratic_ai_tutor.voice.domain.connection import Mode
 from tests.fakes_voice import FakeSynthesizer
 from tests.integration.voice.gateway_rig import (
     FakeTabletSocket,

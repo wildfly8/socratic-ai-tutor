@@ -7,9 +7,9 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -34,7 +34,7 @@ from arkacademy.tutoring.domain import (
     evolve,
     rehydrate,
 )
-from arkacademy.tutoring.domain.values import AWAIT_GRADED, READY
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED, READY
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import (
     ASK_OPEN,
@@ -114,7 +114,7 @@ def test_a_session_does_not_start_twice_and_a_redelivered_start_is_a_no_op() -> 
 
 
 def test_a_session_starts_at_epoch_one() -> None:
-    from arkacademy.tutoring.domain import StartSession
+    from socratic_ai_tutor.tutoring.domain import StartSession
     command = StartSession("c0", 2, at(0), SESSION, LEARNER, PLAN_REF, brave_plan(), 0)
     assert decide(None, command) == Rejection("stale_epoch", "a lesson starts at epoch 1")
 
@@ -130,7 +130,7 @@ def test_a_plan_that_is_not_well_formed_does_not_start_a_session() -> None:
 
 
 def o_problems(plan) -> list:
-    from arkacademy.tutoring.domain import problems
+    from socratic_ai_tutor.tutoring.domain import problems
     return list(problems(plan))
 
 

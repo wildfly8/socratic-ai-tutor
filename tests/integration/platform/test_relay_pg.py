@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.adapters.pg_outbox import PgRelayStore, claim_sql
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.relay import Relay, RelayCounts
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater, outbox_ddl
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.adapters.pg_outbox import PgRelayStore, claim_sql
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.relay import Relay, RelayCounts
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater, outbox_ddl
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryRelayStore
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")

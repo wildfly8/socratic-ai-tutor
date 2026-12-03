@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.voice.domain.connection import (
+from socratic_ai_tutor.voice.domain.connection import (
     CloseConnection,
     Mode,
     Refused,
@@ -21,7 +21,7 @@ from arkacademy.voice.domain.connection import (
     StopSynthesis,
     VoiceConnection,
 )
-from arkacademy.voice.domain.speech import VerifiedSpeech
+from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
 from tests.property.voice.oracles import check_i1_step, j1
 from tests.property.voice.strategies import (
     EPOCHS,

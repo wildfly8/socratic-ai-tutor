@@ -7,10 +7,10 @@ import dataclasses
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.application.harness import HarnessError, HarnessOptions, recording_port
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from arkacademy.evaluation.application.recordings import RecordingModelPort, request_hash
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.application.harness import HarnessError, HarnessOptions, recording_port
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.evaluation.application.recordings import RecordingModelPort, request_hash
 
 REQUEST = ModelRequest("classifier", "stand-in", "classify the answer", "Brave!", "classification")
 OTHER = ModelRequest("classifier", "stand-in", "classify the answer", "Happy?", "classification")

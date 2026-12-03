@@ -11,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.domain.model import MAX_PROMPT_CHARS, MAX_TOKENS_LIMIT, ModelFailure, ModelRequest, PromptBlock, Usage
-from arkacademy.platform.domain.outbox import Dead, OutboxSource, Retry, RetryPolicy, decide, delay_after, outbox_ddl
-from arkacademy.platform.domain.routes import Route
+from socratic_ai_tutor.platform.domain.model import MAX_PROMPT_CHARS, MAX_TOKENS_LIMIT, ModelFailure, ModelRequest, PromptBlock, Usage
+from socratic_ai_tutor.platform.domain.outbox import Dead, OutboxSource, Retry, RetryPolicy, decide, delay_after, outbox_ddl
+from socratic_ai_tutor.platform.domain.routes import Route
 
 HASH = "ab" * 32
 OPUS = Route("tutoring.realize", "claude-opus-5-5", HASH, effort="low", max_tokens=300, timeout_s=3.0, connect_timeout_s=1.0, fallbacks=True)

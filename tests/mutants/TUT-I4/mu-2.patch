@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -164,7 +164,7 @@
      if move in _OF_A_QUESTION:
          assert q is not None  # the envelope offers these moves only while a question is open (rules 8a to 8d)

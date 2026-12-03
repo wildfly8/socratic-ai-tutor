@@ -6,9 +6,9 @@ import asyncio
 
 import pytest
 
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.harness import ChildInput
-from arkacademy.evaluation.domain.scenario import Learner, Say
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.harness import ChildInput
+from socratic_ai_tutor.evaluation.domain.scenario import Learner, Say
 
 LEARNER = Learner("shy", 5)
 

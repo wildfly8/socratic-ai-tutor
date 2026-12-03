@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from arkacademy.tutoring.contracts import decode_event, encode_event
-from arkacademy.tutoring.domain import Classification, CommitMove, MoveType, ResumeSession, policy, rehydrate, resume
+from socratic_ai_tutor.tutoring.contracts import decode_event, encode_event
+from socratic_ai_tutor.tutoring.domain import Classification, CommitMove, MoveType, ResumeSession, policy, rehydrate, resume
 from tests.integration.tutoring.store import MemoryEventStore
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import NEUTRAL, SESSION, Lesson, at, two_words_plan, verdict

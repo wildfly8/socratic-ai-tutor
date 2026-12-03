@@ -1,6 +1,6 @@
 # Plan: Family and consent
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 (FAM-2026-12-02 b: the class extension built, with its measurements below; FAM-2026-12-02: the class extension planned; FAM-2026-11-29 b: the parent portal, FAM-D19 to FAM-D26; FAM-2026-11-28: built over in-memory storage)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (FAM-2026-11-29 b: the parent portal, FAM-D19 to FAM-D26; FAM-2026-11-28: built over in-memory storage)
 
 ## Decisions in force
 
@@ -9,7 +9,7 @@ Domain decisions FAM-D1 to FAM-D8 and FAM-D11 to FAM-D16 are in [spec.md](./spec
 | Label | Decision | Why |
 |---|---|---|
 | FAM-D9 | `family.contracts.ChildGate` is the only way to obtain a `GateToken`; repositories of every context take a `GateToken` argument, valid only in the transaction that produced it (a token carries the transaction id and is checked) | A3 and S1–S2 of FAM-P1 made structural; an import contract keeps raw SQL on child-data tables inside repositories |
-| FAM-D10 | The purge job runs schema by schema from a deletion manifest each context registers (`001` events and checkpoints, `002`, `005` per legal advice, `006` audio, `008`), and records completion per schema; each manifest deletes as the platform's `arkacademy_purge` role, and the job's own bookkeeping and this context's rows are written in the scope of the deleted child (amended FAM-2026-11-29: not as the owner role, FAM-D18) | FR-FAM-7 and SC-FAM-2 auditable; the application role cannot delete event rows (`001` A1); the owner is held to row-level security too |
+| FAM-D10 | The purge job runs schema by schema from a deletion manifest each context registers (`001` events and checkpoints, `002`, `005` per legal advice, `006` audio, `008`), and records completion per schema; each manifest deletes as the platform's `socratic_ai_tutor_purge` role, and the job's own bookkeeping and this context's rows are written in the scope of the deleted child (amended FAM-2026-11-29: not as the owner role, FAM-D18) | FR-FAM-7 and SC-FAM-2 auditable; the application role cannot delete event rows (`001` A1); the owner is held to row-level security too |
 | FAM-D17 | The storage is a set of ports (`GateRows`, `HouseholdRows`, `Outbox`, `ConsentRecords`, `PurgeJobs`, `EntitlementRows`, `ReconsentRequests` and a `Database` that begins transactions), and the reference implementation is in memory: a transaction buffers its writes and applies them together at commit, reads see committed rows and their own writes, and row locks follow PostgreSQL's (`FOR SHARE` shared, `FOR UPDATE` exclusive, held to the end of the transaction, a waiting exclusive request ahead of later shared ones). The PostgreSQL adapter (`adapters/pg_family.py`) passes the same tests: `GateRows.read_shared` is `SELECT … FOR SHARE`, `read_exclusive` is `FOR UPDATE`, `write` is the `UPDATE`, the commit order is the transaction commit order (as built, FAM-2026-11-28) | FAM-P1's proof rests on those lock semantics (A2); a reference that has them lets every test run without a server, and the same tests then check the SQL |
 | FAM-D19 | The portal is an HTTP adapter over the finished services (`adapters/http_portal*.py`, FastAPI). Every route except the sign-in takes the guardian's `GuardianScope` from a `GuardianAuthenticator` and passes it to the services; no route reads who the guardian is, or which household, from a body, a query or a path. A child id in a path is checked against the scope before any service is called and by the services again, and a child of another household, an unknown child and a child already purged get the same `404 {"error": "not_found"}`. A route returns a child's nickname and interests only where it returns that child's own profile to their guardian (the list, the read, the create and the update); no other response and no log line holds them. Refusals reach a guardian as plain states from a closed set, never as the gate's internal codes (as built, FAM-2026-11-29 b) | PLT-P2 S5 (a portal view takes a `GuardianScope` that this context resolved and renders one child of that guardian). An id read from a body is the classic insecure direct object reference, and a 403 for another household's child would say that the child exists |
 | FAM-D20 | Who the guardian is comes from a port, `GuardianAuthenticator` (`options`, `sign_in`, `verify`, `sign_out`): `verify` turns the session cookie of a request into a `GuardianScope` issued afresh from the household as it is now, so a child added or removed takes effect at once and a guardian that the context no longer knows is no guardian. The only implementation is `FakeGuardianAuthenticator`, for tests and for a development server: a development persona is the proof, the session is a signed cookie (HMAC-SHA-256) whose key is drawn from the operating system when the object is made, so that no key is in the repository and a session of one run means nothing to the next; it declares itself `development_only` and a production profile refuses it. The real method and vendor are the owner's (FAM-Q9) (as built) | FAM-D5 and FAM-Q3 leave the vendor open. Rejected: a development key in the code (a secret in the repository), and an id in a header that the caller chooses (the caller would say who they are) |
@@ -23,17 +23,17 @@ Domain decisions FAM-D1 to FAM-D8 and FAM-D11 to FAM-D16 are in [spec.md](./spec
 ## How the code realises the spec
 
 ```text
-src/arkacademy/family/
+src/socratic_ai_tutor/family/
 ├── domain/        # child_gate.py (ChildGate: the model of invariants.md as decide, evolve, handle, check_for_commit, replay), household.py (Household, Guardian, ChildProfile)   [built]
 ├── application/   # gate_service.py (co-transactions, tokens, the one place a gate row changes), consent.py (offer, grant, update, revoke, delete), household_service.py (sign-up, children, ScopeIssuer, GuardianContacts), revocation.py (handler and outbox relay), reconsent.py, purge.py, safety_ack.py, entitlement.py, audit.py (SC-FAM-1), ports.py, refusal.py   [built]
-├── adapters/      # locks.py, memory.py (the in-memory reference implementation of the storage ports), pg_family.py and codec.py (the PostgreSQL storage: a synchronous facade over asyncpg, the same ports), migrations/0001_family.sql (the tables and their forced row-level security), and `application/identity.py` holds the roles and scopes   [built]; verification.py (ACL: the pilot's signed-consent records from Ark Academy, later a Korean identity-verification provider, or a US VPC vendor; FAM-D5)   [not built]
+├── adapters/      # locks.py, memory.py (the in-memory reference implementation of the storage ports), pg_family.py and codec.py (the PostgreSQL storage: a synchronous facade over asyncpg, the same ports), migrations/0001_family.sql (the tables and their forced row-level security), and `application/identity.py` holds the roles and scopes   [built]; verification.py (ACL: signed-consent records, later a Korean identity-verification provider, or a US VPC vendor; FAM-D5)   [not built]
 └── contracts/     # gate.py (ChildGate, GateToken, GateGrant, GateRefusal, AudioGate, Tx), processors.py (ProcessorEntry, RegistryRow, ProcessorRegistry, purposes, ProcessorGuard), household.py (ScopeIssuer, GuardianContacts, Entitlement), events.py (family.consent, family.deletion, family.safety_ack, PurgeTarget)   [built]
 adapters/http_portal*.py   # the parent portal's API: http_portal.py (create_portal_app, the configuration check), _auth.py (GuardianAuthenticator and its fake), _models.py (closed bodies), _routes.py, _security.py (the guards), _services.py (what the portal asks of the services, and the plain states), _texts.py (the legal texts, every one a draft)   [built, FAM-2026-11-29 b]
 web/               # parent portal: portal.html and src/portal/ (sign-in, household, child profile, consent, limit, start and stop, safety acknowledgement, deletion, progress)   [built, FAM-2026-11-29 b]
 tests/{unit,property,integration,contract}/family/, tests/fixtures/family/world.py (the in-memory world and the fakes), tests/mutants/FAM-*/
 ```
 
-| FAM-D18 | Every transaction of this context runs as a database role and in a scope. The application's role (`arkacademy_app`) in the scope of one child (`LearnerScope`: `app.child_id`) for everything a child has: the gate with its ledger and log, the consent records, the entitlement, the re-consent request, the purge job and the child's own profile; in the scope of one guardian (`GuardianScope`: `app.guardian_id`) for the household: its row, its guardians, its children's profiles. A guardian acts on one child's gate and records in that child's scope (`GuardianScope.learner`), never in the household's, so a guardian's scope sees no gate row. The roles that work across children only read: `arkacademy_notifier` (households, guardians, children, and of the gate the child id and the consent status, two columns by a column-level grant and no more of it (not the lease, the blocks, the verification reference or the limit), for `contacts_for` and for the nightly re-consent scan's list of children), `arkacademy_purge` (the purge jobs that are due); every write of a nightly job or of the purge is made in the scope of the one child it concerns. A household's members are the guardians named on the household's own row (`households.guardian_ids`), written only by a member, so that no policy reads the table it protects. A transaction with no scope sees no child's row, an id that no child can have makes no scope, and a role outside the context's three is refused. Row-level security is enabled and forced on all of it by `migrations/0001_family.sql`, in the migration that makes the tables because the platform's lint runs after every migration (policies for the application's role only, so the schema owner reads no child's row either), and the outbox, which has no child column and which the platform's relay reads across children, has grants and no policy (FAM-Q8) No role holds TRUNCATE, REFERENCES or TRIGGER on these tables (TRUNCATE ignores row-level security, and the append-only triggers are row triggers), and they are closed to PUBLIC whatever the database's default privileges say (as built, FAM-2026-11-29, FAM-2026-11-29 c) | PLT-P2 S2 and constitution principle I ask for a forced policy tied to the transaction's scope on every child-data table, and the platform's registry of roles (`domain/roles.py`) lets only its cross-child roles have an unscoped policy, and only to read or delete; the gate is read `FOR SHARE` and written `FOR UPDATE` by callers whose scope is the child's, so a lock on another child's row is taken on no row; PostgreSQL refuses a policy that reads its own table, and a membership that any guardian could write for themself would let a stranger into a household |
+| FAM-D18 | Every transaction of this context runs as a database role and in a scope. The application's role (`socratic_ai_tutor_app`) in the scope of one child (`LearnerScope`: `app.child_id`) for everything a child has: the gate with its ledger and log, the consent records, the entitlement, the re-consent request, the purge job and the child's own profile; in the scope of one guardian (`GuardianScope`: `app.guardian_id`) for the household: its row, its guardians, its children's profiles. A guardian acts on one child's gate and records in that child's scope (`GuardianScope.learner`), never in the household's, so a guardian's scope sees no gate row. The roles that work across children only read: `socratic_ai_tutor_notifier` (households, guardians, children, and of the gate the child id and the consent status, two columns by a column-level grant and no more of it (not the lease, the blocks, the verification reference or the limit), for `contacts_for` and for the nightly re-consent scan's list of children), `socratic_ai_tutor_purge` (the purge jobs that are due); every write of a nightly job or of the purge is made in the scope of the one child it concerns. A household's members are the guardians named on the household's own row (`households.guardian_ids`), written only by a member, so that no policy reads the table it protects. A transaction with no scope sees no child's row, an id that no child can have makes no scope, and a role outside the context's three is refused. Row-level security is enabled and forced on all of it by `migrations/0001_family.sql`, in the migration that makes the tables because the platform's lint runs after every migration (policies for the application's role only, so the schema owner reads no child's row either), and the outbox, which has no child column and which the platform's relay reads across children, has grants and no policy (FAM-Q8) No role holds TRUNCATE, REFERENCES or TRIGGER on these tables (TRUNCATE ignores row-level security, and the append-only triggers are row triggers), and they are closed to PUBLIC whatever the database's default privileges say (as built, FAM-2026-11-29, FAM-2026-11-29 c) | PLT-P2 S2 and constitution principle I ask for a forced policy tied to the transaction's scope on every child-data table, and the platform's registry of roles (`domain/roles.py`) lets only its cross-child roles have an unscoped policy, and only to read or delete; the gate is read `FOR SHARE` and written `FOR UPDATE` by callers whose scope is the child's, so a lock on another child's row is taken on no row; PostgreSQL refuses a policy that reads its own table, and a membership that any guardian could write for themself would let a stranger into a household |
 
 ## Technical context
 
@@ -51,12 +51,6 @@ guardian contact details are personal data of the guardian and never reach telem
 | FAM-I3 | `child_gate.py` guards | leases and blocks in every combination | `mu-1`…`mu-3` | concurrent starts | — |
 | FAM-P1 | `gate_service.py` tokens, all repositories | gate status, writers with tokens, open lessons | `mu-1`…`mu-3` | revocation races with three writers; purge completeness | SHOULD |
 | FAM-P2 | `GateToken.permits`, every outbound adapter, the registry | registries, disclosures, adapters with entries and tokens | `mu-1`…`mu-4` | registry entry change versus old disclosures; recording fake processor; import contract | — |
-| *FAM-2026-12-02 (built): the class extension of the five rows above* | | | | | |
-| FAM-I1 (e), (f) | `child_gate.py` consent commands, `AcquireLease(kind=class)` | consent histories with and without `group_session`, scope sets drawn freely | `mu-4`…`mu-6` | grant of `core` alone yields no class scope | — |
-| FAM-I2 (class pair, S1′) | `child_gate.py` ledger | class ledgers near the class limit, a class lease on an uncaptured day | `mu-4`, `mu-5` | a 45-minute class spans the lesson limit untouched | — |
-| FAM-I3 (kind) | `child_gate.py` guards | leases of both kinds with and without blocks | `mu-4`, `mu-5` | concurrent lesson start and class join: one lease | — |
-| FAM-P1 (a′, b′, S1, S4) | `gate_service.py` `check_for_class`, `ClassParticipation.remove`, `011`'s store | class writers with tokens, multi-child rows, revocations | `mu-4`…`mu-6` | revocation racing class writes; the class goes on | SHOULD (extend the model) |
-| FAM-P2 (S6) | `ProcessorGuard`, `permits_all`, `class-*` purposes | shared-device tracks with rosters of mixed consent | `mu-5`…`mu-7` | recording fake processor receives nothing for a mixed track | — |
 
 ## Constitution check
 
@@ -70,19 +64,6 @@ guardian contact details are personal data of the guardian and never reach telem
 - [x] Disclosures state what is actually done with the data; no payment data held (X)
 
 ## As built and measurements (newest first)
-
-- **2026-12-02** (FAM-2026-12-02 b), the class extension (T100 to T108; FAM-D27 to FAM-D33), tests first: unit `tests/unit/family` 941 (new:
-  `test_class_gate.py` 31, `test_operator.py` 9, the class routes and audits), property `tests/property/family` 49 (new: `test_class_cutoff.py`
-  8, `test_class_disclosure.py` 6, `class_protocol.py`; the ledger, consent and start-gate suites extended: J states with the class pair, kinds and
-  `group_session`, class traces), integration `tests/integration/family` 231 on memory and PostgreSQL (new: `test_class_gate.py` 23,
-  `test_postgres_class_columns.py` 14), contract 15, the voice room audio against the real class audio gate (`tests/integration/voice/
-  test_room_audio_real_gate.py`, 6, VOX-I3 on PostgreSQL), vitest 719 (talk screen included; portal 328) and the 63 browser tests; the 29
-  curated mutants of the five invariants all KILLED (13 new; `FAM-I2/mu-1`, `FAM-P1/mu-2`, `FAM-I3/mu-1`, `mu-2` regenerated, their context
-  had moved), the 13 new ones each by the property suites alone; mutmut `family`: domain 859 of 863 (99.5 %), application 1232 of 1240
-  (99.4 %), `shared` domain 98.3 %; the 255-mutant sweep of the forced row-level security still catches every mutant (257 tests);
-  mypy findings of `family` 15 → 9, none added; no secret, no real child data. Found by the evidence: a lesson limit not captured on a day that
-  only a class had made, a class track a lesson's purpose would have let through, a stale non-Python file in the mutation working copy. Not
-  built: see "As built: FAM-2026-12-02" above.
 
 - **2026-11-29** (FAM-2026-11-29 b), the parent portal (T036a to T036c; `002` T041; FAM-D19 to FAM-D26): `adapters/http_portal.py`
   (`create_portal_app` and the configuration check), `http_portal_auth.py` (`GuardianAuthenticator` and `FakeGuardianAuthenticator`: a
@@ -153,7 +134,7 @@ guardian contact details are personal data of the guardian and never reach telem
 - **2026-11-29** (FAM-2026-11-29), forced row-level security on the child-data tables (T047, FAM-D18): `adapters/migrations/0001_family.sql`
   (amended in place, it had been applied to no database but throwaway ones; enabled and forced on `households`, `guardians`, `children`, `child_gate`, `gate_ledger`, `gate_log`, `consent_records`,
   `entitlements`, `reconsent_requests`, `purge_jobs` and `purge_done`; 19 policies, each for a named role; grants to the platform's
-  `arkacademy_app`, `arkacademy_purge` and `arkacademy_notifier`, and no role created, altered or granted to another);
+  `socratic_ai_tutor_app`, `socratic_ai_tutor_purge` and `socratic_ai_tutor_notifier`, and no role created, altered or granted to another);
   `application/identity.py` (the three roles, `learner_scope`, `sign_in_scope`); `Database.begin(lock_timeout_s, *, scope, role)`; the
   reads that had no transaction take one (`ConsentRecords.of_child`, `PurgeJobs.get` and `all`, `EntitlementRows.get`,
   `ReconsentRequests.get`; `ReconsentRequests.all` is gone), `HouseholdRows.has_child` and `remove_child`, `GateRows.consent_of`;
@@ -220,38 +201,6 @@ guardian contact details are personal data of the guardian and never reach telem
   commit times, the TLA+ model of FAM-P1 (SHOULD; `formal/` is `009-platform`'s), the `.importlinter` contract of FAM-P2 S3 (a
   test scans for it and finds `010-vision`'s client), and the swaps of the other contexts' stand-ins (table in
   contracts/gate-port.md).
-
-## As built: FAM-2026-12-02 (the class extension)
-
-Where the class extension landed (task ids in tasks.md, T100 to T108 done and T109 the owner's; the decisions are FAM-D27 to FAM-D33 in spec.md):
-
-- `domain/child_gate.py`: `GROUP_SESSION` in the scope set; `LeaseKind` and `Lease.kind`; `LedgerDay` with the class pair; `SetClassLimit` and
-  `ClassLimitSet`; `AcquireLease(kind=class)`; `check_for_class`; `check_for_commit` refuses a class lease (T100, T101).
-- `contracts/gate.py`, `processors.py`, `classes.py` (new): `acquire_class_lease`, `check_for_class`, `MultiChildGate`, `MultiAudioGate`,
-  `GateToken.permits_all`, `permits_all`, `ProcessorGuard.call_all`, the `class-*` purposes of FAM-D15, `ClassParticipation`,
-  `ClassRosterGate`, `ClassEligibility`, `RosterRow` (T102).
-- `application/gate_service.py`: the class lease and gate, `class_tokens`, `holder_tokens`, `holders_gate`, `eligibility`; `application/ports.py`:
-  `ChangesScope`; `application/revocation.py`: the class branch (T102, T103).
-- `application/operator.py` (new): the operator port and its fake, `operator_may`; `Database.begin` of both implementations refuses an operator's
-  or a class's scope (T106).
-- `application/consent.py`: `ConsentPolicy.group_session_offered`; `application/audit.py`: `audit_class_cutoff`, `audit_class_entries` (T108).
-- `adapters/migrations/0002_family_group.sql`, `pg_family.py`, `codec.py`, `memory.py`: the lease kind, the class limit setting, the ledger's class
-  pair, the `group_session` scope value, `ClassLimitSet`; forced row-level security unchanged and re-probed (T107).
-- the portal: `http_portal_services.py` (`ChildState`'s class fields, `set_class_limit`, two plain states), `http_portal_routes.py` (the `group` object,
-  `PUT /children/{id}/class-limit`, the class limit's range in `/me`), `http_portal_texts.py` (three marked drafts), `http_portal.py` (the offered
-  scopes); `web/src/portal/` (the scope with its notice and note, the group panel, the class limit, the chip) (T104, T105).
-- `shared/scope.py`, `shared/ids.py`: `OperatorScope`, `ClassScope`, `require_child_scope`, `ClassId`, `OperatorId` (the shared kernel is
-  `009-platform`'s: done here first and reported, T106).
-
-Not built (owner-only or another context's): any real class, the registry entries for the class purposes and the disclosure (FAM-Q12), the final
-words of the three texts (FAM-Q13), the operator directory and sign-in (FAM-Q14), `011`'s implementation of `ClassParticipation`, the nightly job's
-reader of the class store (T090), the TLA+ model of FAM-P1 for classes (SHOULD).
-
-Constitution check for this amendment: I (consent per child, the classmate notice and the processor disclosure are drafts and the
-owner's, FAM-Q12 to FAM-Q14), II (this entry, same commit as the tasks), III (the five invariants extended with proofs and evidence),
-IV (no model in this context), VII (a class is a deployment mode that enters a real class only after `007`'s benchmark and `008`'s
-experiment; nothing here opens one), VIII (no child data in the new routes' logs, FAM-D21's rule), X (nothing is claimed about a
-processor that the registry does not hold).
 
 ## Complexity tracking
 

@@ -6,7 +6,7 @@ import hashlib
 
 import pytest
 
-from arkacademy.safety.domain.text import count_words, has_hangul, normalize, sha256_hex, split_sentences
+from socratic_ai_tutor.safety.domain.text import count_words, has_hangul, normalize, sha256_hex, split_sentences
 
 
 def test_the_hash_is_the_sha256_of_the_utf8_text() -> None:
@@ -98,13 +98,13 @@ def test_count_words(text: str, words: int) -> None:
     ],
 )
 def test_unwidth_changes_only_what_hides_a_number(raw: str, expected: str) -> None:
-    from arkacademy.safety.domain.text import unwidth
+    from socratic_ai_tutor.safety.domain.text import unwidth
 
     assert unwidth(raw) == expected
 
 
 def test_fold_keeps_punctuation_for_links_and_tokens() -> None:
-    from arkacademy.safety.domain.text import fold
+    from socratic_ai_tutor.safety.domain.text import fold
 
     assert fold("Visit WWW.Example.COM now!  ｋｉｌｌ k​ill") == "visit www.example.com now! kill kill"
     assert fold("  a\tb\n") == "a b" and fold("") == ""

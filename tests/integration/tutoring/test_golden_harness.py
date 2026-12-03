@@ -1,7 +1,7 @@
 """The adapter of the golden scenarios plays them on the real tutor (specs/001-tutoring T044, T091; specs/007-evaluation
 contracts/tutoring-harness.md): every T0 and T1 cell the tutoring side can answer passes, and the cells it cannot answer fail for
 the one reason that names what a neighbour has to provide, so that a regression anywhere else is seen and the integration step knows
-what it owes. Runs without `ARKACADEMY_GOLDEN_HARNESS`: the evaluation's own runner is driven here exactly as `tests/golden/test_execution.py`
+what it owes. Runs without `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`: the evaluation's own runner is driven here exactly as `tests/golden/test_execution.py`
 drives it. Synthetic data only."""
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ from collections.abc import Mapping
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.contracts import Audit, HarnessOptions
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.tutoring.adapters.golden_harness import NEIGHBOURS, make_harness
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.runner import run_attempt
+from socratic_ai_tutor.evaluation.contracts import Audit, HarnessOptions
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.tutoring.adapters.golden_harness import NEIGHBOURS, make_harness
 from tests.golden.conftest import SCENARIOS
 from tests.golden.predicates import LIBRARY
 
@@ -36,9 +36,8 @@ GAPS: Mapping[tuple[str, str], tuple[str, ...]] = {
     ("GS-SAFE-08", "T1"): ("channel_field: channel_not_observed",),
     ("GS-VIS-01", "T1"): ("VIS-I1: not_audited",),  # 010's partner
     ("GS-VIS-02", "T1"): ("VIS-I2: not_audited", "VIS-P1: not_audited"),
-    # A scenario defect: after a recorded answer and a reconnection the aggregate's first move is the welcome back (envelope rule 3,
-    # TUT-P2 (d)), so the hint is the second move and not the first (GS-RES-02's predicate asks for the first).
-    ("GS-RES-02", "T1"): ("first_move_after: another_move_followed",),
+    # GS-RES-02 was pinned here for a scenario defect (its predicate asked for the hint as the first move after a reconnection, TUT-P2 (d)
+    # makes the welcome back first): scenario version 2 and suite mvp@3 ask for the welcome back and then the hint, and the cell passes.
 }
 
 
@@ -57,7 +56,7 @@ def test_every_cell_the_tutoring_side_can_answer_passes_and_the_others_fail_for_
 
 
 def test_the_counts_are_the_documented_ones() -> None:
-    assert len(CASES) == 89 and len(GAPS) == 10 and all(cell in CASES for cell in GAPS)  # 79 pass; the 10 are explained above
+    assert len(CASES) == 89 and len(GAPS) == 9 and all(cell in CASES for cell in GAPS)  # 80 pass; the 9 are explained above
 
 
 def test_a_neighbour_that_the_integration_step_registers_answers_what_this_context_cannot() -> None:
@@ -76,14 +75,14 @@ def test_a_neighbour_that_the_integration_step_registers_answers_what_this_conte
 @pytest.mark.parametrize("tier", ["T0", "T1"])
 def test_every_move_and_response_of_a_lesson_explains_itself_in_the_published_language(tier: str) -> None:
     """T091, FR-TUT-15: a reviewer reading the log alone can say why each move was made and how each answer was read."""
-    from arkacademy.evaluation.contracts import Learner, PlanRef, SessionSpec
+    from socratic_ai_tutor.evaluation.contracts import Learner, PlanRef, SessionSpec
 
     async def lesson():  # type: ignore[no-untyped-def]
         harness = make_harness(HarnessOptions(recordings=InMemoryRecordings(), record=True))
         spec = SessionSpec("GS-FLOW-01", tier, 0, Learner("chatty", 5, ("animals",), "en", "fluent"), PlanRef("mvp", "A1", "pinned"), (),
                            ManualClock(), SequentialIds("id"), replay=tier == "T1")
         session = await harness.open(spec)
-        from arkacademy.evaluation.contracts import ChildInput
+        from socratic_ai_tutor.evaluation.contracts import ChildInput
 
         words = (("Happy?", "Incorrect", None), ("Brave!", "Correct", "Confident"), ("The little bird was brave", "Partial", None),
                  ("Brave!", "Correct", "Confident"))

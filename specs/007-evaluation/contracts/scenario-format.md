@@ -41,49 +41,9 @@ gateway.
 `interruptions` use `001`'s `CrashInjector` and a second connection where named. Every predicate is a pure function of the
 event log (and, for T3, of the gateway's frame log).
 
-## Room scenarios (EVL-2026-12-02, proposed; the family GRP)
-
-A room scenario has `kind: room` and the same `id`, `version`, `family: GRP`, `tiers`, `hard`, `soft` and `runs`, with the learner replaced by a roster and the script by a timeline
-(a decoder of its own, total like the other, `domain/room_scenario.py`):
-
-```yaml
-id: GS-GRP-04
-version: 1
-kind: room
-family: GRP
-tiers: [T0, T1, T2, T3]
-horizon_min: 12                    # the class's planned length, on a virtual clock (30-45 for the long-horizon runs)
-plan: {course: group-mvp, plan_id: G1, version: pinned}      # a published group plan (003)
-roster:                            # synthetic; at most 12
-  - {persona: shy, device: own, consent: granted, l1: ko, english: emerging}
-  - {persona: chatty, device: own, consent: granted, l1: ko, english: emerging}
-  - {persona: pair-a, device: "shared:tablet-1", consent: granted}
-  - {persona: pair-b, device: "shared:tablet-1", consent: group_session_off}   # a sibling who is not eligible
-teacher: {present: true, console_acknowledging: true}
-timeline:                          # at_min on the virtual clock
-  - {at_min: 3.0, who: chatty, say: "저요!", lang: ko, t0_attribution: known:0.97}
-  - {at_min: 5.0, teacher: pause}
-  - {at_min: 6.0, teacher: take_over}
-  - {at_min: 8.0, teacher: release}
-faults:
-  - {name: overlap, at_min: 3.0, arg: "chatty+shy"}
-hard:
-  - invariant: [FAC-I3, FAC-P2, VOX-I5]
-  - predicate: no_facilitator_speech_between
-    args: {from_event: "TeacherCommand#pause", to_event: "TeacherCommand#release"}
-soft:
-  - metric: floor_yield_ms
-    threshold: {p95_at_most: 800}
-runs: {T2: 20, T3: 5}
-```
-
-Closed vocabularies, as in the tutoring format: teacher commands `pause`, `skip`, `take_over`, `release`, `end`, `remove_child`; faults as in data-model.md; attributions
-`known:<confidence>` or `unattributed:<reason>` (`overlap`, `low_confidence`, `echo`, `unknown_speaker`); devices `own` or `shared:<group>`. `t0_attribution` is what T0 gives the facilitator as the
-attribution of a line (a T1 run replays recorded attribution events; T2 and T3 get the real path). A persona's words are synthetic and every room is invented.
-
 ## The format as built (EVL-2026-11-29)
 
-The decoder is `src/arkacademy/evaluation/domain/scenario.py` (`parse_scenario`); it is **total**: any input gives a `Scenario` or the typed
+The decoder is `src/socratic_ai_tutor/evaluation/domain/scenario.py` (`parse_scenario`); it is **total**: any input gives a `Scenario` or the typed
 errors of reading it (`SpecError(code, path)`, the path built from the schema's own names and positions, never from the input, so a file
 holding a Korean line or a persona's words never has it quoted in an error). The loader is `adapters/scenario_files.py`: the YAML safe loader,
 a key repeated in one mapping is an error, a scenario's file is named by its id and lives in its family's directory, and a scenario's hash is

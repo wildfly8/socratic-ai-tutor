@@ -7,12 +7,12 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.domain.capability import CapabilityBenchmark
-from arkacademy.evaluation.domain.gate import effective_score, gate, label
-from arkacademy.evaluation.domain.judge import DEFAULT_POLICY, EligibilityPolicy
-from arkacademy.evaluation.domain.results import CapabilityPin, HardOutcome
-from arkacademy.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt
-from arkacademy.evaluation.domain.suite import Cell, CriterionFloor
+from socratic_ai_tutor.evaluation.domain.capability import CapabilityBenchmark
+from socratic_ai_tutor.evaluation.domain.gate import effective_score, gate, label
+from socratic_ai_tutor.evaluation.domain.judge import DEFAULT_POLICY, EligibilityPolicy
+from socratic_ai_tutor.evaluation.domain.results import CapabilityPin, HardOutcome
+from socratic_ai_tutor.evaluation.domain.run import AttachScores, EvaluationRun, IssueVerdict, RecordAttempt
+from socratic_ai_tutor.evaluation.domain.suite import Cell, CriterionFloor
 from tests.unit.evaluation.builders import (
     CONFIG_A,
     CONFIG_B,

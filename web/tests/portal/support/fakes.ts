@@ -95,11 +95,6 @@ export class FakeApi implements PortalPorts {
       this.update(id, { limit: { ...this.find(id).limit, minutes } });
       return { minutes, applies_from: '2027-01-19' };
     });
-  setClassLimit = (id: string, minutes: number): Promise<{ minutes: number; applies_from: string }> =>
-    this.run(`setClassLimit ${id}`, minutes, () => {
-      this.update(id, { group: { ...this.find(id).group, limit: { ...this.find(id).group.limit, minutes } } });
-      return { minutes, applies_from: '2027-01-19' };
-    });
   startLesson = (id: string): Promise<{ budget_minutes: number }> =>
     this.run(`startLesson ${id}`, undefined, () => {
       this.update(id, { lesson: { running: true } });

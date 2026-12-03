@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/capability.py
-+++ b/src/arkacademy/evaluation/domain/capability.py
+--- a/src/socratic_ai_tutor/evaluation/domain/capability.py
++++ b/src/socratic_ai_tutor/evaluation/domain/capability.py
 @@ -206,8 +206,7 @@
  
      def valid_at(self, now: datetime) -> bool:

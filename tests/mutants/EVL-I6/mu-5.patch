@@ -1,8 +1,0 @@
---- a/src/arkacademy/evaluation/domain/capability.py
-+++ b/src/arkacademy/evaluation/domain/capability.py
-@@ -371,4 +371,4 @@
-     """EVL-I6 (c): some benchmark of this capability and this exact configuration hash is validated and current at `now`; for a deployed
-     `room`, one whose frozen coverage also includes it (S6.5): a benchmark with no coverage covers no room."""
-     return any(b.capability == capability and b.cfg == config.cfg and b.valid_at(now)
--               and (room is None or (b.coverage is not None and b.coverage.covers(room))) for b in benchmarks)
-+               for b in benchmarks)

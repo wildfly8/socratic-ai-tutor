@@ -30,13 +30,13 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from arkacademy.family.adapters.http_portal import PortalConfig, create_portal_app
-from arkacademy.family.adapters.http_portal_auth import FakeGuardianAuthenticator
-from arkacademy.family.adapters.http_portal_services import GuardianGateAccess, PortalServices
-from arkacademy.family.adapters.http_portal_texts import PortalTextCatalog
-from arkacademy.family.application.consent import ConsentPolicy, ConsentService
-from arkacademy.family.domain.child_gate import SetSafetyBlock
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.adapters.http_portal import PortalConfig, create_portal_app
+from socratic_ai_tutor.family.adapters.http_portal_auth import FakeGuardianAuthenticator
+from socratic_ai_tutor.family.adapters.http_portal_services import GuardianGateAccess, PortalServices
+from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
+from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentService
+from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
 from tests.fixtures.family.world import World
 from tests.unit.family.portal_support import ScriptedLabels, ScriptedProgress, ScriptedTutoring, week_of_progress
 
@@ -62,7 +62,7 @@ class PortalServer:
     def state(self) -> dict:
         """What the services saw, as counts and statuses: nothing a child said and no nickname."""
         world = self.world
-        with world.db.begin(role="arkacademy_notifier") as tx:
+        with world.db.begin(role="socratic_ai_tutor_notifier") as tx:
             known = world.gate_rows.child_ids(tx)
             statuses = {child: world.gate_rows.consent_of(tx, child).value for child in known}  # type: ignore[union-attr]
         return {

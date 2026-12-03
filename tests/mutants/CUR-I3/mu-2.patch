@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/domain/plan.py
-+++ b/src/arkacademy/curriculum/domain/plan.py
+--- a/src/socratic_ai_tutor/curriculum/domain/plan.py
++++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
 @@ -640,7 +640,7 @@
          return replace(state, status=Status.PUBLISHED, published_hash=event.content_hash)
      if isinstance(event, Retired):

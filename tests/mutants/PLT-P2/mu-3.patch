@@ -1,5 +1,5 @@
---- a/src/arkacademy/platform/domain/scoped.py
-+++ b/src/arkacademy/platform/domain/scoped.py
+--- a/src/socratic_ai_tutor/platform/domain/scoped.py
++++ b/src/socratic_ai_tutor/platform/domain/scoped.py
 @@ -131,7 +131,8 @@
  
      def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:

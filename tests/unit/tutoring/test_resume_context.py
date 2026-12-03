@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     Grade,
     MoveType,

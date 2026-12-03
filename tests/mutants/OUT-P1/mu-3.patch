@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/application/window_job.py
-+++ b/src/arkacademy/outcomes/application/window_job.py
+--- a/src/socratic_ai_tutor/outcomes/application/window_job.py
++++ b/src/socratic_ai_tutor/outcomes/application/window_job.py
 @@ -79,7 +79,7 @@
              for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
                  if await self._control.end_session(session_id) is EndResult.ENDED:

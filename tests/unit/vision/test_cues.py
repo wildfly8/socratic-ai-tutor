@@ -14,9 +14,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.vision.application.cues import CueConfig, cues
-from arkacademy.vision.contracts import AttentionCheckSuggested, ObjectShown
-from arkacademy.vision.domain.observation import Observation, ObservationKind, Provenance
+from socratic_ai_tutor.vision.application.cues import CueConfig, cues
+from socratic_ai_tutor.vision.contracts import AttentionCheckSuggested, ObjectShown
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
 
 CONFIG = CueConfig(min_confidence=0.8, hold_s=5.0, max_gap_s=1.0)
 
@@ -161,7 +161,7 @@ def test_a_look_away_that_is_no_longer_current_suggests_nothing() -> None:
 
 def test_observations_from_the_future_are_not_evidence() -> None:
     assert cues(stream(10.0, 15.0), now=14.0, config=CONFIG) == ()
-    assert cues(stream(10.0, 15.0) + [face(15.5)], now=15.0, config=CONFIG) == (
+    assert cues([*stream(10.0, 15.0), face(15.5)], now=15.0, config=CONFIG) == (
         AttentionCheckSuggested(confidence=0.9, since=10.0, held_s=5.0),
     ), "a frame that has not happened yet cannot end the look-away"
 
@@ -175,7 +175,7 @@ def test_other_behaviours_say_nothing_about_a_look_away() -> None:
     noise = [seen(kind, t) for t in (10.0, 12.0, 14.0) for kind in ObservationKind if kind is not ObservationKind.OBJECT_SHOWN
              and kind is not ObservationKind.GAZE_OFF_SCREEN]
     assert cues(noise, now=15.0, config=CONFIG) == ()
-    assert cues(stream(10.0, 15.0) + [seen(ObservationKind.HAND_RAISED, 15.5, 0.95)], now=15.5, config=CONFIG) == (), (
+    assert cues([*stream(10.0, 15.0), seen(ObservationKind.HAND_RAISED, 15.5, 0.95)], now=15.5, config=CONFIG) == (), (
         "the last frame shows a raised hand and no look-away: the child is back"
     )
 
@@ -220,7 +220,7 @@ def test_each_label_gives_its_latest_and_strongest_observation_and_labels_come_s
 
 
 def test_an_object_cue_does_not_need_a_hold_and_an_attention_cue_comes_first() -> None:
-    both = stream(10.0, 15.0) + [obj("ball", 15.0)]
+    both = [*stream(10.0, 15.0), obj("ball", 15.0)]
     assert cues(both, now=15.0, config=CONFIG) == (
         AttentionCheckSuggested(confidence=0.9, since=10.0, held_s=5.0), ObjectShown("ball", 0.9, 15.0),
     )
@@ -273,7 +273,7 @@ def test_the_edges_of_a_cue_are_allowed() -> None:
 
 def test_the_contracts_package_imports_only_the_standard_library_and_itself() -> None:
     """What other contexts import must not drag this context's domain, application or adapters with it."""
-    contracts = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "vision" / "contracts"
+    contracts = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "vision" / "contracts"
     found = list(contracts.glob("*.py"))
     assert len(found) >= 2, "the scan would pass vacuously"
     for path in found:
@@ -301,7 +301,7 @@ configs = st.builds(
     lambda m, h, g: CueConfig(min_confidence=m, hold_s=h, max_gap_s=g),
     st.sampled_from([0.0, 0.5, 0.8, 0.9, 1.0]), st.sampled_from([0.5, 1.0, 2.0, 5.0]), st.sampled_from([0.5, 1.0, 1.5]),
 )
-times = st.sampled_from(GRID + [12.25, 13.75, 30.0])
+times = st.sampled_from([*GRID, 12.25, 13.75, 30.0])
 
 
 @st.composite

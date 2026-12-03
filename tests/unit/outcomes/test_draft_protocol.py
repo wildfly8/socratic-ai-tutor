@@ -8,8 +8,8 @@ from __future__ import annotations
 from datetime import date
 from fractions import Fraction as F
 
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.draft_protocol import draft_content, draft_endpoints, draft_schedule
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content, draft_endpoints, draft_schedule
 
 G, PR, S = P.Role.GUARDRAIL, P.Role.PRIMARY, P.Role.SECONDARY
 GE, LE, EQ, REPORTED = P.Op.GE, P.Op.LE, P.Op.EQ, P.Op.REPORTED

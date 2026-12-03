@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/report.py
-+++ b/src/arkacademy/progress/domain/report.py
+--- a/src/socratic_ai_tutor/progress/domain/report.py
++++ b/src/socratic_ai_tutor/progress/domain/report.py
 @@ -76,7 +76,7 @@
      recalled: dict[str, date] = {}
      for e in sorted(evidence, key=lambda record: record.key):  # the first evidence of an item, in canonical order

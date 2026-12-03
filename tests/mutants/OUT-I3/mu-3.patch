@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/enrollment.py
-+++ b/src/arkacademy/outcomes/domain/enrollment.py
+--- a/src/socratic_ai_tutor/outcomes/domain/enrollment.py
++++ b/src/socratic_ai_tutor/outcomes/domain/enrollment.py
 @@ -296,7 +296,7 @@
      if enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:
          raise RegisterLogError()

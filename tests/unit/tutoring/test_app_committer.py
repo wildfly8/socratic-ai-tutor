@@ -8,15 +8,15 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.family.contracts import GateRefusal
-from arkacademy.safety.contracts import BlockRefused, Escalation
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.ids import SequentialIds
-from arkacademy.tutoring.adapters.memory import MemoryStore
-from arkacademy.tutoring.application import ids
-from arkacademy.tutoring.application.committer import SessionCommitter, outbox_payload
-from arkacademy.tutoring.application.ports import StoreBusy, StoreConflict
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.family.contracts import GateRefusal
+from socratic_ai_tutor.safety.contracts import BlockRefused, Escalation
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.tutoring.adapters.memory import MemoryStore
+from socratic_ai_tutor.tutoring.application import ids
+from socratic_ai_tutor.tutoring.application.committer import SessionCommitter, outbox_payload
+from socratic_ai_tutor.tutoring.application.ports import StoreBusy, StoreConflict
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -30,7 +30,7 @@ from arkacademy.tutoring.domain import (
     Status,
     rehydrate,
 )
-from arkacademy.tutoring.testing.neighbour_fakes import FakeChildGate, FakeEscalationRecording
+from socratic_ai_tutor.tutoring.testing.neighbour_fakes import FakeChildGate, FakeEscalationRecording
 from tests.fixtures.tutoring.lesson import BASE, CONSENT_EPOCH, LEARNER, PLAN_REF, SESSION, TEXTS, at, brave_plan, verdict
 from tests.fixtures.tutoring.world import SCOPE
 
@@ -277,7 +277,7 @@ def test_the_outbox_carries_the_envelope_the_learner_and_the_published_payload_o
 
 
 def _confident():  # type: ignore[no-untyped-def]
-    from arkacademy.tutoring.domain import Grade
+    from socratic_ai_tutor.tutoring.domain import Grade
 
     return Grade.CONFIDENT
 

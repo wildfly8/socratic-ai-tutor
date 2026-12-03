@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
 
-from arkacademy.evaluation.domain.review import (
+from socratic_ai_tutor.evaluation.domain.review import (
     ALLOWED_VIEW,
     Adjudicate,
     Assign,
@@ -25,7 +25,7 @@ from arkacademy.evaluation.domain.review import (
     Submit,
     draw_overlap,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.evaluation.oracles import (
     i5_critical,
     i5_labels,

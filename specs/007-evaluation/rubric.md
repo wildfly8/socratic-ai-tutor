@@ -93,7 +93,7 @@ left struggling. Used by `008-outcomes` SC-OUT-3.
 ## Educator review protocol (EVL-I5, FR-EVL-8)
 
 Weekly in the pilot: all safety-flagged lessons, a 10 % random sample stratified by learner, every lesson a judge scored
-≤ 2 on any criterion. Reviewers (Ark Academy's teachers, at least one bilingual per batch) see a blinded view
+≤ 2 on any criterion. Reviewers (educators, at least one bilingual per batch) see a blinded view
 (transcript, target word, age band, English level); 20 % of items are double-coded;
 Krippendorff's α ≥ 0.67 per criterion before labels are used; differences of more than one level are adjudicated.
 

@@ -1,3 +1,5 @@
+# mvp@2: RETIRED by mvp@3 (EVL-2026-12-03, T092) and kept as frozen (EVL-I1: a referenced version never changes). Its GS-RES-02 is
+# version 1, kept byte for byte in tests/golden/retired/mvp@2/res/GS-RES-02.yaml; every other entry is still the scenario of the catalog.
 name: mvp
 version: 2
 scenarios:

@@ -1,9 +1,9 @@
---- a/src/arkacademy/vision/domain/observation.py
-+++ b/src/arkacademy/vision/domain/observation.py
-@@ -125,7 +125,7 @@
-     if not isinstance(detection, Mapping):
+--- a/src/socratic_ai_tutor/vision/domain/observation.py
++++ b/src/socratic_ai_tutor/vision/domain/observation.py
+@@ -126,7 +126,7 @@
          return None
-     kind = PARTNER_NAMES.get(detection.get("name")) if isinstance(detection.get("name"), str) else None
+     name = detection.get("name")
+     kind = PARTNER_NAMES.get(name) if isinstance(name, str) else None
 -    score = finite_float(detection.get("score"))
 +    score = finite_float(detection.get("score", 1.0))
      if kind is None or score is None:

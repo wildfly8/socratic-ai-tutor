@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "src" / "arkacademy"
+SRC = ROOT / "src" / "socratic_ai_tutor"
 
 
 def test_import_linter_contracts_hold() -> None:
@@ -41,7 +41,7 @@ def test_a_domain_package_imports_only_the_standard_library_and_the_shared_kerne
     for path in SRC.glob("*/domain/**/*.py"):
         for level, module in _imports(path):
             top = (module or "").split(".")[0]
-            if level == 0 and (top in sys.stdlib_module_names or module == "arkacademy.shared" or (module or "").startswith("arkacademy.shared.")):
+            if level == 0 and (top in sys.stdlib_module_names or module == "socratic_ai_tutor.shared" or (module or "").startswith("socratic_ai_tutor.shared.")):
                 continue
             if level == 1:  # a sibling inside the same domain package
                 continue

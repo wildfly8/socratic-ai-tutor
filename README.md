@@ -1,24 +1,21 @@
-# ArkAcademy AI Tutor
+# Socratic AI Tutor
 
-A voice-first AI tutor for young children. The January 2027 MVP teaches Korean five-year-olds basic English vocabulary
-through short, scaffolded Socratic voice conversations, resumes an interrupted lesson exactly where it stopped, and proves
-its hard behavioural rules with inductive invariants, property-based tests and mutation tests. It launches in Korea with
-Ark Academy's families and curriculum; a technical PoC track measures the partners' capabilities (speech, group audio,
-vision) in parallel, outside the pilot build.
+A one-on-one AI tutor that teaches through Socratic dialogue. The scope of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`) is
+the product definition: older learners, English, one learner per session, the owner's own proprietary content. The tutor
+resumes an interrupted session exactly where it stopped and proves its hard behavioural rules with inductive invariants,
+property-based tests and mutation tests. A technical PoC track measures a vision partner's capabilities, gated and outside
+the build.
 
-**Status (2026-11-27)**: specification only. The owner approved the revision after the strategy analysis, with the new
-context `010-vision`, ratified the constitution (1.1.1) and accepted the recommendations of section 8 of the proposal; the
-legal review under Korean law and the materials only the owner can provide are open. Ten bounded contexts, 53 invariants
-with proofs and evidence plans, 60 golden scenarios. The first product code: the Azure AI Speech adapters of the voice
-context, with their tests (`006-voice` VOX-D13).
+**Status (2026-12-03)**: the scope change is being applied context by context (removals first, then the rename of the
+package, then the redefinition of each context). `docs/mvp-proposal.md` describes the earlier product and is superseded for
+the product definition by `docs/socratic-pivot-2026-12-03.md`.
 
 | Where | What |
 |---|---|
-| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The MVP proposal: strategy and market, the two tracks, scope, architecture, AI evaluation framework, acceptance criteria, timeline, owner decisions |
+| [docs/mvp-proposal.md](docs/mvp-proposal.md) | The earlier MVP proposal (superseded for the product definition): strategy and market, the two tracks, scope, architecture, AI evaluation framework, acceptance criteria, timeline, owner decisions |
 | [.specify/memory/constitution.md](.specify/memory/constitution.md) | The constitution: principles, the Invariant Evidence Standard, gates |
 | [specs/README.md](specs/README.md) | The context map (one spec per bounded context) and the invariant registry |
-| `src/arkacademy/`, `tests/` | Product code and its tests: `uv run --extra dev pytest` (the live Azure smoke test runs only with `AZURE_SPEECH_LIVE=1`) |
-| [docs/research/](docs/research/) | Research behind decisions, such as the AudAi audio API review (`006` VOX-Q5) |
+| `src/socratic_ai_tutor/`, `tests/` | Product code and its tests: `uv run --extra dev pytest`  |
 | `specs/NNN-<context>/` | `spec.md`, `plan.md`, `tasks.md`, `invariants.md` (proofs and evidence), and the context's contracts and data model |
 | `.claude/skills/speckit-*` | Spec Kit v1.4.5 skills: `/speckit-specify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`, `/speckit-implement`, … |
 | `.specify/templates/` | Templates for bounded-context specs, plans, tasks and invariant entries |

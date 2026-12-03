@@ -6,8 +6,8 @@ import copy
 
 import pytest
 
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
-from arkacademy.evaluation.domain.suite import (
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.suite import (
     RUBRIC_FLOORS_V1_1,
     Cell,
     CriterionFloor,

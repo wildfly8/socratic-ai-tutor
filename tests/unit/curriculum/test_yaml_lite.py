@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.curriculum.adapters.yaml_lite import YamlError, load
+from socratic_ai_tutor.curriculum.adapters.yaml_lite import YamlError, load
 
 
 def test_a_mapping_with_scalars_of_every_kind() -> None:

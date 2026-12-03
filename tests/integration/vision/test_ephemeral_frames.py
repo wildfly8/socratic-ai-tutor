@@ -18,11 +18,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import Frame
+from socratic_ai_tutor.shared.childdata import Frame
 from tests.integration.vision.rig import Rig, make_route
 from tests.property.vision.strategies import DT
 
-SRC = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "vision"
+SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "vision"
 CANARY = b"CANARY-PIXELS-0123456789"
 
 # no vision module may store, serialize or log anything; the layers below the adapters may not open a network either
@@ -197,7 +197,7 @@ def test_a_partner_outage_never_lets_a_stale_frame_through_after_it_ends() -> No
         while rig.route.session.buffer:  # the partner is back
             await rig.route.process_next()
         assert rig.partner.received, "the scenario must send something"
-        for sent, at in zip(rig.partner.received, rig.partner.received_at):
+        for sent, at in zip(rig.partner.received, rig.partner.received_at, strict=True):
             assert at - captured[sent] <= 2.0, "a stale frame was sent after an outage"
         assert len(set(rig.partner.received)) == len(rig.partner.received), "a frame went to the partner twice"
         assert rig.route.held_frames == 0
@@ -308,7 +308,7 @@ def test_whatever_the_client_the_partner_and_the_events_do_the_route_keeps_the_f
                 await rig.route.on_event(argument, *([1] if argument == "fenced" else []))
             assert rig.route.held_frames == len(rig.route.session.buffer) <= 4
             assert all(rig.clock() - f.captured_at <= 2.0 + 1e-9 for f in rig.route.session.buffer)
-        for sent, at in zip(rig.partner.received, rig.partner.received_at):
+        for sent, at in zip(rig.partner.received, rig.partner.received_at, strict=True):
             assert at - captured[sent] <= 2.0 + 1e-9, "a stale frame was sent"
         assert len(set(rig.partner.received)) == len(rig.partner.received), "a frame went to the partner twice"
 

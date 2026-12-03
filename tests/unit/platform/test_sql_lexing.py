@@ -4,7 +4,7 @@ comment that ends too late is not found), so each is tried at its edge. Each exp
 
 from __future__ import annotations
 
-from arkacademy.platform.domain.migrations import Applied, MigrationFile, Problem, destructive, plan, strip_sql
+from socratic_ai_tutor.platform.domain.migrations import Applied, MigrationFile, Problem, destructive, plan, strip_sql
 
 
 def mig(context: str, version: int, sql: str = "SELECT 1;") -> MigrationFile:

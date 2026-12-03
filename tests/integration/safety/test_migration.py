@@ -16,7 +16,7 @@ import pytest
 from tests.integration.safety.pg_support import APPEND, OPEN, SQL, acting_as, migrated, refused, run, skip_in_mutation_runs
 
 TABLES = ["safety.policies", "safety.verdicts", "safety.incidents", "safety.notifications"]
-ROLES = {"arkacademy_app", "arkacademy_purge", "arkacademy_notifier", "arkacademy_reviewer"}
+ROLES = {"socratic_ai_tutor_app", "socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"}
 
 
 def grants(table: str, role: str) -> set[str]:
@@ -46,17 +46,17 @@ def test_the_migration_creates_no_role_and_changes_none_because_the_platforms_mi
 
 @pytest.mark.invariant("SAF-I1", "unit")
 def test_the_application_role_can_insert_and_read_verdicts_but_never_update_or_delete_them() -> None:
-    assert grants("safety.verdicts", "arkacademy_app") == {"SELECT", "INSERT"}
-    assert grants("safety.verdicts", "arkacademy_purge") == {"SELECT", "DELETE"}  # only a purge removes (SAF-I1 (a))
-    assert grants("safety.verdicts", "arkacademy_notifier") == grants("safety.verdicts", "arkacademy_reviewer") == set()
+    assert grants("safety.verdicts", "socratic_ai_tutor_app") == {"SELECT", "INSERT"}
+    assert grants("safety.verdicts", "socratic_ai_tutor_purge") == {"SELECT", "DELETE"}  # only a purge removes (SAF-I1 (a))
+    assert grants("safety.verdicts", "socratic_ai_tutor_notifier") == grants("safety.verdicts", "socratic_ai_tutor_reviewer") == set()
     assert re.search(r"CREATE TRIGGER verdicts_are_immutable BEFORE UPDATE ON safety\.verdicts", SQL)
 
 
 @pytest.mark.invariant("SAF-I3", "unit")
 def test_an_incident_log_is_insert_only_for_the_roles_that_write_it_and_deleted_only_by_the_purge_role() -> None:
-    for role in ("arkacademy_app", "arkacademy_notifier", "arkacademy_reviewer"):
+    for role in ("socratic_ai_tutor_app", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"):
         assert grants("safety.incidents", role) == {"SELECT", "INSERT"}, role
-    assert grants("safety.incidents", "arkacademy_purge") == {"SELECT", "DELETE"}
+    assert grants("safety.incidents", "socratic_ai_tutor_purge") == {"SELECT", "DELETE"}
     assert re.search(r"CREATE TRIGGER incident_logs_are_immutable BEFORE UPDATE ON safety\.incidents", SQL)
 
 
@@ -65,9 +65,9 @@ def test_one_incident_per_unsafe_response_and_one_notice_per_incident_and_channe
     assert "CREATE UNIQUE INDEX IF NOT EXISTS incidents_one_per_source_event ON safety.incidents (source_event_id)" in SQL
     assert re.search(r"CREATE TABLE IF NOT EXISTS safety\.notifications \(.*?PRIMARY KEY \(incident_id, channel\)", SQL, re.S)
     assert re.search(r"CREATE TABLE IF NOT EXISTS safety\.incidents \(.*?PRIMARY KEY \(incident_id, seq\)", SQL, re.S)
-    assert grants("safety.notifications", "arkacademy_app") == grants("safety.notifications", "arkacademy_notifier") == {
+    assert grants("safety.notifications", "socratic_ai_tutor_app") == grants("safety.notifications", "socratic_ai_tutor_notifier") == {
         "SELECT", "INSERT", "UPDATE"}
-    assert grants("safety.notifications", "arkacademy_reviewer") == {"SELECT"}  # the reviewer reads a notice, never sends one
+    assert grants("safety.notifications", "socratic_ai_tutor_reviewer") == {"SELECT"}  # the reviewer reads a notice, never sends one
 
 
 def test_the_migration_creates_the_four_tables_of_the_spec_in_the_schema_safety_and_is_repeatable() -> None:
@@ -111,9 +111,9 @@ def test_the_migration_applies_twice_creates_the_tables_and_grants_to_the_platfo
             tables = {r["table_name"] for r in await connection.fetch(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'safety'")}
             assert tables == {t.removeprefix("safety.") for t in TABLES}
-            roles = {r["rolname"] for r in await connection.fetch("SELECT rolname FROM pg_roles WHERE rolname LIKE 'arkacademy\\_%'")}
+            roles = {r["rolname"] for r in await connection.fetch("SELECT rolname FROM pg_roles WHERE rolname LIKE 'socratic_ai_tutor\\_%'")}
             assert roles == ROLES  # the platform's four, created before the migration (the fixture does what its migrator does)
-            can_login = await connection.fetch("SELECT rolname FROM pg_roles WHERE rolname LIKE 'arkacademy\\_%' AND rolcanlogin")
+            can_login = await connection.fetch("SELECT rolname FROM pg_roles WHERE rolname LIKE 'socratic_ai_tutor\\_%' AND rolcanlogin")
             assert not can_login  # the roles are for the deployment to grant to its own logins
             flags = {r["relname"]: (r["relrowsecurity"], r["relforcerowsecurity"]) for r in await connection.fetch(
                 "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class "
@@ -135,7 +135,7 @@ def test_the_application_role_cannot_update_or_delete_a_verdict_and_nobody_can_u
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            async with acting_as(connection, "arkacademy_app"):
+            async with acting_as(connection, "socratic_ai_tutor_app"):
                 await connection.execute(POLICY)
                 await connection.execute(VERDICT, "v-1", "output", "Allow", None)
                 assert await connection.fetchval("SELECT kind FROM safety.verdicts WHERE id = 'v-1'") == "Allow"
@@ -147,7 +147,7 @@ def test_the_application_role_cannot_update_or_delete_a_verdict_and_nobody_can_u
             # not even a superuser or the owner updates one (the trigger), so no grant that is added later can open it
             error = await refused(connection, "UPDATE safety.verdicts SET kind = 'Block' WHERE id = 'v-1'")
             assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "append-only" in str(error)
-            async with acting_as(connection, "arkacademy_purge"):  # the purge role deletes (a deleted child's input verdicts) and only that
+            async with acting_as(connection, "socratic_ai_tutor_purge"):  # the purge role deletes (a deleted child's input verdicts) and only that
                 error = await refused(connection, "UPDATE safety.verdicts SET kind = 'Block' WHERE id = 'v-1'")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)
                 error = await refused(connection, VERDICT, "v-2", "output", "Allow", None)
@@ -203,7 +203,7 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            async with acting_as(connection, "arkacademy_app", "child-1"):
+            async with acting_as(connection, "socratic_ai_tutor_app", "child-1"):
                 await connection.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
                 await connection.execute(APPEND, "inc-1", 1, "GuardianNotified@v1", "{}", "child-1")
                 # SAF-P1 S3: a second incident for the same unsafe response is refused by the table, not by the code
@@ -251,9 +251,9 @@ def test_only_the_purge_role_removes_an_incident_and_it_can_do_nothing_else(pg_d
         connection = await migrated(pg_database)
         try:
             for child in ("child-1", "child-2"):
-                async with acting_as(connection, "arkacademy_app", child):
+                async with acting_as(connection, "socratic_ai_tutor_app", child):
                     await connection.execute(OPEN, f"inc-{child[-1]}", f"evt-{child[-1]}", child, "{}")
-            async with acting_as(connection, "arkacademy_purge"):  # no scope: the retention schedule works across children
+            async with acting_as(connection, "socratic_ai_tutor_purge"):  # no scope: the retention schedule works across children
                 assert await connection.fetchval("SELECT count(*) FROM safety.incidents") == 2
                 for statement in ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
                                   "VALUES ('inc-9', 0, 'IncidentOpened@v1', '{}', 'evt-9', 'child-1')",
@@ -275,7 +275,7 @@ def test_a_notice_is_one_row_per_incident_and_channel_in_a_known_state(pg_databa
         connection = await migrated(pg_database)
         notice = "INSERT INTO safety.notifications (incident_id, channel, status, attempts, state) VALUES ($1, $2, $3, $4, '{}')"
         try:
-            async with acting_as(connection, "arkacademy_app"):
+            async with acting_as(connection, "socratic_ai_tutor_app"):
                 await connection.execute(notice, "inc-1", "sms", "pending", 0)
                 await connection.execute(notice, "inc-1", "email", "pending", 0)  # another channel of the same incident
                 await connection.execute(notice, "inc-2", "sms", "pending", 0)
@@ -287,7 +287,7 @@ def test_a_notice_is_one_row_per_incident_and_channel_in_a_known_state(pg_databa
                                                 "WHERE incident_id = 'inc-1' AND channel = 'sms'") == "UPDATE 1"
                 error = await refused(connection, "DELETE FROM safety.notifications")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)
-            async with acting_as(connection, "arkacademy_reviewer"):
+            async with acting_as(connection, "socratic_ai_tutor_reviewer"):
                 assert await connection.fetchval("SELECT count(*) FROM safety.notifications") == 3
                 error = await refused(connection, "UPDATE safety.notifications SET status = 'sent'")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)

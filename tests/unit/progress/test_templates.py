@@ -14,10 +14,10 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.progress.application import templates
-from arkacademy.progress.application.templates import MissingWordLabel, UnknownLanguage, render_text
-from arkacademy.progress.contracts import DatedWord, GuardianReportView, ReportPeriodView
-from arkacademy.shared.childdata import ChildDataError, Nickname
+from socratic_ai_tutor.progress.application import templates
+from socratic_ai_tutor.progress.application.templates import MissingWordLabel, UnknownLanguage, render_text
+from socratic_ai_tutor.progress.contracts import DatedWord, GuardianReportView, ReportPeriodView
+from socratic_ai_tutor.shared.childdata import ChildDataError, Nickname
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "progress"
 JAN18, JAN19, JAN24 = date(2027, 1, 18), date(2027, 1, 19), date(2027, 1, 24)

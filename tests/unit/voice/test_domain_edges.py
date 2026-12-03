@@ -13,8 +13,8 @@ import re
 
 import pytest
 
-from arkacademy.voice.domain.audio import AudioSegment
-from arkacademy.voice.domain.connection import (
+from socratic_ai_tutor.voice.domain.audio import AudioSegment
+from socratic_ai_tutor.voice.domain.connection import (
     CloseConnection,
     Mode,
     PendingTranscript,
@@ -25,8 +25,8 @@ from arkacademy.voice.domain.connection import (
     Transcript,
     VoiceConnection,
 )
-from arkacademy.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
-from arkacademy.voice.domain.speech import SpeakMessage, UnverifiedSpeech, VerifiedSpeech
+from socratic_ai_tutor.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
+from socratic_ai_tutor.voice.domain.speech import SpeakMessage, UnverifiedSpeech, VerifiedSpeech
 from tests.property.voice.strategies import message
 from tests.support import speak_message
 

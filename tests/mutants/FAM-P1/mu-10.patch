@@ -1,0 +1,9 @@
+--- a/src/socratic_ai_tutor/tutoring/adapters/purge.py
++++ b/src/socratic_ai_tutor/tutoring/adapters/purge.py
+@@ -76,6 +76,5 @@
+         self._gate, self._purgers = gate, purgers
+ 
+     def purge(self, child_id: str) -> None:
+-        require_deleted(self._gate, child_id, valid=is_valid_id(child_id))
+         for purger in self._purgers:
+             purger.purge_child(child_id)

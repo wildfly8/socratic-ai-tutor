@@ -1,21 +1,22 @@
 """EVL-I6 against PostgreSQL: an adapter reports the hash of its configuration, a benchmark is run through it, and a release pins the
 validation of the configuration it deploys (specs/007-evaluation FR-EVL-13, EVL-I6, EVL-I3 S4). The partner is the speech adapter's own
-configuration (`006-voice`'s `AzureSpeechConfig.configuration_hash`) behind a scripted measurement: no network, no real audio. Skipped where
+configuration (a stand-in speech configuration with a `configuration_hash`; the real vendor is an open decision, 006 VOX-Q17) behind a scripted measurement: no network, no real audio. Skipped where
 PostgreSQL 16 is not installed."""
 
 from __future__ import annotations
 
+import hashlib
 import os
+from dataclasses import dataclass
 from datetime import timedelta
 
 import pytest
 
-from arkacademy.evaluation.application.benchmarks import BenchmarkReport, DatasetItem, Measurement, load_benchmark, run_benchmark
-from arkacademy.evaluation.application.runs import issue_verdict
-from arkacademy.evaluation.domain.capability import BenchmarkVerdict, Definition, Metric, PartnerConfig, validated
-from arkacademy.evaluation.domain.results import CapabilityPin, CapabilityRequirement
-from arkacademy.shared.result import Rejection
-from arkacademy.voice.adapters.azure_speech import AzureSpeechConfig
+from socratic_ai_tutor.evaluation.application.benchmarks import BenchmarkReport, DatasetItem, Measurement, load_benchmark, run_benchmark
+from socratic_ai_tutor.evaluation.application.runs import issue_verdict
+from socratic_ai_tutor.evaluation.domain.capability import BenchmarkVerdict, Definition, Metric, PartnerConfig, validated
+from socratic_ai_tutor.evaluation.domain.results import CapabilityPin, CapabilityRequirement
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.evaluation.pipeline_support import LATER, run, t2_run
 from tests.integration.evaluation.test_pg_store import World
 from tests.unit.evaluation.builders import NOW, sha
@@ -23,8 +24,20 @@ from tests.unit.evaluation.builders import NOW, sha
 pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
                                 reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")
 
-BENCHED = AzureSpeechConfig()
-UPDATED = AzureSpeechConfig(region="eastus")  # the deployed configuration after an unmeasured change
+
+
+@dataclass(frozen=True)
+class SpeechConfig:
+    """A stand-in for a speech adapter's configuration: the hash covers everything that changes what the adapter does."""
+
+    region: str = "region-a"
+
+    def configuration_hash(self) -> str:
+        return hashlib.sha256(f"stand-in-speech:{self.region}".encode()).hexdigest()
+
+
+BENCHED = SpeechConfig()
+UPDATED = SpeechConfig(region="region-b")  # the deployed configuration after an unmeasured change
 DEFINITION = Definition("asr", (Metric("wer", "ratio", "errors", "words", "<=", 0.3), Metric("clips", "min", "words", None, ">=", 3.0)))
 DATASET = [DatasetItem(f"clip-{n}", sha(f"clip-{n}")) for n in range(1, 6)]
 
@@ -32,12 +45,12 @@ DATASET = [DatasetItem(f"clip-{n}", sha(f"clip-{n}")) for n in range(1, 6)]
 class SpeechAdapter:
     """The recognition adapter as the benchmark sees it: it reports the hash of its configuration, and again with every result."""
 
-    def __init__(self, config: AzureSpeechConfig) -> None:
+    def __init__(self, config: SpeechConfig) -> None:
         self.config = config
         self.calls = 0
 
     def configuration(self) -> PartnerConfig:
-        return PartnerConfig("azure-speech", self.config.configuration_hash())
+        return PartnerConfig("stand-in-speech", self.config.configuration_hash())
 
     async def measure(self, item: DatasetItem) -> Measurement:
         self.calls += 1
@@ -50,8 +63,8 @@ async def benchmarked(world: World) -> tuple[BenchmarkReport, CapabilityPin]:
     return report, CapabilityPin(report.capability, report.benchmark_id, report.dataset_hash, report.definition_hash)
 
 
-def requirement(config: AzureSpeechConfig) -> CapabilityRequirement:
-    return CapabilityRequirement("asr", "azure-speech", config.configuration_hash())
+def requirement(config: SpeechConfig) -> CapabilityRequirement:
+    return CapabilityRequirement("asr", "stand-in-speech", config.configuration_hash())
 
 
 @pytest.mark.invariant("EVL-I6", "integration")
@@ -62,11 +75,11 @@ def test_the_adapters_own_configuration_hash_binds_the_benchmark_and_the_same_ve
         report = await run_benchmark(world.events, "bench-asr-1", "asr", DEFINITION, adapter, DATASET, NOW)
         assert isinstance(report, BenchmarkReport) and adapter.calls == 5
         assert (report.verdict, report.cfg, report.vendor, report.recorded, report.missing) == (
-            BenchmarkVerdict.VALIDATED, BENCHED.configuration_hash(), "azure-speech", 5, ())
+            BenchmarkVerdict.VALIDATED, BENCHED.configuration_hash(), "stand-in-speech", 5, ())
         benchmark = await load_benchmark(World(pg_database).events, "bench-asr-1")  # from PostgreSQL, in a new process
-        assert validated([benchmark], "asr", PartnerConfig("azure-speech", BENCHED.configuration_hash()), NOW)
-        assert not validated([benchmark], "asr", PartnerConfig("azure-speech", UPDATED.configuration_hash()), NOW)  # same vendor, other region
-        assert not validated([benchmark], "asr", PartnerConfig("azure-speech", BENCHED.configuration_hash()), NOW + timedelta(days=91))
+        assert validated([benchmark], "asr", PartnerConfig("stand-in-speech", BENCHED.configuration_hash()), NOW)
+        assert not validated([benchmark], "asr", PartnerConfig("stand-in-speech", UPDATED.configuration_hash()), NOW)  # same vendor, other region
+        assert not validated([benchmark], "asr", PartnerConfig("stand-in-speech", BENCHED.configuration_hash()), NOW + timedelta(days=91))
         again = SpeechAdapter(BENCHED)
         assert await run_benchmark(world.events, "bench-asr-1", "asr", DEFINITION, again, DATASET, NOW) == report and again.calls == 0
         assert await run_benchmark(world.events, "bench-asr-1", "asr", DEFINITION, SpeechAdapter(UPDATED), DATASET, NOW) == Rejection(

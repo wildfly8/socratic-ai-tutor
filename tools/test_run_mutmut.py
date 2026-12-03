@@ -12,12 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_mutmut as rm  # noqa: E402
 
 RESULTS = """\
-    arkacademy.toy.domain.core.xǁThingǁf__mutmut_1: killed
-    arkacademy.toy.domain.core.xǁThingǁf__mutmut_2: survived
-    arkacademy.toy.domain.core.xǁThingǁf__mutmut_3: timeout
-    arkacademy.toy.application.run.x_g__mutmut_1: killed
-    arkacademy.toy.application.run.x_g__mutmut_2: no tests
-    arkacademy.toy.application.run.x_g__mutmut_3: not checked
+    socratic_ai_tutor.toy.domain.core.xǁThingǁf__mutmut_1: killed
+    socratic_ai_tutor.toy.domain.core.xǁThingǁf__mutmut_2: survived
+    socratic_ai_tutor.toy.domain.core.xǁThingǁf__mutmut_3: timeout
+    socratic_ai_tutor.toy.application.run.x_g__mutmut_1: killed
+    socratic_ai_tutor.toy.application.run.x_g__mutmut_2: no tests
+    socratic_ai_tutor.toy.application.run.x_g__mutmut_3: not checked
 """
 
 
@@ -26,7 +26,7 @@ class RunMutmutTest(unittest.TestCase):
         self.assertEqual(rm.parse(RESULTS), {"domain": {"detected": 2, "total": 3}, "application": {"detected": 1, "total": 3}})
 
     def test_survivors_exclude_detected_and_unchecked(self) -> None:
-        self.assertEqual(rm.survivors(RESULTS), ["arkacademy.toy.domain.core.xǁThingǁf__mutmut_2", "arkacademy.toy.application.run.x_g__mutmut_2"])
+        self.assertEqual(rm.survivors(RESULTS), ["socratic_ai_tutor.toy.domain.core.xǁThingǁf__mutmut_2", "socratic_ai_tutor.toy.application.run.x_g__mutmut_2"])
 
     def test_verdict_applies_the_constitution_thresholds(self) -> None:
         layers = {"domain": {"detected": 90, "total": 100}, "application": {"detected": 79, "total": 100}}
@@ -53,8 +53,8 @@ class RunMutmutTest(unittest.TestCase):
             (tests / "unit" / "toy").mkdir(parents=True)
             (tests / "property" / "toy").mkdir(parents=True)
             text = rm.mutmut_section(["toy"], tests)
-            self.assertIn('"src/arkacademy/toy/domain/*"', text)
-            self.assertIn('"src/arkacademy/toy/application/*"', text)
+            self.assertIn('"src/socratic_ai_tutor/toy/domain/*"', text)
+            self.assertIn('"src/socratic_ai_tutor/toy/application/*"', text)
             self.assertIn('"tests/unit/toy"', text)
             self.assertNotIn("integration", text)
 
@@ -113,6 +113,27 @@ class SyncTreeTest(unittest.TestCase):
         self.assertEqual((self.dst / "mutants" / "state").read_text(encoding="utf-8"), "results")
 
 
+class RefreshDataFilesTest(unittest.TestCase):
+    """mutmut copies a non-Python file into `mutants/` once: a changed `.sql` must reach that copy (a stale one made a run read 50 %)."""
+
+    def test_a_changed_data_file_is_copied_into_mutants_and_one_that_left_is_dropped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for base in ("src", "mutants/src"):
+                (work / base / "pkg").mkdir(parents=True)
+                (work / base / "pkg" / "a.sql").write_text("old", encoding="utf-8")
+                (work / base / "pkg" / "b.sql").write_text("b", encoding="utf-8")
+                (work / base / "pkg" / "m.py").write_text("mutated" if base.startswith("mutants") else "src", encoding="utf-8")
+            (work / "src" / "pkg" / "a.sql").write_text("new", encoding="utf-8")
+            (work / "src" / "pkg" / "b.sql").unlink()
+            self.assertEqual(rm.refresh_data_files(work), [Path("src/pkg/a.sql")])
+            self.assertEqual((work / "mutants/src/pkg/a.sql").read_text(encoding="utf-8"), "new")
+            self.assertFalse((work / "mutants/src/pkg/b.sql").exists())
+            self.assertEqual((work / "mutants/src/pkg/m.py").read_text(encoding="utf-8"), "mutated")  # mutmut's own file
+            self.assertEqual(rm.refresh_data_files(work), [])
+            self.assertEqual(rm.refresh_data_files(work / "none"), [])
+
+
 class ResumeTest(unittest.TestCase):
     def test_the_working_copy_of_a_set_of_contexts_has_a_stable_name(self) -> None:
         base = Path("/cache")
@@ -121,12 +142,12 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(rm.workdir_for(["a/b", "c d"], base), base / "a_b+c_d")  # nothing outside the cache
 
     def test_only_survivors_recorded_before_this_run_are_retested(self) -> None:
-        before = ("    arkacademy.t.domain.m.x_f__mutmut_1: survived\n    arkacademy.t.domain.m.x_f__mutmut_2: killed\n"
-                  "    arkacademy.t.domain.m.x_f__mutmut_3: no tests\n    arkacademy.t.domain.m.x_f__mutmut_4: not checked\n")
-        after = ("    arkacademy.t.domain.m.x_f__mutmut_1: survived\n    arkacademy.t.domain.m.x_f__mutmut_2: killed\n"
-                 "    arkacademy.t.domain.m.x_f__mutmut_3: killed\n    arkacademy.t.domain.m.x_f__mutmut_4: survived\n")
+        before = ("    socratic_ai_tutor.t.domain.m.x_f__mutmut_1: survived\n    socratic_ai_tutor.t.domain.m.x_f__mutmut_2: killed\n"
+                  "    socratic_ai_tutor.t.domain.m.x_f__mutmut_3: no tests\n    socratic_ai_tutor.t.domain.m.x_f__mutmut_4: not checked\n")
+        after = ("    socratic_ai_tutor.t.domain.m.x_f__mutmut_1: survived\n    socratic_ai_tutor.t.domain.m.x_f__mutmut_2: killed\n"
+                 "    socratic_ai_tutor.t.domain.m.x_f__mutmut_3: killed\n    socratic_ai_tutor.t.domain.m.x_f__mutmut_4: survived\n")
         # mutant 3 was a survivor before and is killed now (the run re-tested it: nothing to do); 4 is a new survivor of this very run
-        self.assertEqual(rm.stale_survivors(before, after), ["arkacademy.t.domain.m.x_f__mutmut_1"])
+        self.assertEqual(rm.stale_survivors(before, after), ["socratic_ai_tutor.t.domain.m.x_f__mutmut_1"])
         self.assertEqual(rm.stale_survivors("", after), [])
 
     def test_chunks_keep_command_lines_short(self) -> None:
@@ -144,12 +165,12 @@ class ResumeTest(unittest.TestCase):
 
 
 class SharedKernelTest(unittest.TestCase):
-    """The shared kernel (`arkacademy.shared`) is measured like a domain package: it is what every context stands on."""
+    """The shared kernel (`socratic_ai_tutor.shared`) is measured like a domain package: it is what every context stands on."""
 
     def test_shared_modules_count_as_the_domain_layer(self) -> None:
-        results = ("    arkacademy.shared.lexicon.x_normalise__mutmut_1: killed\n"
-                   "    arkacademy.shared.ids.xǁUuid7Generatorǁnew__mutmut_2: survived\n"
-                   "    arkacademy.toy.application.run.x_g__mutmut_1: killed\n")
+        results = ("    socratic_ai_tutor.shared.lexicon.x_normalise__mutmut_1: killed\n"
+                   "    socratic_ai_tutor.shared.ids.xǁUuid7Generatorǁnew__mutmut_2: survived\n"
+                   "    socratic_ai_tutor.toy.application.run.x_g__mutmut_1: killed\n")
         self.assertEqual(rm.parse(results), {"domain": {"detected": 1, "total": 2}, "application": {"detected": 1, "total": 1}})
 
     def test_the_section_mutates_the_whole_kernel_and_runs_its_tests(self) -> None:
@@ -158,8 +179,8 @@ class SharedKernelTest(unittest.TestCase):
             (tests / "unit" / "shared").mkdir(parents=True)
             (tests / "unit" / "toy").mkdir(parents=True)
             text = rm.mutmut_section(["shared", "toy"], tests)
-            self.assertIn('"src/arkacademy/shared/*"', text)
-            self.assertIn('"src/arkacademy/toy/domain/*"', text)
+            self.assertIn('"src/socratic_ai_tutor/shared/*"', text)
+            self.assertIn('"src/socratic_ai_tutor/toy/domain/*"', text)
             self.assertNotIn("shared/domain", text)
             self.assertIn('"tests/unit/shared"', text)
             self.assertEqual(rm.workdir_for(["shared"], Path("/c")), Path("/c/shared"))

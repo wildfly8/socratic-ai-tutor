@@ -1,10 +1,10 @@
 # Plan: Voice
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-02 (VOX-2026-12-02 b: the room built over fakes; VOX-2026-12-02: the room, specified; before: VOX-2026-11-29, `004`'s real gate and types)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (VOX-2026-12-03: the group program and the Azure adapter removed; before: VOX-2026-11-29, `004`'s real gate and types)
 
 ## Decisions in force
 
-Domain decisions VOX-D1 to VOX-D7, VOX-D10 to VOX-D14, VOX-D16, VOX-D17 and VOX-D22 to VOX-D34 are in [spec.md](./spec.md).
+Domain decisions VOX-D1 to VOX-D7, VOX-D10, VOX-D12, VOX-D14, VOX-D16 and VOX-D17 (VOX-D11 and VOX-D13 are withdrawn, 2026-12-03) are in [spec.md](./spec.md).
 
 | Label | Decision | Why |
 |---|---|---|
@@ -13,14 +13,13 @@ Domain decisions VOX-D1 to VOX-D7, VOX-D10 to VOX-D14, VOX-D16, VOX-D17 and VOX-
 | VOX-D9 | `VoiceConnection` is a pure state machine in `voice/domain`, driven by Pipecat frame processors in `voice/application` | The invariants are proved and tested on the state machine; Pipecat stays an adapter |
 | VOX-D18 | The talk screen's connection, credential and serving. One WebSocket, to `/voice` of the origin that served the page (the address is derived from the page's location and from nothing else); `hello` first, and a new UUIDv7 connection id for every connection; a lost connection is retried after half to all of `min(10 s, 500 ms × 2ⁿ⁻¹)`, ten attempts counted since the last open, then a grown-up is asked; `fenced` and `ended` are final; the credential is read once from the address fragment, removed from the address at once and kept in memory only. The page makes no other request, keeps nothing (no storage, cache or cookie) and writes nothing to a console. The gateway serves the build (`create_app(hub, static_dir)`) with `Content-Security-Policy` (`default-src 'none'`; `script-src`, `style-src`, `img-src`, `connect-src` and `worker-src` all `'self'`: no inline script or style, no eval, no other origin), `Permissions-Policy: microphone=(self), camera=()`, `Cache-Control: no-store` for the index (`immutable` for the build's hashed assets), `nosniff` and `no-referrer` | The child's audio must not be sendable anywhere else by a link, a script or a mistake: the policy says so to the browser, the address says so to the code, and tests say so to both (`web/tests/ui/hygiene.test.ts`, `tests/integration/voice/test_static_client.py`, the end-to-end request log). The backoff's numbers and the credential's delivery are settings of the client until VOX-Q8 is answered |
 | VOX-D19 | Audio on the tablet. The microphone is requested as audio only, `{ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }`, a literal in one module (`web/src/audio/microphone.ts`; the camera is never asked for, and the vision gate's tripwire scans `web/`). An AudioWorklet (a file of the page) resamples the context's rate (44 100 or 48 000 Hz on most tablets) to 16 kHz with a Kaiser-windowed sinc filter (speech to 7 kHz passes; nothing above 9 kHz folds back at better than 46 dB, measured) and cuts frames of 20 ms. The tutor's audio is joined (a half sample carried to the next frame), made one Web Audio buffer per chunk and scheduled back to back on the audio clock after a 60 ms lead, in one queue that a flush stops at once and that says when it has played out | The gateway accepts only whole 10 ms frames of 16 kHz PCM16; a tablet's audio context runs at the device's rate; a worklet keeps capture off the page's thread; one scheduled queue is the only way to stop a sentence at once and to know when it has really ended (VOX-D17) |
-| VOX-D20 | A call to a speech vendor takes its permit from the gate, for the length of that call. The runner asks a `PermitSource` (`permit()`, an async context manager) around each recognition and around each synthesis stream and passes the token to the adapter; `GatePermits` (`adapters/family_gate.py`) gives the gate's own `GateToken` of `AudioGate.transaction()` for the block: the transaction stays open, holding the child's gate row shared, until the block ends, in a thread of its own so that the event loop never waits for a lock and a block that is cancelled (the tutor is stopped in the middle of a sentence) lets the row go. It gives up after `acquire_timeout_s` (5 s; `GateUnavailable`, nothing is sent), a permit that is never given back is let go after `max_hold_s` (15 s), and the end of a block waits at most `release_wait_s` (1 s) for the gate's transaction to end (the barge-in stops the tutor through this block, while the connection's lock is held: a database that is slow to commit must not hold the child's voice on). A refusal (`ProcessorNotPermitted`) and a gate that cannot be read (`GateUnavailable`) are `SpeechError`s: the runner counts a failed recognition or synthesis and sends nothing. The Azure adapters are built for one registry entry through a `ProcessorGuard` (the configured host and region must be the entry's: `EndpointMismatch`) and ask the token for the purpose `lesson` before any request is made (FAM-P2 S3 to S5) | A `GateToken` is bound to the transaction that read it and permits nothing once it has ended (FAM-P1 S2), so the stand-in's permit, one object for a connection, cannot be the gate's token; holding the share lock from one call to the next, or for a connection, would keep every `FOR UPDATE` writer of the gate (the lesson's close, an unsafe response) waiting for a tablet; a check followed by a request outside the transaction leaves a call in flight after the revocation (the reasoning of `010-vision` VIS-D11). The hold is the call's: a recognition is bounded by the vendor's timeouts (2 s to connect, 6 s to read) and a stream by `max_hold_s`, so a revocation waits for the calls in flight and for no longer |
+| VOX-D20 | A call to a speech vendor takes its permit from the gate, for the length of that call. The runner asks a `PermitSource` (`permit()`, an async context manager) around each recognition and around each synthesis stream and passes the token to the adapter; `GatePermits` (`adapters/family_gate.py`) gives the gate's own `GateToken` of `AudioGate.transaction()` for the block: the transaction stays open, holding the child's gate row shared, until the block ends, in a thread of its own so that the event loop never waits for a lock and a block that is cancelled (the tutor is stopped in the middle of a sentence) lets the row go. It gives up after `acquire_timeout_s` (5 s; `GateUnavailable`, nothing is sent), a permit that is never given back is let go after `max_hold_s` (15 s), and the end of a block waits at most `release_wait_s` (1 s) for the gate's transaction to end (the barge-in stops the tutor through this block, while the connection's lock is held: a database that is slow to commit must not hold the child's voice on). A refusal (`ProcessorNotPermitted`) and a gate that cannot be read (`GateUnavailable`) are `SpeechError`s: the runner counts a failed recognition or synthesis and sends nothing. A vendor adapter is built for one registry entry through a `ProcessorGuard` (the configured host and region must be the entry's: `EndpointMismatch`) and asks the token for the purpose `lesson` before any request is made (FAM-P2 S3 to S5); the Azure adapter that did so was removed on 2026-12-03 (VOX-D13 withdrawn), and the rule binds the adapter of the platform that VOX-Q17 chooses | A `GateToken` is bound to the transaction that read it and permits nothing once it has ended (FAM-P1 S2), so the stand-in's permit, one object for a connection, cannot be the gate's token; holding the share lock from one call to the next, or for a connection, would keep every `FOR UPDATE` writer of the gate (the lesson's close, an unsafe response) waiting for a tablet; a check followed by a request outside the transaction leaves a call in flight after the revocation (the reasoning of `010-vision` VIS-D11). The hold is the call's: a recognition is bounded by the vendor's timeouts (2 s to connect, 6 s to read) and a stream by `max_hold_s`, so a revocation waits for the calls in flight and for no longer |
 | VOX-D21 | A child's retained audio lies under the child's own prefix of the object store (`children/<child id>/audio/<session>/<connection>/<n>`: `ChildObjectStore`; the id obeys the rule of every id, which has no `/`, so no prefix begins another), and the audio's entry in `004`'s deletion manifest (`AudioPurgeTarget`, the schema `audio`, FAM-D10) removes that prefix: idempotent (`delete_prefix` says how many objects it removed, zero the second time) and refused unless the child's gate says `Deleted`, as `002`'s purge target is (a purge on the word of a message alone would destroy a child's audio; a revocation purges nothing). `AudioStore` and VOX-I3 are unchanged | FAM-D10 lists `006` audio in the manifest and SC-FAM-2 asks for every schema within seven days; the keys named a session and a connection and no child, and voice cannot find a child's sessions (they are `001`'s). The 30-day expiry of VOX-D6 is not the week. The object store itself, with its `delete_prefix`, is `009`'s and does not exist yet (`ObjectDeleter` is the port) |
-| VOX-D29 | **The room adapter is audio only and subscribes explicitly.** `voice.adapters.room_*` implement `RoomTransport` for one conference platform each (none chosen, VOX-Q13): the SDK is created with automatic subscription off; `TrackSubscription` is constructible only for a track whose kind, read from the platform's own track description, is audio, so an unknown kind is not audio; the room credential is minted by `009` with `canSubscribe` restricted to audio sources, so the platform refuses a video subscription itself; the adapter has no frame handler and imports no video type, and `010`'s tripwire scans `voice/adapters`; subscriptions follow exactly the eligible roster that `011` sends; a fake conference that publishes video serves the tests | FAC-P3 and VOX-I4 S6: no frame received means none can be stored, and the default of auto-subscribing SDKs is the CTI of FAC-P3 |
 
 ## How the code realises the spec
 
 ```text
-src/arkacademy/voice/
+src/socratic_ai_tutor/voice/
 ├── domain/connection.py     # VoiceConnection (the model of invariants.md)
 ├── domain/endpointer.py     # Endpointer: child-tuned end of speech, barge-in start, tap-to-talk (VOX-D14)
 ├── domain/recognition.py    # Recognition, Hypothesis: vendor-neutral results with the vendor's confidences (built)
@@ -30,22 +29,10 @@ src/arkacademy/voice/
 ├── application/gateway.py   # GatewayHub and TabletConnection: hello, audio, endpointing, routing, retries (VOX-D15)
 ├── application/pipeline.py  # Pipecat: transport → VAD → ASR (keyterms) → redaction (005 rules) → turn delivery; speak → TTS → transport
 ├── application/channel.py   # internal channel to 001 (voice-protocol.md)
-├── adapters/azure_speech.py # Azure AI Speech: REST short-audio recognition, REST synthesis, each built for one registry entry through a ProcessorGuard (built; VOX-D13, VOX-D20)
 ├── adapters/family_gate.py  # GatePermits: the PermitSource over family.contracts.AudioGate, a permit for each call (built; VOX-D20)
 ├── adapters/energy_vad.py   # an energy-based detector for development and tests (Silero comes through Pipecat or its own package)
 ├── adapters/fastapi_gateway.py  # create_app(hub, static_dir): /voice, /healthz and the talk screen's build with its policy (built; VOX-D8, VOX-D15, VOX-D18)
 ├── adapters/asr_*.py, tts_*.py   # vendor anti-corruption layers (two each until the bake-off, VOX-Q1), each with its processor entry (FAM-P2)
-├── domain/room.py           # RoomConnection (VOX-I1 room clauses, VOX-I3 holders, VOX-I4 to VOX-I6; the model of invariants.md): tracks, roster, bindings, the one outbound stream, echo windows, attribution at finalization (built, VOX-2026-12-02 b)
-├── domain/attribution.py    # Attribution = Known | Unattributed, Source, Reason, Cluster, Diarization (built; VOX-D23)
-├── domain/echo.py           # intervals, the overlap of a segment with the echo windows, the text match, EchoScore (built; VOX-D26)
-├── application/room_ports.py # RoomTransport, TrackSubscription (audio only), Diarizer, EchoReference, SecondVoiceCheck, RoomRecognizer, RoomVoice, RoomLink, ClassAudioGate (built; contracts/room-protocol.md)
-├── application/room_protocol.py # the codecs of the runner's channel: total decoders, the one Attribution shape, no text for the unattributed (built; T060)
-├── application/room_runner.py # RoomRunner: per-track endpointing, segment evidence, subscriptions, the paced outbound voice, yield, deadman (built; VOX-D34)
-├── adapters/room_fake.py    # a fake conference (tracks of any kind, a sink that refuses stale chunks, Lumi's PCM returning at a gain and delay), scripted diarizer, second-voice and recognizer fakes, an envelope echo reference (built)
-├── adapters/room_audio_store.py # RoomAudioStore (every holder's scope, one class-gate transaction) and the null store the January build wires (built; VOX-I3, VOX-D28)
-├── adapters/group_audio_bench.py # the group-audio benchmark harness over synthetic fixtures: metrics of SC-VOX-7 to SC-VOX-9 (built, T092a; real recordings are owner-only)
-├── adapters/room_*.py       # a conference platform's adapter, audio only (VOX-D29; blocked on VOX-Q13)
-├── adapters/group_audio_kr.py    # the Korean research partner's group-audio service: the benchmark harness and a candidate of the mixed-track path (VOX-D27)
 └── adapters/audio_store.py  # AudioStore with the gate's token (VOX-I3); ChildObjectStore and AudioPurgeTarget, the audio's deletion manifest (built; VOX-D21)
 web/                         # the talk screen (T035): React and TypeScript, built with Vite, tested with Vitest
 ├── src/protocol/            # the tablet's side of voice-protocol.md: total decoders, hello and talk_button, PCM16 and frame codecs, UUIDv7, the gateway's address
@@ -60,22 +47,17 @@ tests/integration/voice/test_static_client.py      # the gateway serves the buil
 tests/e2e/                   # headless Chromium with a fake microphone against the real gateway: server.py, talk_screen.cjs, test_talk_screen.py
 ```
 
-**Speech bake-off** (before the release gate; Azure's REST short-audio recognition runs without keyterm biasing, a
-configuration of its own, until VOX-Q6 is decided): 300 consented utterances of Korean four-to-six-year-olds speaking English,
-including Korean-transfer pronunciations and code-switched answers (VOX-Q4), and a licensed children's corpus; metrics:
-target-word accuracy with and without keyterm biasing, word error rate, confidence calibration (reliability curve and the
+**Speech bake-off** (before the release gate; the platform and the vendors are VOX-Q17, compared in
+[docs/voice-platform-comparison.md](../../docs/voice-platform-comparison.md)): consented utterances of the target learners speaking
+English (VOX-Q4), and a licensed corpus; metrics: word error rate, confidence calibration (reliability curve and the
 `Confident`/`Doubtful` trade-off of SC-VOX-5), final-transcript latency p50/p95, synthesis first-audio latency, naturalness
-of both voices rated by two educators (one bilingual), processing region, zero-retention and DPA terms, cost per lesson
+of the voice rated by two educators, processing region, zero-retention and DPA terms, cost per lesson
 minute. Each candidate's result is a capability benchmark of `007-evaluation` (EVL-I6). Report in this plan's "As built
 and measurements".
 
-**Group-audio benchmark** (amended VOX-2026-12-02; formerly the PoC, technical track, December–January; VOX-D27): consented classroom recordings at Ark Academy (VOX-Q4) through
-the Korean partner's service (VOX-Q5); metrics: diarization error rate, speaker-attributed word error rate on children,
-overlap handling, attribution confidence calibration, latency; result: capability benchmarks and a go or no-go note, now also for each configuration's use in a real class (SC-VOX-6 to SC-VOX-9). Added with the room: echo leakage with and without a reference signal, the floor and yield latency through the room transport, and the attribution benchmark on synthetic classes with known speakers (T056 to T059, T092).
-
 ## Technical context
 
-**Language/runtime**: Python 3.12 (Pipecat; httpx for the vendors' REST APIs); TypeScript for the talk screen (React 19, Vite 8, Vitest 5, fast-check; exact versions in `web/package-lock.json`) · **Storage**: none; encrypted object storage
+**Language/runtime**: Python 3.12 (Pipecat; httpx for HTTP adapters); TypeScript for the talk screen (React 19, Vite 8, Vitest 5, fast-check; exact versions in `web/package-lock.json`) · **Storage**: none; encrypted object storage
 for audio under the `audio` scope · **Testing**: pytest, Hypothesis state machine of `VoiceConnection`, pipeline tests with
 fake vendors, mutmut (≥ 90 % on `voice/domain`); golden T3 with synthetic child voices; vitest and fast-check for the talk screen, and headless Chromium with a fake microphone for it end to end · **Constraints**: latency stages
 of FR-VOX-8; no audio or transcript in telemetry
@@ -86,10 +68,7 @@ of FR-VOX-8; no audio or transcript in telemetry
 |---|---|---|---|---|---|
 | VOX-I1 | `connection.py` (`Speak`, `BargeIn`, `TtsDone`) | every mode × stream × queue | `mu-1`…`mu-3` | pipeline with fake synthesizer and scripted VAD | — |
 | VOX-I2 | `connection.py` (`Finalize`, `Deliver`, `Fence`) | pending queues, lost acks, fences | `mu-1`…`mu-3` | gateway + tutoring in process, two connections | — |
-| VOX-I3 | `audio_store.py` (and, for rooms, its holders' tokens) | scope changes between writes; segments with several holders | `mu-1`…`mu-4` | revocation racing an audio write: a fake gate, `004`'s real gate in memory and on PostgreSQL (T022b), and through the voice gateway (`tests/integration/cross`) | — |
-| VOX-I4 | `room.py` (`Finalize`, `Subscribe`, bindings) | tracks of every kind × bindings of every confidence × segments with any scores and overlaps | `mu-1`…`mu-6` | the room connection over a fake conference and diarizer, synthetic classes with known speakers | — |
-| VOX-I5 | `room.py` (`Speak`, `TeacherOnset`, `Yield`, `Chunk`) | streams, queues, speaking teachers, pending yields | `mu-1`…`mu-5` | a fake conference sink with a measured delay; the yield chain through `RoomLink` | — |
-| VOX-I6 | `room.py` (`Finalize`, echo windows) | streams and windows × segments of every overlap and score | `mu-1`…`mu-5` | a fake room returning Lumi's PCM at a gain and delay, with and without the reference | — |
+| VOX-I3 | `audio_store.py` | scope changes between writes | `mu-1`…`mu-3` | revocation racing an audio write: a fake gate, `004`'s real gate in memory and on PostgreSQL (T022b), and through the voice gateway (`tests/integration/cross`) | — |
 
 ## Constitution check
 
@@ -99,20 +78,25 @@ of FR-VOX-8; no audio or transcript in telemetry
 - [x] No model decides here; recognition and synthesis are behind ports with timeouts (IV)
 - [x] Stable utterance ids and fencing make resume exact (V)
 - [x] Golden T3 voice tier (VI)
-- [x] Voice only; the classroom mode is the January deployment mode by the owner's decision, and the benchmark and the experiment still gate a real class (VII, 1.2.0); no audio or text in telemetry (VIII); WebSocket before WebRTC (IX)
+- [x] Voice only, one learner per connection (VII); no audio or text in telemetry (VIII); WebSocket before WebRTC (IX)
 - [x] Confidences are calibrated and carried to `001`, so a doubtful transcript is never recorded as a confident answer; partner capabilities are claimed only from benchmarks (X)
 
 ## As built and measurements (newest first)
 
-- **2026-12-02 b** (VOX-2026-12-02 b), the room over fakes: see the spec's History. Voice, vision tripwire and cross-context suites: 1092 passed, 1 skipped in about 80 s (unit, property, contract, integration; the room adds about 170 tests, among them the Hypothesis state machines of VOX-I1 room, I3 room, I4, I5 and I6, and a 5000-example `deep` run of the VOX-I1 room step test, green). `tools/run_mutants.py`: all 30 curated mutants of VOX-I1, I3, I4, I5, I6 killed by their own invariant's tests. `mutmut` on `voice/domain` 97.3 % (1947 of 2001) and `voice/application` 94.2 % (1889 of 2005). Measured by the harness on the synthetic fixtures: with the toy diarizer no known utterance is credited to the wrong child, no echo is delivered, and a teacher's onset silences Lumi within 373 to 386 ms end to end at a 20 ms sink delay (endpointer 120 ms, lead 250 ms); a diarizer that confuses children fails SC-VOX-8 in the same harness. **Not built**: the conference and diarization adapters (VOX-Q12, VOX-Q13), the PostgreSQL variant of room audio against `004`'s class gate (T054b), the benchmark on real recordings (T092), `011`'s side of the `Attribution` contract test (T063).
-
-- **2026-12-02** (VOX-2026-12-02), the room: specified, not built. The model, the three new invariants and the amended two are in invariants.md, the wire in contracts/room-protocol.md; the build is T050 to T060 over fakes, the real adapters wait for VOX-Q12 and VOX-Q13.
+- **2026-12-03** (VOX-2026-12-03), removal: the room and group-audio program of 2026-12-02 and the Azure adapter are deleted on the owner's
+  decisions of 2026-12-03 (one-on-one only; "instead of previous Azure voice API"; the partner removed). Deleted: `domain/room.py`,
+  `domain/attribution.py`, `domain/echo.py`, `RoomAudioSegment` and `RoomAudioSink`, `application/room_{ports,protocol,runner}.py`,
+  `adapters/room_fake.py`, `adapters/room_audio_store.py`, `adapters/group_audio_bench.py`, `adapters/azure_speech.py`, `tests/fakes_room.py`, the room
+  tests (unit, property, integration), the group-audio fixtures, the Azure contract and live tests and fixtures, `contracts/room-protocol.md`, the
+  mutants of the three room invariants (I4 to I6) and the group mutants of VOX-I1 and VOX-I3. What remains is the single-learner gateway, the ports and fakes, the
+  endpointer, the audio store and the talk screen; the tests of those pass (see tasks.md). The recorded mutation figures below were measured before
+  the removal and cover the code that remains.
 - **2026-11-29** (VOX-2026-11-29), `004`'s real gate and types (INTEGRATION 1, T037a, T022b, T048): `application/ports.py` has no stand-in
   left (`ProcessorEntry`, `ProcessorPermit`, `GateToken` and `AudioGate` are `family.contracts`' own and stay importable from it; new: `PermitSource`,
   `GateUnavailable`, `ObjectDeleter`); `adapters/family_gate.py` (new: `GatePermits`, the permit source over `AudioGate.transaction()`: a thread holds
   the gate's transaction, and so the child's gate row shared, for the length of one call; it gives up after 5 s of waiting for the row, lets a
-  permit that is never given back go after 15 s, and the end of a block waits at most 1 s for the transaction to end); `adapters/azure_speech.py` (`AzureRecognizer` and `AzureSynthesizer` are built for one registry
-  entry through a `ProcessorGuard` and ask the token for the purpose `lesson` before any request; a refusal is voice's own `ProcessorNotPermitted`
+  permit that is never given back go after 15 s, and the end of a block waits at most 1 s for the transaction to end); `adapters/azure_speech.py` (since removed, 2026-12-03: `AzureRecognizer` and `AzureSynthesizer` were built for one registry
+  entry through a `ProcessorGuard` and asked the token for the purpose `lesson` before any request; a refusal is voice's own `ProcessorNotPermitted`
   with the family's as its cause); `adapters/audio_store.py` (`ChildObjectStore`, `AudioPurgeTarget`, `PurgeRefused`: the audio's entry in
   the deletion manifest); `application/runner.py` and `gateway.py` (a permit for each recognition and each synthesis stream). **571 tests** in
   `tests/{unit,property,integration,contract}/voice` (305, 57, 166 and 43; 504 before), 20 in `tests/integration/cross` (the voice gateway

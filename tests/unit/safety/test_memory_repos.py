@@ -7,12 +7,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from arkacademy.safety.adapters.memory import InMemoryApprovals, InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
-from arkacademy.safety.application.ports import DuplicateVerdict
-from arkacademy.safety.domain.categories import Channel, Direction, VerdictKind
-from arkacademy.safety.domain.categories import EscalationCategory as E
-from arkacademy.safety.domain.check import CheckRecord, Outcome
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
+from socratic_ai_tutor.safety.application.ports import DuplicateVerdict
+from socratic_ai_tutor.safety.domain.categories import Channel, Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
+from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.incident import (
     IncidentLogError,
     MarkNotified,
     Open,
@@ -20,9 +20,9 @@ from arkacademy.safety.domain.incident import (
     decide,
     fold,
 )
-from arkacademy.safety.domain.notice import NoticeStatus, new_notice
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, Verdict
+from socratic_ai_tutor.safety.domain.notice import NoticeStatus, new_notice
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
 
 T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 

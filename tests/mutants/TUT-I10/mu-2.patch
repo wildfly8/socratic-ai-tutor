@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/session.py
-+++ b/src/arkacademy/tutoring/domain/session.py
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
 @@ -222,7 +222,7 @@
      """Active or paused: rule 2 has refused the other statuses. A pending response is discarded after a long gap, but never
      an unsafe one or a request to stop (TUT-I9, TUT-I10)."""

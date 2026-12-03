@@ -10,10 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.lexicon import LeakSpec
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import LeakSpec
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -42,8 +42,8 @@ from arkacademy.tutoring.domain import (
     evolve,
     rehydrate,
 )
-from arkacademy.tutoring.domain.plan import required_fallbacks
-from arkacademy.tutoring.domain.values import text_hash
+from socratic_ai_tutor.tutoring.domain.plan import required_fallbacks
+from socratic_ai_tutor.tutoring.domain.values import text_hash
 
 UTC = UTC
 BASE = datetime(2027, 1, 18, 0, 0, tzinfo=UTC)

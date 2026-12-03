@@ -20,13 +20,13 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.tutoring.application.realization import RealizationFailure
-from arkacademy.tutoring.application.runner import FENCED, STUCK, NullObserver, TurnRunner
-from arkacademy.tutoring.application.service import Attached
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.application.realization import RealizationFailure
+from socratic_ai_tutor.tutoring.application.runner import FENCED, STUCK, NullObserver, TurnRunner
+from socratic_ai_tutor.tutoring.application.service import Attached
+from socratic_ai_tutor.tutoring.domain import (
     Classification as C,
 )
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.domain import (
     MoveCommitted,
     PauseReason,
     ResponseRecorded,
@@ -34,8 +34,8 @@ from arkacademy.tutoring.domain import (
     Status,
     rehydrate,
 )
-from arkacademy.tutoring.testing.doubles import WorkerCrash
-from arkacademy.tutoring.testing.world import SESSION, TutoringWorld, utterance
+from socratic_ai_tutor.tutoring.testing.doubles import WorkerCrash
+from socratic_ai_tutor.tutoring.testing.world import SESSION, TutoringWorld, utterance
 from tests.fixtures.tutoring.gateway import RecordingSynthesizer
 from tests.fixtures.tutoring.world import SCOPE, events
 

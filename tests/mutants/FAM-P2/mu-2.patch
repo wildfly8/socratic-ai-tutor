@@ -1,5 +1,5 @@
---- a/src/arkacademy/family/application/gate_service.py
-+++ b/src/arkacademy/family/application/gate_service.py
+--- a/src/socratic_ai_tutor/family/application/gate_service.py
++++ b/src/socratic_ai_tutor/family/application/gate_service.py
 @@ -118,7 +118,7 @@
  
      def token(self, tx: Tx, child_id: str) -> GateToken:

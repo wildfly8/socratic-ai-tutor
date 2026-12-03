@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from arkacademy.curriculum.domain.course import (
+from socratic_ai_tutor.curriculum.domain.course import (
     AddPlan,
     AddPrerequisite,
     Course,
@@ -24,7 +24,7 @@ from arkacademy.curriculum.domain.course import (
     decide,
     evolve,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 
 
 def refused(outcome: object, code: str, detail: str) -> None:

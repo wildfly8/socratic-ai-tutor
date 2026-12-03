@@ -15,11 +15,11 @@ from contextlib import contextmanager
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.domain.child_gate import RequestDeletion, RevokeConsent, UpdateConsent
-from arkacademy.voice.adapters.audio_store import audio_store_for
-from arkacademy.voice.application.ports import AudioNotPermitted
-from arkacademy.voice.domain.audio import RETENTION_DAYS, AudioSegment
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent, UpdateConsent
+from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
+from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
+from socratic_ai_tutor.voice.domain.audio import RETENTION_DAYS, AudioSegment
 from tests.fixtures.family.world import CHILD, SHOWN, World
 
 CORE_AND_AUDIO = frozenset({"core", "audio"})

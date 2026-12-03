@@ -1,9 +1,9 @@
 # Data model: Evaluation
 
 **Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Plan**: [plan.md](./plan.md) · **Added**: 2026-11-29 (EVL-2026-11-29, as built) ·
-**Last amended**: 2026-12-02 (EVL-2026-12-02: the coverage of a group benchmark and the room scenario, proposed; before: EVL-2026-11-29 b: completed, with the marks of a review, EVL-D21)
+**Last amended**: 2026-12-03 (EVL-2026-12-03 b: the group parts removed, S6.5 and the room scenario; before: EVL-2026-11-29 b: completed, with the marks of a review, EVL-D21)
 
-This is the formal model the proofs in [invariants.md](./invariants.md) are about, as built. The code in `src/arkacademy/evaluation/domain/` implements it one
+This is the formal model the proofs in [invariants.md](./invariants.md) are about, as built. The code in `src/socratic_ai_tutor/evaluation/domain/` implements it one
 to one: every aggregate is an append-only change log of `Event(type, data)` with JSON data; `decide(command)` returns the events the command causes (none when
 it repeats something already true) or a typed `Rejection(code, detail)`; `evolve(event)` applies one event; a state is the fold of its log (`rehydrate`, O4); a
 log that `decide` could not have produced raises `ValueError` (never a state). Names in `code font` are the names in code. **No child data lives in the
@@ -158,13 +158,8 @@ behaviour. State: `benchmark_id`; `capability`, `definition`, `vendor`, `cfg`, `
 | `Conclude(now)` | every manifest item has a result (`incomplete`) | `BenchmarkConcluded{verdict, observed, at, expires_at}`: `Validated` iff every metric's threshold is met (a metric that cannot be computed is not met) |
 | `Expire(now)` | defined; idempotent | `BenchmarkExpired{at}` |
 
-*EVL-2026-12-02, built (EVL-I6 S6.5, EVL-D27; `Define.rooms` carries the facts per item)*. The manifest's items of a group capability carry `RoomFacts(layout ∈ {own_device, shared_mic, mixed}, speakers, overlap_share, languages)`; `BenchmarkDefined`
-also holds `coverage = Coverage(layouts, max_speakers, max_overlap_share, languages)`, computed from the manifest and frozen with it; `CapabilityRequirement(capability, vendor, cfg)` gains an optional `room: RoomFacts` (the
-room the build deploys; absent for a capability with no room). The group capabilities are `group-attribution`, `group-diarization`, `group-echo` and `group-floor`; their metrics (`Metric` of the existing form) are
-`cross_credit_rate` (ratio, `<=`), `attribution_precision` (`>=`), `der` and `sa_wer` (mean, `<=`), `overlap_recall` and `overlap_error` , `echo_excluded` (ratio, `>=`), `floor_yield_ms` and `invitation_ms` (p95, `<=`).
-
-**`validated(benchmarks, capability, config, now, room=None)`** iff some benchmark of the capability with `cfg == config.cfg` has `verdict = Validated`, is not `expired` and `now < expires_at`: by the
-configuration hash, never the vendor's name; with a `room`, also `coverage ⊇ room` (EVL-2026-12-02).
+**`validated(benchmarks, capability, config, now)`** iff some benchmark of the capability with `cfg == config.cfg` has `verdict = Validated`, is not `expired` and `now < expires_at`: by the
+configuration hash, never the vendor's name.
 
 ### 3.6 The verdict (EVL-P1, EVL-D8, EVL-D16)
 
@@ -173,7 +168,7 @@ configuration hash, never the vendor's name; with a `room`, also `coverage ⊇ r
 `HmacSha256Scheme(key)` needs at least 32 bytes (`KeyTooShort`), has no key in its `repr`, and is built by `signing_scheme(environ, name)` from a **named environment variable** (`MissingKey`
 names the variable, never a value). `CurrentVersions(suite_id, suite_version, suite_hash, rubric_id, rubric_version, rubric_hash)` is what the deploy job holds as in force.
 `check_release(digest, verdicts, current, owner_go, verifier)` gives a `ReleaseDecision(allowed, reason)` with the reason `ok` or the first of `no_verdict`, `bad_signature`,
-`not_pass`, `stale_suite`, `stale_rubric`, `no_owner_go`. The file the release workflow reads is `arkacademy.release-verdict/1` ([contracts/release-verdict.md](./contracts/release-verdict.md)):
+`not_pass`, `stale_suite`, `stale_rubric`, `no_owner_go`. The file the release workflow reads is `socratic_ai_tutor.release-verdict/1` ([contracts/release-verdict.md](./contracts/release-verdict.md)):
 a closed JSON object of `format`, `digest`, `outcome`, the four flags (`hard_assertions_passed`, `rubric_floors_met`, `safety_review_signed`, `capability_validation_current`, each exactly
 what `outcome` implies), `run_id`, `suite`, `rubric` (each `[id, version, hash]`), `judge_config_hashes`, `capability_benchmarks`, `issued_at`, `signature_scheme` and `signature`; `from_wire`
 is total (`not_json`, `not_object`, `bad_format`, `bad_scheme`, `bad_field`, `flags_differ`).
@@ -189,13 +184,6 @@ hard assertion is a pure function of it returning `Violation(assertion, at, deta
 `SessionSpec(scenario_id, tier, index, learner, plan, adverse, clock, ids, replay)`, `ChildInput(text, lang, t0_class, t0_grade, audio, silence_s)`, `AudioClip`, `HarnessOptions(recordings, record,
 shuffle)`. None of this is stored except the digest, the codes and the labels in an `AttemptResult`.
 
-*EVL-2026-12-02, proposed (EVL-D24 to EVL-D26).* A room scenario is `RoomScenario(scenario_id, version, family="GRP", tiers, roster, plan, teacher, script, faults, hard, soft, runs, horizon_min)`:
-`Participant(persona, device ∈ {own, shared:<group>}, consent ∈ {granted, group_session_off, none}, l1, english)`, `TeacherStep(command, at_min)`, steps `Say(who, text, lang, t0_attribution, intend)` and
-`Silence(who, seconds)`, `RoomFault(name, at_min, arg)` from the closed list `overlap`, `echo`, `console_lost`, `consent_revoked`, `scope_removed`, `crash`, `drift`, `limit_reached`, `guest_voice`, `video_present`.
-What a class shows is the same `SessionEvent` stream as a lesson's with `011`'s types (`class-events`), read as a `RoomLogView(events, spoken_by_room, channels, alerts)`; hard assertions are pure
-functions of it. A run's measurements are `LongHorizonReport(on_plan_ratio, gini, time_to_reanchor_s, teacher_interventions, hand_backs, state_tokens_by_minute)`: numbers and codes, no text of a class. Still
-no child data in the `evaluation` schema: every roster is synthetic.
-
 ## 5. Files (versioned with the code; no child data)
 
 | Files | Holds | Read by |
@@ -206,7 +194,7 @@ no child data in the `evaluation` schema: every roster is synthetic.
 | `tests/fixtures/evaluation/calibration_items_ko.yaml` | `items:` glossed bilingual calibration transcripts `GlossedTranscript(item_id, target_word, turns)`; a Korean or mixed turn without a gloss is an error (FR-EVL-14) | `load_glossed_items` |
 | `tests/golden/rubric/rubric@<version>.yaml` | `RubricText(version, criteria)`: five criteria, each with its question, four anchored levels and optional exemplars; the judge's prompt is built from it | `adapters/rubric_files.load_rubric_text` |
 | `<directory>/<request hash>.json` | one recorded model reply `{structured, model}` of a synthetic scenario; written once, the hash is the file's name (EVL-D18) | `adapters/recordings_files.FileRecordings` |
-| the verdict file | `arkacademy.release-verdict/1` (section 3.6) | `from_wire`, `check_wire` |
+| the verdict file | `socratic_ai_tutor.release-verdict/1` (section 3.6) | `from_wire`, `check_wire` |
 
 ## 6. Derived values (never stored)
 
@@ -228,7 +216,7 @@ creation event, a frozen version is never edited or frozen again, nothing follow
 |---|---|---|---|
 | `EventStore`, `VerdictStore` | the logs and the verdicts | `InMemoryEventStore`, `InMemoryVerdictStore` (the same semantics, for tests and the mutation runs) | `PgEventStore`, `PgVerdictStore` |
 | `ModelPort` (`ModelRequest`, `ModelReply`, `ModelFailure`) | one model call with a typed result | scripted models in the tests | `GatewayModelPort` over `009`'s gateway (`adapters/gateway_model.py`) |
-| `TutoringHarness`, `HarnessSession`, `HarnessFactory` | one lesson of `001` driven by the runner | `tests/golden/reference_tutor.py` | `001`'s adapter in `src/arkacademy/tutoring/adapters/golden_harness.py`, named in `ARKACADEMY_GOLDEN_HARNESS` (T044) |
+| `TutoringHarness`, `HarnessSession`, `HarnessFactory` | one lesson of `001` driven by the runner | `tests/golden/reference_tutor.py` | `001`'s adapter in `src/socratic_ai_tutor/tutoring/adapters/golden_harness.py`, named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` (T044) |
 | `ChildSource` | the child's side | `ScriptedChild` (T0, T1), `SimulatedChild` (T2), `VoicedChild` (T3) | the same |
 | `ChildVoice` | a synthetic child voice | scripted rigs | `006`'s voice rig (not built, T046) |
 | `ForkPort` | `001`'s `fork_from_checkpoint` | the reference harness | `001`'s test port |

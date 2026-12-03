@@ -15,7 +15,7 @@ import pytest
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from arkacademy.voice.adapters.fastapi_gateway import create_app
+from socratic_ai_tutor.voice.adapters.fastapi_gateway import create_app
 from tests.integration.voice.gateway_rig import frames, make_rig, quiet, tone
 
 HELLO = json.dumps({"type": "hello", "session_token": "tok-1", "connection_id": "conn-1"})

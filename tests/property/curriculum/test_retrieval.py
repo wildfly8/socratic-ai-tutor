@@ -15,10 +15,10 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.curriculum.contracts.types import PlanRef
-from arkacademy.curriculum.domain.content import Usage
-from arkacademy.curriculum.domain.plan import PlanVersion, Status, index_rows
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.curriculum.contracts.types import PlanRef
+from socratic_ai_tutor.curriculum.domain.content import Usage
+from socratic_ai_tutor.curriculum.domain.plan import PlanVersion, Status, index_rows
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.curriculum.rig import Rig
 from tests.property.curriculum.builders import version_of
 from tests.property.curriculum.strategies import scenarios

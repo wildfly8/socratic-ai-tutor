@@ -1,17 +1,17 @@
 """The offer's and the survey's services, and the outcomes-owned rows of the snapshot (specs/008-outcomes FR-OUT-6, FR-OUT-8, FR-OUT-12, OUT-D12). Nothing
-here makes, sends or charges an offer: the service keeps the records of what Ark Academy did on the owner's word."""
+here makes, sends or charges an offer: the service keeps the records of what was done on the owner's word."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from arkacademy.outcomes.domain import assessment as A
-from arkacademy.outcomes.domain import offer as O
-from arkacademy.outcomes.domain import survey as S
-from arkacademy.outcomes.domain.owner import OwnerAction
-from arkacademy.outcomes.domain.schedule import AssessmentKind
-from arkacademy.outcomes.domain.snapshot import Snapshot
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.outcomes.domain import assessment as A
+from socratic_ai_tutor.outcomes.domain import offer as O
+from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.harness import DELAYED_DAY, PRE_DAY, World, child, delayed_ready, ready, run, sit
 from tests.property.outcomes.strategies import owner
 
@@ -59,7 +59,7 @@ def test_the_acceptance_import_counts_inside_the_window_and_the_service_expires_
         late = await world.offers.import_acceptance(child(1), "billing-9", made + timedelta(days=8), IMPORT)
         assert late == Rejection("window_closed", "the offer's seven days are over")
         assert await world.offers.import_acceptance(child(1), "billing-9", made + timedelta(days=2), None) == Rejection(
-            "owner_word_required", "importing what Ark Academy's billing recorded runs only on the owner's word")
+            "owner_word_required", "importing what the billing recorded runs only on the owner's word")
         assert await world.offers.import_acceptance(child(1), "billing 9", made, IMPORT) == Rejection("invalid_request", "the request is malformed")
         assert await world.offers.import_acceptance(child(2), "billing-9", made, IMPORT) == Rejection("no_offer", "no offer was made to this child")
         assert await world.offers.expire_due() == ()  # the window is still open
@@ -97,7 +97,7 @@ def test_an_import_for_a_malformed_child_or_without_the_owners_word_is_refused_a
         assert await world.offers.import_acceptance("not an id", "billing-1", world.clock.now(), IMPORT) == invalid
         assert await world.offers.import_decline("not an id", world.clock.now(), IMPORT) == invalid
         assert await world.offers.import_decline(child(1), world.clock.now(), None) == Rejection(
-            "owner_word_required", "importing what Ark Academy's billing recorded runs only on the owner's word")
+            "owner_word_required", "importing what the billing recorded runs only on the owner's word")
         assert await world.offers.import_decline(child(2), world.clock.now(), IMPORT) == Rejection("no_offer", "no offer was made to this child")
         assert (await world.offers.offer_of(child(1))).status is O.OfferStatus.OPEN  # nothing was imported
 

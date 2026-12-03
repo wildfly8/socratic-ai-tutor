@@ -99,7 +99,7 @@ the policy can grow (and later be learned) without touching the guarantees.
 
 ## R10. Korean children learning English (EFL) → English tutor, Korean only where it helps (TUT-D19, TUT-D20)
 
-The pilot's learners are Korean five-year-olds in Ark Academy's English programme (`008-outcomes` OUT-D3). Three things
+The pilot's learners are Korean five-year-olds learning English (`008-outcomes` OUT-D3). Three things
 follow. *Pronunciation*: Korean speakers transfer their phonology to English: an epenthetic vowel after final consonants
 ("브레이브" /beureibeu/ for *brave*), /r/–/l/ and /f/–/p/ merges, /v/ → /b/, /z/ → /dʒ/. The matcher needs these as
 accepted pronunciations per item, approved by educators (`003-curriculum` CUR-D11), on top of child substitutions.

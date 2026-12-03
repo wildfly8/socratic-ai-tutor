@@ -15,15 +15,15 @@ import time
 
 import pytest
 
-from arkacademy.family.adapters.locks import LockTimeout
-from arkacademy.family.application.consent import ConsentDone
-from arkacademy.family.application.purge import PurgeService
-from arkacademy.family.contracts import ChildDeleted, GateToken
-from arkacademy.family.domain.child_gate import RequestDeletion, RevokeConsent
-from arkacademy.progress.adapters.family import FamilyGate, ProgressPurgeTarget, PurgeRefused
-from arkacademy.progress.adapters.memory import InMemoryProgressStore
-from arkacademy.progress.application.consumer import EvidenceConsumer
-from arkacademy.progress.application.ports import CORE_SCOPE, Handled, drop_reason
+from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.application.consent import ConsentDone
+from socratic_ai_tutor.family.application.purge import PurgeService
+from socratic_ai_tutor.family.contracts import ChildDeleted, GateToken
+from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.progress.adapters.family import FamilyGate, ProgressPurgeTarget, PurgeRefused
+from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
+from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.application.ports import CORE_SCOPE, Handled, drop_reason
 from tests.fixtures.family.world import CHILD, World
 from tests.integration.progress.harness import KST, evidence_row
 from tests.property.progress.strategies import intro, recall
@@ -228,7 +228,7 @@ def test_the_family_purge_job_empties_progress_for_a_deleted_child_and_only_for_
     progress.apply(intro("evt-1", 0), recall("evt-2", hours=2), child=child)
     progress.apply(intro("evt-9", 0), child=other)
     assert progress.target.schema == "progress" and progress.version(child) == 2
-    job = PurgeService(world.db, world.gates, world.households, world.purges, [progress.target], world.clock)
+    job = PurgeService(world.db, world.gates, world.households, world.purges, [progress.target], world.clock, expected=("progress",))
     world.consent.delete(scope, child)  # the gate closes at once; the job follows from the family.deletion message
     world.relay.pump()
     report = job.run()
@@ -250,7 +250,7 @@ def test_a_purge_before_the_gate_says_deleted_is_refused_so_the_job_keeps_the_sc
     with pytest.raises(PurgeRefused, match="^not_deleted$"):
         progress.target.purge(child)  # a purge on the word of a message alone would destroy a child's progress
     assert progress.version(child) == 1
-    job = PurgeService(world.db, world.gates, world.households, world.purges, [progress.target], world.clock)
+    job = PurgeService(world.db, world.gates, world.households, world.purges, [progress.target], world.clock, expected=("progress",))
     job.schedule(ChildDeleted(child, 1))  # a message that is ahead of the gate, or a wrong one
     assert job.run().failed == ((child, "progress"),) and progress.version(child) == 1
 

@@ -1,7 +1,12 @@
 """Curated mutants of specs/001-tutoring/invariants.md applied to the executable model: each must be killed.
 TUT-2026-11-29: `TUT-I6/mu-6` (the amendment S6.4 removed again) and `TUT-I9/S9.4` (a mutant of the model's own: the response that
 records a request to stop forgets to raise the flag, the counterexample of the second amendment; invariants.md lists no patch for it)."""
-import importlib, io, contextlib, sys, types
+import contextlib
+import importlib
+import io
+import sys
+import types
+
 import lesson_model as base
 
 MUTANTS = [

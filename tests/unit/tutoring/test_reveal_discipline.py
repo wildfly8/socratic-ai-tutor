@@ -7,9 +7,9 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     Grade,
     LessonSession,
@@ -21,7 +21,7 @@ from arkacademy.tutoring.domain import (
     allowed,
     policy,
 )
-from arkacademy.tutoring.domain.values import responded
+from socratic_ai_tutor.tutoring.domain.values import responded
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, Lesson, brave_plan
 
@@ -45,7 +45,7 @@ def at_state(lesson: Lesson, *, hint: int, redirects: int, frus: int, c: Classif
 
 
 def _response(c: Classification):
-    from arkacademy.tutoring.domain import Response
+    from socratic_ai_tutor.tutoring.domain import Response
     return Response("c2", "c2", c, Grade.CONFIDENT if c is C.CORRECT else None, RedactedText("a word"))
 
 

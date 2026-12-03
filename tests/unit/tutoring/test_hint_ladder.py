@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import Classification, MoveType, OutcomeKind, PlanParams, Question, StepKind, allowed
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import Classification, MoveType, OutcomeKind, PlanParams, Question, StepKind, allowed
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, KIND, Lesson, brave_plan, two_words_plan
 

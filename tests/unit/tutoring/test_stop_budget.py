@@ -8,10 +8,10 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import Classification, MoveType, PlanParams, allowed, policy
-from arkacademy.tutoring.domain.envelope import budget_spent
-from arkacademy.tutoring.domain.values import AWAIT_GRADED
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import Classification, MoveType, PlanParams, allowed, policy
+from socratic_ai_tutor.tutoring.domain.envelope import budget_spent
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import Lesson, brave_plan
 

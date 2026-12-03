@@ -9,12 +9,12 @@ import os
 
 import pytest
 
-from arkacademy.platform.adapters import migrate as cli
-from arkacademy.platform.adapters.pg_catalog import read_role_facts, read_table_facts
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.application.migrator import MigrationRefused, migrate
-from arkacademy.platform.domain.migrations import MigrationFile, plan
-from arkacademy.platform.domain.roles import ROLES, role_problems
+from socratic_ai_tutor.platform.adapters import migrate as cli
+from socratic_ai_tutor.platform.adapters.pg_catalog import read_role_facts, read_table_facts
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.application.migrator import MigrationRefused, migrate
+from socratic_ai_tutor.platform.domain.migrations import MigrationFile, plan
+from socratic_ai_tutor.platform.domain.roles import ROLES, role_problems
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
 
@@ -172,7 +172,7 @@ def test_two_migrators_never_run_at_once(pg_database) -> None:
 def test_the_command_line_applies_the_migrations_and_never_prints_the_address(pg_database, capsys) -> None:
     secret_dsn = pg_database.dsn
     assert cli.main([], {}) == 2
-    assert capsys.readouterr().out == "ARKACADEMY_DATABASE_URL is not set\n"
+    assert capsys.readouterr().out == "SOCRATIC_AI_TUTOR_DATABASE_URL is not set\n"
     assert cli.main([], {cli.ENV: secret_dsn}) == 0
     out = capsys.readouterr().out
     assert out.startswith("applied ") and "migration(s)" in out and secret_dsn not in out
@@ -218,18 +218,18 @@ def test_a_role_that_bypasses_row_level_security_stops_the_migrator_before_anyth
         connection = await pg_database.connect()
         try:
             await migrate(files, PgMigrationStore(connection))  # the roles exist
-            await connection.execute("ALTER ROLE arkacademy_app BYPASSRLS")
+            await connection.execute("ALTER ROLE socratic_ai_tutor_app BYPASSRLS")
             try:
                 fresh = await pg_database.connect()
                 try:
                     with pytest.raises(MigrationRefused) as raised:
                         await migrate([*files, MigrationFile.make("platform", "0002_more.sql", "CREATE TABLE public.more (n integer);")], PgMigrationStore(fresh))
-                    assert raised.value.codes == ("roles:bypassrls:arkacademy_app",)
+                    assert raised.value.codes == ("roles:bypassrls:socratic_ai_tutor_app",)
                     assert await fresh.fetchval("SELECT to_regclass('public.more')") is None
                 finally:
                     await fresh.close()
             finally:
-                await connection.execute("ALTER ROLE arkacademy_app NOBYPASSRLS")
+                await connection.execute("ALTER ROLE socratic_ai_tutor_app NOBYPASSRLS")
         finally:
             await connection.close()
 
@@ -238,8 +238,8 @@ def test_a_role_that_bypasses_row_level_security_stops_the_migrator_before_anyth
 
 def test_a_context_migration_that_creates_a_role_is_refused_but_grants_on_its_tables_are_not(pg_database) -> None:
     first = next(f for f in real_files() if f.context == "platform")
-    creates = MigrationFile.make("platform", "0002_role.sql", "CREATE ROLE arkacademy_sneaky NOLOGIN;")
-    grants = MigrationFile.make("platform", "0002_grants.sql", "CREATE TABLE public.shared_note (n integer);\nGRANT SELECT ON public.shared_note TO arkacademy_app;")
+    creates = MigrationFile.make("platform", "0002_role.sql", "CREATE ROLE socratic_ai_tutor_sneaky NOLOGIN;")
+    grants = MigrationFile.make("platform", "0002_grants.sql", "CREATE TABLE public.shared_note (n integer);\nGRANT SELECT ON public.shared_note TO socratic_ai_tutor_app;")
 
     async def scenario() -> None:
         connection = await pg_database.connect()
@@ -249,9 +249,9 @@ def test_a_context_migration_that_creates_a_role_is_refused_but_grants_on_its_ta
             with pytest.raises(MigrationRefused) as raised:
                 await migrate([first, creates], store)
             assert raised.value.codes == ("roles:create-role:platform:2",)
-            assert await connection.fetchval("SELECT count(*) FROM pg_roles WHERE rolname = 'arkacademy_sneaky'") == 0
+            assert await connection.fetchval("SELECT count(*) FROM pg_roles WHERE rolname = 'socratic_ai_tutor_sneaky'") == 0
             await migrate([first, grants], store)
-            assert await connection.fetchval("SELECT has_table_privilege('arkacademy_app', 'public.shared_note', 'SELECT')")
+            assert await connection.fetchval("SELECT has_table_privilege('socratic_ai_tutor_app', 'public.shared_note', 'SELECT')")
         finally:
             await connection.close()
 
@@ -286,12 +286,12 @@ def test_a_policy_that_opens_every_row_is_not_protection_and_the_cross_child_rol
                 "rls:open-policy:open:public.probe", "rls:no-policy:public.probe")
             assert await refused(connection, store, _SCOPED + "CREATE POLICY open_read ON public.probe FOR SELECT USING (true);") == (
                 "rls:open-policy:open_read:public.probe",)
-            assert await refused(connection, store, _SCOPED + "CREATE POLICY app_read ON public.probe FOR SELECT TO arkacademy_app USING (true);") == (
+            assert await refused(connection, store, _SCOPED + "CREATE POLICY app_read ON public.probe FOR SELECT TO socratic_ai_tutor_app USING (true);") == (
                 "rls:open-policy:app_read:public.probe",)
-            assert await refused(connection, store, _SCOPED + "CREATE POLICY purge_all ON public.probe FOR ALL TO arkacademy_purge USING (true);") == (
+            assert await refused(connection, store, _SCOPED + "CREATE POLICY purge_all ON public.probe FOR ALL TO socratic_ai_tutor_purge USING (true);") == (
                 "rls:open-policy:purge_all:public.probe",)
-            across = ("CREATE POLICY across ON public.probe FOR SELECT TO arkacademy_notifier, arkacademy_reviewer, arkacademy_purge USING (true);\n"
-                      "CREATE POLICY purge ON public.probe FOR DELETE TO arkacademy_purge USING (true);\n")
+            across = ("CREATE POLICY across ON public.probe FOR SELECT TO socratic_ai_tutor_notifier, socratic_ai_tutor_reviewer, socratic_ai_tutor_purge USING (true);\n"
+                      "CREATE POLICY purge ON public.probe FOR DELETE TO socratic_ai_tutor_purge USING (true);\n")
             report = await migrate([first, probe(_SCOPED + across)], store, exemptions={})
             assert [a.version for a in report.applied] == [2]
         finally:

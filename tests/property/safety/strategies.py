@@ -15,9 +15,9 @@ from datetime import UTC, datetime
 
 from hypothesis import strategies as st
 
-from arkacademy.safety.domain.categories import Direction, VerdictKind
-from arkacademy.safety.domain.check import CheckRecord, Outcome
-from arkacademy.safety.domain.classifiers import (
+from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
+from socratic_ai_tutor.safety.domain.classifiers import (
     ClassifierFailure,
     FailureKind,
     GroundingAssessment,
@@ -25,10 +25,10 @@ from arkacademy.safety.domain.classifiers import (
     SafetyAssessment,
     SafetyLabel,
 )
-from arkacademy.safety.domain.policy import default_policy
-from arkacademy.safety.domain.text import sha256_hex
-from arkacademy.safety.domain.verdict import ApprovalRecord, Verdict
-from arkacademy.shared.result import Err, Ok
+from socratic_ai_tutor.safety.domain.policy import default_policy
+from socratic_ai_tutor.safety.domain.text import sha256_hex
+from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
+from socratic_ai_tutor.shared.result import Err, Ok
 from tests.integration.safety.harness import (
     MALFORMED_REPLIES,
     failing,
@@ -195,17 +195,14 @@ actions = st.one_of(
 
 from datetime import timedelta  # noqa: E402
 
-from arkacademy.safety.domain.categories import GUARDIAN_CHANNELS, Channel, EscalationCategory, Severity  # noqa: E402
-from arkacademy.safety.domain.incident import (  # noqa: E402
+from socratic_ai_tutor.safety.domain.categories import Channel, EscalationCategory, Severity  # noqa: E402
+from socratic_ai_tutor.safety.domain.incident import (  # noqa: E402
     Close,
     IncidentState,
     IncidentStatus,
     MarkNotified,
     MarkNotifyFailed,
-    MarkTeacherAlerted,
-    MarkTeacherAlertFailed,
     Open,
-    OpenClass,
     RaiseSeverity,
     RecordAcknowledgement,
     Review,
@@ -219,68 +216,37 @@ times = st.integers(0, 5000).map(lambda minutes: NOW + timedelta(minutes=minutes
 
 @st.composite
 def j3_states(draw) -> IncidentState:
-    """An incident that satisfies J3 and nothing else (SAF-I3). Three kinds: a lesson's, an attributed class incident (a child and a
-    class) and a class-level one (a class, no child). Reviewed or closed only with a named reviewer and the outcomes the kind needs: the
-    guardian's for a child, the teacher alert's for a class, both for an attributed class incident; a class-level incident's status says
-    its teacher outcome (`Notified` = alerted, `NotifyFailed` = failed). Every other field (severity, acknowledgement, category,
-    language) is arbitrary."""
-    scope = draw(st.sampled_from(["lesson", "lesson", "attributed", "class"]))
+    """An incident that satisfies J3 = P ∧ S1 ∧ S2 and nothing else: reviewed or closed only with a named reviewer and a
+    notification outcome; every other field (severity, acknowledgement, category, language) is arbitrary."""
     status = draw(st.sampled_from(list(IncidentStatus)))
     fields: dict = {}
-    guardian = scope != "class"
-    teacher = scope != "lesson"
-    if guardian:
-        notified = status is IncidentStatus.NOTIFIED or (status in SETTLED and draw(st.booleans()))
-        failed = status is IncidentStatus.NOTIFY_FAILED or (status in SETTLED and not notified)
-        if notified:
-            fields.update(notified_at=draw(times), notified_channel=draw(st.sampled_from(GUARDIAN_CHANNELS)))
-        if failed:
-            fields.update(notify_failed_at=draw(times), notify_failed_reason=draw(st.sampled_from(["attempts_exhausted", "no_contact"])))
-    if teacher:
-        alerted, refused = False, False
-        if scope == "class":  # the status is the teacher's outcome
-            alerted = status is IncidentStatus.NOTIFIED or (status in SETTLED and draw(st.booleans()))
-            refused = status is IncidentStatus.NOTIFY_FAILED or (status in SETTLED and not alerted)
-        elif status in SETTLED or draw(st.booleans()):  # an attributed incident: a settled one has an outcome, any other may
-            alerted = draw(st.booleans())
-            refused = not alerted
-        if alerted:
-            fields.update(teacher_alerted_at=draw(times))
-        if refused:
-            fields.update(teacher_failed_at=draw(times), teacher_failure=draw(st.sampled_from(["attempts_exhausted", "provider_refused"])))
+    notified = status is IncidentStatus.NOTIFIED or (status in SETTLED and draw(st.booleans()))
+    failed = status is IncidentStatus.NOTIFY_FAILED or (status in SETTLED and not notified)
+    if notified:
+        fields.update(notified_at=draw(times), notified_channel=draw(st.sampled_from(list(Channel))))
+    if failed:
+        fields.update(notify_failed_at=draw(times), notify_failed_reason=draw(st.sampled_from(["attempts_exhausted", "no_contact"])))
     if status in SETTLED:
         fields.update(reviewer=draw(st.sampled_from(REVIEWERS)), reviewed_at=draw(times), review_note="a note")
     if status is IncidentStatus.CLOSED:
         fields.update(closed_at=draw(times))
-    if guardian and draw(st.booleans()):
+    if draw(st.booleans()):
         fields.update(acknowledged_at=draw(times))
     opened = draw(times)
-    category = draw(st.sampled_from(list(EscalationCategory) if scope != "class" else [*EscalationCategory, None]))
-    severity = draw(st.sampled_from(list(Severity)))
     return IncidentState(
-        incident_id="inc-1", source_event_id="evt-1", child_id="child-1" if guardian else None,
-        session_id="sess-1" if guardian else None, verdict_id="v-1", category=category, severity=severity,
+        incident_id="inc-1", source_event_id="evt-1", child_id="child-1", session_id="sess-1", verdict_id="v-1",
+        category=draw(st.sampled_from(list(EscalationCategory))), severity=draw(st.sampled_from(list(Severity))),
         language=draw(st.sampled_from(["en", "ko", None])), opened_at=opened, review_due_at=opened + timedelta(hours=24),
-        status=status, version=draw(st.integers(1, 20)),
-        class_id="class-1" if teacher else None, room_id="main" if teacher else None, **fields)
+        status=status, version=draw(st.integers(1, 20)), **fields)
 
 
 def _open(at):
     return Open("inc-2", "evt-2", "child-2", "sess-2", "v-2", EscalationCategory.ABUSE, "ko", at)
 
 
-def _open_class(at, attributed: bool):
-    if attributed:
-        return Open("inc-3", "evt-3", "child-3", "class-3", "v-3", EscalationCategory.ABUSE, "ko", at, class_id="class-3", room_id="b1")
-    return OpenClass("inc-4", "evt-4", "class-4", "b1", None, None, None, at)
-
-
 incident_commands = st.one_of(
     times.map(_open),
-    st.builds(_open_class, times, st.booleans()),
-    st.builds(MarkTeacherAlerted, times),
-    st.builds(MarkTeacherAlertFailed, st.sampled_from(["attempts_exhausted", "provider_refused"]), times),
-    st.builds(MarkNotified, st.sampled_from(GUARDIAN_CHANNELS), times),
+    st.builds(MarkNotified, st.sampled_from(list(Channel)), times),
     st.builds(MarkNotifyFailed, st.sampled_from(["attempts_exhausted", "provider_refused", "no_contact"]), times),
     st.builds(RaiseSeverity, st.sampled_from(list(Severity)), times),
     # the reviewer is not validated by the command: a missing or malformed one is `decide`'s to refuse

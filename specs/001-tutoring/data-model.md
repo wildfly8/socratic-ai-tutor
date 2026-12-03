@@ -3,7 +3,7 @@
 **Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-11-29 (TUT-2026-11-29: the echo after a reveal is recorded without a `qid`, said in §7; before: TUT-2026-11-28 b, built; the pending word, S9.4, the events' ids and times, `epochAtStart`)
 
 This is the formal model the proofs in [invariants.md](./invariants.md) are about. The code in
-`src/arkacademy/tutoring/domain/` implements it one to one: `decide` and `evolve` (`session.py`) are §5 and §7, the envelope and
+`src/socratic_ai_tutor/tutoring/domain/` implements it one to one: `decide` and `evolve` (`session.py`) are §5 and §7, the envelope and
 the policy (`envelope.py`) §6, the plan and WF1 to WF5 (`plan.py`) §2, `resume` and `next_step` (`resume.py`) §8; the state, the
 commands, the events and the values are `state.py`, `commands.py`, `events.py` and `values.py`. Names in `code font` are the names in
 code, in snake_case (`last_prompt` for `lastPrompt`; `next_step` for `next`).
@@ -16,7 +16,7 @@ code, in snake_case (`last_prompt` for `lastPrompt`; `next_step` for `next`).
 | `CmdId` | `sha256(sessionId ‖ kind ‖ causeId ‖ ordinal)`, hex, derived from the input that caused the command (TUT-D3): a response's id from the voice gateway's `utteranceId`; a move's from the command that caused it and its ordinal; a resume's from the new `connectionId` |
 | `PromptId` | The `CmdId` of the move that asked it |
 | `ObjectiveId` | A curriculum item at a version, `itemId@v` (`003-curriculum`) |
-| `LeakSpec` | `003-curriculum`'s published lexeme spec: variants (word forms), the spelled-out form, allow-patterns (homograph exceptions). `leaks(text, ℓ)` (shared kernel `arkacademy.shared.lexicon`) is pure and deterministic |
+| `LeakSpec` | `003-curriculum`'s published lexeme spec: variants (word forms), the spelled-out form, allow-patterns (homograph exceptions). `leaks(text, ℓ)` (shared kernel `socratic_ai_tutor.shared.lexicon`) is pure and deterministic |
 | `Classification` | `Correct · Partial · Incorrect · DontKnow · Silence · OffTopic · Frustrated · StopRequest · Unsafe`. `Correct` comes only from the deterministic matcher, never from a model (TUT-D18); an answer in the child's first language that shows the meaning is `Partial` (TUT-D19) |
 | `Grade` | The evidence grade of a `Correct` response (TUT-D7, TUT-D18): `Confident` when the matcher matched a variant or an accepted pronunciation within the item's tolerance on a recognition hypothesis at or above the confidence threshold; `Doubtful` when it matched only within the wider benefit-of-the-doubt tolerance or on a low-confidence hypothesis. The child gets the benefit of the doubt in the conversation (both grades are confirmed); the record does not (only `Confident` counts as learned) |
 | `MoveType` | Teaching moves `Narrate · AskOpen · Acknowledge · Ask · Hint · Redirect · Confirm · Reveal · Recap · ReEngage`; closing moves `WrapUp · SafeResponse` |

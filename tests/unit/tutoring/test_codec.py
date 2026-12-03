@@ -11,8 +11,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.tutoring.contracts import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.tutoring.contracts import (
     MALFORMED,
     MISSING_ACTIVE_TIME,
     TOPIC_EVIDENCE,
@@ -27,7 +27,7 @@ from arkacademy.tutoring.contracts import (
     encode_plan,
     topic_of,
 )
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -295,7 +295,7 @@ def test_a_response_and_a_resolution_that_are_not_correct_have_no_grade_to_read(
 
 
 def test_a_stream_of_old_rows_rehydrates_to_a_state_that_counts_no_unverified_recall() -> None:
-    from arkacademy.tutoring.domain import rehydrate
+    from socratic_ai_tutor.tutoring.domain import rehydrate
     from tests.property.tutoring import oracles as o
     rows = [pre_grade(encode_event(e)) for e in lesson_log()]
     log = [decode_event(r.type_ref, r.cmd_id, r.at, r.payload) for r in rows]

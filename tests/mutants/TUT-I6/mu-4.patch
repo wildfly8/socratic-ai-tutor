@@ -1,5 +1,5 @@
---- a/src/arkacademy/shared/lexicon.py
-+++ b/src/arkacademy/shared/lexicon.py
+--- a/src/socratic_ai_tutor/shared/lexicon.py
++++ b/src/socratic_ai_tutor/shared/lexicon.py
 @@ -139,7 +139,7 @@
  
  @lru_cache(maxsize=4096)

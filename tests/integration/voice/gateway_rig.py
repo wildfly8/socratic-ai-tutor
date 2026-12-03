@@ -14,10 +14,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from arkacademy.voice.adapters.audio_store import NullAudioStore
-from arkacademy.voice.adapters.energy_vad import EnergyVad
-from arkacademy.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
-from arkacademy.voice.application.ports import AuthFailed
+from socratic_ai_tutor.voice.adapters.audio_store import NullAudioStore
+from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
+from socratic_ai_tutor.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
+from socratic_ai_tutor.voice.application.ports import AuthFailed
 from tests.fakes_voice import FakeRecognizer, FakeSynthesizer
 from tests.integration.voice.harness import FixedPermits
 

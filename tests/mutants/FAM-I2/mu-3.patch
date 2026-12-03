@@ -1,5 +1,5 @@
---- a/src/arkacademy/family/domain/child_gate.py
-+++ b/src/arkacademy/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/child_gate.py
++++ b/src/socratic_ai_tutor/family/domain/child_gate.py
 @@ -362,7 +362,7 @@
      remaining = gate.remaining_s(command.day)
      if remaining < MIN_START_S:

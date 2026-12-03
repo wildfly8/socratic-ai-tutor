@@ -1,7 +1,7 @@
 # Architecture contracts of the constitution (Testing Requirements, Architecture; Dependency Rules), for every context.
 # Checked by `lint-imports` and by tests/architecture/test_import_contracts.py.
 [importlinter]
-root_package = arkacademy
+root_package = socratic_ai_tutor
 include_external_packages = True
 
 [importlinter:contract:layers]
@@ -12,46 +12,44 @@ layers =
     application
     domain
 containers =
-    arkacademy.tutoring
-    arkacademy.progress
-    arkacademy.curriculum
-    arkacademy.family
-    arkacademy.safety
-    arkacademy.voice
-    arkacademy.evaluation
-    arkacademy.outcomes
-    arkacademy.platform
-    arkacademy.vision
-    arkacademy.facilitation
+    socratic_ai_tutor.tutoring
+    socratic_ai_tutor.progress
+    socratic_ai_tutor.curriculum
+    socratic_ai_tutor.family
+    socratic_ai_tutor.safety
+    socratic_ai_tutor.voice
+    socratic_ai_tutor.evaluation
+    socratic_ai_tutor.outcomes
+    socratic_ai_tutor.platform
+    socratic_ai_tutor.vision
 
 [importlinter:contract:contexts]
 name = contexts reach each other only through their contracts packages
 type = independence
 modules =
-    arkacademy.tutoring
-    arkacademy.progress
-    arkacademy.curriculum
-    arkacademy.family
-    arkacademy.safety
-    arkacademy.voice
-    arkacademy.evaluation
-    arkacademy.outcomes
-    arkacademy.platform
-    arkacademy.vision
-    arkacademy.facilitation
+    socratic_ai_tutor.tutoring
+    socratic_ai_tutor.progress
+    socratic_ai_tutor.curriculum
+    socratic_ai_tutor.family
+    socratic_ai_tutor.safety
+    socratic_ai_tutor.voice
+    socratic_ai_tutor.evaluation
+    socratic_ai_tutor.outcomes
+    socratic_ai_tutor.platform
+    socratic_ai_tutor.vision
 ignore_imports =
-    arkacademy.** -> arkacademy.*.contracts
-    arkacademy.** -> arkacademy.*.contracts.**
+    socratic_ai_tutor.** -> socratic_ai_tutor.*.contracts
+    socratic_ai_tutor.** -> socratic_ai_tutor.*.contracts.**
 unmatched_ignore_imports_alerting = none
 
 [importlinter:contract:vendors-only-in-adapters]
 name = vendor protocols and clients appear only in the adapters
 type = forbidden
 source_modules =
-    arkacademy.*.domain
-    arkacademy.*.application
-    arkacademy.*.contracts
-    arkacademy.shared
+    socratic_ai_tutor.*.domain
+    socratic_ai_tutor.*.application
+    socratic_ai_tutor.*.contracts
+    socratic_ai_tutor.shared
 forbidden_modules =
     httpx
     httpcore
@@ -71,14 +69,14 @@ forbidden_modules =
 name = the progress context calls no model: it may not import the platform's model gateway (002 LRN-I4 S4.3)
 type = forbidden
 source_modules =
-    arkacademy.progress
+    socratic_ai_tutor.progress
 forbidden_modules =
-    arkacademy.platform.model_gateway
+    socratic_ai_tutor.platform.model_gateway
 
 [importlinter:contract:vision-client-behind-its-adapter]
 name = only the Nuance adapter may import the Nuance client (010 VIS S1.4)
 type = protected
 protected_modules =
-    arkacademy.vision.adapters.nuance_client
+    socratic_ai_tutor.vision.adapters.nuance_client
 allowed_importers =
-    arkacademy.vision.adapters.nuance
+    socratic_ai_tutor.vision.adapters.nuance

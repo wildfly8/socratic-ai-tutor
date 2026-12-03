@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.domain.persona import (
+from socratic_ai_tutor.evaluation.domain.persona import (
     GlossedTranscript,
     GlossedTurn,
     PersonaCard,
@@ -14,7 +14,7 @@ from arkacademy.evaluation.domain.persona import (
     parse_glossed_transcript,
     parse_persona,
 )
-from arkacademy.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
 
 PERSONA: dict[str, Any] = {"id": "ko-efl-emerging", "description": "A Korean five-year-old.", "l1": "ko", "english": "emerging",
                            "behaviours": ["answers in Korean"], "lines": [{"text": "용감한!", "lang": "ko", "gloss": "brave"}, {"text": "Brave", "lang": "en"}]}

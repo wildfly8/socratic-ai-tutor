@@ -1,7 +1,7 @@
 """What the replay evidence (EVL-P2) drives: lessons of a harness opened twice, fed the same child inputs, and compared byte for byte.
 
 The subject is the `TutoringHarness` of `tests/golden/harness_under_test.py` built with `HarnessOptions(recordings, record, shuffle)`: the
-reference harness of `tests/golden/reference_tutor.py` unless `ARKACADEMY_GOLDEN_HARNESS` names `001-tutoring`'s adapter (a `HarnessFactory`),
+reference harness of `tests/golden/reference_tutor.py` unless `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names `001-tutoring`'s adapter (a `HarnessFactory`),
 in which case the same evidence runs against it. The reference's parallel nodes finish in an order that depends on `shuffle` and its sets
 iterate in an order that depends on it (the stand-in for what two processes, two thread schedulers or two hash seeds do to a real lesson). The
 oracle is the canonical order (`shuffle=None`): a lesson that depends on the order its parallel nodes complete in differs from it under some seed.
@@ -16,8 +16,8 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.contracts import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.contracts import (
     Adverse,
     ChildInput,
     HarnessError,
@@ -28,9 +28,9 @@ from arkacademy.evaluation.contracts import (
     PlanRef,
     SessionSpec,
 )
-from arkacademy.evaluation.domain.canonical import canonical_json
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.harness_under_test import harness_under_test
 
 LEARNER = Learner("shy", 5)

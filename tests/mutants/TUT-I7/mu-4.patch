@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/plan.py
-+++ b/src/arkacademy/tutoring/domain/plan.py
+--- a/src/socratic_ai_tutor/tutoring/domain/plan.py
++++ b/src/socratic_ai_tutor/tutoring/domain/plan.py
 @@ -257,7 +257,7 @@
      found = []
      for j, step in enumerate(plan.steps):

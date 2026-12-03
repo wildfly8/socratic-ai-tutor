@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.adapters.recordings_files import FileRecordings
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from arkacademy.evaluation.application.recordings import Recording, RecordingModelPort, request_hash
-from arkacademy.evaluation.domain.canonical import canonical_json
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.adapters.recordings_files import FileRecordings
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.evaluation.application.recordings import Recording, RecordingModelPort, request_hash
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json
 
 REQUEST = ModelRequest("classifier", "m-1", "classify the answer", "brave", "classification", None)
 

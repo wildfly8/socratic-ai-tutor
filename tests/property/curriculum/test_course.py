@@ -13,7 +13,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.curriculum.domain.course import (
+from socratic_ai_tutor.curriculum.domain.course import (
     AddPlan,
     AddPrerequisite,
     Course,
@@ -23,7 +23,7 @@ from arkacademy.curriculum.domain.course import (
     decide,
     evolve,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.curriculum.oracles import i1_p, model_step
 from tests.property.curriculum.strategies import COURSE_PLAN_IDS, COURSE_WORDS, course_commands, j1_courses
 

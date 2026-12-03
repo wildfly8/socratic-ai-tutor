@@ -11,17 +11,17 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.family.application.identity import APP_ROLE, NOTIFIER_ROLE, PURGE_ROLE, ROLES, learner_scope, sign_in_scope
-from arkacademy.family.contracts import ChildDeleted, ConsentChanged
-from arkacademy.family.domain.child_gate import Consent, GrantConsent, RequestDeletion, RevokeConsent
-from arkacademy.shared.childdata import GuardianContact, Interests, Nickname
-from arkacademy.shared.scope import GuardianScope, LearnerScope, ScopeError
+from socratic_ai_tutor.family.application.identity import APP_ROLE, NOTIFIER_ROLE, PURGE_ROLE, ROLES, learner_scope, sign_in_scope
+from socratic_ai_tutor.family.contracts import ChildDeleted, ConsentChanged
+from socratic_ai_tutor.family.domain.child_gate import Consent, GrantConsent, RequestDeletion, RevokeConsent
+from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, RecordingTarget, World
 from tests.unit.family.test_reconsent_and_purge import moved_registry
 
-APP = "arkacademy_app"  # the platform's role names, as literals: a renamed constant must not pass for a renamed role
-PURGE = "arkacademy_purge"
-NOTIFIER = "arkacademy_notifier"
+APP = "socratic_ai_tutor_app"  # the platform's role names, as literals: a renamed constant must not pass for a renamed role
+PURGE = "socratic_ai_tutor_purge"
+NOTIFIER = "socratic_ai_tutor_notifier"
 
 
 def taken(world: World, action) -> list[tuple[object, str]]:
@@ -35,7 +35,7 @@ def taken(world: World, action) -> list[tuple[object, str]]:
 
 
 def test_the_roles_are_the_platforms_and_the_application_is_the_default() -> None:
-    assert (APP_ROLE, PURGE_ROLE, NOTIFIER_ROLE) == (APP, PURGE, NOTIFIER) and ROLES == {APP, PURGE, NOTIFIER}
+    assert (APP_ROLE, PURGE_ROLE, NOTIFIER_ROLE) == (APP, PURGE, NOTIFIER) and {APP, PURGE, NOTIFIER} == ROLES
 
 
 def test_a_child_id_makes_a_scope_and_an_id_no_child_can_have_makes_none() -> None:
@@ -65,7 +65,7 @@ def test_the_in_memory_database_records_the_scope_and_the_role_of_every_transact
 
 def test_a_transaction_of_the_in_memory_database_takes_one_of_the_roles_of_the_context_and_no_other() -> None:
     world = World()
-    for role in ("arkacademy_reviewer", "postgres", "", "x; DROP SCHEMA family"):
+    for role in ("socratic_ai_tutor_reviewer", "postgres", "", "x; DROP SCHEMA family"):
         with pytest.raises(ValueError, match="^a transaction runs as one of the context's roles$"):
             world.db.begin(role=role)
     assert world.db.identities == []  # none of them began

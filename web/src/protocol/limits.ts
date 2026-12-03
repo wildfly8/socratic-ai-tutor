@@ -1,6 +1,6 @@
 /**
  * The numbers of specs/006-voice/contracts/voice-protocol.md as the gateway enforces them
- * (src/arkacademy/voice/application/protocol.py and gateway.py). The talk screen never sends more than these allow:
+ * (src/socratic_ai_tutor/voice/application/protocol.py and gateway.py). The talk screen never sends more than these allow:
  * the gateway answers a frame outside them by closing the connection with reason `error`.
  */
 

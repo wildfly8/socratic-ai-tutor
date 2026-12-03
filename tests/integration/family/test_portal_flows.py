@@ -9,11 +9,11 @@ import threading
 
 import pytest
 
-from arkacademy.family.application.purge import PURGE_WITHIN
-from arkacademy.family.application.revocation import OutboxRelay, RevocationHandler
-from arkacademy.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, RegistryRow
-from arkacademy.family.domain.child_gate import Consent, SetSafetyBlock
-from tests.fixtures.family.world import AZURE, AZURE_MOVED, CLAUDE, RecordingTarget, World
+from socratic_ai_tutor.family.application.purge import PURGE_WITHIN
+from socratic_ai_tutor.family.application.revocation import OutboxRelay, RevocationHandler
+from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, RegistryRow
+from socratic_ai_tutor.family.domain.child_gate import Consent, SetSafetyBlock
+from tests.fixtures.family.world import CLAUDE, SPEECH, SPEECH_MOVED, RecordingTarget, World
 from tests.unit.family.portal_support import (
     SKIP_IN_MUTATION_RUNS,
     Guardian,
@@ -136,12 +136,12 @@ def test_a_disclosure_that_changed_is_asked_for_again_through_the_screen(rig: Po
     g = rig.guardian("alpha", children=1)
     cid = g.child_ids[0]
     rig.granted(g, cid)
-    rig.world.registry.register(RegistryRow(AZURE_MOVED, frozenset({"core"})))
-    rig.world.registry.retire(AZURE.hash)
+    rig.world.registry.register(RegistryRow(SPEECH_MOVED, frozenset({"core"})))
+    rig.world.registry.retire(SPEECH.hash)
     assert g.get(f"/api/children/{cid}").json()["consent"]["reconsent_needed"] is True
     assert g.put(f"/api/children/{cid}/consent", json=consent_body(g, cid)).status_code == 200
     assert g.get(f"/api/children/{cid}").json()["consent"]["reconsent_needed"] is False
-    assert rig.world.gate(cid).disclosure == {AZURE_MOVED.hash, CLAUDE.hash}  # the moved entry is accepted, with the one that did not change
+    assert rig.world.gate(cid).disclosure == {SPEECH_MOVED.hash, CLAUDE.hash}  # the moved entry is accepted, with the one that did not change
 
 
 # --- the gate under two devices ---------------------------------------------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def test_the_portal_on_postgres_runs_as_the_applications_role_in_a_scope_and_the
     g = rig.guardian("alpha", children=1)
     cid = g.child_ids[0]
     with world.db.begin() as tx:  # the application's role and no scope: no child's row is visible
-        assert tx.fetchval("SELECT current_user") == "arkacademy_app"
+        assert tx.fetchval("SELECT current_user") == "socratic_ai_tutor_app"
         assert tx.fetchval("SELECT count(*) FROM family.child_gate") == 0
         assert tx.fetchval("SELECT count(*) FROM family.children") == 0
     with world.db.begin() as tx:

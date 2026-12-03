@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "evaluation" / "adapters" / "migrations" / "0001_evaluation.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "evaluation" / "adapters" / "migrations" / "0001_evaluation.sql"
 
 pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants",
                                 reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")

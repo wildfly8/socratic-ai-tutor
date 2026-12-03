@@ -8,7 +8,7 @@ description: "Tasks of the outcomes context"
 
 **Tests**: required, written first and failing first (constitution III).
 
-*Last amended 2026-12-02 (OUT-2026-12-02: the class pilot's records and rules built, T060 to T063; before: 2026-11-29, OUT-2026-11-29 b). What is built and how it was measured is in [plan.md](./plan.md), "As built and measurements". Every transition that
+*Last amended 2026-12-03 (OUT-2026-12-03: the class pilot removed, T060 to T065 deleted; before: 2026-11-29, OUT-2026-11-29 b). What is built and how it was measured is in [plan.md](./plan.md), "As built and measurements". Every transition that
 reaches a child or a family runs only on the owner's word (AGENTS.md): the tasks below build the records, guards and state machines for them and nothing that performs
 them (OUT-D24); the open tasks name what is not built and why.*
 
@@ -16,12 +16,12 @@ them (OUT-D24); the open tasks name what is not built and why.*
 
 - [ ] T032b [US3] The assessment and survey **screens** in `web/` and the voice channel's use of the scripted envelope (OUT-D10): the backend they call is built
   (`assessment_service.py`, `surveys.py`); the lines a child hears are OUT-Q11 (`005` pre-approves them, TUT-P1)
-- [ ] T034b The parent portal's survey pages (`004`'s portal) and the wording of the Korean surveys and of the price questions, which are the owner's and Ark Academy's to
+- [ ] T034b The parent portal's survey pages (`004`'s portal) and the wording of the Korean surveys and of the price questions, which are the owner's to
   write and run only on the owner's word (OUT-D20)
 - [ ] T036b The container image that pins the analysis by digest (`009`), the content-addressed Parquet export of OUT-D9, and the mixed-effects model and multiple
   imputation of the pre-registration (OUT-D15, OUT-Q9): a statistics dependency to decide with `009`
-- [ ] T039 Class-exposure exclusion with Ark Academy's curriculum team; teacher briefing; the survey's exposure question (FR-OUT-11, OUT-D11); not in this build's scope: it
-  is the owner's and Ark Academy's
+- [ ] T039 Exclusion of the assessed words from outside English classes with the educators; educator briefing; the survey's exposure question (FR-OUT-11, OUT-D11); not in this build's scope: it
+  is the owner's
 - [ ] T041 `HeldOutPort` over PostgreSQL for `001`'s synchronous assembler: it reads `outcomes.enrollment_state` through the `tx` it is handed and takes the child's row lock
   `FOR SHARE` (`HeldOutService.held_out_in` is the read, `held_out_refs` the rule); blocked on `001`'s assembler and `009`'s transaction handle (`contracts/ports.md`)
 - [ ] T042 The real implementations of the ports that this context asks of its neighbours: `LessonIndex`, `LessonControl`, `ExpressiveMatcher` (`001`), `ChildGateReader`
@@ -35,33 +35,14 @@ them (OUT-D24); the open tasks name what is not built and why.*
 - [ ] T045 The pause of the pilot on a critical safety failure (FR-OUT-9, OUT-Q14): the mechanism is specified in no context
 - [ ] T046 The owner's console that makes the owner's word (`OwnerWord`, OUT-D24): the lock, an enrollment, the offer's record, the acceptance import and the decision each
   take it as an argument and nothing in this repository makes one
-### Phase 6: The facilitator-in-class pilot (OUT-2026-12-02, proposed; a design, owner-only to lock)
-
-- [ ] T065 What the class pilot still needs from its neighbours (OUT-2026-12-02, reported): `011` freezes no `heldOut` into `ClassOpened` and has not built the payload of `facilitation.session` (so the real `ClassSessions` and `ClassSummaries`
-  adapters read the stream through `adapters/facilitation.py` and conceal nothing until `011` records the held-out refs, which postpones a delayed item and never hastens it); `011` records no latency in its events (the floor-yield and
-  invitation latencies come from `009`'s measurements) and no resolution of alerts (`005`); the class form of the delay-window job (S3 for a running class activity: `LessonControl` for a class) and the synchronous PostgreSQL `HeldOutPort`
-  for the class assembler (T041); the child-level assessments of a class pilot (who is enrolled, OUT-Q16) and the class pilot's tables in the snapshot, with the lock of the design
-- [ ] T064 Open questions to the owner: OUT-Q15 (classes, dates, the design to prefer, power), OUT-Q16 (a child in both pilots), OUT-Q17 (the teachers in the study); the January schedule of
-  `docs/mvp-proposal.md` needs a rewrite once the dates are known (owner-only; nothing here sets a date)
-
-- [ ] T090 Protocol pre-registration document finalized and locked (Korean and English versions); recruitment through Ark Academy (OUT-Q1); ethics review if publishing
+- [ ] T090 Protocol pre-registration document finalized and locked (Korean and English versions); recruitment of volunteer learners (OUT-Q1); ethics review if publishing
   (OUT-Q2); the thresholds ratified (OUT-Q3), the estimator (OUT-Q9), the age bound (OUT-Q10), the rule's gap (OUT-Q12) and the receptive sets (OUT-Q13) decided
 - [ ] T091 Vision-gate experiment protocol for after the MVP (OUT-D6), as a separate amendment
 
 ## Done
 
-- [x] T060 The class as the unit for OUT-I1 and OUT-I3 (OUT-D30): `ClassProtocol` (`domain/class_protocol.py`, `draft_class_protocol.py`: the pre-registration of the class experiment as data, with the `AdmissionRule` of OUT-D32; the lock only on
-  the owner's word for complete content) and `ClassRegister` (`domain/class_register.py`: classes in blocks of four, the arm of the never-reused number), their services (`application/class_pilot_service.py`) and codec entries; the
-  property suites for both (`tests/property/outcomes/test_class_pilot.py`), the home pilot's evidence unchanged. A separate aggregate rather than `PilotProtocol.kind`, so that the home content and its hash do not change
-- [x] T061 OUT-P1 evidence for the class extension (S5, OUT-D31): `HeldOutPort.held_out_for_class(roster, arm, tx)` in `outcomes.contracts`, `HeldOutService.held_out_for_class_in` (the roster's share locks in ascending order, read after
-  them, nothing cached) and `joiner_admitted_in`, `InMemoryHeldOut.held_out_for_class`, the pure rules of `domain/class_held_out.py`; the property suite, the golden check against `003`'s seed group plans through `words(plan)`, the curated
-  mutants `OUT-P1/mu-4` to `mu-6` (written and killed), the class assembler contract (`tests/contract/outcomes/test_class_assembler_contract.py`) and the port's class contract tests
-- [x] T062 Class sessions in the exposure index: `domain/class_exposure.py` (`ClassSessionFact`, `Presence`, `child_fact`), `application/class_exposure.py` (`ClassExposureConsumer`, the roster in ascending order under each child's lock and
-  the gate's share lock), `adapters/facilitation.py` (`011`'s class events, decoded by `011`'s codec, into the class session and the class row), the ports `ClassSessions` and `ClassSummaries` with fakes
-- [x] T063 The class-level measures as pure functions (`domain/class_metrics.py`: Gini of turns, on-plan ratio, time to re-anchor, teacher commands, hand-backs and alerts per class hour, the dashboard data) and the admission rule of OUT-D32
-  (`admit`: criterion by criterion, a missing number is not met), and the cluster-aware estimator of the pinned analysis (`analysis/`: the two-stage cluster bootstrap, `run_class`, estimator `two-stage-cluster-bootstrap-v1`)
-- [x] T001 Package skeleton `src/arkacademy/outcomes/{domain,application,adapters,contracts}/__init__.py` and `analysis/`
-- [x] T002 [P] Migration `src/arkacademy/outcomes/adapters/migrations/0001_outcomes.sql` (schema `outcomes`: append-only log, enrollment read model, ledger, locks, snapshot,
+- [x] T001 Package skeleton `src/socratic_ai_tutor/outcomes/{domain,application,adapters,contracts}/__init__.py` and `analysis/`
+- [x] T002 [P] Migration `src/socratic_ai_tutor/outcomes/adapters/migrations/0001_outcomes.sql` (schema `outcomes`: append-only log, enrollment read model, ledger, locks, snapshot,
   forced row-level security, `purge_child`); its table and column names are what `009`'s isolation test seeds, and stay stable
 - [x] T010 Generators for protocols, cohorts, schedules and sessions in `tests/property/outcomes/strategies.py`, with the independent oracles of `oracles.py`
 - [x] T020 [P] OUT-I1 evidence: property suite `tests/property/outcomes/test_protocol_lock.py`, mutants `mu-1` and `mu-2`, the lock through the services and PostgreSQL
@@ -115,3 +96,14 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 7: Convergence
+
+*Convergence of 2026-12-02 (speckit-converge, constitution 1.2.0): what is not yet a task, found by reading spec.md, plan.md, invariants.md, acceptance-criteria.md and tasks.md against `src/socratic_ai_tutor/outcomes`, `tests/*/outcomes`, the neighbours' ports and `pyproject.toml`. Tasks marked `(owner)` are the owner's words and are not work for an agent.*
+
+- [ ] T092 HIGH Give the assessment's spoken lines a verdict before any child hears them: `assessment_service.py` returns the neutral acknowledgement (`ACKS` in `domain/assessment.py`, "draft wording") and the receptive and expressive instructions as plain text with no `VerdictRef` and no port to `005`, while constitution I and `005` FR-SAF-5 say every utterance a child hears is guarded or pre-approved and OUT-Q11 says `005` pre-approves them (TUT-P1); add an `ApprovedLines` port (the line's `PreapprovedLine`, from `005`'s `SafeResponseSource` family or a catalogue of its own behind `PreapprovalService.preapprove` with the approval record of SAF-Q6), make the service refuse a line with no approved verdict (`assessment_lines_unapproved`, fail closed, as `assets_incomplete` does today), carry the verdict ref in the item's output for T032b, and test it with a fake that approves nothing, a fake that approves the four acknowledgements, and the Korean instruction's source in `AssessmentAssets` (`003`) per Constitution I, FR-OUT-4, OUT-Q11, `005` FR-SAF-5 (partial)
+- [ ] T093 HIGH Build this context's side of SC-OUT-7's data from `005`: `ExternalFacts.incidents` has no real source, and the only adapter (`adapters/evaluation.py` `critical_incidents`) counts the critical findings of educator reviews, not `005`'s incidents (missed escalation, an unsafe utterance heard by a child, personal information leaked); define with `005` (its task T096) a published, read-only incident reading by participant (an incident of a child, its category, whether it was a confirmed failure on review and not only a flag, no text), map it to `IncidentRow` in a new `adapters/safety.py`, keep the child-to-participant-key keying of `ports.md`, add the contract test, and make the snapshot refuse an incident that has no key per acceptance-criteria SC-OUT-7 ("incidents, `007` review, audits"), FR-OUT-9, FR-OUT-7, Constitution I (partial)
+- [ ] T094 MEDIUM **Partly done (2026-12-03)**: `adapters/pg_held_out.py` (`PgHeldOut`, sync, in `001`'s start transaction, `FOR SHARE`, fails closed) with `tests/integration/outcomes/test_pg_held_out.py` (tests on PostgreSQL; hand mutants no-lock and cache killed); the job registration over `platform.scheduler` and the relay wiring are NOT done. Refresh the blockers of T041 and T043 and build what no longer waits: T041 ("blocked on `001`'s assembler and `009`'s transaction handle") waits on neither, `001`'s assembler is built (`tutoring/application/assembler.py` calls `HeldOutPort.held_out(child_id, tx)` with its own `StoreTx`), so write the PostgreSQL `HeldOutPort` over that handle, with `FOR SHARE` on the child's row and the contract tests of `tests/contract/outcomes/test_held_out_port_contract.py` run against it; T043 waits on `009`'s scheduler, which exists (PLT-D26 job scheduler: unblocks `008` T043), so register `DelayWindowJob.run_all` and `OfferService.expire_due` as jobs (functions only; nothing sends an offer, OUT-D24) and wire `ExposureConsumer` to the relay of `tutoring.lifecycle` in the composition, per FR-OUT-5, OUT-P1, OUT-D24, `009` PLT-D26, OUT-I4 (partial)
+- [ ] T095 MEDIUM Record the owner's open decisions that no task carries, with the build's default: `(owner)` OUT-Q7 (the offer's terms, wording and price in won, counsel on the billing; sending it is on the owner's word), OUT-Q8 (deletion against frozen snapshots; blocks enrollment; default `purge_child` tombstones the child id and keeps the key), OUT-Q11 (the lines a child hears in an assessment, with `005` and `003`), OUT-Q14 (the pause on a critical safety failure, FR-OUT-9; T045 builds nothing until it is answered), OUT-Q6 (the fundraising date). T090 carries Q1 to Q3, Q9, Q10, Q12 and Q13; none is work for an agent per spec 4 (open questions), FR-OUT-9, FR-OUT-12 (missing)
+- [ ] T096 MEDIUM Add `src/socratic_ai_tutor/outcomes`, its `analysis/` package and `tests/{unit,property,integration,contract}/outcomes` to `strict` in `[tool.socratic_ai_tutor.gate]`: `ruff` and `mypy` report no finding on any of them (checked 2026-12-02: 49 source files clean), so no record is needed and the gate does not hold them at zero per `009` PLT-D3, constitution Quality Gates (partial)
+- [ ] T097 LOW Refresh the statements that the 2026-12-02 builds made stale (spec-first, one commit): the Done line "the curated mutants of all six invariants (17 ...)" (the patches of `tests/mutants/OUT-*` are 17 again after the class mutants were removed), and the plan's "a few of the others were killed after the run and were not measured again" (record the re-run), per `plan: As built and measurements`, `Constitution III` (partial)

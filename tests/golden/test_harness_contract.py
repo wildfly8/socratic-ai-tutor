@@ -1,5 +1,5 @@
 """The tutoring harness contract (specs/007-evaluation contracts/tutoring-harness.md; T044): the checks of `harness_contract.py`, run against the
-reference harness always and against `001`'s adapter when `ARKACADEMY_GOLDEN_HARNESS` names it, and against deliberately broken harnesses, so
+reference harness always and against `001`'s adapter when `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names it, and against deliberately broken harnesses, so
 that each check is shown to be able to fail (a check nobody has seen fail can pass vacuously: constitution X).
 """
 
@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.contracts import (
+from socratic_ai_tutor.evaluation.contracts import (
     Audit,
     ChildInput,
     HarnessError,
@@ -61,8 +61,8 @@ def test_the_reference_harness_is_written_against_the_contracts_and_nothing_else
     """The reference is the worked example for the adapter's author: if it needs only `evaluation.contracts`, so does the adapter."""
     tree = ast.parse((ROOT / "tests" / "golden" / "reference_tutor.py").read_text(encoding="utf-8"))
     imported = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
-    evaluation = {name for name in imported if name.startswith("arkacademy.evaluation")}
-    assert evaluation == {"arkacademy.evaluation.contracts"}
+    evaluation = {name for name in imported if name.startswith("socratic_ai_tutor.evaluation")}
+    assert evaluation == {"socratic_ai_tutor.evaluation.contracts"}
 
 
 # --- harnesses that break one rule each -------------------------------------------------------------------------------------

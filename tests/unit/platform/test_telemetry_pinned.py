@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.domain.telemetry import (
+from socratic_ai_tutor.platform.domain.telemetry import (
     MAX_LINE,
     ErrorSummary,
     Frame,

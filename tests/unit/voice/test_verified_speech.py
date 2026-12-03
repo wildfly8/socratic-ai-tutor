@@ -8,7 +8,7 @@ import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from arkacademy.voice.domain.speech import HANGUL, UnverifiedSpeech, VerifiedSpeech
+from socratic_ai_tutor.voice.domain.speech import HANGUL, UnverifiedSpeech, VerifiedSpeech
 from tests.support import speak_message
 
 

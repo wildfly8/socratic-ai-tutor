@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from arkacademy.curriculum.adapters.cli import Services, main
-from arkacademy.curriculum.domain.plan import Status
+from socratic_ai_tutor.curriculum.adapters.cli import Services, main
+from socratic_ai_tutor.curriculum.domain.plan import Status
 from tests.integration.curriculum.rig import Rig
 from tests.integration.curriculum.test_content_files import CONTENT
 

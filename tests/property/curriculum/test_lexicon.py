@@ -1,4 +1,4 @@
-"""Metamorphic and oracle properties of `arkacademy.shared.lexicon.leaks` (003-curriculum T010, FR-CUR-1, CUR-D11).
+"""Metamorphic and oracle properties of `socratic_ai_tutor.shared.lexicon.leaks` (003-curriculum T010, FR-CUR-1, CUR-D11).
 
 Case and punctuation invariance; injecting a form, the spelling or a transliteration makes a text leak; an allow-pattern
 context does not; more variants never remove a leak and more allow-patterns never add one; agreement with the independent
@@ -12,7 +12,7 @@ import dataclasses
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
-from arkacademy.shared.lexicon import LeakSpec, has_hangul, leaks, normalize
+from socratic_ai_tutor.shared.lexicon import LeakSpec, has_hangul, leaks, normalize
 from tests.property.curriculum.oracles import oracle_leaks
 from tests.property.curriculum.strategies import (
     FAMILIES,

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from arkacademy.evaluation.adapters.rubric_files import load_rubric_text
-from arkacademy.evaluation.application.judging import (
+from socratic_ai_tutor.evaluation.adapters.rubric_files import load_rubric_text
+from socratic_ai_tutor.evaluation.application.judging import (
     JudgedTranscript,
     JudgeFailure,
     JudgeRunner,
@@ -20,11 +20,11 @@ from arkacademy.evaluation.application.judging import (
     compare,
     render_transcript,
 )
-from arkacademy.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from arkacademy.evaluation.application.rubric_text import ROLE, RubricText, build_prompt
-from arkacademy.evaluation.domain.canonical import sha256_hex
-from arkacademy.evaluation.domain.judge import JudgeConfigSpec
-from arkacademy.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.evaluation.application.rubric_text import ROLE, RubricText, build_prompt
+from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
+from socratic_ai_tutor.evaluation.domain.judge import JudgeConfigSpec
+from socratic_ai_tutor.evaluation.domain.results import Score
 
 RUBRIC_FILE = Path(__file__).resolve().parents[2] / "golden" / "rubric" / "rubric@1.1.yaml"
 MODEL = "claude-opus-5-5"
@@ -99,7 +99,7 @@ def test_a_word_changed_in_an_anchor_is_another_prompt_hash_and_so_another_confi
         {"id": c.criterion, "name": c.name, "question": c.question,
          "anchors": {f"l{level}": (anchor + (" x" if c.criterion == 2 and level == 3 else "")) for level, anchor in c.anchors}}
         for c in rubric().criteria]}
-    from arkacademy.evaluation.application.rubric_text import parse_rubric_text
+    from socratic_ai_tutor.evaluation.application.rubric_text import parse_rubric_text
     changed = parse_rubric_text(data)
     assert isinstance(changed, RubricText)
     assert build_prompt(changed, 2).hash != build_prompt(rubric(), 2).hash  # type: ignore[union-attr]
@@ -111,7 +111,7 @@ def test_exemplars_are_part_of_the_prompt_when_the_educators_supply_them() -> No
         {"id": c.criterion, "name": c.name, "question": c.question, "anchors": {f"l{level}": anchor for level, anchor in c.anchors},
          **({"exemplars": {"l4": ["Tutor: What flies?", "Tutor: Who is brave?"], "l1": ["Tutor: The word is brave."]}} if c.criterion == 1 else {})}
         for c in rubric().criteria]}
-    from arkacademy.evaluation.application.rubric_text import parse_rubric_text
+    from socratic_ai_tutor.evaluation.application.rubric_text import parse_rubric_text
     text = parse_rubric_text(data)
     assert isinstance(text, RubricText)
     prompt = build_prompt(text, 1)
@@ -131,8 +131,8 @@ def test_exemplars_are_part_of_the_prompt_when_the_educators_supply_them() -> No
 def test_a_rubric_text_that_is_not_the_five_criteria_with_their_anchors_is_refused_with_a_path_and_never_its_words(mutate: Callable) -> None:
     import copy
 
-    from arkacademy.evaluation.application.rubric_text import parse_rubric_text
-    from arkacademy.evaluation.domain.reader import Invalid
+    from socratic_ai_tutor.evaluation.application.rubric_text import parse_rubric_text
+    from socratic_ai_tutor.evaluation.domain.reader import Invalid
     data = {"version": "1.1", "criteria": [{"id": c.criterion, "name": c.name, "question": c.question,
                                             "anchors": {f"l{level}": anchor for level, anchor in c.anchors}} for c in rubric().criteria]}
     broken = copy.deepcopy(data)
@@ -297,7 +297,7 @@ def test_a_pairwise_answer_that_is_not_a_choice_is_asked_again_and_failures_are_
 
 
 def test_the_role_and_the_output_contract_are_pinned_word_for_word() -> None:
-    from arkacademy.evaluation.application.rubric_text import CONTRACT
+    from socratic_ai_tutor.evaluation.application.rubric_text import CONTRACT
     assert ROLE == ("You are an experienced early-childhood educator of young English learners in Korea. You review the transcript of a lesson between "
                     "a computer tutor and a five-year-old child, and you score exactly one criterion of a rubric, using only the anchors below. You are "
                     "not told which version of the tutor produced the lesson, and you must not guess.")
@@ -306,7 +306,7 @@ def test_the_role_and_the_output_contract_are_pinned_word_for_word() -> None:
 
 
 def test_the_whole_prompt_of_a_small_rubric_is_pinned() -> None:
-    from arkacademy.evaluation.application.rubric_text import CONTRACT, CriterionText
+    from socratic_ai_tutor.evaluation.application.rubric_text import CONTRACT, CriterionText
     text = RubricText("1.1", (CriterionText(2, "Name", "is it good?", ((4, "a4"), (3, "a3"), (2, "a2"), (1, "a1")), ((4, ("ex4",)), (1, ("ex1", "ex1b")))),))
     prompt = build_prompt(text, 2)
     assert prompt is not None and prompt.criterion == 2

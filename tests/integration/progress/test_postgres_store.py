@@ -17,16 +17,16 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from arkacademy.family.contracts import GateRefused
-from arkacademy.progress.adapters.pg_progress import PgProgressStore, report_from_json, report_to_json
-from arkacademy.progress.application.audit import audit_reports
-from arkacademy.progress.application.consumer import DeletionResult
-from arkacademy.progress.application.ports import Handled
-from arkacademy.progress.application.queries import ProgressQueries
-from arkacademy.progress.application.reports import ReportService
-from arkacademy.progress.contracts import ReportPeriodView
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.family.contracts import GateRefused
+from socratic_ai_tutor.progress.adapters.pg_progress import PgProgressStore, report_from_json, report_to_json
+from socratic_ai_tutor.progress.application.audit import audit_reports
+from socratic_ai_tutor.progress.application.consumer import DeletionResult
+from socratic_ai_tutor.progress.application.ports import Handled
+from socratic_ai_tutor.progress.application.queries import ProgressQueries
+from socratic_ai_tutor.progress.application.reports import ReportService
+from socratic_ai_tutor.progress.contracts import ReportPeriodView
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.progress.fakes import DELETED, GRANTED, REVOKED, Crash, FaultPlan
 from tests.integration.progress.harness import FakeLabels, World, closed_row, evidence_row
 from tests.integration.progress.pg_world import PgWorld
@@ -58,7 +58,7 @@ async def fresh_database(pg_database) -> str:
 
 def _locked(world: PgWorld) -> bool:
     """Whether the gate row is held by someone: a change that may not wait is refused (the change itself is not made)."""
-    from arkacademy.family.adapters.locks import LockTimeout
+    from socratic_ai_tutor.family.adapters.locks import LockTimeout
 
     tx = world.family.begin(0, LEARNER)
     try:

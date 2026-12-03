@@ -12,24 +12,24 @@ from typing import Any
 
 import pytest
 
-from arkacademy.family.contracts import EndpointMismatch, ProcessorEntry
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.fake_model import ScriptedSyncModel, ScriptedTransport, message_body, reply_for
-from arkacademy.platform.application import relay as relay_module
-from arkacademy.platform.application.migrator import MigrationRefused, ensure_roles, migrate
-from arkacademy.platform.application.model_gateway import Gateway, Routes, RouteSpec, SyncGateway, SyncRecordingModel, prepare
-from arkacademy.platform.application.relay import HandlerState, Relay, RelayCounts
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
-from arkacademy.platform.domain.migrations import Applied, MigrationFile
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.platform.domain.rls import PolicyFacts, TableFacts
-from arkacademy.platform.domain.roles import ROLES, RoleFacts, RoleSpec
-from arkacademy.platform.domain.routes import Route
-from arkacademy.platform.domain.telemetry import KEYS, Kind, Level, LogRecord, MetricRecord, SpanRecord
-from arkacademy.platform.domain.wire import WireRequest, WireResponse
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.family.contracts import EndpointMismatch, ProcessorEntry
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.fake_model import ScriptedSyncModel, ScriptedTransport, message_body, reply_for
+from socratic_ai_tutor.platform.application import relay as relay_module
+from socratic_ai_tutor.platform.application.migrator import MigrationRefused, ensure_roles, migrate
+from socratic_ai_tutor.platform.application.model_gateway import Gateway, Routes, RouteSpec, SyncGateway, SyncRecordingModel, prepare
+from socratic_ai_tutor.platform.application.relay import HandlerState, Relay, RelayCounts
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow, RetryLater
+from socratic_ai_tutor.platform.domain.migrations import Applied, MigrationFile
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, ModelRequest
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.platform.domain.rls import PolicyFacts, TableFacts
+from socratic_ai_tutor.platform.domain.roles import ROLES, RoleFacts, RoleSpec
+from socratic_ai_tutor.platform.domain.routes import Route
+from socratic_ai_tutor.platform.domain.telemetry import KEYS, Kind, Level, LogRecord, MetricRecord, SpanRecord
+from socratic_ai_tutor.platform.domain.wire import WireRequest, WireResponse
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryMigrationStore, MemoryRelayStore
 
 ENTRY = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript",))
@@ -69,7 +69,7 @@ def test_a_refusal_says_its_codes_and_every_way_to_refuse_tells_telemetry_once_w
     assert str(MigrationRefused(["a:1", "b:2"])) == "migration refused: a:1, b:2" and MigrationRefused(["a:1"]).codes == ("a:1",)
     healthy = {name: RoleFacts(name) for name in ROLES}
     cases: list[tuple[str, MemoryMigrationStore, list[MigrationFile]]] = [
-        ("roles", MemoryMigrationStore(roles={**healthy, "arkacademy_app": RoleFacts("arkacademy_app", bypass_rls=True)}), [mig("family", 1)]),
+        ("roles", MemoryMigrationStore(roles={**healthy, "socratic_ai_tutor_app": RoleFacts("socratic_ai_tutor_app", bypass_rls=True)}), [mig("family", 1)]),
         ("plan", MemoryMigrationStore(), [mig("family", 1), mig("family", 3), mig("elsewhere", 1)]),
         ("destructive", MemoryMigrationStore(), [mig("family", 1, "DROP TABLE x; TRUNCATE y;")]),
         ("migration roles", MemoryMigrationStore(), [mig("family", 1, "CREATE ROLE a; ALTER ROLE b;")]),

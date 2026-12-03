@@ -4,7 +4,6 @@ TUT-2026-11-27 c: a `Correct` response carries an evidence grade (Confident or D
 unassisted recall in a `Check` is learned.
 TUT-2026-11-29: `concealed(s)` also holds the word of the graded question the lesson is about to ask (S6.4, TUT-D23: the `Ask`
 of a `Check` must not say the word it asks for); S9.4 (a recorded stop is never lost) is checked in check_lesson_model.py."""
-import copy, random
 
 TEACH = {"Narrate", "AskOpen", "Acknowledge", "Ask", "Hint", "Redirect", "Confirm", "Reveal", "Recap", "ReEngage"}
 CLOSE = {"WrapUp", "SafeResponse"}
@@ -171,8 +170,7 @@ def evolve(s, ev):
             elif mv == "ReEngage":
                 s.reengage = False
                 if s.phase[0] in ("AwaitOpen", "AwaitGraded"): s.lastPrompt = dict(pid=e["pid"], move=mv, qid=s.lastPrompt["qid"])
-            elif mv == "Confirm": pass  # handled by QuestionResolved
-            elif mv == "Reveal": pass
+            elif mv == "Confirm" or mv == "Reveal": pass  # handled by QuestionResolved
         elif k == "QuestionResolved":
             out = e["outcome"][0]
             if out == "Correct":

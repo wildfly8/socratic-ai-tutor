@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/domain/plan.py
-+++ b/src/arkacademy/curriculum/domain/plan.py
+--- a/src/socratic_ai_tutor/curriculum/domain/plan.py
++++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
 @@ -272,7 +272,7 @@
                  found.append(Problem("missing_fallback", f"step {index} {move}"))
          for move, asset_id in present.items():

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from arkacademy.safety.domain.categories import EscalationCategory, PiiCategory, RedirectReason
-from arkacademy.safety.domain.policy import GROUP_NAMES, Readability, Thresholds, compile_policy
-from arkacademy.safety.domain.rule import Rule
-from arkacademy.safety.domain.scripts import SafeResponseScript
+from socratic_ai_tutor.safety.domain.categories import EscalationCategory, PiiCategory, RedirectReason
+from socratic_ai_tutor.safety.domain.policy import GROUP_NAMES, Readability, Thresholds, compile_policy
+from socratic_ai_tutor.safety.domain.rule import Rule
+from socratic_ai_tutor.safety.domain.scripts import SafeResponseScript
 
 _SHORT = {
     EscalationCategory.DISTRESS: "d",

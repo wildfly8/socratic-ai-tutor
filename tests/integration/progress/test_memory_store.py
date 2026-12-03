@@ -9,10 +9,10 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from arkacademy.family.contracts import GateRefused
-from arkacademy.progress.adapters.memory import InMemoryProgressStore
-from arkacademy.progress.application.ports import Handled, ProcessedRecord, ReadOnlyTransaction
-from arkacademy.progress.domain.progress import LearnerProgress
+from socratic_ai_tutor.family.contracts import GateRefused
+from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
+from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord, ReadOnlyTransaction
+from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.integration.progress.fakes import DELETED, GRANTED, NONE, REVOKED, Crash, FakeGate, FakeTx
 from tests.property.progress.strategies import LEARNER, intro, progress_of, recall
 

@@ -12,9 +12,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.tutoring.domain import MoveType as Move
-from arkacademy.tutoring.domain import forbidden
-from arkacademy.tutoring.domain.plan import static_forbidden
+from socratic_ai_tutor.tutoring.domain import MoveType as Move
+from socratic_ai_tutor.tutoring.domain import forbidden
+from socratic_ai_tutor.tutoring.domain.plan import static_forbidden
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.machine import J, check_all, check_step, init_state, trace_case
 from tests.property.tutoring.strategies import commands, histories, j_states, plans
@@ -57,8 +57,8 @@ TestConcealmentTrace = pytest.mark.invariant("TUT-I6", "pt-trace")(TestConcealme
 
 # --- metamorphic properties of the leak guard through `decide` -------------------------------------------------------------------
 
-from arkacademy.shared.result import Rejection  # noqa: E402
-from arkacademy.tutoring.domain import CommitMove, MoveType, decide  # noqa: E402
+from socratic_ai_tutor.shared.result import Rejection  # noqa: E402
+from socratic_ai_tutor.tutoring.domain import CommitMove, MoveType, decide  # noqa: E402
 from tests.property.tutoring.factories import at, started, verdict  # noqa: E402
 
 FILLER = ["the", "little", "bird", "sat", "on", "a", "tall", "branch", "and", "looked", "around"]

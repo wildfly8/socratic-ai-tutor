@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/domain/course.py
-+++ b/src/arkacademy/curriculum/domain/course.py
+--- a/src/socratic_ai_tutor/curriculum/domain/course.py
++++ b/src/socratic_ai_tutor/curriculum/domain/course.py
 @@ -183,8 +183,6 @@
              return Rejection("bad_position", "the position is outside the course")
          if command.index == current:

@@ -1,5 +1,5 @@
---- a/src/arkacademy/curriculum/domain/course.py
-+++ b/src/arkacademy/curriculum/domain/course.py
+--- a/src/socratic_ai_tutor/curriculum/domain/course.py
++++ b/src/socratic_ai_tutor/curriculum/domain/course.py
 @@ -192,7 +192,7 @@
              return Rejection("unknown_word", "both words must be introduced by plans of the course")
          if (command.first, command.then) in course.prerequisites:

@@ -10,16 +10,16 @@ from typing import Any
 
 import pytest
 
-from arkacademy.platform.adapters import outbox_admin as cli
-from arkacademy.platform.adapters.pg_deadletters import PgDeadLetters
-from arkacademy.platform.adapters.pg_migrations import PgMigrationStore, discover
-from arkacademy.platform.adapters.pg_outbox import PgRelayStore
-from arkacademy.platform.application.deadletters import Requeued, Selection, dead_letters, requeue
-from arkacademy.platform.application.migrator import migrate
-from arkacademy.platform.application.relay import Relay
-from arkacademy.platform.contracts.outbox import GiveUp, OutboxRow, outbox_ddl
-from arkacademy.platform.domain.outbox import OutboxSource, RetryPolicy
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters import outbox_admin as cli
+from socratic_ai_tutor.platform.adapters.pg_deadletters import PgDeadLetters
+from socratic_ai_tutor.platform.adapters.pg_migrations import PgMigrationStore, discover
+from socratic_ai_tutor.platform.adapters.pg_outbox import PgRelayStore
+from socratic_ai_tutor.platform.application.deadletters import Requeued, Selection, dead_letters, requeue
+from socratic_ai_tutor.platform.application.migrator import migrate
+from socratic_ai_tutor.platform.application.relay import Relay
+from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow, outbox_ddl
+from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.unit.platform.doubles import MemoryDeadLetters, MemoryRelayStore
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
@@ -260,7 +260,7 @@ def test_the_command_lists_what_is_dead_in_pacific_time_without_a_payload_and_pu
 
 def test_the_command_refuses_a_request_that_names_nothing_says_when_it_cannot_run_and_never_prints_the_address(pg_database, capsys) -> None:
     environ = {cli.ENV: pg_database.dsn}
-    assert cli.main(["dead"], {}) == 2 and capsys.readouterr().out == "ARKACADEMY_DATABASE_URL is not set\n"
+    assert cli.main(["dead"], {}) == 2 and capsys.readouterr().out == "SOCRATIC_AI_TUTOR_DATABASE_URL is not set\n"
     assert cli.main(["requeue", "--source", "tutoring.outbox"], environ) == 2
     assert capsys.readouterr().out == "error: name a row, or say everything\n"
     assert cli.main(["requeue", "--source", "tutoring.outbox", "--row", "1", "--all"], environ) == 2

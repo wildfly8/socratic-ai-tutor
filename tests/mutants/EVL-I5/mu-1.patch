@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/review.py
-+++ b/src/arkacademy/evaluation/domain/review.py
+--- a/src/socratic_ai_tutor/evaluation/domain/review.py
++++ b/src/socratic_ai_tutor/evaluation/domain/review.py
 @@ -74,7 +74,7 @@
  
  def project(item: ReviewItem) -> ReviewView:

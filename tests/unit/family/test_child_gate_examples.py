@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from arkacademy.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     AcquireLease,
     ChildGate,
@@ -22,8 +22,8 @@ from arkacademy.family.domain.child_gate import (
     SetSafetyBlock,
     handle,
 )
-from arkacademy.shared.result import Rejection
-from arkacademy.shared.scope import GuardianScope
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.scope import GuardianScope
 
 DAY = date(2027, 1, 18)
 GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({"child-synthetic-1"}))

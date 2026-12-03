@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/domain/session.py
-+++ b/src/arkacademy/vision/domain/session.py
+--- a/src/socratic_ai_tutor/vision/domain/session.py
++++ b/src/socratic_ai_tutor/vision/domain/session.py
 @@ -158,7 +158,7 @@
  
      def process(self, frame_id: str, at: float) -> Step:

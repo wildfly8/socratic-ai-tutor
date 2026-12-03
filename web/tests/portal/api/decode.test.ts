@@ -7,7 +7,6 @@ import {
   decodeChallenge,
   decodeChild,
   decodeChildren,
-  decodeClassLimitSet,
   decodeConsentDone,
   decodeConsentView,
   decodeCsrf,
@@ -194,25 +193,5 @@ describe('a decoder is total', () => {
         }
       }
     }
-  });
-});
-
-describe('the class extension of the answers (FAM-2026-12-02)', () => {
-  it('a child carries its place in group classes, and an answer without it is not understood', () => {
-    expect(decodeChild(child('c1'), 'a').group).toEqual({ in_class: false, limit: { minutes: 60, today_minutes: 60, used_minutes: 0, remaining_minutes: 60 } });
-    const { group: _dropped, ...without } = child('c1');
-    expect(decodes(decodeChild, without)).toBe(false);
-    expect(decodes(decodeChild, { ...child(), group: { in_class: 'yes', limit: child().group.limit } })).toBe(false);
-    expect(decodes(decodeChild, { ...child(), group: { in_class: true, limit: { minutes: 1 } } })).toBe(false);
-  });
-  it('the options carry the class limit range', () => {
-    expect(decodeMe(me(), 'a').options.class_limit_minutes).toEqual({ min: 15, max: 120, step: 15 });
-    const { class_limit_minutes: _dropped, ...rest } = me().options;
-    expect(decodes(decodeMe, { ...me(), options: rest })).toBe(false);
-  });
-  it('a class limit that was set says the minutes and the day', () => {
-    expect(decodeClassLimitSet({ class_limit: { minutes: 45, applies_from: '2027-01-19' } }, 'a')).toEqual({ minutes: 45, applies_from: '2027-01-19' });
-    expect(decodes(decodeClassLimitSet, { limit: { minutes: 45, applies_from: '2027-01-19' } })).toBe(false);
-    expect(decodes(decodeClassLimitSet, { class_limit: { minutes: '45', applies_from: '2027-01-19' } })).toBe(false);
   });
 });

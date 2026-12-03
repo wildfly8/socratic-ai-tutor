@@ -7,11 +7,11 @@ import dataclasses
 from datetime import date, timedelta
 from fractions import Fraction as F
 
-from arkacademy.outcomes.domain import cost as C
-from arkacademy.outcomes.domain import metrics as M
-from arkacademy.outcomes.domain import protocol as P
-from arkacademy.outcomes.domain.decision import Observation
-from arkacademy.outcomes.domain.rows import (
+from socratic_ai_tutor.outcomes.domain import cost as C
+from socratic_ai_tutor.outcomes.domain import metrics as M
+from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.decision import Observation
+from socratic_ai_tutor.outcomes.domain.rows import (
     CostRow,
     EndKind,
     EnrollmentRow,
@@ -22,7 +22,7 @@ from arkacademy.outcomes.domain.rows import (
     SnapshotTables,
     SurveyRow,
 )
-from arkacademy.outcomes.domain.snapshot import Snapshot
+from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from tests.property.outcomes.strategies import at, synthetic_content
 
 D0 = date(2027, 1, 18)  # the first day of the teaching window
@@ -234,6 +234,6 @@ def test_the_ceiling_of_fifteen_percent_of_the_target_price_is_about_nineteen_do
 
 
 def test_the_return_window_is_the_teaching_window_that_the_lock_keeps_at_fourteen_days() -> None:
-    from arkacademy.outcomes.domain.schedule import TEACHING_DAYS
+    from socratic_ai_tutor.outcomes.domain.schedule import TEACHING_DAYS
 
     assert M.RETURN_WINDOW_DAYS == TEACHING_DAYS == 14 and M.RETURN_DAYS == 3

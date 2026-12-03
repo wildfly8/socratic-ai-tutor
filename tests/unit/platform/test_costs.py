@@ -12,17 +12,17 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.memory_costs import MemoryEntryStore, MemoryUsageStore
-from arkacademy.platform.application import costs as costs_module
-from arkacademy.platform.application.costs import CostExporter, EntryRefused, UsageRecorder, enter
-from arkacademy.platform.application.model_gateway import UsageLedger
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.platform.domain.costs import CostLine, Totals, UsageDay, UsageDelta
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, Usage
-from arkacademy.platform.domain.routes import Price
-from arkacademy.platform.domain.telemetry import Level
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.memory_costs import MemoryEntryStore, MemoryUsageStore
+from socratic_ai_tutor.platform.application import costs as costs_module
+from socratic_ai_tutor.platform.application.costs import CostExporter, EntryRefused, UsageRecorder, enter
+from socratic_ai_tutor.platform.application.model_gateway import UsageLedger
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.domain.costs import CostLine, Totals, UsageDay, UsageDelta
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, Usage
+from socratic_ai_tutor.platform.domain.routes import Price
+from socratic_ai_tutor.platform.domain.telemetry import Level
+from socratic_ai_tutor.shared.clock import ManualClock
 
 OPUS = "claude-opus-5-5"
 PRICES = {OPUS: Price(1.0, 2.0, 0.1, 1.25)}  # per million tokens: with the 1.1 of the US geography, 1,000 input tokens cost 1,100 micro-dollars
@@ -229,7 +229,7 @@ def test_a_store_that_is_away_costs_nothing_but_time_and_the_loop_says_so_withou
 
 
 def entry(**changes: object) -> CostLine:
-    fields: dict[str, object] = {"local_day": date(2027, 1, 18), "route": "voice.speech", "processor": "Microsoft Azure AI Speech",
+    fields: dict[str, object] = {"local_day": date(2027, 1, 18), "route": "voice.speech", "processor": "Speech Platform",
                                  "category": "speech", "amount_micro_usd": 5_000_000}
     return CostLine(**{**fields, **changes})  # type: ignore[arg-type]
 
@@ -256,10 +256,10 @@ def test_the_export_gives_the_models_cost_by_local_day_route_and_processor_and_t
     lines = run(exporter.lines(date(2027, 1, 17), date(2027, 1, 19)))
     assert lines == (
         CostLine(date(2027, 1, 17), "tutoring.realize", "Anthropic", "model", 7),
-        CostLine(date(2027, 1, 17), "voice.speech", "Microsoft Azure AI Speech", "speech", 4_000_000),
+        CostLine(date(2027, 1, 17), "voice.speech", "Speech Platform", "speech", 4_000_000),
         CostLine(date(2027, 1, 18), "tutoring.hint", "Anthropic", "model", 40),
         CostLine(date(2027, 1, 18), "tutoring.realize", "Anthropic", "model", 350),
-        CostLine(date(2027, 1, 18), "voice.speech", "Microsoft Azure AI Speech", "speech", 5_000_000),
+        CostLine(date(2027, 1, 18), "voice.speech", "Speech Platform", "speech", 5_000_000),
     )
     assert run(exporter.lines(date(2027, 1, 20), date(2027, 1, 20))) == (entry(local_day=date(2027, 1, 20)),)
     assert run(exporter.lines(date(2027, 2, 1), date(2027, 2, 2))) == ()
@@ -298,7 +298,7 @@ def test_an_entered_figure_is_the_figure_of_its_day_route_processor_and_category
     run(enter(entries, clock, entry(category="notification", route="family.notice", processor="Business messaging provider")))
     got = run(entries.between(date(2027, 1, 18), date(2027, 1, 18)))
     assert sorted((line.category, line.amount_micro_usd) for line in got) == [("notification", 5_000_000), ("speech", 6_000_000)]
-    assert entries.entered_at[(date(2027, 1, 18), "voice.speech", "Microsoft Azure AI Speech", "speech")] == AT
+    assert entries.entered_at[(date(2027, 1, 18), "voice.speech", "Speech Platform", "speech")] == AT
     with pytest.raises(EntryRefused, match="^the model's cost is measured by the gateway, not entered$"):
         run(enter(entries, clock, entry(category="model")))
     assert isinstance(EntryRefused("x"), ValueError)

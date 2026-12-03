@@ -36,27 +36,6 @@ def bootstrap_means(values: list[Fraction], draws: int, seed: int) -> list[Fract
     return sorted(Fraction(total, denominator * count) for total in sums)
 
 
-def two_stage_bootstrap_means(clusters: list[list[Fraction]], draws: int, seed: int) -> list[Fraction]:
-    """The pooled means of `draws` two-stage resamples (the class pilot's cluster-aware interval, OUT-D30): classes are drawn with
-    replacement, then, for
-    each class drawn, as many of its children with replacement as it has; a class with no child is left out. Sorted."""
-    clusters = [cluster for cluster in clusters if cluster]
-    if not clusters or draws < 1:
-        return []
-    denominator = lcm(*(value.denominator for cluster in clusters for value in cluster))
-    scaled = [[value.numerator * (denominator // value.denominator) for value in cluster] for cluster in clusters]
-    generator = SplitMix64(seed)
-    means = []
-    for _ in range(draws):
-        total = count = 0
-        for _ in clusters:
-            members = scaled[generator.below(len(scaled))]
-            total += sum(members[generator.below(len(members))] for _ in members)
-            count += len(members)
-        means.append(Fraction(total, denominator * count))
-    return sorted(means)
-
-
 def percentile_interval(sorted_means: list[Fraction], percent: int) -> tuple[Fraction, Fraction]:
     """The nearest-rank interval holding `percent` of the draws: indexes `draws * (100 - percent) // 200` from each end."""
     low = len(sorted_means) * (100 - percent) // 200

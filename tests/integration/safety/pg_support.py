@@ -22,7 +22,7 @@ import pytest
 
 from tests.pg import ensure_app_roles
 
-MIGRATION = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "safety" / "adapters" / "migrations" / "0001_safety.sql"
+MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "safety" / "adapters" / "migrations" / "0001_safety.sql"
 SQL = MIGRATION.read_text(encoding="utf-8")
 
 skip_in_mutation_runs = pytest.mark.skipif(

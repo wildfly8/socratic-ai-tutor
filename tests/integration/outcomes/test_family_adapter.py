@@ -10,9 +10,9 @@ import os
 
 import pytest
 
-from arkacademy.family.contracts import GateToken, PurgeTarget
-from arkacademy.outcomes.adapters.family import OutcomesPurgeTarget, PurgeRefused
-from arkacademy.outcomes.domain.schedule import AssessmentKind
+from socratic_ai_tutor.family.contracts import GateToken, PurgeTarget
+from socratic_ai_tutor.outcomes.adapters.family import OutcomesPurgeTarget, PurgeRefused
+from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
 from tests.integration.outcomes.harness import PRE_DAY, World, child, ready, run, sit
 from tests.integration.outcomes.test_postgres_store import migrated_store, query
 

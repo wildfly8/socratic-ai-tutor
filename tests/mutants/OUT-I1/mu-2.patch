@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/enrollment.py
-+++ b/src/arkacademy/outcomes/domain/enrollment.py
+--- a/src/socratic_ai_tutor/outcomes/domain/enrollment.py
++++ b/src/socratic_ai_tutor/outcomes/domain/enrollment.py
 @@ -253,8 +253,6 @@
      reference = reference_for(command.word, OwnerAction.ENROLL)
      if reference is None:

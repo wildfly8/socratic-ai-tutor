@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.evaluation.domain.review import (
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.evaluation.domain.review import (
     ALLOWED_VIEW,
     CRITERIA,
     GOOD_LEVEL,
@@ -25,7 +25,7 @@ from arkacademy.evaluation.domain.review import (
     Submit,
     project,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import accepted, apply_all
 
 BAD_REVIEW = Rejection("bad_questions", "a review marks each graded question of its item once, each with a level from 1 to 4")

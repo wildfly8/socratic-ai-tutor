@@ -13,9 +13,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.tutoring.contracts import TOPIC_EVIDENCE, TOPIC_SAFETY, encode_event, topic_of
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.tutoring.contracts import TOPIC_EVIDENCE, TOPIC_SAFETY, encode_event, topic_of
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     CommitMove,
     EndReason,
@@ -34,7 +34,7 @@ from arkacademy.tutoring.domain import (
     rehydrate,
     resume,
 )
-from arkacademy.tutoring.domain.resume import NextKind
+from socratic_ai_tutor.tutoring.domain.resume import NextKind
 from tests.integration.tutoring.store import MemoryEventStore, Row, VersionConflict
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import SESSION, Lesson, at, brave_plan, start_command, two_words_plan, verdict

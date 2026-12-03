@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ConsentView, Processor, Texts } from '../api/types';
-import { CORE, GROUP_SESSION, RESEARCH, initialForm, missing, scopeOrder, setScope, shownProcessors, toBody, type ConsentForm, type Mode } from '../logic/consent';
+import { CORE, RESEARCH, initialForm, missing, scopeOrder, setScope, shownProcessors, toBody, type ConsentForm, type Mode } from '../logic/consent';
 import { messageKeyFor } from '../logic/errors';
 import { usePortal } from './context';
 import { Heading, LegalBlock, Link, Loading, Result, legalTitle, okay, refused, type Outcome } from './shared';
@@ -97,11 +97,6 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
               <span>{legalTitle(texts, `consent_${scope}`, locale)}</span>
             </label>
             <LegalBlock id={`consent_${scope}`} titled={false} />
-            {scope === GROUP_SESSION && form.scopes.includes(GROUP_SESSION) ? (
-              <div className="classmates" data-testid="classmate-notice">
-                <LegalBlock id="classmate_notice" headingLevel={3} />
-              </div>
-            ) : null}
             {scope === RESEARCH && form.scopes.includes(RESEARCH) ? (
               <div className="assent">
                 <LegalBlock id="child_assent" headingLevel={3} />
@@ -115,7 +110,6 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
         ))}
       </fieldset>
       <LegalBlock id="disclosure_intro" />
-      {form.scopes.includes(GROUP_SESSION) ? <LegalBlock id="class_disclosure_note" titled={false} /> : null}
       <ul className="processors" data-testid="processors">
         {processors.map((processor) => (
           <ProcessorCard key={processor.entry_hash} processor={processor} />

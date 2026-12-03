@@ -15,9 +15,9 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, ArtifactStatus, Edit, Freeze
-from arkacademy.evaluation.domain.events import Decision
-from arkacademy.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactRef, ArtifactStatus, Edit, Freeze
+from socratic_ai_tutor.evaluation.domain.events import Decision
+from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
 from tests.property.evaluation.oracles import i1_p, i1_step, text_hash
 from tests.property.evaluation.strategies import artifact_contents, catalogs, frozen_artifact
 

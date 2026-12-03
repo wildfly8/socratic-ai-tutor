@@ -1,5 +1,5 @@
---- a/src/arkacademy/progress/domain/progress.py
-+++ b/src/arkacademy/progress/domain/progress.py
+--- a/src/socratic_ai_tutor/progress/domain/progress.py
++++ b/src/socratic_ai_tutor/progress/domain/progress.py
 @@ -133,7 +133,7 @@
          A report is a pure function of one snapshot; rendering the same cut-off and period again stores nothing new.
          """

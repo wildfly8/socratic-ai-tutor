@@ -1,10 +1,10 @@
 [project]
-name = "arkacademy"
+name = "socratic_ai_tutor"
 version = "0.0.1"
-description = "ArkAcademy AI Tutor: a voice-first English vocabulary tutor for young children (January 2027 MVP)"
+description = "Socratic AI Tutor: a one-on-one Socratic tutor for older learners, in English"
 requires-python = ">=3.12"
 dependencies = [
-  "httpx>=0.27",       # BSD-3-Clause: the voice adapters' HTTP client (006-voice VOX-D13)
+  "httpx>=0.27",       # BSD-3-Clause: the HTTP client of the model and platform adapters
   "fastapi>=0.115",    # MIT: the voice gateway's WebSocket endpoint (006-voice VOX-D8, VOX-D15)
   "uvicorn>=0.30",     # BSD-3-Clause: the ASGI server that runs it
   "websockets>=13",    # BSD-3-Clause: uvicorn's WebSocket protocol
@@ -27,7 +27,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/arkacademy"]
+packages = ["src/socratic_ai_tutor"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,7 +46,7 @@ markers = [
 # Mutation testing (constitution III): kill score >= 90 % on `*/domain`, >= 80 % on application code. Run:
 #   HYPOTHESIS_PROFILE=mutants mutmut run --max-children 4
 source_paths = ["src/"]
-only_mutate = ["src/arkacademy/voice/domain/*", "src/arkacademy/voice/application/*"]
+only_mutate = ["src/socratic_ai_tutor/voice/domain/*", "src/socratic_ai_tutor/voice/application/*"]
 pytest_add_cli_args_test_selection = ["tests/unit", "tests/property", "tests/contract", "tests/integration"]
 
 [tool.ruff]
@@ -69,14 +69,14 @@ ignore = [
 "tests/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["arkacademy", "tests"]
+known-first-party = ["socratic_ai_tutor", "tests"]
 
 [tool.mypy]
 # Strict typing on the domain, application and contracts packages, the shared kernel and the platform (constitution, Quality
 # Gates; 009-platform T001): the `[[tool.mypy.overrides]]` below carries the flags of `--strict`; every other module is checked
 # with the defaults. Tests are not type-checked.
 python_version = "3.12"
-files = ["src/arkacademy"]
+files = ["src/socratic_ai_tutor"]
 warn_unused_configs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
@@ -87,11 +87,12 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = [
-  "arkacademy.*.domain", "arkacademy.*.domain.*",
-  "arkacademy.*.application", "arkacademy.*.application.*",
-  "arkacademy.*.contracts", "arkacademy.*.contracts.*",
-  "arkacademy.shared", "arkacademy.shared.*",
-  "arkacademy.platform", "arkacademy.platform.*",
+  "socratic_ai_tutor.*.domain", "socratic_ai_tutor.*.domain.*",
+  "socratic_ai_tutor.*.application", "socratic_ai_tutor.*.application.*",
+  "socratic_ai_tutor.*.contracts", "socratic_ai_tutor.*.contracts.*",
+  "socratic_ai_tutor.shared", "socratic_ai_tutor.shared.*",
+  "socratic_ai_tutor.platform", "socratic_ai_tutor.platform.*",
+  "socratic_ai_tutor.composition", "socratic_ai_tutor.composition.*",
 ]
 disallow_any_generics = true
 disallow_subclassing_any = true
@@ -105,46 +106,50 @@ no_implicit_reexport = true
 strict_equality = true
 extra_checks = true
 
-[tool.arkacademy.gate]
+[tool.socratic_ai_tutor.gate]
 # The change gate (`python3 tools/gate.py`, 009-platform T003). Ruff and mypy were not run on the contexts written before the gate, so:
 # `strict` paths may have no finding at all; any other directory may not have more findings than recorded below (the debt that predates
 # the gate: it only goes down, and the gate says when a record can be lowered). `python3 tools/gate.py --print-baseline` prints the
 # tables for the findings of the day; a context that has none is added to `strict`, and its records are deleted.
 strict = [
-  "src/arkacademy/platform", "src/arkacademy/shared",
+  "src/socratic_ai_tutor/platform", "src/socratic_ai_tutor/shared", "src/socratic_ai_tutor/composition",
   "tests/unit/platform", "tests/property/platform", "tests/integration/platform", "tests/contract/platform", "tests/unit/shared",
   "tools/gate.py",
+  "src/socratic_ai_tutor/outcomes", "src/socratic_ai_tutor/safety",
+  "tests/unit/outcomes", "tests/property/outcomes", "tests/integration/outcomes", "tests/contract/outcomes",
+  "src/socratic_ai_tutor/vision", "tests/unit/vision", "tests/property/vision", "tests/integration/vision",
+  "src/socratic_ai_tutor/evaluation", "tests/unit/evaluation", "tests/property/evaluation", "tests/integration/evaluation",
+  "tests/contract/evaluation", "tests/golden",
 ]
 
-[tool.arkacademy.gate.ruff]
-"formal/tutoring" = 231
-"src/arkacademy/curriculum" = 10
-"src/arkacademy/family" = 4
-"src/arkacademy/progress" = 2
-"src/arkacademy/vision" = 1
-"src/arkacademy/voice" = 9
+[tool.socratic_ai_tutor.gate.ruff]
+"formal/tutoring" = 230
+"src/socratic_ai_tutor/curriculum" = 7
+"src/socratic_ai_tutor/family" = 2
+"src/socratic_ai_tutor/progress" = 1
+"src/socratic_ai_tutor/tutoring" = 2
+"src/socratic_ai_tutor/voice" = 8
 "tests/fixtures/family" = 2
 "tests/infra" = 1
 "tests/integration/curriculum" = 8
 "tests/integration/family" = 21
 "tests/integration/progress" = 15
-"tests/integration/vision" = 3
-"tests/integration/voice" = 10
-"tests/property/curriculum" = 20
-"tests/property/family" = 5
+"tests/integration/voice" = 6
+"tests/property/curriculum" = 22
+"tests/property/family" = 3
 "tests/property/progress" = 7
-"tests/property/vision" = 5
-"tests/property/voice" = 9
-"tests/unit/curriculum" = 7
+"tests/property/safety" = 3
+"tests/property/voice" = 1
+"tests/unit/curriculum" = 8
 "tests/unit/family" = 15
 "tests/unit/progress" = 11
-"tests/unit/vision" = 7
+"tests/unit/safety" = 8
 "tests/unit/voice" = 1
 "tools" = 16
 
-[tool.arkacademy.gate.mypy]
-"src/arkacademy/curriculum" = 52
-"src/arkacademy/family" = 15
-"src/arkacademy/progress" = 9
-"src/arkacademy/vision" = 2
-"src/arkacademy/voice" = 30
+[tool.socratic_ai_tutor.gate.mypy]
+"src/socratic_ai_tutor/curriculum" = 52
+"src/socratic_ai_tutor/family" = 9
+"src/socratic_ai_tutor/progress" = 9
+"src/socratic_ai_tutor/tutoring" = 3
+"src/socratic_ai_tutor/voice" = 30

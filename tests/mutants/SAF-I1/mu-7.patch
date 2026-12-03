@@ -1,0 +1,12 @@
+--- a/src/socratic_ai_tutor/safety/application/preapproval.py
++++ b/src/socratic_ai_tutor/safety/application/preapproval.py
+@@ -51,9 +51,6 @@
+         self._clock = clock
+ 
+     def preapprove(self, text: str, approval_ref: ApprovalRef, ctx: GuardContext | None = None) -> VerdictRef | PreapprovalRefused:
+-        withheld = self._evaluator.standing()
+-        if withheld is not None:  # SAF-I1 (d2): a revoked version pre-approves nothing and vouches for nothing it pre-approved before
+-            return Refused(PreapprovalRefusal.NOT_ALLOWED, withheld.reasons)
+         text_hash = sha256_hex(text)  # S2: from the text itself, never from the caller
+         for earlier in self._verdicts.find(Direction.OUTPUT, text_hash, self._policy.version):
+             if earlier.kind is VerdictKind.PREAPPROVED:  # a person approved it and the guard allowed it, under this policy

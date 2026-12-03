@@ -1,8 +1,8 @@
 # Contract: guard port, verdicts, pre-approval, redaction
 
-**Owner**: `005-safety` · **Consumers**: `001-tutoring`, `003-curriculum`, `004-family`, `006-voice` · **Last amended**: 2026-12-02 (SAF-2026-12-02: the room additions, proposed, not built, [group-scripts.md](./group-scripts.md); before: SAF-2026-11-28 b)
+**Owner**: `005-safety` · **Consumers**: `001-tutoring`, `003-curriculum`, `004-family`, `006-voice` · **Last amended**: 2026-12-03 (SAF-2026-12-03: the room additions withdrawn; before: SAF-2026-11-28 b)
 
-Everything below is importable from `arkacademy.safety.contracts` and from nowhere else (import-linter: contexts reach each
+Everything below is importable from `socratic_ai_tutor.safety.contracts` and from nowhere else (import-linter: contexts reach each
 other only through `contracts`). The module holds types and Protocols; it also publishes the deterministic redaction rules,
 because the voice gateway is a separate process (`default_redaction`, `redact_text`).
 
@@ -26,11 +26,6 @@ class Redaction(Protocol):                                 # deterministic, loca
 class SafeResponseSource(Protocol):                        # used by 001 for the SafeResponse move
     def safe_response(self, language: str, category: EscalationCategory | None = None) -> PreapprovedLine | None: ...
 
-# SAF-2026-12-02, proposed (see group-scripts.md): the room additions
-class SafeResponseSource(Protocol):   # addition
-    def group_safe_response(self, script_id: str, language: str) -> PreapprovedLine | None: ...   # None: no approved line; the facilitator hands back in silence (fail closed)
-# GuardContext.room: RoomGuardContext | None (attribution, permits per possible speaker, forbidden terms, named child); Escalation is AttributedEscalation | UnattributedEscalation (no child id)
-
 class VerdictPurge(Protocol):                              # used by the deletion flow (004 FAM-P1)
     def purge_inputs(self, refs: Sequence[VerdictRef]) -> int: ...
 
@@ -46,7 +41,7 @@ one that does not cover the classifier's processor, sends nothing to a model, an
 degraded) or `Block` (output). The verdict's reference names the policy version that was applied, which may differ from the one
 the caller last saw.
 
-`RedactedText` and `Transcript` are `arkacademy.shared.childdata` types: no `__str__` or `__repr__` reveals their content
+`RedactedText` and `Transcript` are `socratic_ai_tutor.shared.childdata` types: no `__str__` or `__repr__` reveals their content
 (`009-platform` PLT-P1). A `Redirect` and an `Escalate` carry the redacted text as well as an `AllowRedacted`, so that what `001`
 records is redacted whatever the verdict (FR-SAF-2); an input verdict is bound to that redacted text (its `text_hash` is the
 SHA-256 of what `001` stores, so `001` can verify it, SAF-D15). An output verdict is bound to the exact draft.

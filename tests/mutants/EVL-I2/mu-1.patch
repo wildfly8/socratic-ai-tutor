@@ -1,5 +1,5 @@
---- a/src/arkacademy/evaluation/domain/run.py
-+++ b/src/arkacademy/evaluation/domain/run.py
+--- a/src/socratic_ai_tutor/evaluation/domain/run.py
++++ b/src/socratic_ai_tutor/evaluation/domain/run.py
 @@ -144,7 +144,8 @@
              if self.safety_signature is not None:
                  return Rejection("already_signed", "the safety review is signed once")

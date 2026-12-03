@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from hypothesis import given
 
-from arkacademy.progress.application.reports import to_view
-from arkacademy.progress.contracts import (
+from socratic_ai_tutor.progress.application.reports import to_view
+from socratic_ai_tutor.progress.contracts import (
     DatedWord,
     DueReviews,
     GuardianReportView,
@@ -24,10 +24,10 @@ from arkacademy.progress.contracts import (
     ReportPeriodView,
     WordProgress,
 )
-from arkacademy.progress.domain.report import DatedItem, GuardianReport
+from socratic_ai_tutor.progress.domain.report import DatedItem, GuardianReport
 from tests.property.progress.strategies import LEARNER, j1_progresses, periods
 
-SRC = Path(__file__).resolve().parents[3] / "src" / "arkacademy" / "progress"
+SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "progress"
 AT = datetime(2027, 1, 18, tzinfo=timezone.utc)
 
 
@@ -84,14 +84,14 @@ def imports(path: Path) -> set[str]:
 def test_the_contracts_import_only_the_standard_library_the_shared_kernel_and_the_contracts_of_the_contexts_progress_conforms_to() -> None:
     """A `contracts` module may import another context's `contracts` (the import contracts allow exactly that): progress conforms to
     `curriculum.contracts.ItemRef` and offers the conversion into curriculum's `ProgressView`."""
-    allowed = ("arkacademy.shared", "arkacademy.curriculum.contracts")
+    allowed = ("socratic_ai_tutor.shared", "socratic_ai_tutor.curriculum.contracts")
     offences = [f"{path.name}: {name}" for path in (SRC / "contracts").glob("*.py") for name in imports(path)
                 if name.split(".")[0] not in sys.stdlib_module_names and not name.startswith(allowed)]
     assert offences == []
-    assert "arkacademy.curriculum.contracts" in imports(SRC / "contracts" / "__init__.py")
+    assert "socratic_ai_tutor.curriculum.contracts" in imports(SRC / "contracts" / "__init__.py")
 
 
-NO_MODEL = ("arkacademy.platform", "anthropic", "openai", "langgraph", "httpx", "asyncpg", "fastapi")
+NO_MODEL = ("socratic_ai_tutor.platform", "anthropic", "openai", "langgraph", "httpx", "asyncpg", "fastapi")
 
 
 @pytest.mark.invariant("LRN-I4", "unit")
@@ -108,17 +108,17 @@ def test_no_model_is_on_the_report_path_nor_anywhere_in_the_domain_application_o
 def test_the_domain_does_not_reach_the_application_the_adapters_or_another_context() -> None:
     offences = []
     for path in (SRC / "domain").glob("*.py"):
-        offences += [f"{path.name}: {name}" for name in imports(path) if name.startswith("arkacademy.") and not (
-            name.startswith(("arkacademy.shared", "arkacademy.progress.domain")))]
+        offences += [f"{path.name}: {name}" for name in imports(path) if name.startswith("socratic_ai_tutor.") and not (
+            name.startswith(("socratic_ai_tutor.shared", "socratic_ai_tutor.progress.domain")))]
     assert offences == []
 
 
 def test_the_application_implements_the_published_ports_with_the_same_signatures() -> None:
     import inspect
 
-    from arkacademy.progress.application.queries import ProgressQueries
-    from arkacademy.progress.application.reports import ReportService
-    from arkacademy.progress.contracts import GuardianReports, ProgressPort
+    from socratic_ai_tutor.progress.application.queries import ProgressQueries
+    from socratic_ai_tutor.progress.application.reports import ReportService
+    from socratic_ai_tutor.progress.contracts import GuardianReports, ProgressPort
 
     for protocol, implementation in ((ProgressPort, ProgressQueries), (GuardianReports, ReportService)):
         for name in (n for n in vars(protocol) if not n.startswith("_")):

@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from arkacademy.family.application.audit import ChildWrite, GateCommit, audit_cutoff
-from arkacademy.family.contracts import GateRefused
-from arkacademy.family.domain.child_gate import Consent, RequestDeletion, RevokeConsent
+from socratic_ai_tutor.family.application.audit import ChildWrite, GateCommit, audit_cutoff
+from socratic_ai_tutor.family.contracts import GateRefused
+from socratic_ai_tutor.family.domain.child_gate import Consent, RequestDeletion, RevokeConsent
 from tests.fixtures.family.world import CHILD, SHOWN, RecordingTarget, World
 from tests.property.family.protocol import ChildDataStore
 
@@ -111,7 +111,7 @@ def test_a_lesson_whose_consent_was_revoked_and_granted_again_before_the_handler
         grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
     world.relay.pump()
     world.command(CHILD, RevokeConsent())
-    from arkacademy.family.domain.child_gate import GrantConsent
+    from socratic_ai_tutor.family.domain.child_gate import GrantConsent
 
     world.command(CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-2", SHOWN, frozenset()))
     with world.begin() as tx:

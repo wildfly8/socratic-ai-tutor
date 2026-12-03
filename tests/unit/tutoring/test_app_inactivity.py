@@ -7,8 +7,8 @@ from datetime import timedelta
 
 import pytest
 
-from arkacademy.tutoring.application.inactivity import InactivityConfig, InactivityJob, JobReport, delete_closed_checkpoints
-from arkacademy.tutoring.domain import EndReason, PauseReason, Status, rehydrate
+from socratic_ai_tutor.tutoring.application.inactivity import InactivityConfig, InactivityJob, JobReport, delete_closed_checkpoints
+from socratic_ai_tutor.tutoring.domain import EndReason, PauseReason, Status, rehydrate
 from tests.fixtures.tutoring.world import SCOPE, SESSION, TutoringWorld, events, lesson, names, say
 
 

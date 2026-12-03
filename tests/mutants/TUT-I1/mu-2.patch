@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/values.py
-+++ b/src/arkacademy/tutoring/domain/values.py
+--- a/src/socratic_ai_tutor/tutoring/domain/values.py
++++ b/src/socratic_ai_tutor/tutoring/domain/values.py
 @@ -106,7 +106,7 @@
  
      @property

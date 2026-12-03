@@ -10,16 +10,16 @@ from datetime import date
 
 import pytest
 
-from arkacademy.progress.application.audit import audit_outbox, audit_reports
-from arkacademy.progress.application.ports import Handled
-from arkacademy.progress.application.queries import ProgressQueries
-from arkacademy.progress.application.reports import ReportService
-from arkacademy.progress.contracts import DatedWord, ItemRef, ReportPeriodView
-from arkacademy.progress.domain.evidence import Outcome
-from arkacademy.progress.domain.word import WordState
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.childdata import Nickname
-from arkacademy.shared.scope import GuardianScope
+from socratic_ai_tutor.progress.application.audit import audit_outbox, audit_reports
+from socratic_ai_tutor.progress.application.ports import Handled
+from socratic_ai_tutor.progress.application.queries import ProgressQueries
+from socratic_ai_tutor.progress.application.reports import ReportService
+from socratic_ai_tutor.progress.contracts import DatedWord, ItemRef, ReportPeriodView
+from socratic_ai_tutor.progress.domain.evidence import Outcome
+from socratic_ai_tutor.progress.domain.word import WordState
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.scope import GuardianScope
 from tests.integration.progress.harness import FakeLabels, World, closed_row, evidence_row, run
 from tests.property.progress import oracles
 from tests.property.progress.strategies import BASE, LEARNER, intro, lesson, recall
@@ -103,6 +103,6 @@ def test_the_next_lesson_asks_for_the_words_due_most_overdue_first_two_at_most()
 
 
 def test_the_week_of_the_scenario_is_the_monday_to_sunday_week_of_its_days() -> None:
-    from arkacademy.progress.domain.report import ReportPeriod
+    from socratic_ai_tutor.progress.domain.report import ReportPeriod
 
     assert ReportPeriod.week_of(date(2027, 1, 20)) == ReportPeriod(WEEK.start, WEEK.end)

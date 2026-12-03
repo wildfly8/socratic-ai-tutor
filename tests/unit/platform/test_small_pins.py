@@ -6,14 +6,14 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.platform.domain.model import FailureKind, ModelFailure, ModelReply, Usage
-from arkacademy.platform.domain.recording import Recording, recording_from_dict, recording_to_dict
-from arkacademy.platform.domain.rls import Finding, PolicyFacts, TableFacts, lint_tables
-from arkacademy.platform.domain.roles import ROLES, RoleFacts, role_problems
-from arkacademy.platform.domain.routes import Route
-from arkacademy.platform.domain.scoped import ScopedRows
-from arkacademy.platform.domain.wire import TransportError, WireResponse, interpret
-from arkacademy.shared.scope import GuardianScope, LearnerScope
+from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, Usage
+from socratic_ai_tutor.platform.domain.recording import Recording, recording_from_dict, recording_to_dict
+from socratic_ai_tutor.platform.domain.rls import Finding, PolicyFacts, TableFacts, lint_tables
+from socratic_ai_tutor.platform.domain.roles import ROLES, RoleFacts, role_problems
+from socratic_ai_tutor.platform.domain.routes import Route
+from socratic_ai_tutor.platform.domain.scoped import ScopedRows
+from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse, interpret
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 HASH = "ab" * 32
 ROUTE = Route("tutoring.realize", "claude-opus-5-5", HASH, effort="low")
@@ -98,6 +98,6 @@ def test_the_lint_goes_on_to_the_tables_after_one_that_names_no_child() -> None:
 
 
 def test_the_roles_check_goes_on_past_a_role_that_is_missing() -> None:
-    present = [RoleFacts(name) for name in sorted(ROLES) if name != "arkacademy_app"]
-    broken = [RoleFacts("arkacademy_purge", bypass_rls=True), *[f for f in present if f.name != "arkacademy_purge"]]
-    assert role_problems(broken) == ("bypassrls:arkacademy_purge", "missing:arkacademy_app")
+    present = [RoleFacts(name) for name in sorted(ROLES) if name != "socratic_ai_tutor_app"]
+    broken = [RoleFacts("socratic_ai_tutor_purge", bypass_rls=True), *[f for f in present if f.name != "socratic_ai_tutor_purge"]]
+    assert role_problems(broken) == ("bypassrls:socratic_ai_tutor_purge", "missing:socratic_ai_tutor_app")

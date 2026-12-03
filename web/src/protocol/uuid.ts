@@ -1,5 +1,5 @@
 /**
- * UUIDv7 (RFC 9562), the `connection_id` of the gateway's `hello`. The same scheme as `arkacademy.shared.ids`
+ * UUIDv7 (RFC 9562), the `connection_id` of the gateway's `hello`. The same scheme as `socratic_ai_tutor.shared.ids`
  * `Uuid7Generator`: 48 bits of Unix time in milliseconds, the version, a 12-bit counter that makes ids strictly increasing
  * within a millisecond (the timestamp moves on by one if it overflows), the variant, and 62 random bits. A new id for
  * every connection, a reconnection's included: `001` derives the resume command's id from it (TUT-D3), so reusing one

@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/domain/connection.py
-+++ b/src/arkacademy/voice/domain/connection.py
+--- a/src/socratic_ai_tutor/voice/domain/connection.py
++++ b/src/socratic_ai_tutor/voice/domain/connection.py
 @@ -125,7 +125,7 @@
      def opened(self, epoch: int) -> Step:
          """`001` committed the resume and returned the epoch. It is pinned: a later `opened` never moves it."""

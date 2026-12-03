@@ -5,7 +5,7 @@ results as JSON (specs/007-evaluation EVL-P2; `test_replay.py` starts several of
 
 `record` puts the harness's stand-in models behind the recordings store and writes what they answer; `replay` has no model at all, so a
 recording that is missing fails the attempt. `--shuffle` gives the lesson's parallel nodes and sets another order (the stand-in for another
-thread scheduler). The harness is the one of `tests/golden/harness_under_test.py`: the reference unless `ARKACADEMY_GOLDEN_HARNESS` names
+thread scheduler). The harness is the one of `tests/golden/harness_under_test.py`: the reference unless `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names
 `001-tutoring`'s adapter (a `HarnessFactory`). The output holds no text of a lesson: hard outcomes, soft metrics and digests only.
 """
 
@@ -17,13 +17,13 @@ import json
 import sys
 from pathlib import Path
 
-from arkacademy.evaluation.adapters.recordings_files import FileRecordings
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.contracts import HarnessOptions
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.adapters.recordings_files import FileRecordings
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.runner import run_attempt
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.harness_under_test import harness_under_test
 from tests.golden.predicates import LIBRARY
 

@@ -1,8 +1,8 @@
---- a/src/arkacademy/safety/adapters/memory.py
-+++ b/src/arkacademy/safety/adapters/memory.py
-@@ -89,8 +89,7 @@
+--- a/src/socratic_ai_tutor/safety/adapters/memory.py
++++ b/src/socratic_ai_tutor/safety/adapters/memory.py
+@@ -88,8 +88,7 @@
  
-     def create(self, opened: IncidentOpened | ClassIncidentOpened) -> bool:
+     def create(self, opened: IncidentOpened) -> bool:
          with self._lock:
 -            if opened.source_event_id in self._by_source:
 -                return False

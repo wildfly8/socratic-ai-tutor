@@ -1,5 +1,5 @@
---- a/src/arkacademy/outcomes/domain/exposure.py
-+++ b/src/arkacademy/outcomes/domain/exposure.py
+--- a/src/socratic_ai_tutor/outcomes/domain/exposure.py
++++ b/src/socratic_ai_tutor/outcomes/domain/exposure.py
 @@ -39,7 +39,7 @@
          require_id(self.session_id, "a session id")
  

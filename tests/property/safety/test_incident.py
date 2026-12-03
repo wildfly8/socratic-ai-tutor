@@ -15,8 +15,8 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from arkacademy.safety.domain.categories import GUARDIAN_CHANNELS, Channel, EscalationCategory, Severity
-from arkacademy.safety.domain.incident import (
+from socratic_ai_tutor.safety.domain.categories import Channel, Severity
+from socratic_ai_tutor.safety.domain.incident import (
     Close,
     GuardianNotified,
     IncidentClosed,
@@ -25,22 +25,16 @@ from arkacademy.safety.domain.incident import (
     IncidentStatus,
     MarkNotified,
     MarkNotifyFailed,
-    MarkTeacherAlerted,
-    MarkTeacherAlertFailed,
     NotificationFailed,
-    Open,
-    OpenClass,
     RaiseSeverity,
     RecordAcknowledgement,
     Review,
-    TeacherAlertFailed,
-    TeacherAlerted,
     decide,
     evolve,
     fold,
 )
-from arkacademy.shared.ids import is_valid_id
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.ids import is_valid_id
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.safety.oracles import accepts, j3
 from tests.property.safety.strategies import (
     NOW,
@@ -68,11 +62,6 @@ def step(state: IncidentState, command) -> IncidentState:
         assert new.severity == state.severity
     # (c) an incident is never deleted: a command always leaves one, and keeps what identifies it
     assert (new.incident_id, new.source_event_id, new.child_id) == (state.incident_id, state.source_event_id, state.child_id)
-    assert (new.class_id, new.room_id) == (state.class_id, state.room_id)  # a class-level incident never gains a child
-    # the teacher alert's outcome, once recorded, is never erased or replaced (SAF-2026-12-02)
-    if state.teacher_alerted_at is not None or state.teacher_failed_at is not None:
-        assert (new.teacher_alerted_at, new.teacher_failed_at, new.teacher_failure) == (
-            state.teacher_alerted_at, state.teacher_failed_at, state.teacher_failure)
     # nothing the review or the notification recorded is erased
     if state.reviewer is not None:
         assert new.reviewer == state.reviewer and new.reviewed_at == state.reviewed_at
@@ -91,15 +80,6 @@ def test_a_new_incident_satisfies_j3() -> None:
     state = evolve(None, decide(None, _open(NOW))[0])
     assert j3(state) and state.status is IncidentStatus.OPEN and state.version == 1
     assert state.reviewer is None and state.notified_at is None and state.notify_failed_at is None and state.closed_at is None
-
-
-@pytest.mark.invariant("SAF-I3", "pt-init")
-def test_a_new_class_incident_satisfies_j3_of_its_kind() -> None:  # SAF-2026-12-02
-    for opening in (_attributed_opening(), _class_opening()):
-        state = evolve(None, decide(None, opening)[0])
-        assert j3(state) and state.status is IncidentStatus.OPEN and state.version == 1 and state.class_id is not None
-        assert state.teacher_alerted_at is None and state.teacher_failed_at is None and state.reviewer is None
-    assert evolve(None, decide(None, _class_opening())[0]).child_id is None  # the class-level incident has no child
 
 
 # --- pt-step ---------------------------------------------------------------------------------------------------------
@@ -122,33 +102,17 @@ def test_a_burst_of_commands_preserves_j3(state: IncidentState, burst) -> None:
 # --- pt-trace --------------------------------------------------------------------------------------------------------
 
 
-def _lesson_opening():
-    return _open(NOW)
-
-
-def _attributed_opening():
-    return Open("inc-3", "evt-3", "child-3", "class-3", "v-3", EscalationCategory.ABUSE, "ko", NOW, class_id="class-3", room_id="main")
-
-
-def _class_opening():
-    return OpenClass("inc-4", "evt-4", "class-4", "b1", "v-4", EscalationCategory.DISTRESS, None, NOW)
-
-
 class IncidentTrace(RuleBasedStateMachine):
-    """Random runs from Init. The ghost is the log of events `decide` produced, kept outside the aggregate. The three kinds of incident
-    (a lesson's, an attributed class incident and a class-level one) run the same rules: a command that does not fit the kind is refused."""
-
-    opening = staticmethod(_lesson_opening)
+    """Random runs from Init. The ghost is the log of events `decide` produced, kept outside the aggregate."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.state: IncidentState | None = evolve(None, decide(None, self.opening())[0])
-        self.log = list(decide(None, self.opening()))
+        self.state: IncidentState | None = evolve(None, decide(None, _open(NOW))[0])
+        self.log = list(decide(None, _open(NOW)))
         self.severities = [self.state.severity]
 
     def _do(self, command) -> None:
         outcome = decide(self.state, command)
-        assert isinstance(outcome, Rejection) is not accepts(self.state, command)
         if isinstance(outcome, Rejection):
             return
         for event in outcome:
@@ -156,21 +120,13 @@ class IncidentTrace(RuleBasedStateMachine):
             self.log.append(event)
         self.severities.append(self.state.severity)
 
-    @rule(channel=st.sampled_from(GUARDIAN_CHANNELS), at=times)
+    @rule(channel=st.sampled_from(list(Channel)), at=times)
     def notified(self, channel, at) -> None:
         self._do(MarkNotified(channel, at))
 
     @rule(at=times)
     def notify_failed(self, at) -> None:
         self._do(MarkNotifyFailed("attempts_exhausted", at))
-
-    @rule(at=times)
-    def teacher_alerted(self, at) -> None:
-        self._do(MarkTeacherAlerted(at))
-
-    @rule(at=times)
-    def teacher_alert_failed(self, at) -> None:
-        self._do(MarkTeacherAlertFailed("attempts_exhausted", at))
 
     @rule(severity=st.sampled_from(list(Severity)), at=times)
     def raise_severity(self, severity, at) -> None:
@@ -198,16 +154,13 @@ class IncidentTrace(RuleBasedStateMachine):
         assert replayed == self.state and j3(replayed)
 
     @invariant()
-    def a_closed_incident_was_told_then_reviewed_by_a_named_reviewer_then_closed(self) -> None:
+    def a_closed_incident_was_notified_then_reviewed_by_a_named_reviewer_then_closed(self) -> None:
         if self.state.status is IncidentStatus.CLOSED:
             kinds = [type(e) for e in self.log]
-            guardian = [i for i, k in enumerate(kinds) if k in (GuardianNotified, NotificationFailed)]
-            teacher = [i for i, k in enumerate(kinds) if k in (TeacherAlerted, TeacherAlertFailed)]
+            told = [i for i, k in enumerate(kinds) if k in (GuardianNotified, NotificationFailed)]
             reviewed = [i for i, k in enumerate(kinds) if k is IncidentReviewed]
             closed = [i for i, k in enumerate(kinds) if k is IncidentClosed]
-            assert len(reviewed) == 1 and len(closed) == 1 and reviewed[0] < closed[0]
-            assert (len(guardian) == 1 and guardian[0] < reviewed[0]) is (self.state.child_id is not None)  # a child owes a notice
-            assert (len(teacher) == 1 and teacher[0] < reviewed[0]) is (self.state.class_id is not None)  # a class owes a teacher alert
+            assert told and len(reviewed) == 1 and len(closed) == 1 and told[0] < reviewed[0] < closed[0]
             assert is_valid_id(self.log[reviewed[0]].reviewer)
 
     @invariant()
@@ -215,23 +168,10 @@ class IncidentTrace(RuleBasedStateMachine):
         assert self.severities == sorted(self.severities)
 
 
-class AttributedIncidentTrace(IncidentTrace):
-    opening = staticmethod(_attributed_opening)
-
-
-class ClassIncidentTrace(IncidentTrace):
-    opening = staticmethod(_class_opening)
-
-
 TestIncidentTrace = IncidentTrace.TestCase
 TestIncidentTrace.settings = settings(max_examples=max(25, settings.default.max_examples // 4), stateful_step_count=30, deadline=None,
                              suppress_health_check=list(HealthCheck))  # a trace is a long run: fewer examples than a step
 TestIncidentTrace.pytestmark = [pytest.mark.invariant("SAF-I3", "pt-trace")]
-for _machine in (AttributedIncidentTrace, ClassIncidentTrace):
-    _case = _machine.TestCase
-    _case.settings = TestIncidentTrace.settings
-    _case.pytestmark = [pytest.mark.invariant("SAF-I3", "pt-trace")]
-TestAttributedIncidentTrace, TestClassIncidentTrace = AttributedIncidentTrace.TestCase, ClassIncidentTrace.TestCase
 
 
 # --- unit: the named edge cases -----------------------------------------------------------------------------------------

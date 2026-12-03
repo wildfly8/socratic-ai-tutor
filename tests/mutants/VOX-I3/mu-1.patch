@@ -1,5 +1,5 @@
---- a/src/arkacademy/voice/adapters/audio_store.py
-+++ b/src/arkacademy/voice/adapters/audio_store.py
+--- a/src/socratic_ai_tutor/voice/adapters/audio_store.py
++++ b/src/socratic_ai_tutor/voice/adapters/audio_store.py
 @@ -15,9 +15,12 @@
      def __init__(self, gate: AudioGate, objects: ObjectStore) -> None:
          self._gate = gate

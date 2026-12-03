@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Child } from '../api/types';
 import { format } from '../i18n/messages';
-import { GROUP_SESSION } from '../logic/consent';
 import { interestLabel } from '../logic/interests';
 import { BLOCK_TEXT, startBlock } from '../logic/lesson';
 import { usePortal } from './context';
@@ -70,33 +69,6 @@ function LessonPanel({ child, reload }: { child: Child; reload: () => void }) {
         </>
       )}
       <Result outcome={outcome} />
-    </section>
-  );
-}
-
-/** The child's place in live group classes (FAM-2026-12-02): consent to it is a choice of its own, and its minutes are counted apart. */
-function GroupPanel({ child }: { child: Child }) {
-  const { t } = usePortal();
-  const consented = child.consent.status === 'granted' && child.consent.scopes.includes(GROUP_SESSION);
-  return (
-    <section className="panel" aria-labelledby="group-heading" data-testid="group-panel">
-      <h2 id="group-heading">{t.sectionGroup}</h2>
-      {consented ? (
-        <>
-          <p data-testid="group-state">{child.group.in_class ? t.groupInClass : t.groupNotInClass}</p>
-          <p data-testid="group-usage">{format(t.groupUsageToday, { used: child.group.limit.used_minutes, limit: child.group.limit.today_minutes })}</p>
-          <Link to={{ name: 'section', id: child.child_id, section: 'limit' }} className="btn">
-            {t.manageGroup}
-          </Link>
-        </>
-      ) : (
-        <>
-          <p data-testid="group-not-consented">{t.groupNotConsented}</p>
-          <Link to={{ name: 'section', id: child.child_id, section: 'consent' }} className="btn">
-            {t.manageConsent}
-          </Link>
-        </>
-      )}
     </section>
   );
 }
@@ -172,7 +144,6 @@ export function ChildPage({ id }: { id: string }) {
                       {t.changeLimit}
                     </Link>
                   </section>
-                  <GroupPanel child={child} />
                   {child.safety.pending.length > 0 ? (
                     <section className="panel attention" aria-labelledby="safety-heading">
                       <h2 id="safety-heading">{t.sectionSafety}</h2>

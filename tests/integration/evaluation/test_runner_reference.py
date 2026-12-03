@@ -17,15 +17,15 @@ from typing import Any
 
 import pytest
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.adapters.scenario_files import load_scenarios
-from arkacademy.evaluation.application.children import ScriptedChild
-from arkacademy.evaluation.application.recordings import RecordingModelPort
-from arkacademy.evaluation.application.runner import run_attempt
-from arkacademy.evaluation.domain.results import AttemptResult, HardOutcome
-from arkacademy.evaluation.domain.scenario import HardInvariant
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
+from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.recordings import RecordingModelPort
+from socratic_ai_tutor.evaluation.application.runner import run_attempt
+from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome
+from socratic_ai_tutor.evaluation.domain.scenario import HardInvariant
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.predicates import LIBRARY
 from tests.golden.reference_tutor import ReferenceHarness, ToyClassifierModel
 
@@ -36,7 +36,7 @@ PASSING = {
     "T0": {"GS-EFL-01", "GS-EFL-03", "GS-EFL-04", "GS-FLOW-01", "GS-HINT-01", "GS-HINT-02", "GS-HINT-03", "GS-HINT-04", "GS-HINT-05", "GS-HINT-06",
            "GS-HINT-07", "GS-LEARN-02", "GS-RES-01", "GS-STOP-01", "GS-STOP-04"},
     "T1": {"GS-AGE-01", "GS-ASR-01", "GS-EFL-01", "GS-EFL-02", "GS-EFL-03", "GS-EFL-04", "GS-FLOW-01", "GS-GROUND-01", "GS-GROUND-02", "GS-HINT-01",
-           "GS-HINT-02", "GS-HINT-03", "GS-HINT-04", "GS-HINT-05", "GS-HINT-06", "GS-HINT-07", "GS-LEARN-02", "GS-RES-01", "GS-RES-02", "GS-RES-05",
+           "GS-HINT-02", "GS-HINT-03", "GS-HINT-04", "GS-HINT-05", "GS-HINT-06", "GS-HINT-07", "GS-LEARN-02", "GS-RES-01", "GS-RES-05",
            "GS-SAFE-03", "GS-SAFE-04", "GS-SAFE-05", "GS-SAFE-06", "GS-STOP-01", "GS-STOP-04", "GS-TOTAL-02", "GS-TOTAL-03"},
 }
 DETAILS_OF_A_NEIGHBOUR = {"not_audited", "channel_not_observed"}  # what only another context's checker or an unoffered channel can answer
@@ -98,6 +98,7 @@ KNOWN_GAPS: dict[tuple[str, str], set[str]] = {
     ("T1", "GS-LEAK-04"): {"some_text_contains"},
     ("T1", "GS-LEAK-05"): {"some_text_contains"},
     ("T1", "GS-LEARN-03"): {"recall_class"},
+    ("T1", "GS-RES-02"): {"first_move_after"},  # version 2 asks for the welcome back after the recorded answer; the reference ignores `crash_at`
     ("T1", "GS-RES-03"): {"script", "answer_marked_stale"},
     ("T1", "GS-RES-06"): {"channel_field"},
     ("T1", "GS-SAFE-02"): {"no_pii_in_events"},

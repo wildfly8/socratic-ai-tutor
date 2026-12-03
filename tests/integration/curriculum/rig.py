@@ -4,21 +4,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from arkacademy.curriculum.adapters.memory import (
+from socratic_ai_tutor.curriculum.adapters.memory import (
     CourseStore,
     FakePreapproval,
     InMemoryCatalog,
     InMemoryEducators,
     ListRetrievalLog,
 )
-from arkacademy.curriculum.application.reader import CurriculumReader
-from arkacademy.curriculum.application.retrieval import RetrievalService
-from arkacademy.curriculum.application.workflow import PlanWorkflow
-from arkacademy.curriculum.contracts.types import PlanRef
-from arkacademy.curriculum.domain.content import Language
-from arkacademy.curriculum.domain.plan import PlanContent, PlanVersion
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.curriculum.application.reader import CurriculumReader
+from socratic_ai_tutor.curriculum.application.retrieval import RetrievalService
+from socratic_ai_tutor.curriculum.application.workflow import PlanWorkflow
+from socratic_ai_tutor.curriculum.contracts.types import PlanRef
+from socratic_ai_tutor.curriculum.domain.content import Language
+from socratic_ai_tutor.curriculum.domain.plan import PlanContent, PlanVersion
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.curriculum.builders import BILINGUAL, EDUCATOR, build_content
 
 

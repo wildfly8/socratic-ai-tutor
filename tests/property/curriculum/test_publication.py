@@ -15,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from arkacademy.curriculum.domain.plan import (
+from socratic_ai_tutor.curriculum.domain.plan import (
     Approval,
     Approve,
     CreateDraft,
@@ -31,7 +31,7 @@ from arkacademy.curriculum.domain.plan import (
     decide,
     evolve,
 )
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.shared.result import Rejection
 from tests.property.curriculum.builders import BILINGUAL, EDUCATOR, NOW, build_content
 from tests.property.curriculum.oracles import expected_publish_code, i2_p, i2_s2, j2
 from tests.property.curriculum.strategies import DEFECTS_OF, j2_states, plan_commands, scenarios

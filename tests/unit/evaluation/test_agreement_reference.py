@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from arkacademy.evaluation.domain.agreement import krippendorff_alpha_ordinal, quadratic_weighted_kappa, share_flagged
+from socratic_ai_tutor.evaluation.domain.agreement import krippendorff_alpha_ordinal, quadratic_weighted_kappa, share_flagged
 
 LEVEL_SETS = [(1, 2, 3, 4), (1, 2), (0, 1, 2), (1, 2, 3, 4, 5)]
 

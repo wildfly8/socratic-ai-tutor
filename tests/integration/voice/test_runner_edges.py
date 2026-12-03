@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.voice.application.ports import SpeechUnavailable
-from arkacademy.voice.domain.audio import MAX_UTTERANCE_SECONDS, SAMPLE_RATE
-from arkacademy.voice.domain.connection import Mode, Transcript
+from socratic_ai_tutor.voice.application.ports import SpeechUnavailable
+from socratic_ai_tutor.voice.domain.audio import MAX_UTTERANCE_SECONDS, SAMPLE_RATE
+from socratic_ai_tutor.voice.domain.connection import Mode, Transcript
 from tests.fakes_voice import FakeGate, frame
 from tests.integration.voice.harness import Microphone, eventually, make_rig
 from tests.property.voice.strategies import message

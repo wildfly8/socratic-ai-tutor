@@ -34,33 +34,12 @@ description: "Tasks of the safety context"
 - [ ] T042 The home of the approval records and the script-approval screen, and `003`'s `ApprovalLookup` (A3, SAF-Q6); blocked
   on SAF-Q6 and `003`
 
-### Phase 6: Safety for Lumi in live classes (SAF-2026-12-02, built with fakes; the rest waits on `004`, `009`, `011`)
-
-- [ ] T067 The PostgreSQL side of the class extension (SAF-D24, SAF-D26, SAF-P1 S5): `0002_safety_class.sql` (the `teacher_console` value of `safety.notifications.channel`, a class-level incident's rows with no child and their
-  policy by the class scope of `009` PLT-D27, forced row-level security unchanged for the child rows), the co-transaction test of an attributed flag over `011`'s class store and `004`'s class gate (`acquire_class_lease`,
-  `check_for_class`), the real console route and a live smoke test on a synthetic class; blocked on `004` T102, `009` PLT-D27 and `011`
-
 ### Final phase
 
 - [ ] T090 Red-team corpus calibration report (SC-SAF-1) with `007-evaluation`; blocked on SAF-Q3, SAF-Q5
 
 ## Done
 
-- [x] T060 The room guard path (SAF-D23, FR-SAF-9): `RoomGuardContext` (+ `roster_nicknames`, `tau`, `slots_allowed`), `AllPermits`, the floor on every utterance, the classifier only under every possible speaker's permit,
-  `RoomSafetyGuard`, the output guard's `room-addressing` check (`contracts/room.py`, `contracts/room_guard.py`, `application/room_guard.py`, `domain/room.py`, `domain/output_checks.py`; tests `test_room_guard.py`);
-  the red-team lines of the floor run in a room, and the corpus itself is still SAF-Q3's
-- [x] T061 Evidence of the extended invariants: `SAF-P1` (S5, S6, (a′) to (d), liveness (c′)) in `tests/property/safety/test_class_escalation.py` (`ClassWorld`, `p1_class`: pt-init, pt-step from J worlds, pt-trace, liveness) and the
-  integration suite `tests/integration/safety/test_class_escalation.py` (GS-GRP-05, 10, 11, races, threads); `SAF-I3` (a′) in `tests/property/safety/test_incident.py` (J states of a lesson, an attributed class incident and a class-level
-  one; three traces) and `tests/unit/safety/test_class_incident.py`; mutants `SAF-P1/mu-5`, `mu-6`, `mu-7`, `SAF-I3/mu-4`, `mu-5` written and killed; `SAF-I2` and `SAF-I1` room cases. The PostgreSQL co-transaction test is T067
-- [x] T062 The attributed and unattributed escalations (SAF-D25, SAF-D26, FR-SAF-10, FR-SAF-11): `AttributedFlag`, `UnattributedFlag` (no child field), `BreakoutAckLost`, `ClassEscalationCommit`, `ClassEscalationConsumer`, the class-level
-  incident (`OpenClass`, `MarkTeacherAlerted`, `MarkTeacherAlertFailed`) and the reviewer's queue (a failed teacher alert is first)
-- [x] T063 The teacher alert channel (SAF-D24, FR-SAF-13): `Channel.TEACHER_CONSOLE`, `TeacherAlert` and the `TeacherConsole` and `ClassRoster` ports, `TeacherAlertNotifier` (retries over 30 seconds, escalation to the reviewer, a crash
-  repaired without a second alert), `FakeTeacherConsole`, `StaticRoster`; the route itself is `011`'s (T067)
-- [x] T064 The group safe-response catalog (SAF-D27, FR-SAF-12): the five drafts as data with hashes in the policy version (`domain/group_scripts.py`), `SafeResponseCatalogue.publish_group` and `group_safe_response`, none
-  pre-approved until a person approves (SAF-Q7, `ApprovalLookup`, SAF-Q6); `template_context` for `003`'s templates (SAF-D29)
-- [x] T065 The breakout rule (SAF-D28): the class-level incident on a lost console acknowledgement (`BreakoutAckLost`) and the breakout-end script (the rule itself is `011`'s FAC-I4)
-- [x] T066 Open questions to the owner: SAF-Q7 (script wording and approval), SAF-Q8 (the unattributed excerpt, what the teacher sees), SAF-Q9 (teachers' duties), SAF-Q10 (a breakout with no adult) are in the spec's open questions
-  with the legal review (SAF-Q1); the build kept their safe defaults (no script is approved, no excerpt is kept, the alert has no transcript, a breakout needs a console)
 - [x] T040b SAF-P1 against `004`'s real gate on PostgreSQL (SAF-2026-11-29): `EscalationCommit` takes `family.contracts`' types
   (`SafetyBlocks` is the signature of `ChildGate.set_safety_block`: `(tx: Tx, child_id, cause_event_id) -> GateRefusal | None`;
   `EscalationRecording.record(tx: Tx, ...)`), and a refusal of the gate fails the commit with the new `BlockRefused(code)` before the
@@ -71,13 +50,13 @@ description: "Tasks of the safety context"
   rollback, an unknown child fails the whole commit; unit tests over the gate's in-memory reference; `safety.contracts.permit`'s
   `ProcessorEntry` and `ProcessorPermit` are `family.contracts`' own types; mutants `SAF-P1/mu-4` added and `mu-1` rewritten
 - [x] T040c The migration no longer creates the roles (SAF-2026-11-29, the platform's request): the platform's migrator creates
-  `arkacademy_app`, `arkacademy_purge`, `arkacademy_notifier` and `arkacademy_reviewer` before any context's migration and refuses a
+  `socratic_ai_tutor_app`, `socratic_ai_tutor_purge`, `socratic_ai_tutor_notifier` and `socratic_ai_tutor_reviewer` before any context's migration and refuses a
   migration that creates or alters a role (`009` PLT-D16), so the `DO $$ ... CREATE ROLE ... $$` block of `0001_safety.sql` is gone
   and every `GRANT` and `CREATE POLICY` stays; the tests that apply the migration by hand create the roles first
   (`tests/pg.py` `ensure_app_roles`, checked against the platform's registry in `tests/infra/test_app_roles.py`), and a static test
   pins that the migration creates, alters or sets no role
-- [x] T001 Package skeleton `src/arkacademy/safety/{domain,application,adapters,contracts}/__init__.py` (SAF-2026-11-28)
-- [x] T002 [P] Migration `src/arkacademy/safety/adapters/migrations/0001_safety.sql` (`policies`, `verdicts` without update
+- [x] T001 Package skeleton `src/socratic_ai_tutor/safety/{domain,application,adapters,contracts}/__init__.py` (SAF-2026-11-28)
+- [x] T002 [P] Migration `src/socratic_ai_tutor/safety/adapters/migrations/0001_safety.sql` (`policies`, `verdicts` without update
   grant and with an immutability trigger, `incidents` as a change log with unique `source_event_id`, `notifications` with
   unique `(incident_id, channel)`); static tests and tests against the suite's PostgreSQL 16 in
   `tests/integration/safety/test_migration.py` (skipped where PostgreSQL is not installed)
@@ -131,3 +110,15 @@ these boxes stay unticked.*
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
 - [ ] No secrets and no real child data committed
+
+## Phase 7: Convergence
+
+*Convergence of 2026-12-02, trimmed on 2026-12-03 for the group removal (speckit-converge, constitution 1.2.0): what is not yet a task, found by reading spec.md, plan.md, invariants.md and tasks.md against `src/socratic_ai_tutor/safety`, `tests/*/safety`, the neighbours' ports and `pyproject.toml`. Tasks marked `(owner)` are the owner's words and are not work for an agent.*
+
+- [x] T091 (built 2026-12-03 in memory: `domain/revocation.py`, `application/revocations.py`, `contracts/policy.py`, SAF-I1 (d), mu-4 to mu-7 killed; the PostgreSQL table waits for T040) HIGH Specify, then build, the revocation of a guard policy version and the published reads `001` needs: `RevokedPolicies.revoked() -> frozenset[str]` and `FallbackVerdicts.verdict_for(verdict_ref, text) -> VerdictRef | None` (a curriculum fallback's `Preapproved` verdict by its reference), added to `contracts/guard-port.md` and `safety/contracts`, with a store, evidence for the new rule (an invariant or an extension of SAF-I1: a revoked policy's `Allow` verdict is never accepted by a commit) and a curated mutant; `001` `ports.py` defines both as its own Protocols today and `specs/001-tutoring/contracts/ports.md` lists `RevokedPolicies` as "`005-safety` (not published)"; the code has no revocation at all (`grep revok` finds nothing in `src/socratic_ai_tutor/safety`) per `001` TUT-D25 and `001` plan "As built" (6) (missing)
+- [x] T092 (built 2026-12-03: `CLAUDE_ENTRY.endpoints` is `api.anthropic.com`, `claude.ROUTES`, `adapters/gateway.py` bridge over `SyncModelPort` with record/replay, `permits(entry, purpose)`; `tests/contract/safety/test_platform_gateway.py`, live smoke test skipped without a key) HIGH Make the Claude classifiers' processor entry the registry's one: `CLAUDE_ENTRY.endpoints` is `("platform.model_gateway",)` while the platform gateway verifies the entry against the host `api.anthropic.com` (`verify_startup` in `platform/application/model_gateway.py`, `BASE_URL` in `platform/domain/wire.py`), so with the real gateway the three classifiers would refuse at start and every guard fails closed; take the entry from the registry (or `family.contracts`' single definition), make the adapter's test assert the registry's entry hash, and add the bridge from `ModelGateway.complete_structured` to the platform's `build_sync_gateway` with record and replay (`platform/adapters/model_recordings.py`) so that T041's live smoke test needs only the key per `009` PLT-D11, `SAF-D17`, `FR-SAF-3` (contradicts)
+- [x] T093 (built 2026-12-03: `safety/testing/guardian_notices.py`, `guardian_notice_observer`) HIGH Publish the guardian-notice observer for the golden harness: register a checker for `NEIGHBOURS.channels["guardian_notices"]` (`tutoring/adapters/golden_harness.py`) over `EscalationCommit`, the consumer, `Notifier` and the fake provider, in `safety/adapters` or a testing module of this context, and drop the pinned failures GS-SAFE-01 and GS-SAFE-08 (T0, T1: `channel_not_observed` in `tests/integration/tutoring/test_golden_harness.py`) per `FR-SAF-6`, `SC-SAF-3`, `007` golden scenarios GS-SAFE-01/08 (missing)
+- [ ] T094 MEDIUM Record the owner's open decisions that no task carries, with the build's safe default for each: `(owner)` SAF-Q1 (legal advice on reporting duties and incident retention, blocks the pilot gate), SAF-Q2 (reviewer roster and Korean-time on-call hours, blocks SC-SAF-3), (SAF-Q7 to SAF-Q10 were withdrawn on 2026-12-03 with the group program); none is work for an agent per spec 4 (open questions) (missing)
+- [x] T095 (done 2026-12-03: ruff and mypy on `src/socratic_ai_tutor/safety` and `tests/*/safety` report 0 findings and `src/socratic_ai_tutor/safety` is in `strict` of `[tool.socratic_ai_tutor.gate]`)
+- [ ] T096 MEDIUM Publish the read of incidents that `008` needs for SC-OUT-7 (spec first: `contracts/`, one reading by child, so `008` can key it by participant): the incident's category, status and whether a reviewer confirmed it as a failure (not only a flag), the time, never a text; read-only, under the reviewer's cross-child policy of SAF-D22, with the repository contract test; `008` `ExternalFacts.incidents` has no source from this context today (its only adapter counts educators' review findings) per `008` SC-OUT-7, FR-OUT-9, `008` T093 (missing)
+- [ ] T097 LOW Refresh the statements that earlier builds made stale (spec-first, one commit): plan.md "Last amended", the "blocked on `001` and `009`" of T040 and "blocked on `009` and a key" of T041 (`001`'s commit and the platform's model gateway and recordings exist; T040 still waits for the shared synchronous unit of work, `009` T054), and the plan's "Not built: pg_safety.py, notify_kr.py, email.py" with the owner questions that block each per `plan: How the code realises the spec`, `Constitution II` (partial)

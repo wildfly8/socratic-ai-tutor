@@ -1,5 +1,5 @@
---- a/src/arkacademy/vision/application/route.py
-+++ b/src/arkacademy/vision/application/route.py
+--- a/src/socratic_ai_tutor/vision/application/route.py
++++ b/src/socratic_ai_tutor/vision/application/route.py
 @@ -118,7 +118,7 @@
              self.gate_failures += 1  # no permit, no frame leaves: the gate cannot be shown to hold, as for a batch that cannot read it
              await self._apply(self.session.gate_changed())

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.evaluation.application.ports import ModelRequest
-from arkacademy.evaluation.application.recordings import request_hash
-from arkacademy.evaluation.domain.canonical import canonical_json, is_json
+from socratic_ai_tutor.evaluation.application.ports import ModelRequest
+from socratic_ai_tutor.evaluation.application.recordings import request_hash
+from socratic_ai_tutor.evaluation.domain.canonical import canonical_json, is_json
 
 
 def test_the_key_of_a_recording_is_pinned_so_that_recorded_replies_stay_reachable() -> None:

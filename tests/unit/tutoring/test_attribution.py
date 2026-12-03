@@ -6,9 +6,9 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.shared.childdata import RedactedText
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import (
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import (
     Classification,
     Grade,
     MoveType,
@@ -18,7 +18,7 @@ from arkacademy.tutoring.domain import (
     RecordResponse,
     ResponseRecorded,
 )
-from arkacademy.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, responded
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, responded
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, Lesson
 

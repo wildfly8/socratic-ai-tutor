@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from arkacademy.family.adapters.http_portal_texts import (
+from socratic_ai_tutor.family.adapters.http_portal_texts import (
     AI_NOTICE,
     LANGUAGES,
     TEXT_CATALOG,

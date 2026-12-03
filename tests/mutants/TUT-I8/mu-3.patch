@@ -1,5 +1,5 @@
---- a/src/arkacademy/tutoring/domain/resume.py
-+++ b/src/arkacademy/tutoring/domain/resume.py
+--- a/src/socratic_ai_tutor/tutoring/domain/resume.py
++++ b/src/socratic_ai_tutor/tutoring/domain/resume.py
 @@ -50,7 +50,7 @@
      """`q.o` while a question is open, else the objective of the first step from the cursor on that has one."""
      if s.q is not None:

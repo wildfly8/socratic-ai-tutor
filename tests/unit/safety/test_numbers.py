@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.safety.domain.numbers import is_number, is_unit
+from socratic_ai_tutor.safety.domain.numbers import is_number, is_unit
 
 
 @pytest.mark.parametrize("value", [0, 1, -3, 2.5, 0.0, -0.0, 10**400, -(10**400), float("1e308")])

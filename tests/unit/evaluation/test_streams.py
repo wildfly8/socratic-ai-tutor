@@ -6,10 +6,10 @@ import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from arkacademy.evaluation.application.ports import StreamId, VersionConflict
-from arkacademy.evaluation.application.streams import ATTEMPTS, create_stream, run_command
-from arkacademy.evaluation.domain.events import Event
-from arkacademy.shared.result import Rejection
+from socratic_ai_tutor.evaluation.application.ports import StreamId, VersionConflict
+from socratic_ai_tutor.evaluation.application.streams import ATTEMPTS, create_stream, run_command
+from socratic_ai_tutor.evaluation.domain.events import Event
+from socratic_ai_tutor.shared.result import Rejection
 
 AT = datetime(2027, 2, 1, 9, 30, tzinfo=UTC)
 STREAM = StreamId("artifact", "suite:mvp:1")

@@ -6,11 +6,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from arkacademy.family.contracts import EndpointMismatch, ProcessorEntry, RegistryRow, entry_hash, verify_startup
-from arkacademy.platform.adapters.exporters import InMemoryExporter
-from arkacademy.platform.adapters.pg_registry import registry_insert_sql, sql_literal
-from arkacademy.platform.application.model_gateway import Routes, RouteSpec
-from arkacademy.platform.application.processors import (
+from socratic_ai_tutor.family.contracts import EndpointMismatch, ProcessorEntry, RegistryRow, entry_hash, verify_startup
+from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
+from socratic_ai_tutor.platform.adapters.pg_registry import registry_insert_sql, sql_literal
+from socratic_ai_tutor.platform.application.model_gateway import Routes, RouteSpec
+from socratic_ai_tutor.platform.application.processors import (
     Problem,
     ProcessorDeclaration,
     Registry,
@@ -19,11 +19,11 @@ from arkacademy.platform.application.processors import (
     check_declarations,
     ensure_startup,
 )
-from arkacademy.platform.application.telemetry import Telemetry
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.shared.clock import ManualClock
 
 CLAUDE = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"))
-SPEECH = ProcessorEntry("azure-speech", "Microsoft", "koreacentral", ("koreacentral.stt.speech.microsoft.com", "koreacentral.tts.speech.microsoft.com"),
+SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "koreacentral", ("stt.speech-platform.example", "tts.speech-platform.example"),
                         "recognition and synthesis", ("child speech audio",))
 RETIRED = ProcessorEntry("old-speech", "Somebody", "us", ("old.example",), "recognition", ("child speech audio",))
 ROWS = (RegistryRow(CLAUDE, frozenset({"core"})), RegistryRow(SPEECH, frozenset({"core", "audio"})), RegistryRow(RETIRED, frozenset({"core"}), active=False))

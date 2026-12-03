@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import pytest
 
-from arkacademy.shared.result import Rejection
-from arkacademy.tutoring.domain import Classification, MoveType, allowed, forbidden
-from arkacademy.tutoring.domain.plan import static_forbidden
+from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.tutoring.domain import Classification, MoveType, allowed, forbidden
+from socratic_ai_tutor.tutoring.domain.plan import static_forbidden
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import BRAVE, CALM, HELD, KIND, Lesson, brave_plan, two_words_plan
 

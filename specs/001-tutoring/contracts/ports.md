@@ -68,7 +68,7 @@ through `SpeechOut`.
 
 ## What the application defines because a neighbour does not publish it yet (TUT-2026-11-30)
 
-`src/arkacademy/tutoring/application/ports.py` and `learner_context.py` define, each a small `Protocol` with a fake in `tutoring/testing`, what the turn graph needs and the
+`src/socratic_ai_tutor/tutoring/application/ports.py` and `learner_context.py` define, each a small `Protocol` with a fake in `tutoring/testing`, what the turn graph needs and the
 neighbours' `contracts` do not give; the integration step wires a real one, or the neighbour publishes it and the port goes:
 
 | Port | What it is | Owner who should publish it |

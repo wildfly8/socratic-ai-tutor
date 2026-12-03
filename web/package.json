@@ -1,8 +1,8 @@
 {
-  "name": "arkacademy-talk-screen",
+  "name": "socratic-ai-tutor-web",
   "version": "0.0.1",
   "private": true,
-  "description": "The tablet talk screen of the ArkAcademy AI Tutor (specs/006-voice, T035)",
+  "description": "The web client of the Socratic AI Tutor: the talk screen and the family portal (specs/006-voice T035, 004)",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -19,6 +19,7 @@
     "@types/react-dom": "19.3.0",
     "fast-check": "4.11.0",
     "jsdom": "31.0.1",
+    "playwright": "1.65.1",
     "typescript": "6.0.3",
     "vite": "8.4.0",
     "vitest": "5.1.2"

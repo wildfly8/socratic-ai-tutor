@@ -11,10 +11,10 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from arkacademy.voice.application.ports import GateToken, ProcessorPermit, SpeechUnavailable
-from arkacademy.voice.domain.connection import Transcript
-from arkacademy.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
-from arkacademy.voice.domain.speech import VerifiedSpeech
+from socratic_ai_tutor.voice.application.ports import GateToken, ProcessorPermit, SpeechUnavailable
+from socratic_ai_tutor.voice.domain.connection import Transcript
+from socratic_ai_tutor.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
+from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
 
 FRAME_SAMPLES = 160  # 10 ms of 16 kHz audio
 

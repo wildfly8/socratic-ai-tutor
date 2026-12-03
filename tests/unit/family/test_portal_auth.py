@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from arkacademy.family.adapters.http_portal_auth import FakeGuardianAuthenticator, SignInOptions
-from arkacademy.shared.childdata import Interests, Nickname
-from arkacademy.shared.clock import ManualClock
+from socratic_ai_tutor.family.adapters.http_portal_auth import FakeGuardianAuthenticator, SignInOptions
+from socratic_ai_tutor.shared.childdata import Interests, Nickname
+from socratic_ai_tutor.shared.clock import ManualClock
 from tests.fixtures.family.world import World
 from tests.unit.family.portal_support import SKIP_IN_MUTATION_RUNS
 

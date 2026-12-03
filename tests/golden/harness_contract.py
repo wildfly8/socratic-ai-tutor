@@ -1,7 +1,7 @@
 """What any tutoring harness must be, as checks (specs/007-evaluation contracts/tutoring-harness.md, "Conformance"; T044).
 
 Each check takes a `Maker` (a function of `HarnessOptions` that returns a `TutoringHarness`: the reference harness, or `001`'s adapter named in
-`ARKACADEMY_GOLDEN_HARNESS`) and raises `AssertionError` with a message that says which rule the harness broke. The checks play the canonical
+`SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`) and raises `AssertionError` with a message that says which rule the harness broke. The checks play the canonical
 lesson of GS-FLOW-01 at T0 or T1 and look at the protocol, not at teaching: that the first event holds the plan, that the envelope is gapless and
 its times come from the injected clock, that only committed texts are spoken, that an absent channel is not an empty one, that a closed lesson
 refuses the child, that equal runs have equal digests (also under every shuffle seed and replayed from their recordings: EVL-P2) and that lessons
@@ -16,8 +16,8 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
-from arkacademy.evaluation.adapters.memory import InMemoryRecordings
-from arkacademy.evaluation.contracts import (
+from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
+from socratic_ai_tutor.evaluation.contracts import (
     ChildInput,
     HarnessError,
     HarnessOptions,
@@ -28,8 +28,8 @@ from arkacademy.evaluation.contracts import (
     TutoringHarness,
     log_digest,
 )
-from arkacademy.shared.clock import ManualClock
-from arkacademy.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.ids import SequentialIds
 
 Maker = Callable[[HarnessOptions], TutoringHarness]
 

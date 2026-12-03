@@ -40,7 +40,7 @@ describe('applyLanguage', () => {
   it('sets the page\u2019s language and title from the catalog', () => {
     const doc = { documentElement: { lang: 'ko' }, title: '' };
     applyLanguage(doc, 'en', en);
-    expect(doc).toEqual({ documentElement: { lang: 'en' }, title: 'ArkAcademy' });
+    expect(doc).toEqual({ documentElement: { lang: 'en' }, title: 'Socratic AI Tutor' });
     applyLanguage(doc, 'ko', ko);
     expect(doc.documentElement.lang).toBe('ko');
   });
