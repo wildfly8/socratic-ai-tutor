@@ -11,8 +11,8 @@ Every aggregate is event-sourced: `decide(state, command)` gives events, none fo
   eligibility, and, specified 2026-12-03, the assessed item sets A, B and C: the pinned inquiries (`InquiryRef`s), the assessed claims of A and B (`ClaimRef`s) with their concealed terms as `003` published them, and `questions_per_claim`), `lockedHash`, `amendments` (append-only, each `{date, reason, affectsPrimary: false}`). `Edit` (guard `Draft`), `Lock` (guards: the
   owner's word, OUT-D24, and content that `lock_problems` accepts, OUT-D28; `lockedHash := hash(content)`), `Amend` (guard `Locked`; appends),
   `Close` (guard `Locked`).
-- **`Enrollment`** (all of them in the register `EnrollmentRegister`): `seq`, `childId` (the learner's id after the rename), `participantKey` (the pseudonym that snapshots carry,
-  OUT-D17), `assignment (T, U)` (the arm), `consentEpoch`, `assentAt`, `status ∈ {Active, Withdrawn, Completed}`, `windowOpenedAt`. `Enroll(childId)`
+- **`Enrollment`** (all of them in the register `EnrollmentRegister`): `seq`, `learnerId` (`childId` before the rename of 2026-12-06), `participantKey` (the pseudonym that snapshots carry,
+  OUT-D17), `assignment (T, U)` (the arm), `consentEpoch`, `assentAt`, `status ∈ {Active, Withdrawn, Completed}`, `windowOpenedAt`. `Enroll(learnerId)`
   (guards: the owner's word, the protocol is `Locked` and is the register's, the learner has the `research` scope with their own consent, eligibility (the declared age band `adult`; a minor only if the owner decides, OUT-Q10, with a guardian's consent and the minor's assent) and
   the enrollment days; takes `seq := nextSeq`, `nextSeq + 1`, `assignment := list[seq]`), `Withdraw`, `OpenDelayWindow` (the delay-window job's
   command: refused while a session that could state a taught item is open, OUT-P1 S3), `Complete` (the delayed test is done: only after the window opened).

@@ -4,7 +4,7 @@
  class PurgeService:
      def __init__(self, db: Database, gates: GateService, households: HouseholdRows, jobs: PurgeJobs,
                   targets: Sequence[PurgeTarget], clock: Clock, within: timedelta = PURGE_WITHIN,
--                 expected: Collection[str] = CHILD_DATA_SCHEMAS, limits: LimitPolicy = DEFAULT_LIMITS) -> None:
+-                 expected: Collection[str] = LEARNER_DATA_SCHEMAS, limits: LimitPolicy = DEFAULT_LIMITS) -> None:
 +                 expected: Collection[str] = (), limits: LimitPolicy = DEFAULT_LIMITS) -> None:
          schemas = [target.schema for target in targets]
          if len(set(schemas)) != len(schemas) or FAMILY_SCHEMA in schemas:

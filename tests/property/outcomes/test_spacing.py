@@ -23,7 +23,7 @@ from socratic_ai_tutor.outcomes.domain.exposure import Exposure, SessionFact
 from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import (
-    CHILD,
+    LEARNER,
     answer_for,
     at,
     delayed_items,
@@ -41,7 +41,7 @@ CLAIMS = sorted({ClaimKey.of(item.claim) for item in delayed_items(5)})
 @pytest.mark.invariant("OUT-I4", "pt-init")
 @given(exposure_sessions(list(CLAIMS), latest_start_day=45), st.integers(1, 5))
 def test_a_delayed_session_that_has_begun_satisfies_j4_whatever_sessions_the_learner_has_had(ledger, count) -> None:
-    outcome = A.decide(None, A.Begin("assessment-synthetic-d", CHILD, A.AssessmentKind.DELAYED, delayed_items(count), at(days=40)))
+    outcome = A.decide(None, A.Begin("assessment-synthetic-d", LEARNER, A.AssessmentKind.DELAYED, delayed_items(count), at(days=40)))
     assert not isinstance(outcome, Rejection)
     session = A.fold(outcome)
     assert session is not None and oracles.j4(session, ledger) and oracles.j2(session) and session.moves == ()
@@ -153,8 +153,8 @@ class SpacingTrace(RuleBasedStateMachine):
         super().__init__()
         self.items = delayed_items(4)
         self.now = at(days=30)
-        self.session = A.fold(A.decide(None, A.Begin("assessment-synthetic-d", CHILD, A.AssessmentKind.DELAYED, self.items, self.now)))
-        self.log: list = [A.Begun("assessment-synthetic-d", CHILD, A.AssessmentKind.DELAYED, self.items, self.now)]
+        self.session = A.fold(A.decide(None, A.Begin("assessment-synthetic-d", LEARNER, A.AssessmentKind.DELAYED, self.items, self.now)))
+        self.log: list = [A.Begun("assessment-synthetic-d", LEARNER, A.AssessmentKind.DELAYED, self.items, self.now)]
         self.ghost: list[SessionFact] = []  # every session, as it really is
         self.given: list[tuple[ClaimKey, object]] = []  # ghost: (claim, time) of each item given
 

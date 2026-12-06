@@ -1,7 +1,7 @@
 # Contract: the release verdict
 
 **Owner**: `007-evaluation` · **Consumers**: `009-platform` (the deploy job and the release workflow), `008-outcomes` (the acceptance
-decision) · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-12-03 (EVL-2026-12-03 c: the learner's path in place of the child's, the suite `socratic@1`; the record and the signature are unchanged) · **Status**: proposed to the owner (answers PLT-Q6)
+decision) · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-12-03 (EVL-2026-12-03 c: the learner's path in place of the learner's, the suite `socratic@1`; the record and the signature are unchanged) · **Status**: proposed to the owner (answers PLT-Q6)
 
 The verdict of an evaluation run is the one thing that lets an image reach the pilot (EVL-P1). This contract says what it is, how it is
 signed, how it is read, and how a deploy job asks whether an image may be deployed. The code is in

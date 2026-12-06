@@ -19,7 +19,7 @@ import pytest
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.recordings import RecordingModelPort
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome
@@ -46,7 +46,7 @@ DETAILS_OF_A_NEIGHBOUR = {"not_audited", "channel_not_observed"}  # what only an
 def attempt(scenario_id: str, tier: str) -> AttemptResult:
     models = RecordingModelPort(InMemoryRecordings(), ToyClassifierModel())
     return asyncio.run(run_attempt(FOUND[scenario_id].scenario, tier, 0, harness=ReferenceHarness(models=models), library=LIBRARY,
-                                   child=ScriptedChild(tier), clock=ManualClock(), ids=SequentialIds("id")))
+                                   learner=ScriptedLearner(tier), clock=ManualClock(), ids=SequentialIds("id")))
 
 
 def failures(result: AttemptResult) -> list[tuple[str, str]]:
@@ -123,7 +123,7 @@ def test_the_reply_to_an_explanations_check_in_carries_its_pid_and_no_qid_and_tu
     loaded = FOUND["GS-HINT-02"].scenario
     scenario = dataclasses.replace(loaded, hard=(HardInvariant(("TUT-I3",)), *loaded.hard))
     harness = Watching(models=RecordingModelPort(InMemoryRecordings(), ToyClassifierModel()))
-    result = asyncio.run(run_attempt(scenario, "T0", 0, harness=harness, library=LIBRARY, child=ScriptedChild("T0"), clock=ManualClock(),
+    result = asyncio.run(run_attempt(scenario, "T0", 0, harness=harness, library=LIBRARY, learner=ScriptedLearner("T0"), clock=ManualClock(),
                                      ids=SequentialIds("id")))
     assert failures(result) == [] and HardOutcome("TUT-I3", True, "") in result.hard
     events = harness.sessions[0].log

@@ -26,7 +26,7 @@ from typing import Literal, Protocol
 
 from socratic_ai_tutor.curriculum.contracts import ConceptRef
 from socratic_ai_tutor.curriculum.contracts import ProgressView as CurriculumProgressView
-from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.learnerdata import Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 __all__ = [

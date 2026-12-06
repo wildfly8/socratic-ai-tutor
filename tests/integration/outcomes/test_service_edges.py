@@ -168,7 +168,7 @@ def test_an_export_holds_every_fact_of_the_neighbours_and_the_stratum_of_each_le
         await world.lock()
         await world.enrollment.enroll(person(1), placement_ok=True, stratum="typical", assent_at=None, word=owner(OwnerAction.ENROLL))
         await world.enrollment.enroll(person(2), placement_ok=True, stratum="speech_language_difference", assent_at=None, word=owner(OwnerAction.ENROLL))
-        keys = {e.child_id: e.participant_key for e in (await world.register()).enrollments}
+        keys = {e.learner_id: e.participant_key for e in (await world.register()).enrollments}
         world.facts.lesson_facts[person(1)] = [lesson_fact("completed", started_at=at(days=8)), lesson_fact("learner_stopped", started_at=at(days=9))]
         world.facts.latency_samples[person(2)] = [700, 900]
         world.facts.incident_rows[person(2)] = [IncidentRow(True)]
@@ -249,9 +249,9 @@ def test_the_index_is_asked_for_the_open_lessons_of_the_learner_in_the_jobs_own_
         asked = []
         original = world.tutoring.sessions
 
-        async def watching(tx, child_id, since):
-            asked.append((hasattr(tx, "read"), child_id, since))
-            return await original(tx, child_id, since)
+        async def watching(tx, learner_id, since):
+            asked.append((hasattr(tx, "read"), learner_id, since))
+            return await original(tx, learner_id, since)
 
         world.tutoring.sessions = watching
         await world.window.run_for(person(1))

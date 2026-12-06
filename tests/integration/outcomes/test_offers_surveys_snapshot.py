@@ -171,7 +171,7 @@ def test_the_snapshot_holds_the_scored_rows_of_each_participant_with_the_conditi
         world.go_to(DELAYED_DAY)
         snapshot = await world.exporter.export()
         assert isinstance(snapshot, Snapshot) and snapshot.verify()
-        participants = {e.child_id: e.participant_key for e in (await world.register()).enrollments}
+        participants = {e.learner_id: e.participant_key for e in (await world.register()).enrollments}
         rows = snapshot.tables.assessments
         assert len(rows) == 2 * 18 and {r.participant_key for r in rows} == set(participants.values()) and {r.test for r in rows} == {"pre"}
         mine = [r for r in rows if r.participant_key == participants[person(1)]]

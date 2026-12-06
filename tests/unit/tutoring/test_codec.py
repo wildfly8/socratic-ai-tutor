@@ -15,7 +15,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.contracts import (
     MALFORMED,
     MISSING_ACTIVE_TIME,
@@ -278,9 +278,9 @@ def test_a_value_that_is_not_a_plan_is_refused():
 
 def test_a_v1_schema_is_unknown_not_upgraded():
     for old in ("SessionStarted@v1", "ResponseRecorded@v1", "MoveCommitted@v1", "QuestionResolved@v1", "SessionPaused@v1", "SessionResumed@v1",
-                "SessionClosed@v1", "ChildResponded@v1"):
+                "SessionClosed@v1", "LearnerResponded@v1"):
         assert decode_event(old, "c1", at(1), {}) == Undecodable(UNKNOWN_TYPE)
-    v1_closed = {"status": "Ended", "reason": "ChildStopped", "active_s": 12}
+    v1_closed = {"status": "Ended", "reason": "LearnerStopped", "active_s": 12}
     assert decode_event("SessionClosed@v1", "c1", at(1), v1_closed) == Undecodable(UNKNOWN_TYPE)
 
 

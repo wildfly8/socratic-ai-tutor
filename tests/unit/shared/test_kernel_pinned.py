@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from socratic_ai_tutor.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.events import EventEnvelope
 from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, require_id
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, LearnerDataError, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
@@ -108,36 +108,36 @@ def test_a_rejection_code_is_letters_digits_underscores_and_hyphens() -> None:
         refused(lambda bad=bad: Rejection(bad), "a rejection code is a short identifier")
 
 
-def test_a_scope_says_which_of_its_ids_is_not_one_and_that_a_childs_set_is_a_frozenset() -> None:
-    refused(lambda: LearnerScope(""), "a child id is a short identifier")
+def test_a_scope_says_which_of_its_ids_is_not_one_and_that_a_learners_set_is_a_frozenset() -> None:
+    refused(lambda: LearnerScope(""), "a learner id is a short identifier")
     refused(lambda: GuardianScope("", frozenset()), "a guardian id is a short identifier")
-    refused(lambda: GuardianScope("guardian-1", {"child-1"}), "child_ids is a frozenset")  # type: ignore[arg-type]
-    refused(lambda: GuardianScope("guardian-1", frozenset({"child 1"})), "a child id is a short identifier")
-    scope = GuardianScope("guardian-1", frozenset({"child-1"}))
-    refused(lambda: scope.learner("child-2"), "the child is not in this guardian's scope", ScopeError)
-    assert scope.learner("child-1") == LearnerScope("child-1")
+    refused(lambda: GuardianScope("guardian-1", {"learner-1"}), "learner_ids is a frozenset")  # type: ignore[arg-type]
+    refused(lambda: GuardianScope("guardian-1", frozenset({"learner 1"})), "a learner id is a short identifier")
+    scope = GuardianScope("guardian-1", frozenset({"learner-1"}))
+    refused(lambda: scope.learner("learner-2"), "the learner is not in this guardian's scope", ScopeError)
+    assert scope.learner("learner-1") == LearnerScope("learner-1")
 
 
-# --- child data ----------------------------------------------------------------------------------------------------------------------------
+# --- learner data ----------------------------------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("value", "name"), [(Transcript("synthetic words"), "Transcript"), (Nickname("Mimi"), "Nickname"),
                                               (Interests(("trains",)), "Interests"), (Frame(b"\x01\x02"), "Frame"),
                                               (GuardianContact("synthetic@example.test"), "GuardianContact"), (RedactedText("a b"), "RedactedText")])
-def test_child_data_refuses_to_become_text_serialised_or_confused_with_another_kind_and_names_its_type(value: Any, name: str) -> None:
-    refused(lambda: str(value), f"{name} cannot be turned into text; reveal() it where it is needed", ChildDataError)
-    refused(lambda: f"{value}", f"{name} cannot be formatted; reveal() it where it is needed", ChildDataError)
+def test_learner_data_refuses_to_become_text_serialised_or_confused_with_another_kind_and_names_its_type(value: Any, name: str) -> None:
+    refused(lambda: str(value), f"{name} cannot be turned into text; reveal() it where it is needed", LearnerDataError)
+    refused(lambda: f"{value}", f"{name} cannot be formatted; reveal() it where it is needed", LearnerDataError)
     refused(lambda: value.__reduce__(), f"{name} is not serializable", TypeError)
     assert hash(value) == hash((name, value.reveal())) and value == type(value)(value.reveal())
     assert repr(value).startswith(f"<{name} ") and "synthetic" not in repr(value)
 
 
-def test_two_kinds_of_child_data_with_the_same_value_are_different_values_with_different_hashes() -> None:
+def test_two_kinds_of_learner_data_with_the_same_value_are_different_values_with_different_hashes() -> None:
     assert Transcript("same") != RedactedText("same") and hash(Transcript("same")) != hash(RedactedText("same"))
     assert Nickname("same") != Transcript("same")
 
 
-def test_child_data_says_what_it_takes_when_it_is_refused() -> None:
+def test_learner_data_says_what_it_takes_when_it_is_refused() -> None:
     refused(lambda: Transcript(""), "a transcript is a non-empty text of at most 2000 characters")
     refused(lambda: Transcript("x" * 2001), "a transcript is a non-empty text of at most 2000 characters")
     refused(lambda: Nickname("x" * 41), "a nickname is a non-empty text of at most 40 characters")

@@ -173,7 +173,7 @@ def accepts_register(register: EnrollmentRegister | None, command, protocol: Pro
         return accepts_enroll(register, command, protocol)
     if register is None:
         return False
-    found = next((e for e in register.enrollments if e.child_id == command.child_id), None)
+    found = next((e for e in register.enrollments if e.learner_id == command.learner_id), None)
     if found is None:
         return False
     if kind == "Withdraw":
@@ -206,7 +206,7 @@ def accepts_enroll(register: EnrollmentRegister | None, command: Enroll, protoco
     day = (command.at + timedelta(minutes=content.schedule.utc_offset_minutes)).date()
     in_window = window is not None and window.start <= day <= window.end
     return (word_ok and protocol.status is Status.LOCKED and protocol.locked_hash == register.protocol_hash
-            and all(e.child_id != command.child_id and e.participant_key != command.participant_key for e in register.enrollments)
+            and all(e.learner_id != command.learner_id and e.participant_key != command.participant_key for e in register.enrollments)
             and consent_ok and assent_ok and eligible and in_window
             and register.next_seq <= len(content.randomization))
 
@@ -220,7 +220,7 @@ def j3(register: EnrollmentRegister, arms: tuple[str, ...]) -> bool:
     seqs = [e.seq for e in register.enrollments]
     if register.next_seq != 1 + max(seqs, default=0) or seqs != list(range(1, len(seqs) + 1)):
         return False
-    if len({e.child_id for e in register.enrollments}) != len(seqs) or len({e.participant_key for e in register.enrollments}) != len(seqs):
+    if len({e.learner_id for e in register.enrollments}) != len(seqs) or len({e.participant_key for e in register.enrollments}) != len(seqs):
         return False
     if not all(e.arm in ("A", "B") and e.arm == arms[e.seq - 1] for e in register.enrollments):
         return False
@@ -395,7 +395,7 @@ def j4(session: A.AssessmentSession, sessions) -> bool:
 def jp1(content, register: EnrollmentRegister | None, lessons) -> bool:
     """J = P ∧ S1..S4 over a world: for every enrolled learner, (a) before the delayed test is complete (or the learner leaves) no session
     has a claim of U in its plan or said; (b) in the delay window the same for T, which holds because every session started in the window
-    conceals all of T (S2) and every session started before it was ended before it opened (S3). `lessons` have `child_id`, `fact`
+    conceals all of T (S2) and every session started before it was ended before it opened (S3). `lessons` have `learner_id`, `fact`
     (`started_at`, `closed_at`), `planned`, `said` and `held_out` (the `heldOut` frozen into the session), all as claims (`pair` reads
     a `ClaimPin`, a `ClaimKey` or a pair). Times must not tie."""
     if register is None:
@@ -407,7 +407,7 @@ def jp1(content, register: EnrollmentRegister | None, lessons) -> bool:
         taught = {key_of(claim.ref) for claim in taught_claims}
         for lesson in lessons:
             started = lesson.fact.started_at
-            if lesson.child_id != e.child_id or started is None or started < e.enrolled_at:
+            if lesson.learner_id != e.learner_id or started is None or started < e.enrolled_at:
                 continue
             if e.ended_at is not None and started >= e.ended_at:
                 continue  # the delayed test is complete (or the learner left): the claims are released

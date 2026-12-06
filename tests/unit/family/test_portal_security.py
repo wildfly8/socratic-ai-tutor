@@ -49,7 +49,7 @@ def rig(site: Path) -> Iterator[PortalRig]:
 
 
 def browser(rig: PortalRig, persona: str = "alpha") -> Guardian:
-    return rig.guardian(persona, children=1)
+    return rig.guardian(persona, learners=1)
 
 
 # --- the headers of every response ----------------------------------------------------------------------------------------------
@@ -57,12 +57,12 @@ def browser(rig: PortalRig, persona: str = "alpha") -> Guardian:
 
 def test_every_response_carries_the_policy_headers_whatever_it_is(rig: PortalRig) -> None:
     g = browser(rig)
-    g.child_ids[0]
+    g.learner_ids[0]
     answers = [
         g.get("/healthz"),
         g.get("/api/me"),  # 200
         g.get("/api/learners"),
-        g.get("/api/learners/unknown-child"),  # 404
+        g.get("/api/learners/unknown-learner"),  # 404
         g.get("/api/nothing-here"),  # 404, no such route
         g.client.put("/api/me", headers=g.headers()),  # 405
         g.post("/api/learners", json={"nickname": ""}),  # 422
@@ -227,7 +227,7 @@ def test_json_in_any_of_its_usual_spellings_is_accepted(rig: PortalRig, content_
 
 def test_a_request_without_a_body_needs_no_content_type(rig: PortalRig) -> None:
     g = browser(rig)
-    assert g.post(f"/api/learners/{g.child_ids[0]}/deletion").status_code == 200  # a POST with no body at all
+    assert g.post(f"/api/learners/{g.learner_ids[0]}/deletion").status_code == 200  # a POST with no body at all
     assert g.client.delete("/api/session", headers=g.headers()).status_code == 200
 
 
@@ -259,7 +259,7 @@ def test_without_a_list_of_origins_the_origin_that_the_request_came_to_is_the_on
     from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 
     rig = make_rig(config=PortalConfig(profile="development", enrolment=OPEN), static_dir=site)
-    g = rig.guardian("alpha", children=0)
+    g = rig.guardian("alpha", learners=0)
     assert g.post("/api/learners", json=MINOR).status_code == 201  # the helper sends Origin = ORIGIN
     refused = g.client.post("/api/learners", json=MINOR, headers={"Origin": OTHER_ORIGIN, CSRF_HEADER: g.csrf})
     assert refused.status_code == 403
@@ -365,7 +365,7 @@ ECHO = "Zq7-echo-canary"
 
 def test_nothing_that_was_sent_comes_back_in_an_error(rig: PortalRig) -> None:
     g = browser(rig)
-    cid = g.child_ids[0]
+    cid = g.learner_ids[0]
     answers = [
         g.post("/api/learners", json={"nickname": ECHO * 20, "age_band": "minor", "jurisdiction": "US"}),  # too long
         g.post("/api/learners", json={"nickname": ECHO, "age_band": ECHO, "jurisdiction": "US"}),
@@ -412,11 +412,11 @@ def test_an_unexpected_failure_is_a_plain_500_that_names_nothing(site: Path) -> 
             raise RuntimeError(ECHO)
 
     rig = make_rig(static_dir=site, wrap=lambda services: replace(services, labels=Exploding()))
-    g = rig.guardian("alpha", children=1, raise_server_exceptions=False)
-    answer = g.get(f"/api/learners/{g.child_ids[0]}/progress")
+    g = rig.guardian("alpha", learners=1, raise_server_exceptions=False)
+    answer = g.get(f"/api/learners/{g.learner_ids[0]}/progress")
     assert answer.status_code == 500 and answer.json() == {"error": "server_error"}
     assert ECHO not in answer.text and "Traceback" not in answer.text
     assert all(ECHO not in record.getMessage() and not record.exc_info for record in rig.records)
     assert [r.getMessage() for r in rig.records if "unhandled" in r.getMessage()] == ["portal.unhandled type=RuntimeError"]
     assert rig.app.state.metrics.unhandled == 1
-    assert rig.app.state.metrics.count("GET", "/api/learners/{child_id}/progress", 500) == 1
+    assert rig.app.state.metrics.count("GET", "/api/learners/{learner_id}/progress", 500) == 1

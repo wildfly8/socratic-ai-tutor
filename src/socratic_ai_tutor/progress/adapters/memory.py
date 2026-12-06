@@ -48,7 +48,7 @@ class _Transaction:
         self._require_writable()
         if progress.learner_id != self._learner_id:
             raise ValueError("this transaction belongs to another learner")
-        self.token.require(child_id=self._learner_id, scope=CORE_SCOPE)  # A3: the repository asks the token again before it writes
+        self.token.require(learner_id=self._learner_id, scope=CORE_SCOPE)  # A3: the repository asks the token again before it writes
         self._staged = progress
 
     async def record_processed(self, record: ProcessedRecord) -> None:

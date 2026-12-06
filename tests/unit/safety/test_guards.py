@@ -26,7 +26,7 @@ from socratic_ai_tutor.safety.domain.classifiers import FailureKind
 from socratic_ai_tutor.safety.domain.output_checks import CHECK_NAMES
 from socratic_ai_tutor.safety.domain.policy import GuardPolicy, default_policy
 from socratic_ai_tutor.safety.domain.text import sha256_hex
-from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import RedactedText, Transcript
 from tests.integration.safety.harness import (
     ALLOW,
     MALFORMED_REPLIES,

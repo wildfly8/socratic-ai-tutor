@@ -32,7 +32,7 @@ class LoggedPermits:
     @asynccontextmanager
     async def permit(self) -> AsyncIterator[object]:
         if self.unavailable:
-            raise GateUnavailable("the child gate could not be read")
+            raise GateUnavailable("the learner gate could not be read")
         permit = object()
         self.given.append(permit)
         self.log.append("permit-enter")
@@ -69,7 +69,7 @@ class LoggingSynthesizer(FakeSynthesizer):
             self.log.append("stream-end")
 
 
-async def child_says(rig, number: int = 1) -> None:
+async def learner_says(rig, number: int = 1) -> None:
     await rig.runner.on_audio_frame(frame(number))
     await rig.runner.on_end_of_speech()
 
@@ -85,8 +85,8 @@ def test_every_utterance_is_recognized_inside_a_permit_of_its_own() -> None:
     async def scenario() -> None:
         log, permits, made = logged_rig()
         rig = await made
-        await child_says(rig, 1)
-        await child_says(rig, 2)
+        await learner_says(rig, 1)
+        await learner_says(rig, 2)
         assert log == ["permit-enter", "recognize", "permit-exit"] * 2, "a recognition was made outside its permit"
         assert len(permits.given) == 2 and permits.given[0] is not permits.given[1]
         assert [call["permit"] for call in rig.recognizer.calls] == permits.given  # the vendor got exactly the permit of its own call
@@ -99,7 +99,7 @@ def test_a_recognition_and_a_sentence_take_one_permit_each_and_none_is_held_betw
     async def scenario() -> None:
         rig = await make_rig()  # the rig's own permit source counts what it gives and what is open
         assert (rig.permits.taken, rig.permits.open) == (0, 0)  # a connection holds no permit: nothing is asked until a call is made
-        await child_says(rig)
+        await learner_says(rig)
         assert (rig.permits.taken, rig.permits.open) == (1, 0)
         await rig.runner.on_speak(message(1, "Brave!", "Allow"))
         await eventually(lambda: not rig.runner.speaking)
@@ -125,7 +125,7 @@ def test_a_stream_is_played_inside_one_permit_that_ends_with_the_stream() -> Non
 
 
 @pytest.mark.invariant("FAM-P2", "integration")
-def test_a_stream_that_the_child_interrupts_has_given_its_permit_back_before_the_audio_is_forwarded() -> None:
+def test_a_stream_that_the_learner_interrupts_has_given_its_permit_back_before_the_audio_is_forwarded() -> None:
     async def scenario() -> None:
         log, permits, made = logged_rig()
         rig = await made
@@ -133,7 +133,7 @@ def test_a_stream_that_the_child_interrupts_has_given_its_permit_back_before_the
         await rig.runner.on_speak(message(1, "A long story about a brave knight.", "Allow"))
         await eventually(lambda: rig.synth.playing)
         assert permits.given and log[-1] != "permit-exit"
-        await rig.runner.on_vad_start()  # barge-in: the stream is stopped before the state that lets the child's audio through
+        await rig.runner.on_vad_start()  # barge-in: the stream is stopped before the state that lets the learner's audio through
         assert rig.runner.connection.mode is Mode.LISTENING and not rig.runner.speaking
         assert log[-2:] == ["stream-end", "permit-exit"], "the stream's permit was still held after the stream was stopped"
 
@@ -146,11 +146,11 @@ def test_a_gate_that_cannot_be_read_is_a_failed_recognition_and_nothing_is_sent_
         log, permits, made = logged_rig()
         rig = await made
         permits.unavailable = True
-        await child_says(rig, 1)
+        await learner_says(rig, 1)
         assert log == [] and rig.recognizer.received == [], "the vendor was called without a permit"
         assert rig.runner.recognition_failures == 1 and rig.tutoring.calls == [] and rig.runner.connection.pending == ()
         permits.unavailable = False
-        await child_says(rig, 2)
+        await learner_says(rig, 2)
         assert log == ["permit-enter", "recognize", "permit-exit"] and len(rig.tutoring.calls) == 1
         assert rig.runner.recognition_failures == 1
 
@@ -177,7 +177,7 @@ def test_a_vendor_that_refuses_the_permit_is_a_failed_recognition_and_the_permit
         log, _permits, made = logged_rig()
         rig = await made
         rig.recognizer.refuse = True  # type: ignore[attr-defined]
-        await child_says(rig, 1)
+        await learner_says(rig, 1)
         assert log == ["permit-enter", "recognize", "permit-exit"] and rig.runner.recognition_failures == 1
         assert rig.tutoring.calls == []
 

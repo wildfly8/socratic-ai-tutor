@@ -8,5 +8,5 @@
 -        and view.consent_granted
 +        view.consent_granted
          and VISION_SCOPE in view.scopes
-         and conn_epoch == view.lesson_epoch
+         and conn_epoch == view.session_epoch
      )

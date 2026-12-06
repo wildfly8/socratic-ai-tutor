@@ -205,7 +205,7 @@ def test_deliver_goes_through_entry_when_the_store_says_the_waiting_thread_is_no
     seen: list[tuple[str, str]] = []
 
     def usable(values: Any, scope: Any, session_id: str) -> bool:
-        seen.append((session_id, scope.child_id))
+        seen.append((session_id, scope.learner_id))
         return len(seen) > 1
 
     nodes = StubNodes(goto={"route": [END]})
@@ -338,7 +338,7 @@ def test_the_nodes_are_given_the_learner_of_the_run_as_their_scope():
 
     class Scoped(StubNodes):
         def entry(self, state: Any, scope: Any) -> dict[str, Any]:
-            scopes.append(scope.child_id)
+            scopes.append(scope.learner_id)
             return super().entry(state, scope)
 
     graph = graph_of(Scoped())

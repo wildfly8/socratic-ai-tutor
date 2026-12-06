@@ -9,12 +9,12 @@ from datetime import date, timedelta
 import pytest
 
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     Consent,
     GrantConsent,
+    LearnerGate,
     Lease,
     LedgerDay,
     ReleaseLease,
@@ -28,18 +28,18 @@ from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 DAY = date(2027, 1, 18)
-GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({"child-synthetic-1"}))
-SELF = LearnerScope("child-synthetic-1")
+GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({"learner-synthetic-1"}))
+SELF = LearnerScope("learner-synthetic-1")
 BANDS = [(AgeBand.MINOR, GUARDIAN), (AgeBand.ADULT, SELF)]  # each band with its account holder
 
 
-def granted(scopes=frozenset({"core"}), band: AgeBand = AgeBand.MINOR, by=GUARDIAN) -> ChildGate:
-    outcome = handle(ChildGate.new("child-synthetic-1", band), GrantConsent(scopes, "form-synthetic-1", frozenset(), frozenset(), by))
+def granted(scopes=frozenset({"core"}), band: AgeBand = AgeBand.MINOR, by=GUARDIAN) -> LearnerGate:
+    outcome = handle(LearnerGate.new("learner-synthetic-1", band), GrantConsent(scopes, "form-synthetic-1", frozenset(), frozenset(), by))
     assert not isinstance(outcome, Rejection)
     return outcome[0]
 
 
-def run(gate: ChildGate, command) -> ChildGate:
+def run(gate: LearnerGate, command) -> LearnerGate:
     outcome = handle(gate, command)
     assert not isinstance(outcome, Rejection), outcome
     return outcome[0]
@@ -71,7 +71,7 @@ def test_deletion_is_final(band, holder) -> None:
 def test_a_minors_gate_refuses_the_learners_own_consent_and_an_adults_gate_a_guardians() -> None:
     wrong = {AgeBand.MINOR: SELF, AgeBand.ADULT: GUARDIAN}
     for band, by in wrong.items():
-        refused = handle(ChildGate.new("child-synthetic-1", band), GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(),
+        refused = handle(LearnerGate.new("learner-synthetic-1", band), GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(),
                                                                                   frozenset(), by))
         assert refused == Rejection("party-not-allowed")
     minor, adult = granted(), granted(band=AgeBand.ADULT, by=SELF)
@@ -148,7 +148,7 @@ def test_a_minors_own_acknowledgement_and_a_guardians_acknowledgement_of_an_adul
 @pytest.mark.invariant("FAM-I2", "unit")
 def test_p_alone_is_not_inductive_so_j_adds_s1_a_lease_on_a_day_without_a_captured_limit() -> None:
     """The counterexample to induction that a Hypothesis search over P-only states found (invariants.md, FAM-I2)."""
-    uncaptured = ChildGate("child-synthetic-1", AgeBand.MINOR, Consent.GRANTED, frozenset({"core"}), "form-synthetic-1", frozenset(), 1,
+    uncaptured = LearnerGate("learner-synthetic-1", AgeBand.MINOR, Consent.GRANTED, frozenset({"core"}), "form-synthetic-1", frozenset(), 1,
                            lease=Lease("session-synthetic-1", DAY, 601, 1), limit_setting_s=1200, basis=PartyKind.GUARDIAN)
     assert uncaptured.entry(DAY) is None and uncaptured.limit_s(DAY) == 1200  # P holds: 601 <= 1200 (S1 does not)
     broken = run(uncaptured, SetDailyLimit(GUARDIAN, 600, DAY + timedelta(days=1)))

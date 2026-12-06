@@ -46,7 +46,7 @@ from socratic_ai_tutor.platform.application.thread_lease import PooledThreadLeas
 from socratic_ai_tutor.platform.domain.collector import render_collector_config
 from socratic_ai_tutor.platform.domain.telemetry import Level, wire_form
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.integration.platform.checkpoint_pg import CheckpointDeployment, deployed
 from tests.integration.platform.checkpoint_pg import emptied as emptied_deployment
@@ -62,12 +62,12 @@ pytestmark = [
 
 MARKER = "ZQ11"
 WORDS = {
-    "child-a": {
+    "learner-a": {
         "utterance": "ZQ1101 I want to eat a brave apple, and the plum tree is mine",
         "passage": 'ZQ1102 Suppose a promise is made in a hurry and kept at a cost: "I said I would, so I will" is a reason.',
         "answer": "ZQ1103 Voilà un café crème, très déçu, señor Núñez",
     },
-    "child-b": {
+    "learner-b": {
         "utterance": "ZQ1111 dinosaurs and how they became birds, said the pupil",
         "passage": "ZQ1112 Inquiry: when is a definition a discovery and when is it a decision?",
         "answer": "ZQ1113 Because a chain of reasons is only as strong as its weakest link",
@@ -282,7 +282,7 @@ def swept(d: CheckpointDeployment, canaries: dict[str, list[str]]) -> list[Sweep
 def a_lesson(process: Process, leases: PooledThreadLeases[ThreadConnection], learner: str, number: int, *, fail: bool = False) -> Any:
     """One turn of the learner's lesson: it runs to the pause, the learner answers, and it runs to its end (or to the node that fails)."""
     words, session = WORDS[learner], f"sess-synthetic-{number}"
-    graph = compiled(process.telemetry, LeasedSaver(leases, LearnerScope(ChildId(learner))), session, fail=fail)
+    graph = compiled(process.telemetry, LeasedSaver(leases, LearnerScope(LearnerId(learner))), session, fail=fail)
     config = {"configurable": {"thread_id": session}}
     graph.invoke({"utterance": words["utterance"], "passage": words["passage"]}, config)
     paused = graph.get_state(config)
@@ -324,7 +324,7 @@ def test_a_graph_that_pauses_for_the_learner_and_resumes_leaves_no_canary_outsid
     owners = {learner: list(words.values()) for learner, words in WORDS.items()}
     findings = swept(emptied, owners)
     assert [f for f in findings if f.foreign] == [], "a learner's words are in a row of another learner"
-    assert {(f.canary_owner, f.row_child) for f in findings} == {("child-a", "child-a"), ("child-b", "child-b")}
+    assert {(f.canary_owner, f.row_learner) for f in findings} == {("learner-a", "learner-a"), ("learner-b", "learner-b")}
     for learner in WORDS:  # the words are in all three tables, in the learner's own rows
         assert {f.table for f in findings if f.canary_owner == learner} == {
             "tutoring_cp.checkpoints", "tutoring_cp.checkpoint_blobs", "tutoring_cp.checkpoint_writes"
@@ -334,11 +334,11 @@ def test_a_graph_that_pauses_for_the_learner_and_resumes_leaves_no_canary_outsid
 def test_a_node_that_raises_a_validation_error_with_the_learners_words_reaches_the_exporter_as_a_summary(
     emptied: CheckpointDeployment, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    words = WORDS["child-a"]
+    words = WORDS["learner-a"]
     utterance = "ZQ1121 my plum tree"  # short: pydantic shows an input of 50 characters or fewer whole, and the middle of a longer one is cut
     with running(emptied) as (process, leases):
         session = "sess-synthetic-1"
-        graph = compiled(process.telemetry, LeasedSaver(leases, LearnerScope(ChildId("child-a"))), session, fail=True)
+        graph = compiled(process.telemetry, LeasedSaver(leases, LearnerScope(LearnerId("learner-a"))), session, fail=True)
         config = {"configurable": {"thread_id": session}}
         graph.invoke({"utterance": utterance, "passage": words["passage"]}, config)
         with pytest.raises(ValidationError) as raised:
@@ -351,14 +351,14 @@ def test_a_node_that_raises_a_validation_error_with_the_learners_words_reaches_t
     assert failed[0]["attributes"]["socratic.error.type"] == "ValidationError"  # the summary: the type and the names of the functions it passed
     assert set(failed[0]["attributes"]) <= {"socratic.node", "socratic.session_id", "socratic.error.type", "socratic.error.frames", "socratic.error.node"}
     audited(process, out, err, [utterance, words["passage"], words["answer"]])
-    findings = swept(emptied, {"child-a": [utterance]})
+    findings = swept(emptied, {"learner-a": [utterance]})
     assert [f for f in findings if f.foreign] == [] and {f.table for f in findings} >= {"tutoring_cp.checkpoint_writes"}  # her own rows hold the error
 
 
 def test_the_audit_is_not_vacuous_it_finds_a_canary_that_is_printed_or_logged(emptied: CheckpointDeployment, capfd: pytest.CaptureFixture[str]) -> None:
-    canary = WORDS["child-a"]["utterance"]
+    canary = WORDS["learner-a"]["utterance"]
     with running(emptied) as (process, leases):
-        a_lesson(process, leases, "child-a", 1)
+        a_lesson(process, leases, "learner-a", 1)
         print(canary)  # a node that prints the learner's words
         logging.getLogger("langgraph").warning("the state was %s", canary)  # a library's logger at its default level
         out, err = capfd.readouterr()

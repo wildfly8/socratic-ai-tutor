@@ -1,9 +1,9 @@
 """The `PermitSource` of the voice gateway over `004-family`'s gate (specs/006-voice VOX-D20; specs/004-family contracts/gate-port.md,
 "Replacing the stand-ins"; the same arrangement as `010-vision` VIS-D11).
 
-A call to a speech vendor takes its permit from the child's gate, for the length of that call. The permit is the gate's own
-`GateToken`, read under the gate row's share lock by `AudioGate.transaction()`, the gate of one child that opens a transaction of its own
-(`GateService.audio_gate(child_id)`, in the child's scope); it is bound to that transaction and permits nothing once it has ended
+A call to a speech vendor takes its permit from the learner's gate, for the length of that call. The permit is the gate's own
+`GateToken`, read under the gate row's share lock by `AudioGate.transaction()`, the gate of one learner that opens a transaction of its own
+(`GateService.audio_gate(learner_id)`, in the learner's scope); it is bound to that transaction and permits nothing once it has ended
 (FAM-P1 S2). So the transaction stays open, and holds the row shared, until the block that took the permit ends: a revocation, which
 takes the row exclusively, is ordered after the call, and the call that follows sees it. A permit is never kept from one call to the
 next, and never for a connection.
@@ -16,7 +16,7 @@ thread that goes on waiting for the row lets it go the moment it gets it; a perm
 `max_hold_s`, and the token is then not current: it permits nothing.
 
 The end of a block waits at most `release_wait_s` for the gate's transaction to end: the tutor is stopped through this block (a barge-in
-cancels the stream while the connection's lock is held), and a database that is slow to commit must not hold the child's voice on; the
+cancels the stream while the connection's lock is held), and a database that is slow to commit must not hold the learner's voice on; the
 transaction ends by itself in its thread, and the row is held until it has, whatever this waits for.
 
 A gate that cannot be read is `GateUnavailable`, with nothing said of why: no token, no call."""
@@ -33,7 +33,7 @@ from socratic_ai_tutor.family.contracts import AudioGate, GateToken
 
 from ..application.ports import GateUnavailable
 
-UNAVAILABLE = "the child gate could not be read"
+UNAVAILABLE = "the learner gate could not be read"
 
 
 class GatePermits:

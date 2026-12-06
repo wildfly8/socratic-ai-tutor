@@ -23,7 +23,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from socratic_ai_tutor.platform.domain.telemetry import EVENTS, SPANS, Level
-from socratic_ai_tutor.shared.childdata import ChildValue
+from socratic_ai_tutor.shared.learnerdata import LearnerValue
 from tests.property.platform.oracles import LOWER_TEXT, fragments, leaked, production_must_stop, s1_holds
 from tests.property.platform.strategies import (
     PASSAGES,
@@ -66,7 +66,7 @@ def gather(value: object, found: set[str]) -> None:
     """The canaries inside a value, learners' objects opened (a test may reveal)."""
     if isinstance(value, str) and value.startswith("ZQ"):
         found.add(value)
-    elif isinstance(value, ChildValue):
+    elif isinstance(value, LearnerValue):
         revealed = value.reveal()
         if isinstance(revealed, str):
             gather(revealed, found)

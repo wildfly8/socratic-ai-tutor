@@ -1,9 +1,9 @@
-"""FAM-P1 S1 for the checkpoint rows, on PostgreSQL 16 with the family context's real child gate (specs/009-platform T133, T126; PLT-P2 S6;
+"""FAM-P1 S1 for the checkpoint rows, on PostgreSQL 16 with the family context's real learner gate (specs/009-platform T133, T126; PLT-P2 S6;
 specs/004-family FAM-P1 S1; specs/001-tutoring T163).
 
-LangGraph's saver runs on a psycopg connection of the platform's pool (a lease), and the child gate is `004`'s own, on asyncpg, in a transaction of
+LangGraph's saver runs on a psycopg connection of the platform's pool (a lease), and the learner gate is `004`'s own, on asyncpg, in a transaction of
 its own: two connections. FAM-P1 S1 asks that every learner-data write runs in a transaction that obtained the gate token itself. The shape that
-`006-voice`'s audio store has (`AudioGate`: `transaction()` is a gate transaction that holds the child's gate row `FOR SHARE` for the block, and
+`006-voice`'s audio store has (`AudioGate`: `transaction()` is a gate transaction that holds the learner's gate row `FOR SHARE` for the block, and
 the write is made inside the block) gives it for these writes if, and only if, the lease's transaction commits INSIDE the gate block: a
 revocation, which takes the row exclusively, then waits for the block and so commits after the write, or commits first and the writer, which
 waits for the share lock, reads the revoked row and writes nothing (FAM-P1 consecution, O2). `CheckpointWriter` below is that shape, as `001`'s
@@ -36,13 +36,13 @@ import pytest
 from psycopg.rows import dict_row
 
 from socratic_ai_tutor.family.contracts import AudioGate, GateToken
-from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.family.domain.learner_gate import RequestDeletion, RevokeConsent
 from socratic_ai_tutor.platform.adapters.pg_scoped_connection import ThreadConnection, open_thread_leases
 from socratic_ai_tutor.platform.application.thread_lease import PooledThreadLeases
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.fixtures.family.pg import dsn_of
-from tests.fixtures.family.world import CHILD, World
+from tests.fixtures.family.world import LEARNER, World
 from tests.fixtures.tutoring.pg import PgKit
 from tests.integration.platform.checkpoint_pg import save
 
@@ -51,7 +51,7 @@ pytestmark = [
     pytest.mark.invariant("PLT-P2", "integration"),
 ]
 
-SCOPE = LearnerScope(ChildId(CHILD))
+SCOPE = LearnerScope(LearnerId(LEARNER))
 CANARY = "ZQ1051 quince lantern"
 PATIENCE_S = 20.0
 
@@ -63,7 +63,7 @@ class NotPermitted(Exception):
 @dataclass
 class CheckpointWriter:
     """The shape of the checkpointer adapter's write (`001` T163), over `AudioGate` and the platform's leases: the gate's own transaction holds the
-    child's gate row shared, the token is checked, and the library's statements run on the lease's connection inside that block."""
+    learner's gate row shared, the token is checked, and the library's statements run on the lease's connection inside that block."""
 
     gate: AudioGate
     leases: PooledThreadLeases[ThreadConnection]
@@ -103,14 +103,14 @@ class Rig:
 
     def rows(self) -> int:
         with psycopg.connect(self.kit.database.dsn, autocommit=True, row_factory=dict_row) as owner:
-            row = owner.execute("SELECT count(*) AS n FROM tutoring_cp.checkpoints WHERE learner_id = %s", (CHILD,)).fetchone()
+            row = owner.execute("SELECT count(*) AS n FROM tutoring_cp.checkpoints WHERE learner_id = %s", (LEARNER,)).fetchone()
             assert row is not None
             return int(row["n"])
 
     def revoke(self, command: Any = None) -> float:
         """What a guardian's change does: a transaction of the gate that waits for every holder of the row, and the time at which it committed."""
-        with self.world.begin(30, CHILD) as tx:
-            self.world.gates.apply(tx, CHILD, command or RevokeConsent())
+        with self.world.begin(30, LEARNER) as tx:
+            self.world.gates.apply(tx, LEARNER, command or RevokeConsent())
         return time.monotonic()
 
 
@@ -128,10 +128,10 @@ def rig(pg_database: Any) -> Iterator[Rig]:
 
     asyncio.run(make_login())
     world = World(storage=kit.storage)
-    world.granted_child(CHILD, scopes=frozenset({"core"}))
+    world.granted_learner(LEARNER, scopes=frozenset({"core"}))
     leases = open_thread_leases(dsn_of(pg_database, login), min_size=1, max_size=2, timeout=15)
     try:
-        yield Rig(kit, world, CheckpointWriter(world.gates.audio_gate(CHILD), leases), login)
+        yield Rig(kit, world, CheckpointWriter(world.gates.audio_gate(LEARNER), leases), login)
     finally:
         leases.close()
         kit.close()
@@ -175,13 +175,13 @@ def test_a_write_is_committed_inside_the_gate_block_and_a_revocation_that_starte
         assert rig.rows() == 1  # committed by the lease while the gate block is still open
         with in_thread(rig.revoke) as revocation:
             assert waits(revocation), "the revocation did not wait for the writer's gate transaction"
-            assert rig.world.gate(CHILD).consent.value == "granted"  # nothing of it is committed yet
+            assert rig.world.gate(LEARNER).consent.value == "granted"  # nothing of it is committed yet
             release.set()
             writer["thread"].join(PATIENCE_S)
         assert "error" not in writer and "error" not in revocation
         revoked_at = revocation["result"]
     assert rig.writer.committed[0] < revoked_at  # the write committed before the revocation did: the order is a fact, not a hope
-    assert rig.world.gate(CHILD).consent.value == "revoked" and rig.rows() == 1
+    assert rig.world.gate(LEARNER).consent.value == "revoked" and rig.rows() == 1
     with pytest.raises(NotPermitted):
         rig.writer.save("thread-2")  # a write that begins after the revocation reads it and writes nothing
     assert rig.rows() == 1
@@ -195,8 +195,8 @@ def test_a_revocation_that_commits_first_makes_the_writer_wait_then_refuse_and_n
         rig.writer.save("thread-1")
 
     with in_thread(write_once_the_guardian_holds_the_row) as writer:
-        with rig.world.begin(30, CHILD) as tx:  # the guardian's transaction holds the gate row exclusively and has not committed
-            rig.world.gates.apply(tx, CHILD, RevokeConsent())
+        with rig.world.begin(30, LEARNER) as tx:  # the guardian's transaction holds the gate row exclusively and has not committed
+            rig.world.gates.apply(tx, LEARNER, RevokeConsent())
             go.set()
             assert waits(writer), "the writer did not wait for the exclusive lock"
             assert rig.rows() == 0
@@ -221,4 +221,4 @@ def test_the_shape_matters_a_token_read_in_one_transaction_and_a_lease_taken_aft
     revoked: list[float] = []
     rig.writer.save_after_the_gate("thread-1", between=lambda: revoked.append(rig.revoke()))
     assert rig.rows() == 1 and rig.writer.committed[0] > revoked[0]  # committed after the revocation: the invariant fails for this shape
-    assert rig.world.gate(CHILD).consent.value == "revoked"
+    assert rig.world.gate(LEARNER).consent.value == "revoked"

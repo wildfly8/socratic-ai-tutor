@@ -153,7 +153,7 @@ class TurnDriver:
             return CLOSED
         start = "entry" if len(events) <= 1 else "resume"
         with self._running():
-            self._runner.run(self._session, self._scope.child_id, state.epoch, self._connection, None, start=start)
+            self._runner.run(self._session, self._scope.learner_id, state.epoch, self._connection, None, start=start)
         _, state = self._state()
         self._epoch = state.epoch
         return self._settle(state)
@@ -191,7 +191,7 @@ class TurnDriver:
     def _deliver(self, contribution: Mapping[str, Any]) -> None:
         with self._running():
             assert self._epoch is not None
-            self._runner.deliver(self._session, self._scope.child_id, self._epoch, self._connection, contribution)
+            self._runner.deliver(self._session, self._scope.learner_id, self._epoch, self._connection, contribution)
         self._offer_held()
 
     def _offer_held(self) -> None:
@@ -201,7 +201,7 @@ class TurnDriver:
                 break
             with self._running():
                 assert self._epoch is not None
-                self._runner.deliver(self._session, self._scope.child_id, self._epoch, self._connection, self._held.popleft())
+                self._runner.deliver(self._session, self._scope.learner_id, self._epoch, self._connection, self._held.popleft())
         _, state = self._state()
         if state is not None:
             self._settle(state)
@@ -252,7 +252,7 @@ class TurnDriver:
             else:
                 with self._running():
                     assert self._epoch is not None
-                    self._runner.run(self._session, self._scope.child_id, self._epoch, self._connection, None, start="entry")
+                    self._runner.run(self._session, self._scope.learner_id, self._epoch, self._connection, None, start="entry")
             return self._settle(self._state()[1])
         if self._silence_at is not None and now >= self._silence_at and self._waiting and self._silence_prompt is not None:
             prompt, self._silence_at = self._silence_prompt, None

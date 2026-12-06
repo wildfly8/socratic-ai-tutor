@@ -34,7 +34,7 @@ from typing import ClassVar, Protocol
 from socratic_ai_tutor.family.application.ports import NotVerified, SelfConsentRequest, Verified
 from socratic_ai_tutor.family.contracts import ScopeIssuer
 from socratic_ai_tutor.shared.clock import Clock
-from socratic_ai_tutor.shared.ids import ChildId, GuardianId, is_valid_id
+from socratic_ai_tutor.shared.ids import GuardianId, LearnerId, is_valid_id
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 SESSION_TTL_S = 8 * 3600
@@ -291,7 +291,7 @@ class FakeLearnerAuthenticator:
         return self._sessions.issue(learner_id) if is_valid_id(learner_id) and self._known(learner_id) else None
 
     def invite(self, scope: GuardianScope, learner_id: str) -> Invitation | None:
-        if learner_id not in scope.child_ids or not self._known(learner_id):
+        if learner_id not in scope.learner_ids or not self._known(learner_id):
             return None  # a guardian invites the learners of their own household and no one else
         code = "".join(secrets.choice(INVITATION_ALPHABET) for _ in range(INVITATION_LENGTH))
         with self._lock:
@@ -313,7 +313,7 @@ class FakeLearnerAuthenticator:
         if session is None:
             return None
         try:
-            return self._issuer.learner_scope(ChildId(session[0]))
+            return self._issuer.learner_scope(LearnerId(session[0]))
         except (ScopeError, ValueError):
             return None  # a learner this context no longer knows is no learner
 
@@ -330,7 +330,7 @@ class FakeLearnerAuthenticator:
 
     def _known(self, learner_id: str) -> bool:
         try:
-            self._issuer.learner_scope(ChildId(learner_id))
+            self._issuer.learner_scope(LearnerId(learner_id))
         except (ScopeError, ValueError):
             return False
         return True

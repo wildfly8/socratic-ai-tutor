@@ -8,12 +8,12 @@ from socratic_ai_tutor.family.adapters.locks import LockTimeout
 from socratic_ai_tutor.family.adapters.memory import LockModeError, MemoryDatabase, MemoryGateRows, MemoryHouseholds, MemoryTx
 from socratic_ai_tutor.family.contracts import RegistryRow
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
-from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
 from socratic_ai_tutor.family.domain.household import Household
-from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
+from socratic_ai_tutor.family.domain.learner_gate import Consent, LearnerGate
+from tests.fixtures.family.world import LEARNER, OTHER_LEARNER, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
 
 CORE = frozenset({"core"})
-GRANTED = ChildGate(CHILD, AgeBand.MINOR, Consent.GRANTED, CORE, "vpc-synthetic-1", frozenset(), 1, basis=PartyKind.GUARDIAN)  # a gate that is in force
+GRANTED = LearnerGate(LEARNER, AgeBand.MINOR, Consent.GRANTED, CORE, "vpc-synthetic-1", frozenset(), 1, basis=PartyKind.GUARDIAN)  # a gate that is in force
 
 
 def test_a_transaction_sees_its_own_writes_and_others_see_them_only_after_the_commit() -> None:
@@ -132,51 +132,51 @@ def test_transactions_have_distinct_ids() -> None:
 def test_a_gate_row_is_created_once_and_is_visible_after_the_commit() -> None:
     world = World()
     with world.db.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is True
+        assert world.gate_rows.create(tx, LearnerGate.new(LEARNER, AgeBand.MINOR)) is True
         assert world.gate_rows.create(tx, GRANTED) is False
-        assert world.gate_rows.peek(tx, CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)
+        assert world.gate_rows.peek(tx, LEARNER) == LearnerGate.new(LEARNER, AgeBand.MINOR)
     with world.db.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is False
-        assert world.gate_rows.peek(tx, CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)
-        assert world.gate_rows.peek(tx, OTHER_CHILD) is None
-        assert world.gate_rows.read_shared(tx, OTHER_CHILD) is None and world.gate_rows.read_exclusive(tx, OTHER_CHILD) is None
+        assert world.gate_rows.create(tx, LearnerGate.new(LEARNER, AgeBand.MINOR)) is False
+        assert world.gate_rows.peek(tx, LEARNER) == LearnerGate.new(LEARNER, AgeBand.MINOR)
+        assert world.gate_rows.peek(tx, OTHER_LEARNER) is None
+        assert world.gate_rows.read_shared(tx, OTHER_LEARNER) is None and world.gate_rows.read_exclusive(tx, OTHER_LEARNER) is None
 
 
 def test_a_gate_row_is_written_only_under_the_exclusive_lock() -> None:
     world = World()
-    world.new_child()
+    world.new_learner()
     with world.db.begin(0) as tx:
-        world.gate_rows.read_shared(tx, CHILD)
+        world.gate_rows.read_shared(tx, LEARNER)
         with pytest.raises(LockModeError, match="^a gate row is written under FOR UPDATE$"):
             world.gate_rows.write(tx, GRANTED)
     with world.db.begin(0) as tx:
         with pytest.raises(LockModeError):
             world.gate_rows.write(tx, GRANTED)  # no lock at all
-        world.gate_rows.read_exclusive(tx, CHILD)
+        world.gate_rows.read_exclusive(tx, LEARNER)
         world.gate_rows.write(tx, GRANTED)
     assert world.gate().consent is Consent.GRANTED
 
 
 def test_reads_wait_for_the_modes_the_database_defines() -> None:
     world = World()
-    world.new_child()
+    world.new_learner()
     updater = world.db.begin(0)
-    world.gate_rows.read_exclusive(updater, CHILD)
+    world.gate_rows.read_exclusive(updater, LEARNER)
     for read in (world.gate_rows.read_shared, world.gate_rows.read_exclusive):
         with pytest.raises(LockTimeout):
-            read(world.db.begin(0), CHILD)
-    assert world.gate_rows.peek(world.db.begin(0), CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)  # a peek takes no lock
+            read(world.db.begin(0), LEARNER)
+    assert world.gate_rows.peek(world.db.begin(0), LEARNER) == LearnerGate.new(LEARNER, AgeBand.MINOR)  # a peek takes no lock
     updater.rollback()
 
 
-def test_the_ids_of_every_child_with_a_gate_are_listed_in_order_including_the_transactions_own() -> None:
+def test_the_ids_of_every_learner_with_a_gate_are_listed_in_order_including_the_transactions_own() -> None:
     world = World()
-    world.new_child(OTHER_CHILD)
+    world.new_learner(OTHER_LEARNER)
     with world.db.begin(0) as tx:
-        world.gate_rows.create(tx, ChildGate.new("child-synthetic-0", AgeBand.MINOR))
-        assert world.gate_rows.child_ids(tx) == ("child-synthetic-0", OTHER_CHILD)
+        world.gate_rows.create(tx, LearnerGate.new("learner-synthetic-0", AgeBand.MINOR))
+        assert world.gate_rows.learner_ids(tx) == ("learner-synthetic-0", OTHER_LEARNER)
     with world.db.begin(0) as tx:
-        assert world.gate_rows.child_ids(tx) == ("child-synthetic-0", OTHER_CHILD)
+        assert world.gate_rows.learner_ids(tx) == ("learner-synthetic-0", OTHER_LEARNER)
 
 
 def test_the_repositories_work_only_inside_this_databases_transactions() -> None:
@@ -186,7 +186,7 @@ def test_the_repositories_work_only_inside_this_databases_transactions() -> None
 
     rows = MemoryGateRows(MemoryDatabase())
     with pytest.raises(TypeError, match="^these repositories work inside a transaction of the in-memory database$"):
-        rows.peek(Foreign(), CHILD)
+        rows.peek(Foreign(), LEARNER)
     assert isinstance(MemoryDatabase().begin(), MemoryTx)
 
 
@@ -207,15 +207,15 @@ def test_outbox_rows_are_numbered_in_commit_order_and_leave_the_pending_list_whe
     assert [r.row_id for r in world.outbox.pending()] == [1, 3]
 
 
-def test_a_household_is_found_by_its_guardian_or_its_child() -> None:
+def test_a_household_is_found_by_its_guardian_or_its_learner() -> None:
     world = World()
-    scope, (child,) = world.family()
+    scope, (learner,) = world.family()
     with world.db.begin(0) as tx:
         household = world.households.of_guardian(tx, scope.guardian_id)
-        assert world.households.of_child(tx, child) == household and isinstance(household, Household)
+        assert world.households.of_learner(tx, learner) == household and isinstance(household, Household)
         assert world.households.get(tx, household.household_id) == household
         assert world.households.of_guardian(tx, "guardian-synthetic-9") is None
-        assert world.households.of_child(tx, "child-synthetic-9") is None
+        assert world.households.of_learner(tx, "learner-synthetic-9") is None
     assert isinstance(world.households, MemoryHouseholds)
 
 

@@ -4,7 +4,7 @@
 LangGraph's `BaseCheckpointSaver`, built over the platform's *scoped leases* (`platform.contracts.ThreadLeases`): every operation of the
 library (`get_tuple`, `list`, `put`, `put_writes`, `delete_thread`) takes ONE lease in the scope of the learner of the run, hands the
 leased connection to LangGraph's own `PostgresSaver` for that one operation, and gives it back. The platform's lease is a transaction
-whose first statement sets `app.child_id` for that transaction alone, so the library's own SQL, which never names a learner, stores the
+whose first statement sets `app.learner_id` for that transaction alone, so the library's own SQL, which never names a learner, stores the
 lease's learner in `tutoring_cp` (a column default) and reads, lists and deletes that learner's rows and nobody else's (row-level
 security, forced). This module is one of the two that import `psycopg` and one of the five that import `langgraph` (`.importlinter`).
 
@@ -59,7 +59,7 @@ from langgraph.checkpoint.postgres.base import BasePostgresSaver
 from langgraph.checkpoint.serde.base import SerializerProtocol
 
 from socratic_ai_tutor.platform.contracts import ThreadLeases
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope, ScopeError
 
 from ..application.turn_state import LEARNER_KEY
@@ -82,7 +82,7 @@ def _scope_of(config: RunnableConfig | None) -> LearnerScope:
     learner = ((config or {}).get("configurable") or {}).get(LEARNER_KEY)
     if not isinstance(learner, str) or not learner:
         raise MissingLearner("the config names no learner: a thread is read and written in a learner's scope (configurable['learner_id'])")
-    return LearnerScope(ChildId(learner))  # a value that is not an id is a ValueError, before any lease
+    return LearnerScope(LearnerId(learner))  # a value that is not an id is a ValueError, before any lease
 
 
 def _stamped(config: RunnableConfig | None, learner: str) -> RunnableConfig | None:
@@ -108,7 +108,7 @@ class LeasedCheckpointer(BasePostgresSaver):
         scope = _scope_of(config)
         with self._leases.lease(scope) as connection:
             found = self._delegate(connection, self.serde).get_tuple(config)
-        return None if found is None else self._stamp(found, scope.child_id)
+        return None if found is None else self._stamp(found, scope.learner_id)
 
     def list(
         self,
@@ -121,7 +121,7 @@ class LeasedCheckpointer(BasePostgresSaver):
         scope = _scope_of(config)  # raised by the call, not by the first step of an iterator nobody has started
         with self._leases.lease(scope) as connection:
             found = [item for item in self._delegate(connection, self.serde).list(config, filter=filter, before=before, limit=limit)]
-        return iter([self._stamp(item, scope.child_id) for item in found])
+        return iter([self._stamp(item, scope.learner_id) for item in found])
 
     def put(
         self, config: RunnableConfig, checkpoint: Checkpoint, metadata: CheckpointMetadata, new_versions: ChannelVersions
@@ -129,7 +129,7 @@ class LeasedCheckpointer(BasePostgresSaver):
         scope = _scope_of(config)
         with self._leases.lease(scope) as connection:
             stored = self._delegate(connection, self.serde).put(config, checkpoint, metadata, new_versions)
-        return _stamped(stored, scope.child_id) or stored
+        return _stamped(stored, scope.learner_id) or stored
 
     def put_writes(self, config: RunnableConfig, writes: Sequence[tuple[str, Any]], task_id: str, task_path: str = "") -> None:
         with self._leases.lease(_scope_of(config)) as connection:
@@ -139,7 +139,7 @@ class LeasedCheckpointer(BasePostgresSaver):
         """The thread's checkpoints, blobs and writes, in its learner's scope; a learner that is not the thread's deletes nothing of it."""
         if not isinstance(learner_id, str) or not learner_id:
             raise MissingLearner("a thread is deleted in its learner's scope: name the learner (delete_thread(thread_id, learner_id=...))")
-        with self._leases.lease(LearnerScope(ChildId(learner_id))) as connection:
+        with self._leases.lease(LearnerScope(LearnerId(learner_id))) as connection:
             self._delegate(connection, self.serde).delete_thread(thread_id)
 
     def get_delta_channel_history(self, *, config: RunnableConfig, channels: Sequence[str]) -> Mapping[str, DeltaChannelHistory]:
@@ -178,7 +178,7 @@ class MemoryLeases:
         if not self._gate.acquire(timeout=self._wait_s):
             raise TimeoutError("a lease was taken while another was held: a pool of one would wait for ever")
         try:
-            yield self._tables.setdefault(scope.child_id, InMemorySaver())
+            yield self._tables.setdefault(scope.learner_id, InMemorySaver())
         finally:
             self._gate.release()
 

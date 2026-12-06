@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from socratic_ai_tutor.family.contracts import ProcessorNotPermitted
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 
 from ..domain.observation import translate
 from ..domain.session import MAX_FRAME_AGE_S, CallPartner, CameraOff, CameraOn, Drop, Refused, Step, VisionSession

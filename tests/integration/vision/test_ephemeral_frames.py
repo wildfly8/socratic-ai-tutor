@@ -18,7 +18,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 from tests.integration.vision.rig import Rig, make_route
 from tests.property.vision.strategies import DT
 

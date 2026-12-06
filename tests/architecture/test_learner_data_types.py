@@ -29,15 +29,15 @@ from pathlib import Path
 
 import pytest
 
-from socratic_ai_tutor.shared import childdata
-from socratic_ai_tutor.shared.childdata import ChildDataError, ChildValue
+from socratic_ai_tutor.shared import learnerdata
+from socratic_ai_tutor.shared.learnerdata import LearnerDataError, LearnerValue
 
 pytestmark = pytest.mark.invariant("PLT-P1", "unit")
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src" / "socratic_ai_tutor"
-BASE = ChildValue.__name__
-BASES = frozenset({BASE, "LearnerValue"})  # both spellings, until the tree-wide rename of child_* to learner_* (009 T103)
+BASE = LearnerValue.__name__
+BASES = frozenset({BASE})
 SENTINEL = "synthetic-learner-words-0042"
 # the methods a subclass may not define: each would be a way for the value to leave as text, bytes, a number, an element or a pickle
 REFUSED = frozenset({
@@ -51,7 +51,7 @@ REFUSED = frozenset({
 
 
 def base_names(node: ast.ClassDef) -> list[str]:
-    """The simple names of a class's bases: `ChildValue`, and `childdata.ChildValue` as `ChildValue`; anything else as it is written."""
+    """The simple names of a class's bases: `LearnerValue`, and `learnerdata.LearnerValue` as `LearnerValue`; anything else as it is written."""
     names: list[str] = []
     for base in node.bases:
         if isinstance(base, ast.Name):
@@ -133,10 +133,10 @@ def runtime_problems(cls: type) -> list[str]:
     for label, attempt in text.items():
         try:
             attempt()
-        except ChildDataError:
+        except LearnerDataError:
             continue
         except Exception as error:  # noqa: BLE001 - any other error is a finding, not a pass
-            found.append(f"{label} raised {type(error).__name__}, not ChildDataError")
+            found.append(f"{label} raised {type(error).__name__}, not LearnerDataError")
         else:
             found.append(f"{label} gave text")
     other: dict[str, Callable[[], object]] = {
@@ -175,8 +175,8 @@ def runtime_problems(cls: type) -> list[str]:
 
 def kernel_types() -> dict[str, type]:
     return {
-        name: value for name, value in vars(childdata).items()
-        if isinstance(value, type) and issubclass(value, ChildValue) and value is not ChildValue and value.__module__ == childdata.__name__
+        name: value for name, value in vars(learnerdata).items()
+        if isinstance(value, type) and issubclass(value, LearnerValue) and value is not LearnerValue and value.__module__ == learnerdata.__name__
         and not name.startswith("_")
     }
 
@@ -186,7 +186,7 @@ def kernel_types() -> dict[str, type]:
 
 def test_the_scan_finds_the_kernels_types_and_every_type_a_context_derives_from_them() -> None:
     found = subclasses_in(sources_of(SOURCE))
-    kernel = {name for path, name, _node in found if path.endswith(("shared/childdata.py", "shared/learnerdata.py"))}
+    kernel = {name for path, name, _node in found if path.endswith("shared/learnerdata.py")}
     assert {"Transcript", "RedactedText", "Nickname", "GuardianContact", "Interests", "Frame"} <= kernel, "the six types the properties draw"
     assert kernel >= set(kernel_types()), "a type the module defines that the scan did not see"
     assert len(found) >= len(kernel)  # the ones of the contexts (a learner's jurisdiction and time zone, for one) are found by the same scan
@@ -205,7 +205,7 @@ def test_the_kernels_types_refuse_to_become_text_bytes_numbers_pickles_or_elemen
 
 
 def test_the_run_time_check_reads_the_base_too() -> None:
-    assert runtime_problems(ChildValue) == []
+    assert runtime_problems(LearnerValue) == []
     assert "Interests" in kernel_types() and "Frame" in kernel_types() and "_Text" not in kernel_types()
 
 
@@ -213,7 +213,7 @@ def test_the_run_time_check_reads_the_base_too() -> None:
 
 
 INVENTED = '''
-class Fine(ChildValue):
+class Fine(LearnerValue):
     __slots__ = ()
 
     def _check(self, value):
@@ -224,11 +224,11 @@ class FineBelow(Fine):
     __slots__ = ()
 
 
-class Dotted(childdata.ChildValue):
+class Dotted(learnerdata.LearnerValue):
     __slots__ = ()
 
 
-class Leaky(ChildValue):
+class Leaky(LearnerValue):
     __slots__ = ()
 
     def __str__(self):
@@ -240,11 +240,11 @@ class Iterating(FineBelow):
     __iter__ = None
 
 
-class Loose(ChildValue):
+class Loose(LearnerValue):
     pass
 
 
-class Mixed(Mixin, ChildValue):
+class Mixed(Mixin, LearnerValue):
     __slots__ = ()
 
 
@@ -257,10 +257,10 @@ class Unrelated:
 def test_the_scan_finds_a_subclass_however_the_base_is_named_and_however_far_down_and_leaves_other_classes_alone() -> None:
     found = subclasses_in({"src/invented.py": INVENTED})
     assert sorted(name for _path, name, _node in found) == ["Dotted", "Fine", "FineBelow", "Iterating", "Leaky", "Loose", "Mixed"]
-    chain = {"a.py": "class Fine(ChildValue):\n    pass\n", "b.py": "class FineBelow(Fine):\n    pass\n"}
+    chain = {"a.py": "class Fine(LearnerValue):\n    pass\n", "b.py": "class FineBelow(Fine):\n    pass\n"}
     for order in (chain, dict(reversed(chain.items()))):
         assert [name for _path, name, _node in subclasses_in(order)] == ["Fine", "FineBelow"]  # the order of the files does not matter
-    same = {"a.py": "class Name(ChildValue):\n    pass\n", "b.py": "class Name:\n    pass\n"}
+    same = {"a.py": "class Name(LearnerValue):\n    pass\n", "b.py": "class Name:\n    pass\n"}
     assert [(path, name) for path, name, _node in subclasses_in(same)] == [("a.py", "Name")]  # one name in two files: the one that derives
     assert subclasses_in({"broken.py": "class (:\n"}) == []  # a file that does not parse defines nothing that can run
 
@@ -279,7 +279,7 @@ def test_the_static_check_names_what_is_wrong_with_each_invented_type() -> None:
 
 
 def test_the_run_time_check_names_what_is_wrong_with_each_invented_type() -> None:
-    class Leaky(ChildValue):
+    class Leaky(LearnerValue):
         __slots__ = ()
 
         def _check(self, value: object) -> None:
@@ -291,25 +291,25 @@ def test_the_run_time_check_names_what_is_wrong_with_each_invented_type() -> Non
         def __format__(self, spec: str) -> str:
             return str(self._value)
 
-    class Showing(ChildValue):
+    class Showing(LearnerValue):
         __slots__ = ()
 
         def __repr__(self) -> str:
             return f"<Showing {self._value}>"
 
-    class Iterating(ChildValue):
+    class Iterating(LearnerValue):
         __slots__ = ()
 
         def __iter__(self):
             return iter(self._value)
 
-    class Copying(ChildValue):
+    class Copying(LearnerValue):
         __slots__ = ()
 
         def __reduce__(self):
             return (str, (self._value,))
 
-    class Open(ChildValue):
+    class Open(LearnerValue):
         pass
 
     assert runtime_problems(Leaky) == ["str() gave text", "format() gave text", "an f-string gave text", "%s gave text", "str.format gave text"]

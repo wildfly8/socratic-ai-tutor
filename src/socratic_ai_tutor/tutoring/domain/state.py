@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 from .events import QuestionResolved
 from .plan import SessionPlan

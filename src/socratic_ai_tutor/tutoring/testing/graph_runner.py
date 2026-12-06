@@ -74,7 +74,7 @@ class GraphRunner:
         finish), or none if the thread has none."""
         if self._session is None:
             return None
-        found = self.saver.get_tuple(thread_config(self._session, self._scope.child_id))
+        found = self.saver.get_tuple(thread_config(self._session, self._scope.learner_id))
         if found is None:
             return None
         values: dict[str, Any] = found.checkpoint["channel_values"]
@@ -82,17 +82,17 @@ class GraphRunner:
 
     def snapshots(self) -> list[Snapshot]:
         """The thread's checkpoints, newest first."""
-        return [] if self._session is None else self.graph.history(self._session, self._scope.child_id)
+        return [] if self._session is None else self.graph.history(self._session, self._scope.learner_id)
 
     def lose_checkpoints(self) -> None:
         """The thread's checkpoints are gone (a restored database, a deleted thread): the next run starts from the event store alone."""
         if self._session is not None:
-            self.saver.delete_thread(self._session, learner_id=self._scope.child_id)
+            self.saver.delete_thread(self._session, learner_id=self._scope.learner_id)
 
     def rewind(self, count: int = 1) -> None:
         """The thread goes back `count` checkpoints (a checkpoint older than the store, S-P2.4)."""
         if self._session is not None:
-            self.leases.rewind(self._scope.child_id, self._session, count)
+            self.leases.rewind(self._scope.learner_id, self._session, count)
 
     # --- running ----------------------------------------------------------------------------------------------------------------
 
@@ -100,7 +100,7 @@ class GraphRunner:
         """One run of the session's thread from `start` (`entry`, or `resume` for a reconnection) until the graph ends or waits for the
         learner."""
         self._session = session_id
-        return self.graph.run(session_id, self._scope.child_id, epoch, connection_id, feed, start=start)
+        return self.graph.run(session_id, self._scope.learner_id, epoch, connection_id, feed, start=start)
 
 
 class GraphWorld(TutoringWorld):

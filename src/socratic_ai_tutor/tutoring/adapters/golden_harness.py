@@ -11,7 +11,7 @@ last spoke.
 * **Time and ids.** Times come from `spec.clock` only; every id of a command is derived from its inputs (TUT-D3) and the event ids are a
   per-session sequence, so two runs with one clock give one log (EVL-P2). `shuffle` makes the parallel pair of the graph (`guard_in`,
   `understand`) pass in a seeded order (`application.parallel.Turnstile`); the log must not change.
-* **Tiers.** At T0 the classifier says the label the scenario gives (`t0_label`) and the words are the learner's (`ChildInput.text`); at
+* **Tiers.** At T0 the classifier says the label the scenario gives (`t0_label`) and the words are the learner's (`LearnerInput.text`); at
   T1 the classifier and the realizer are stand-ins that answer from the request text through `recording_port(options, stand_in)`, so that a
   run is recorded and replays byte for byte. T2 and T3 (a simulated learner, a voice) are not offered: `HarnessError("tier_not_offered")`.
 * **Interruptions** are real: a crash is `WorkerCrash` at a named point of a node (`<node>.<point>`, or `matrix`: one point of the matrix
@@ -38,10 +38,10 @@ from typing import Any, TypeVar
 
 from socratic_ai_tutor.evaluation.contracts import (
     Audit,
-    ChildInput,
     HarnessError,
     HarnessOptions,
     Interruption,
+    LearnerInput,
     ModelFailure,
     ModelPort,
     ModelReply,
@@ -52,7 +52,7 @@ from socratic_ai_tutor.evaluation.contracts import (
     recording_port,
 )
 from socratic_ai_tutor.family.contracts import ProcessorEntry, ProcessorPermit
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import states
 from socratic_ai_tutor.tutoring.application import ids as command_ids
 from socratic_ai_tutor.tutoring.application.nodes import NODES, spoken, typed
@@ -237,7 +237,7 @@ class HarnessPauser:
 
 
 class LogTap(logging.Handler):
-    """Every log line written while a session is open, with its arguments, for the audit that no child data reached a log (PLT-P1)."""
+    """Every log line written while a session is open, with its arguments, for the audit that no learner data reached a log (PLT-P1)."""
 
     def __init__(self) -> None:
         super().__init__(level=logging.NOTSET)
@@ -372,7 +372,7 @@ class TutoringSession:
         plan = self.world.state().plan
         return any(states(text, spec) for claim in plan.claims for element in claim.rubric for spec in element.accepts)
 
-    def now_contribution(self, line: ChildInput) -> dict[str, Any]:
+    def now_contribution(self, line: LearnerInput) -> dict[str, Any]:
         label = line.t0_label
         text = line.text or (LABEL_WORDS[label] if label else "")
         n = len({item.event.cmd_id for item in self._events()})
@@ -417,7 +417,7 @@ class GoldenSession:
                 return True
         return False
 
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         if self._s.closed:
             raise HarnessError("session_closed")
         if line.audio is not None:

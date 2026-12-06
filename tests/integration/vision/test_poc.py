@@ -15,7 +15,7 @@ from enum import Enum
 import pytest
 
 from socratic_ai_tutor.family.contracts import GateToken, ProcessorNotPermitted
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
 from socratic_ai_tutor.vision.application.poc import (
     LabelledInterval,

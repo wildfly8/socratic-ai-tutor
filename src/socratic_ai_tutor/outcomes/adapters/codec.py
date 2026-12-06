@@ -2,7 +2,7 @@
 PostgreSQL keeps.
 
 `encode` turns a value into plain JSON data in the shape of `domain.canonical` (a dataclass is an object of its fields, an
-enumeration its value, a fraction its text, a time ISO 8601), except that a child's words (`RedactedText`) are written as the text
+enumeration its value, a fraction its text, a time ISO 8601), except that a learner's words (`RedactedText`) are written as the text
 they are: this is the one place that reveals them, because the log is where they are kept, under the research scope. `decode` is the
 inverse, driven by the type annotations of the dataclasses, so that every event and row round-trips to an equal value (a property
 test pins it). A decoder is total: what does not fit its type raises a `ValueError` that does not quote the data.
@@ -25,7 +25,7 @@ from socratic_ai_tutor.outcomes.domain import offer as O
 from socratic_ai_tutor.outcomes.domain import protocol as P
 from socratic_ai_tutor.outcomes.domain import survey as S
 from socratic_ai_tutor.outcomes.domain.canonical import to_jsonable
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 _EVENT_CLASSES = (
     ("protocol", typing.get_args(P.Event)), ("enrollment", typing.get_args(E.Event)), ("assessment", typing.get_args(A.Event)),
@@ -42,7 +42,7 @@ class DecodeError(ValueError):
 
 
 def encode(value: Any) -> Any:
-    """Plain JSON data for `value`, with a child's words revealed."""
+    """Plain JSON data for `value`, with a learner's words revealed."""
     if isinstance(value, RedactedText):
         return str(value.reveal())
     if dataclasses.is_dataclass(value) and not isinstance(value, type):

@@ -35,8 +35,8 @@ from socratic_ai_tutor.safety.application.ports import RawReply
 from socratic_ai_tutor.safety.contracts import GuardContext
 from socratic_ai_tutor.safety.domain.categories import Audience
 from socratic_ai_tutor.safety.domain.classifiers import ClassifierFailure, FailureKind
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from tests.integration.safety.harness import ALLOW, DenyAll
 
 CTX = GuardContext(audience=Audience.ADULT, move_type="Ask")
@@ -85,7 +85,7 @@ def test_the_routes_are_haiku_structured_with_thinking_off_and_carry_a_learners_
     assert purposes == {INPUT_ROUTE: "lesson", SAFETY_ROUTE: "lesson", GROUNDING_ROUTE: "lesson"}
     for name in ROUTES:
         route = routes().get(name).route  # type: ignore[union-attr]
-        assert (route.model, route.structured, route.thinking_off, route.child_data, route.inference_geo) == ("claude-haiku-5-5", True, True, True, "us")
+        assert (route.model, route.structured, route.thinking_off, route.learner_data, route.inference_geo) == ("claude-haiku-5-5", True, True, True, "us")
         assert route.purpose == ROUTES[name].purpose and route.fallbacks is False
 
 

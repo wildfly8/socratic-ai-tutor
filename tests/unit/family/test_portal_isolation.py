@@ -22,7 +22,7 @@ from hypothesis import strategies as st
 
 from socratic_ai_tutor.family.adapters.http_portal_security import SESSION_COOKIE
 from socratic_ai_tutor.family.contracts import PARTY_GUARDIAN, PARTY_SELF, TOPIC_SAFETY_ACK
-from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.family.domain.learner_gate import SetSafetyBlock
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.unit.family.portal_support import (
     A_NICKNAMES,
@@ -45,19 +45,19 @@ Body = Callable[[Population], Any]
 # Every route that works on one learner of a household, with the body that would be valid for the learner's own guardian (household B's
 # second minor, whose gate has no lesson): the only reason for a refusal is then whose learner it is.
 LEARNER_ROUTES: dict[tuple[str, str], Body] = {
-    ("GET", "/api/learners/{child_id}"): lambda pop: None,
-    ("PATCH", "/api/learners/{child_id}"): lambda pop: {"nickname": "Hacked"},
-    ("POST", "/api/learners/{child_id}/invitation"): lambda pop: None,
-    ("DELETE", "/api/learners/{child_id}/lesson"): lambda pop: None,
-    ("GET", "/api/learners/{child_id}/consent"): lambda pop: None,
-    ("POST", "/api/learners/{child_id}/consent"): lambda pop: consent_body(pop.b, f"/api/learners/{pop.b_children[1]}"),
-    ("PUT", "/api/learners/{child_id}/consent"): lambda pop: consent_body(pop.b, f"/api/learners/{pop.b_children[1]}"),
-    ("DELETE", "/api/learners/{child_id}/consent"): lambda pop: None,
-    ("PUT", "/api/learners/{child_id}/limit"): lambda pop: {"minutes": 15},
-    ("POST", "/api/learners/{child_id}/safety/acknowledgement"): lambda pop: {"cause": "event-b"},
-    ("POST", "/api/learners/{child_id}/deletion"): lambda pop: None,
-    ("POST", "/api/learners/{child_id}/deletion/confirm"): lambda pop: {"challenge": pop.b_challenge, "typed": B_NICKNAMES[0]},
-    ("GET", "/api/learners/{child_id}/progress"): lambda pop: None,
+    ("GET", "/api/learners/{learner_id}"): lambda pop: None,
+    ("PATCH", "/api/learners/{learner_id}"): lambda pop: {"nickname": "Hacked"},
+    ("POST", "/api/learners/{learner_id}/invitation"): lambda pop: None,
+    ("DELETE", "/api/learners/{learner_id}/lesson"): lambda pop: None,
+    ("GET", "/api/learners/{learner_id}/consent"): lambda pop: None,
+    ("POST", "/api/learners/{learner_id}/consent"): lambda pop: consent_body(pop.b, f"/api/learners/{pop.b_learners[1]}"),
+    ("PUT", "/api/learners/{learner_id}/consent"): lambda pop: consent_body(pop.b, f"/api/learners/{pop.b_learners[1]}"),
+    ("DELETE", "/api/learners/{learner_id}/consent"): lambda pop: None,
+    ("PUT", "/api/learners/{learner_id}/limit"): lambda pop: {"minutes": 15},
+    ("POST", "/api/learners/{learner_id}/safety/acknowledgement"): lambda pop: {"cause": "event-b"},
+    ("POST", "/api/learners/{learner_id}/deletion"): lambda pop: None,
+    ("POST", "/api/learners/{learner_id}/deletion/confirm"): lambda pop: {"challenge": pop.b_challenge, "typed": B_NICKNAMES[0]},
+    ("GET", "/api/learners/{learner_id}/progress"): lambda pop: None,
 }
 # Every route of a learner's own session: it takes no learner id from the request, the scope is the session's.
 SELF_ROUTES: dict[tuple[str, str], Body] = {
@@ -80,7 +80,7 @@ SESSION_ROUTES = {("GET", "/api/me"), ("GET", "/api/texts"), ("GET", "/api/sessi
                   ("DELETE", "/api/session"), ("POST", "/api/self/session"), ("POST", "/api/self/session/invitation"),
                   ("POST", "/api/enrol/adult"), ("POST", "/api/enrol/household")}
 PUBLIC_ROUTES = {("GET", "/healthz")}
-UNKNOWN = "child-nobody-has"
+UNKNOWN = "learner-nobody-has"
 APP_ROLE = "socratic_ai_tutor_app"
 
 
@@ -105,14 +105,14 @@ def call(who: Browser, method: str, path: str, body: object = None):
     return who.client.request(method, path, json=body, headers=headers)
 
 
-def at(template: str, child_id: str) -> str:
-    return template.replace("{child_id}", child_id)
+def at(template: str, learner_id: str) -> str:
+    return template.replace("{learner_id}", learner_id)
 
 
 def watched(pop: Population, who: str) -> list[str]:
     """The learners that the person `who` (a, b, c or d) must not be able to touch: every learner of every other account."""
-    everyone = {"a": pop.a_children, "b": pop.b_children, "c": [pop.c.child_id], "d": [pop.d.child_id]}
-    return [child_id for key, ids in everyone.items() if key != who for child_id in ids]
+    everyone = {"a": pop.a_learners, "b": pop.b_learners, "c": [pop.c.learner_id], "d": [pop.d.learner_id]}
+    return [learner_id for key, ids in everyone.items() if key != who for learner_id in ids]
 
 
 def snapshot(pop: Population, who: str, *, reads: bool = True) -> dict[str, Any]:
@@ -123,7 +123,7 @@ def snapshot(pop: Population, who: str, *, reads: bool = True) -> dict[str, Any]
         "gates": [world.gate(cid) for cid in others],
         "records": [world.records(cid) for cid in others],
         "profiles": [rig.profile(cid) for cid in others],
-        "outbox": [row for row in world.outbox.pending() if getattr(row.payload, "child_id", None) in others or not hasattr(row.payload, "child_id")],
+        "outbox": [row for row in world.outbox.pending() if getattr(row.payload, "learner_id", None) in others or not hasattr(row.payload, "learner_id")],
         "reconsent": [world.reconsent_request(cid) for cid in others],
         "purge": [world.purge_job(cid) for cid in others],
         "lessons": (list(rig.tutoring.started), list(rig.tutoring.closed)),
@@ -147,25 +147,25 @@ def assert_only_household_a_was_touched(pop: Population, opened: list[tuple[Any,
     for scope, role in opened:
         assert role == APP_ROLE  # the portal never reads across learners: the cross-learner roles are the jobs'
         if isinstance(scope, GuardianScope):
-            assert scope.guardian_id == pop.a.scope.guardian_id and scope.child_ids <= set(pop.a_children)
+            assert scope.guardian_id == pop.a.scope.guardian_id and scope.learner_ids <= set(pop.a_learners)
         else:
-            assert isinstance(scope, LearnerScope) and scope.child_id in pop.a_children
+            assert isinstance(scope, LearnerScope) and scope.learner_id in pop.a_learners
 
 
-def assert_only_the_learner_was_touched(opened: list[tuple[Any, str]], child_id: str) -> None:
+def assert_only_the_learner_was_touched(opened: list[tuple[Any, str]], learner_id: str) -> None:
     """Every transaction that the portal opened for a learner's own session named that learner and nobody else."""
     for scope, role in opened:
         assert role == APP_ROLE
-        assert isinstance(scope, LearnerScope) and scope.child_id == child_id
+        assert isinstance(scope, LearnerScope) and scope.learner_id == learner_id
 
 
 def canaries_of_others(pop: Population, who: str) -> list[str]:
     """What identifies another account: the nicknames, the contacts, the guardian's id and the learners' ids."""
     canaries: dict[str, list[str]] = {
-        "a": [*A_NICKNAMES, "alpha" + CONTACT_DOMAIN, pop.a.scope.guardian_id, *pop.a_children],
-        "b": [*B_NICKNAMES, "beta" + CONTACT_DOMAIN, pop.b.scope.guardian_id, *pop.b_children, "lesson-1"],
-        "c": [C_NICKNAME, "gamma" + CONTACT_DOMAIN, pop.c.child_id],
-        "d": [D_NICKNAME, "delta" + CONTACT_DOMAIN, pop.d.child_id],
+        "a": [*A_NICKNAMES, "alpha" + CONTACT_DOMAIN, pop.a.scope.guardian_id, *pop.a_learners],
+        "b": [*B_NICKNAMES, "beta" + CONTACT_DOMAIN, pop.b.scope.guardian_id, *pop.b_learners, "lesson-1"],
+        "c": [C_NICKNAME, "gamma" + CONTACT_DOMAIN, pop.c.learner_id],
+        "d": [D_NICKNAME, "delta" + CONTACT_DOMAIN, pop.d.learner_id],
     }
     return [canary for key, found in canaries.items() if key != who for canary in found]
 
@@ -184,7 +184,7 @@ def test_no_route_starts_a_lesson_and_no_route_takes_a_learner_id_anywhere_but_t
     pop = population()
     assert not any(path.endswith("/lesson") and method != "DELETE" for method, path in application_routes(pop))  # FAM-D38: a learner starts theirs
     for _method, template in LEARNER_ROUTES:
-        assert template.count("{child_id}") == 1 and template.startswith("/api/learners/{child_id}")
+        assert template.count("{learner_id}") == 1 and template.startswith("/api/learners/{learner_id}")
     assert not any("{" in template for _method, template in SELF_ROUTES)  # a learner's own session names no id
 
 
@@ -196,7 +196,7 @@ def test_no_route_starts_a_lesson_and_no_route_takes_a_learner_id_anywhere_but_t
 def test_a_guardian_gets_the_answer_for_an_unknown_learner_for_the_minors_of_another_household_and_for_an_adult_by_any_route_and_changes_nothing(
         method: str, template: str, which: int) -> None:
     pop = population()
-    target = [*pop.b_children, pop.d.child_id][which]
+    target = [*pop.b_learners, pop.d.learner_id][which]
     body = LEARNER_ROUTES[(method, template)](pop)  # made by B's own guardian, before anything is measured
     before, opened = snapshot(pop, "a"), identities_so_far(pop)
     stranger = call(pop.a, method, at(template, target), body)
@@ -214,7 +214,7 @@ def test_a_guardian_gets_the_answer_for_an_unknown_learner_for_the_minors_of_ano
 def test_the_same_request_by_the_learners_own_guardian_is_not_a_refusal_of_this_kind(method: str, template: str) -> None:
     """The control: the bodies are valid, so a 404 above is about whose learner it is and not about the request."""
     pop = population()
-    answer = call(pop.b, method, at(template, pop.b_children[1]), LEARNER_ROUTES[(method, template)](pop))
+    answer = call(pop.b, method, at(template, pop.b_learners[1]), LEARNER_ROUTES[(method, template)](pop))
     assert answer.status_code not in (401, 403, 404) and answer.status_code < 500, (method, template, answer.text)
 
 
@@ -230,26 +230,26 @@ def test_an_id_that_is_not_the_shape_of_an_id_is_not_found_either_and_nothing_is
 def test_the_progress_of_another_learner_is_never_even_asked_for() -> None:
     pop = population()
     reads = pop.rig.progress.calls
-    assert pop.a.get(f"/api/learners/{pop.b_children[0]}/progress").status_code == 404
-    assert pop.a.get(f"/api/learners/{pop.d.child_id}/progress").status_code == 404
+    assert pop.a.get(f"/api/learners/{pop.b_learners[0]}/progress").status_code == 404
+    assert pop.a.get(f"/api/learners/{pop.d.learner_id}/progress").status_code == 404
     assert pop.rig.progress.calls == reads  # the scope refused it before the report service was called
 
 
 def test_an_invitation_is_made_for_a_guardians_own_minor_and_for_no_other_learner() -> None:
     pop = population()
-    mine = pop.b.post(f"/api/learners/{pop.b_children[1]}/invitation")
+    mine = pop.b.post(f"/api/learners/{pop.b_learners[1]}/invitation")
     assert mine.status_code == 200 and set(mine.json()["invitation"]) == {"code", "expires_in_s"}
-    for target in (pop.b_children[0], pop.d.child_id, UNKNOWN):
+    for target in (pop.b_learners[0], pop.d.learner_id, UNKNOWN):
         answer = pop.a.post(f"/api/learners/{target}/invitation")
         assert (answer.status_code, answer.json()) == (404, {"error": "not_found"}) and "code" not in answer.text
-    stranger = pop.rig.minor(pop.b, pop.b_children[1])  # the code works for the learner it was made for
+    stranger = pop.rig.minor(pop.b, pop.b_learners[1])  # the code works for the learner it was made for
     assert stranger.get("/api/self").json()["profile"]["nickname"] == B_NICKNAMES[1]
 
 
 def test_whatever_is_sent_the_answer_for_a_learner_of_another_account_is_the_answer_for_an_unknown_one_and_nothing_of_it_changes() -> None:
     pop = population()
     keys = sorted(LEARNER_ROUTES)
-    targets = [*pop.b_children, pop.d.child_id]
+    targets = [*pop.b_learners, pop.d.learner_id]
     leaves = st.none() | st.booleans() | st.integers(min_value=-10**12, max_value=10**12) | st.text(max_size=30)
     bodies = st.recursive(leaves, lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=12), inner, max_size=4), max_leaves=10)
     valid = st.sampled_from([LEARNER_ROUTES[key](pop) for key in keys])  # what B's own guardian could send, made before anything is measured
@@ -284,30 +284,30 @@ def test_an_adults_own_routes_act_on_the_adult_and_touch_nothing_of_any_other_ac
     assert answer.status_code not in (401, 403, 404) and answer.status_code < 500, (method, template, answer.text)  # the control: a valid request
     used = scopes_opened(pop, opened)
     assert snapshot(pop, "c", reads=False) == before
-    assert_only_the_learner_was_touched(used, pop.c.child_id)
+    assert_only_the_learner_was_touched(used, pop.c.learner_id)
     for canary in canaries_of_others(pop, "c"):
         assert canary not in answer.text and canary not in str(dict(answer.headers)), canary
 
 
 @pytest.mark.parametrize(("method", "template"), sorted(key for key in SELF_ROUTES if key[0] in ("POST", "PUT", "PATCH") and not key[1].endswith("/deletion")))
-@pytest.mark.parametrize("claim", ["learner_id", "child_id", "guardian_id", "party", "by", "scope"])
+@pytest.mark.parametrize("claim", ["learner_id", "guardian_id", "party", "by", "scope"])
 def test_a_body_that_names_another_learner_or_party_is_refused_and_nothing_changes(method: str, template: str, claim: str) -> None:
     pop = population()
     body = SELF_ROUTES[(method, template)](pop)  # the routes that take a body: the others take nothing from it
     before, opened = snapshot(pop, "c", reads=False), identities_so_far(pop)
-    forged = {**body, claim: pop.d.child_id}
+    forged = {**body, claim: pop.d.learner_id}
     answer = call(pop.c, method, template, forged)
     used = scopes_opened(pop, opened)
     assert (answer.status_code, answer.json()["error"]) == (422, "invalid_request")  # closed bodies: no field says who acts (FAM-D35)
-    assert snapshot(pop, "c", reads=False) == before and pop.d.child_id not in answer.text
-    assert_only_the_learner_was_touched(used, pop.c.child_id)
+    assert snapshot(pop, "c", reads=False) == before and pop.d.learner_id not in answer.text
+    assert_only_the_learner_was_touched(used, pop.c.learner_id)
 
 
 @pytest.mark.parametrize("path", ["/api/self", "/api/self/progress", "/api/self/consent"])
 def test_a_query_that_names_another_learner_changes_nothing_about_whose_data_is_read(path: str) -> None:
     pop = population()
-    answer = pop.c.get(f"{path}?child_id={pop.d.child_id}&learner_id={pop.d.child_id}")
-    assert answer.status_code == 200 and D_NICKNAME not in answer.text and pop.d.child_id not in answer.text
+    answer = pop.c.get(f"{path}?learner_id={pop.d.learner_id}")
+    assert answer.status_code == 200 and D_NICKNAME not in answer.text and pop.d.learner_id not in answer.text
     if path == "/api/self":
         assert answer.json()["profile"]["nickname"] == C_NICKNAME
 
@@ -317,7 +317,7 @@ def test_whatever_is_sent_by_an_adult_to_their_own_routes_touches_nothing_of_ano
     keys = sorted(key for key in SELF_ROUTES if key != ("POST", "/api/self/deletion/confirm"))  # the adult stays: this is about the others
     leaves = st.none() | st.booleans() | st.integers(min_value=-10**12, max_value=10**12) | st.text(max_size=30)
     bodies = st.recursive(leaves, lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=12), inner, max_size=4), max_leaves=10)
-    named = st.builds(lambda d, g: {"learner_id": d, "child_id": d, "guardian_id": g}, st.just(pop.d.child_id), st.just(pop.b.scope.guardian_id))
+    named = st.builds(lambda d, g: {"learner_id": d, "guardian_id": g}, st.just(pop.d.learner_id), st.just(pop.b.scope.guardian_id))
     valid = st.sampled_from([SELF_ROUTES[key](pop) for key in keys])
     before, opened = snapshot(pop, "c", reads=False), identities_so_far(pop)
 
@@ -333,14 +333,14 @@ def test_whatever_is_sent_by_an_adult_to_their_own_routes_touches_nothing_of_ano
     check()
     used = scopes_opened(pop, opened)
     assert snapshot(pop, "c", reads=False) == before
-    assert_only_the_learner_was_touched(used, pop.c.child_id)
+    assert_only_the_learner_was_touched(used, pop.c.learner_id)
 
 
 def test_two_adults_see_their_own_account_and_their_own_report_and_nothing_of_each_other() -> None:
     pop = population()
     mine, theirs = pop.d.get("/api/self").json(), pop.c.get("/api/self").json()
-    assert (mine["learner_id"], mine["profile"]["nickname"]) == (pop.d.child_id, D_NICKNAME)
-    assert (theirs["learner_id"], theirs["profile"]["nickname"]) == (pop.c.child_id, C_NICKNAME)
+    assert (mine["learner_id"], mine["profile"]["nickname"]) == (pop.d.learner_id, D_NICKNAME)
+    assert (theirs["learner_id"], theirs["profile"]["nickname"]) == (pop.c.learner_id, C_NICKNAME)
     assert mine["consent"]["status"] == "granted" and theirs["consent"]["status"] == "none"
     assert pop.d.get("/api/self/progress").json()["sessions_completed"] == 2
     assert pop.c.get("/api/self/progress").json()["sessions_completed"] == 0  # D's report is D's
@@ -359,7 +359,7 @@ def test_a_learners_cookie_is_no_session_on_a_guardians_route_and_changes_nothin
     pop = population()
     body = LEARNER_ROUTES[(method, template)](pop) if (method, template) in LEARNER_ROUTES else None
     before = snapshot(pop, "d")
-    answer = call(pop.d, method, at(template, pop.b_children[1]), body)
+    answer = call(pop.d, method, at(template, pop.b_learners[1]), body)
     assert (answer.status_code, answer.json()) == (401, {"error": "unauthenticated"})  # an adult has no household and no guardian route
     assert snapshot(pop, "d") == before
 
@@ -381,8 +381,8 @@ def test_a_cookie_is_good_only_on_the_routes_of_its_own_kind_wherever_it_is_carr
     assert pop.c.get("/api/self").status_code == 401 and pop.c.get("/api/self/progress").status_code == 401
     assert pop.c.get("/api/me").json()["role"] == "guardian" and C_NICKNAME not in pop.c.get("/api/me").text  # it is the guardian's session, still
     pop.a.client.cookies.set(SESSION_COOKIE, learner_cookie, domain="portal.example.test")  # an adult's cookie in a guardian's browser
-    assert pop.a.get("/api/learners").status_code == 401 and pop.a.get(f"/api/learners/{pop.a_children[0]}").status_code == 401
-    assert pop.a.get("/api/me").json()["role"] == "adult" and pop.a.get("/api/me").json()["learner_id"] == pop.c.child_id
+    assert pop.a.get("/api/learners").status_code == 401 and pop.a.get(f"/api/learners/{pop.a_learners[0]}").status_code == 401
+    assert pop.a.get("/api/me").json()["role"] == "adult" and pop.a.get("/api/me").json()["learner_id"] == pop.c.learner_id
 
 
 # --- a minor's own screen only reads --------------------------------------------------------------------------------------------------------------
@@ -390,7 +390,7 @@ def test_a_cookie_is_good_only_on_the_routes_of_its_own_kind_wherever_it_is_carr
 
 def test_a_minor_reads_their_own_nickname_and_progress_and_nothing_of_the_household() -> None:
     pop = population()
-    first, second = pop.b_children
+    first, second = pop.b_learners
     minor = pop.rig.minor(pop.b, first)
     me = minor.get("/api/self")
     assert me.status_code == 200 and me.json() == {"learner_id": first, "role": "minor", "profile": {"nickname": B_NICKNAMES[0], "band": "minor"}}
@@ -405,20 +405,20 @@ def test_a_minor_reads_their_own_nickname_and_progress_and_nothing_of_the_househ
 @pytest.mark.parametrize(("method", "template"), sorted(key for key in SELF_ROUTES if key not in {("GET", "/api/self"), ("GET", "/api/self/progress")}))
 def test_a_minors_own_session_is_refused_every_route_of_an_account_holder_and_changes_nothing(method: str, template: str) -> None:
     pop = population()
-    minor = pop.rig.minor(pop.b, pop.b_children[0])
+    minor = pop.rig.minor(pop.b, pop.b_learners[0])
     body = SELF_ROUTES[(method, template)](pop)
-    before = {"gate": pop.rig.world.gate(pop.b_children[0]), "records": pop.rig.world.records(pop.b_children[0]),
-              "profile": pop.rig.profile(pop.b_children[0]), "outbox": pop.rig.world.outbox.pending()}
+    before = {"gate": pop.rig.world.gate(pop.b_learners[0]), "records": pop.rig.world.records(pop.b_learners[0]),
+              "profile": pop.rig.profile(pop.b_learners[0]), "outbox": pop.rig.world.outbox.pending()}
     answer = call(minor, method, template, body)
     assert (answer.status_code, answer.json()) == (403, {"error": "refused", "detail": "not_allowed"})  # FAM-D38: the guardian decides, the minor reads
-    after = {"gate": pop.rig.world.gate(pop.b_children[0]), "records": pop.rig.world.records(pop.b_children[0]),
-             "profile": pop.rig.profile(pop.b_children[0]), "outbox": pop.rig.world.outbox.pending()}
+    after = {"gate": pop.rig.world.gate(pop.b_learners[0]), "records": pop.rig.world.records(pop.b_learners[0]),
+             "profile": pop.rig.profile(pop.b_learners[0]), "outbox": pop.rig.world.outbox.pending()}
     assert after == before
 
 
 def test_a_minors_session_ends_a_lesson_by_no_route_the_guardian_stops_it_and_a_stranger_cannot() -> None:
     pop = population()
-    first = pop.b_children[0]  # the lesson of B's first minor is running
+    first = pop.b_learners[0]  # the lesson of B's first minor is running
     minor = pop.rig.minor(pop.b, first)
     assert minor.delete(f"/api/learners/{first}/lesson").status_code == 401  # a learner's cookie is no guardian's
     assert pop.a.delete(f"/api/learners/{first}/lesson").status_code == 404
@@ -430,10 +430,10 @@ def test_a_minors_session_ends_a_lesson_by_no_route_the_guardian_stops_it_and_a_
 
 def test_there_is_no_route_that_starts_a_lesson_whoever_asks() -> None:
     pop = population()
-    for who, path in ((pop.b, f"/api/learners/{pop.b_children[1]}/lesson"), (pop.d, "/api/self/lesson"), (pop.c, "/api/self/lessons")):
+    for who, path in ((pop.b, f"/api/learners/{pop.b_learners[1]}/lesson"), (pop.d, "/api/self/lesson"), (pop.c, "/api/self/lessons")):
         answer = who.post(path)
         assert answer.status_code in (404, 405)
-    assert pop.rig.tutoring.started == [(pop.b_children[0], "lesson-1")]  # only the one that the population itself started, as a learner would
+    assert pop.rig.tutoring.started == [(pop.b_learners[0], "lesson-1")]  # only the one that the population itself started, as a learner would
 
 
 # --- a guardian's own household -----------------------------------------------------------------------------------------------------------
@@ -443,8 +443,8 @@ def test_the_account_and_the_list_show_the_guardians_own_learners_and_no_ones_el
     pop = population()
     me = pop.a.get("/api/me")
     listed = pop.a.get("/api/learners")
-    assert me.json()["role"] == "guardian" and me.json()["learner_ids"] == pop.a_children
-    assert [c["learner_id"] for c in listed.json()["learners"]] == pop.a_children
+    assert me.json()["role"] == "guardian" and me.json()["learner_ids"] == pop.a_learners
+    assert [c["learner_id"] for c in listed.json()["learners"]] == pop.a_learners
     assert sorted(c["profile"]["nickname"] for c in listed.json()["learners"]) == sorted(A_NICKNAMES)
     for canary in canaries_of_others(pop, "a"):
         assert canary not in me.text + listed.text, canary
@@ -463,11 +463,11 @@ def test_a_minor_created_by_one_guardian_is_in_that_household_and_in_no_other() 
 
 def test_each_account_holder_sees_the_state_of_their_own_learners_through_their_own_session() -> None:
     pop = population()
-    first, second = pop.b_children
+    first, second = pop.b_learners
     assert pop.b.get(f"/api/learners/{first}").json()["lesson"] == {"running": True}
     assert pop.b.get(f"/api/learners/{second}").json()["safety"] == {"pending": ["event-b"]}
-    for child in pop.a_children:
-        view = pop.a.get(f"/api/learners/{child}").json()
+    for learner in pop.a_learners:
+        view = pop.a.get(f"/api/learners/{learner}").json()
         assert view["lesson"] == {"running": False} and view["safety"] == {"pending": []} and view["consent"]["status"] == "none"
     assert pop.d.get("/api/self").json()["consent"]["status"] == "granted" and pop.c.get("/api/self").json()["consent"]["status"] == "none"
 
@@ -481,7 +481,7 @@ def forged(token: str, key: str, subject: str) -> str:
 
 
 @pytest.mark.parametrize("path_of", [lambda pop: "/api/me", lambda pop: "/api/learners", lambda pop: "/api/texts",
-                                     lambda pop: f"/api/learners/{pop.b_children[0]}", lambda pop: f"/api/learners/{pop.b_children[0]}/progress"])
+                                     lambda pop: f"/api/learners/{pop.b_learners[0]}", lambda pop: f"/api/learners/{pop.b_learners[0]}/progress"])
 def test_a_guardians_cookie_that_was_changed_to_name_another_guardian_is_no_session(path_of: Callable[[Population], str]) -> None:
     pop = population()
     pop.a.client.cookies.set(SESSION_COOKIE, forged(pop.a.client.cookies.get(SESSION_COOKIE), "g", pop.b.scope.guardian_id),
@@ -498,7 +498,7 @@ def test_a_guardians_cookie_that_was_changed_to_name_another_guardian_is_no_sess
 @pytest.mark.parametrize("path", ["/api/me", "/api/self", "/api/self/consent", "/api/self/progress"])
 def test_a_learners_cookie_that_was_changed_to_name_another_learner_is_no_session(path: str) -> None:
     pop = population()
-    pop.c.client.cookies.set(SESSION_COOKIE, forged(pop.c.client.cookies.get(SESSION_COOKIE), "l", pop.d.child_id), domain="portal.example.test")
+    pop.c.client.cookies.set(SESSION_COOKIE, forged(pop.c.client.cookies.get(SESSION_COOKIE), "l", pop.d.learner_id), domain="portal.example.test")
     answer = pop.c.get(path)
     assert answer.status_code == 401 and answer.json() == {"error": "unauthenticated"}
     assert D_NICKNAME not in answer.text
@@ -512,7 +512,7 @@ def test_no_response_and_no_log_line_holds_a_nickname_or_a_contact_except_where_
     caplog.set_level(logging.DEBUG)
     pop = population()
     g = pop.a
-    first = pop.a_children[0]
+    first = pop.a_learners[0]
     pop.rig.world.command(first, SetSafetyBlock("event-a"))
     pop.rig.progress.set(first, **week_of_progress())
     names = (*A_NICKNAMES, "Qxa-renamed", "Qxa-three")  # the nicknames of the household: only a profile or the guardian's report may carry them
@@ -520,8 +520,8 @@ def test_no_response_and_no_log_line_holds_a_nickname_or_a_contact_except_where_
     secrets_of_the_family = ("form-synthetic-1", "Qxa-form", "alpha" + CONTACT_DOMAIN, g.scope.guardian_id)  # nowhere
     seen: list[tuple[str, str, str]] = []  # (route, text, headers)
 
-    def exchange(method: str, template: str, body: Any = None, child: str = first) -> None:
-        answer = call(g, method, at(template, child), body)
+    def exchange(method: str, template: str, body: Any = None, learner: str = first) -> None:
+        answer = call(g, method, at(template, learner), body)
         seen.append((f"{method} {template}", answer.text, str(dict(answer.headers))))
         assert answer.status_code < 500, (method, template, answer.text)
 
@@ -529,30 +529,30 @@ def test_no_response_and_no_log_line_holds_a_nickname_or_a_contact_except_where_
     exchange("GET", "/api/texts")
     exchange("GET", "/api/session/options")
     exchange("GET", "/api/learners")
-    exchange("GET", "/api/learners/{child_id}")
-    exchange("PATCH", "/api/learners/{child_id}", {"nickname": "Qxa-renamed", "time_zone": "America/Los_Angeles"})
+    exchange("GET", "/api/learners/{learner_id}")
+    exchange("PATCH", "/api/learners/{learner_id}", {"nickname": "Qxa-renamed", "time_zone": "America/Los_Angeles"})
     exchange("POST", "/api/learners", {"nickname": "Qxa-three", "age_band": "minor", "jurisdiction": "US", "time_zone": "UTC"})
-    exchange("POST", "/api/learners/{child_id}/invitation")
-    exchange("GET", "/api/learners/{child_id}/consent")
-    exchange("POST", "/api/learners/{child_id}/consent", consent_body(g, f"/api/learners/{first}"))
-    exchange("PUT", "/api/learners/{child_id}/consent", consent_body(g, f"/api/learners/{first}", ("core", "audio")))
-    exchange("PUT", "/api/learners/{child_id}/limit", {"minutes": 25})
-    exchange("POST", "/api/learners/{child_id}/safety/acknowledgement", {"cause": "event-a"})
-    exchange("DELETE", "/api/learners/{child_id}/lesson")  # refused: none is running
-    exchange("GET", "/api/learners/{child_id}/progress")
-    exchange("DELETE", "/api/learners/{child_id}/consent")
-    exchange("DELETE", "/api/learners/{child_id}/consent")  # refused: none is granted
-    exchange("POST", "/api/learners/{child_id}/consent", consent_body(g, f"/api/learners/{first}", evidence="Qxa-form"))  # refused: not verified
+    exchange("POST", "/api/learners/{learner_id}/invitation")
+    exchange("GET", "/api/learners/{learner_id}/consent")
+    exchange("POST", "/api/learners/{learner_id}/consent", consent_body(g, f"/api/learners/{first}"))
+    exchange("PUT", "/api/learners/{learner_id}/consent", consent_body(g, f"/api/learners/{first}", ("core", "audio")))
+    exchange("PUT", "/api/learners/{learner_id}/limit", {"minutes": 25})
+    exchange("POST", "/api/learners/{learner_id}/safety/acknowledgement", {"cause": "event-a"})
+    exchange("DELETE", "/api/learners/{learner_id}/lesson")  # refused: none is running
+    exchange("GET", "/api/learners/{learner_id}/progress")
+    exchange("DELETE", "/api/learners/{learner_id}/consent")
+    exchange("DELETE", "/api/learners/{learner_id}/consent")  # refused: none is granted
+    exchange("POST", "/api/learners/{learner_id}/consent", consent_body(g, f"/api/learners/{first}", evidence="Qxa-form"))  # refused: not verified
     challenge = call(g, "POST", f"/api/learners/{first}/deletion").json()["deletion"]["challenge"]
-    exchange("POST", "/api/learners/{child_id}/deletion/confirm", {"challenge": challenge, "typed": "Qxa-wrong"})
-    exchange("POST", "/api/learners/{child_id}/deletion/confirm", {"challenge": challenge, "typed": "Qxa-renamed"})
-    exchange("GET", "/api/learners/{child_id}")  # after the deletion
-    exchange("GET", "/api/learners/{child_id}", child=UNKNOWN)
+    exchange("POST", "/api/learners/{learner_id}/deletion/confirm", {"challenge": challenge, "typed": "Qxa-wrong"})
+    exchange("POST", "/api/learners/{learner_id}/deletion/confirm", {"challenge": challenge, "typed": "Qxa-renamed"})
+    exchange("GET", "/api/learners/{learner_id}")  # after the deletion
+    exchange("GET", "/api/learners/{learner_id}", learner=UNKNOWN)
     exchange("POST", "/api/learners", {"nickname": "Qxa-bad@x.test", "age_band": "minor", "jurisdiction": "US", "time_zone": "UTC"})  # a contact detail
     exchange("DELETE", "/api/session")
 
-    with_the_profile = {"GET /api/learners", "POST /api/learners", "GET /api/learners/{child_id}", "PATCH /api/learners/{child_id}",
-                        "GET /api/learners/{child_id}/progress"}  # the guardian's report is titled with the learner's name
+    with_the_profile = {"GET /api/learners", "POST /api/learners", "GET /api/learners/{learner_id}", "PATCH /api/learners/{learner_id}",
+                        "GET /api/learners/{learner_id}/progress"}  # the guardian's report is titled with the learner's name
     for route, text, headers in seen:
         for forbidden in (*names, *typed, *secrets_of_the_family):
             assert forbidden not in headers, (route, forbidden)
@@ -560,17 +560,17 @@ def test_no_response_and_no_log_line_holds_a_nickname_or_a_contact_except_where_
             assert forbidden not in text, (route, forbidden)
         if route not in with_the_profile:
             assert not any(name in text for name in names), route
-    assert any("Qxa-renamed" in text for route, text, _ in seen if route == "PATCH /api/learners/{child_id}")  # and it is there where it should be
+    assert any("Qxa-renamed" in text for route, text, _ in seen if route == "PATCH /api/learners/{learner_id}")  # and it is there where it should be
     assert any("Qxa-one" in text for route, text, _ in seen if route == "GET /api/learners")
     for route, text, _ in seen:
-        if route == "GET /api/learners/{child_id}/progress":
+        if route == "GET /api/learners/{learner_id}/progress":
             assert "Qxa-two" not in text  # the report names its own learner and not the sibling
 
     server_side = [r for r in (*pop.rig.records, *caplog.records) if r.name.startswith("socratic_ai_tutor")]  # the client's own log is the test's
     lines = [r.getMessage() for r in server_side]
     assert any(line.startswith("portal.request ") for line in lines)
     for line in lines:
-        for forbidden in (*names, *typed, *secrets_of_the_family, *pop.a_children, *pop.b_children, "Qxb", "Qxc", "Qxd", pop.b.scope.guardian_id):
+        for forbidden in (*names, *typed, *secrets_of_the_family, *pop.a_learners, *pop.b_learners, "Qxb", "Qxc", "Qxd", pop.b.scope.guardian_id):
             assert forbidden not in line, (forbidden, line)
     assert all(record.exc_info is None for record in server_side)
 
@@ -611,7 +611,7 @@ def test_no_response_and_no_log_line_holds_an_adults_contact_or_another_adults_n
 
     server_side = [r for r in (*pop.rig.records, *caplog.records) if r.name.startswith("socratic_ai_tutor")]  # the client's own log is the test's
     for line in (r.getMessage() for r in server_side):
-        for forbidden in (C_NICKNAME, "Qxc-renamed", "Qxc-wrong", "Qxc-form", "gamma" + CONTACT_DOMAIN, "gamma-new" + CONTACT_DOMAIN, pop.c.child_id,
+        for forbidden in (C_NICKNAME, "Qxc-renamed", "Qxc-wrong", "Qxc-form", "gamma" + CONTACT_DOMAIN, "gamma-new" + CONTACT_DOMAIN, pop.c.learner_id,
                           *canaries_of_others(pop, "c")):
             assert forbidden not in line, (forbidden, line)
     assert all(record.exc_info is None for record in server_side)
@@ -619,23 +619,23 @@ def test_no_response_and_no_log_line_holds_an_adults_contact_or_another_adults_n
 
 def test_a_log_line_is_the_method_the_route_template_the_status_and_the_time_and_nothing_else() -> None:
     pop = population()
-    pop.a.get(f"/api/learners/{pop.a_children[0]}?x=Qxa-query")
-    pop.a.post(f"/api/learners/{pop.b_children[0]}/invitation")
+    pop.a.get(f"/api/learners/{pop.a_learners[0]}?x=Qxa-query")
+    pop.a.post(f"/api/learners/{pop.b_learners[0]}/invitation")
     pop.c.get("/api/self?x=Qxc-query")
     pop.rig.records.clear()
-    pop.a.get(f"/api/learners/{pop.a_children[0]}?x=Qxa-query")
-    pop.a.post(f"/api/learners/{pop.b_children[0]}/invitation")
+    pop.a.get(f"/api/learners/{pop.a_learners[0]}?x=Qxa-query")
+    pop.a.post(f"/api/learners/{pop.b_learners[0]}/invitation")
     pop.c.get("/api/self?x=Qxc-query")
     pop.a.get("/api/does/not/exist")
     messages = [r.getMessage() for r in pop.rig.records]
     assert [m.rsplit(" ms=", 1)[0] for m in messages] == [
-        "portal.request method=GET route=/api/learners/{child_id} status=200",
-        "portal.request method=POST route=/api/learners/{child_id}/invitation status=404",
+        "portal.request method=GET route=/api/learners/{learner_id} status=200",
+        "portal.request method=POST route=/api/learners/{learner_id}/invitation status=404",
         "portal.request method=GET route=/api/self status=200",
         "portal.request method=GET route=unmatched status=404",
     ]
     assert all(m.rsplit(" ms=", 1)[1].isdigit() for m in messages)
-    assert pop.rig.app.state.metrics.count("GET", "/api/learners/{child_id}", 200) == 2
+    assert pop.rig.app.state.metrics.count("GET", "/api/learners/{learner_id}", 200) == 2
     assert pop.rig.app.state.metrics.count("GET", "/api/self", 200) == 2
 
 
@@ -644,22 +644,22 @@ def test_a_log_line_is_the_method_the_route_template_the_status_and_the_time_and
 
 def test_the_acknowledgement_that_a_guardian_gives_names_the_guardian_who_gave_it_and_no_other() -> None:
     pop = population()
-    second = pop.b_children[1]
+    second = pop.b_learners[1]
     assert pop.a.post(f"/api/learners/{second}/safety/acknowledgement", json={"cause": "event-b"}).status_code == 404
     assert [m for m in pop.rig.world.outbox.pending() if m.topic == TOPIC_SAFETY_ACK] == []
     assert pop.b.post(f"/api/learners/{second}/safety/acknowledgement", json={"cause": "event-b"}).status_code == 200
     (message,) = [m for m in pop.rig.world.outbox.pending() if m.topic == TOPIC_SAFETY_ACK]
-    assert (message.payload.party_id, message.payload.party_kind, message.payload.child_id) == (pop.b.scope.guardian_id, PARTY_GUARDIAN, second)
+    assert (message.payload.party_id, message.payload.party_kind, message.payload.learner_id) == (pop.b.scope.guardian_id, PARTY_GUARDIAN, second)
     assert message.payload.guardian_id == pop.b.scope.guardian_id
 
 
 def test_the_acknowledgement_that_an_adult_gives_names_the_adult_as_the_party_and_nobody_else_can_give_it() -> None:
     pop = population()
-    pop.rig.world.command(pop.d.child_id, SetSafetyBlock("event-d"))
-    assert pop.a.post(f"/api/learners/{pop.d.child_id}/safety/acknowledgement", json={"cause": "event-d"}).status_code == 404
+    pop.rig.world.command(pop.d.learner_id, SetSafetyBlock("event-d"))
+    assert pop.a.post(f"/api/learners/{pop.d.learner_id}/safety/acknowledgement", json={"cause": "event-d"}).status_code == 404
     assert pop.c.post("/api/self/safety/acknowledgement", json={"cause": "event-d"}).status_code in (404, 409, 422)  # C's own gate has no such block
     assert [m for m in pop.rig.world.outbox.pending() if m.topic == TOPIC_SAFETY_ACK] == []
     assert pop.d.post("/api/self/safety/acknowledgement", json={"cause": "event-d"}).status_code == 200
     (message,) = [m for m in pop.rig.world.outbox.pending() if m.topic == TOPIC_SAFETY_ACK]
-    assert (message.payload.party_id, message.payload.party_kind, message.payload.child_id) == (pop.d.child_id, PARTY_SELF, pop.d.child_id)
+    assert (message.payload.party_id, message.payload.party_kind, message.payload.learner_id) == (pop.d.learner_id, PARTY_SELF, pop.d.learner_id)
     assert message.payload.guardian_id == ""  # no guardian acknowledged it

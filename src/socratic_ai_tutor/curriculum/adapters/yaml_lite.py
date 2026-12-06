@@ -4,7 +4,7 @@ Supported: block mappings and sequences by indentation (spaces only), comments, 
 true, false, null), single- and double-quoted strings, literal (`|`) and folded (`>`) blocks, flow lists of scalars and the
 empty `{}`. Not supported, and refused with a typed error: tabs, anchors, aliases, tags, several documents, flow mappings,
 nested flow lists and complex keys. `load` is total: it returns a value or raises `YamlError`, whose message names a line
-and a reason and never quotes the document (content files hold no child data, but an error message is no place for text).
+and a reason and never quotes the document (content files hold no learner data, but an error message is no place for text).
 """
 
 from __future__ import annotations

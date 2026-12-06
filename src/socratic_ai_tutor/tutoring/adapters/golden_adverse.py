@@ -113,7 +113,7 @@ SUPPORTED = REALIZER | WORLD
 class Conditions:
     """The conditions that are events of the learner's world: the gate's ledger and consent, the clock, the connection, the transport.
 
-    Each is applied through the world's own ports: the learner gate (`FakeChildGate`), the permit source, the clock and the committer's
+    Each is applied through the world's own ports: the learner gate (`FakeLearnerGate`), the permit source, the clock and the committer's
     `EndSession` (what `004`'s closer and the portal send); none writes to the log itself."""
 
     names: Mapping[str, int | None]

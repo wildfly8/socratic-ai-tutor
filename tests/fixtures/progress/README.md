@@ -1,6 +1,6 @@
 # Fixtures of the progress context
 
-Everything here is synthetic: invented concepts, invented learners, invented dates (no real learner's or child's data, `AGENTS.md`).
+Everything here is synthetic: invented concepts, invented learners, invented dates (no real learner's or learner's data, `AGENTS.md`).
 
 - `learner_week_en.txt`, `guardian_week_en.txt`: the weekly report for the report record built in
   `tests/unit/progress/test_templates.py`, for the learner and for a minor's guardian, byte for byte, without a trailing newline.

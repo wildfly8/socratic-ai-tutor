@@ -34,7 +34,7 @@ Result = Ok[T] | Err[E]
 class Rejection:
     """A command a state machine refuses, with a stable code (what callers and tests match) and a detail for people.
 
-    The detail never holds a child's words or a guardian's contact (constitution I, VIII).
+    The detail never holds a learner's words or a guardian's contact (constitution I, VIII).
     """
 
     code: str

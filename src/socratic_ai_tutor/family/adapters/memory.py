@@ -21,8 +21,8 @@ from socratic_ai_tutor.family.application.ports import (
     ReconsentRequest,
 )
 from socratic_ai_tutor.family.contracts import Entitlement, RegistryRow, Tx
-from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
 from socratic_ai_tutor.family.domain.household import Household, LearnerProfile
+from socratic_ai_tutor.family.domain.learner_gate import Consent, LearnerGate
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 from .locks import LockModeError, RowLocks
@@ -195,41 +195,41 @@ class MemoryGateRows:
         self._db = db
 
     @staticmethod
-    def _key(child_id: str) -> str:
-        return f"gate:{child_id}"
+    def _key(learner_id: str) -> str:
+        return f"gate:{learner_id}"
 
-    def create(self, tx: Tx, gate: ChildGate) -> bool:
+    def create(self, tx: Tx, gate: LearnerGate) -> bool:
         t = _memory(tx)
-        t.lock_exclusive(self._key(gate.child_id))
-        if t.get("gates", gate.child_id) is not None:
+        t.lock_exclusive(self._key(gate.learner_id))
+        if t.get("gates", gate.learner_id) is not None:
             return False
-        t.put("gates", gate.child_id, gate)
+        t.put("gates", gate.learner_id, gate)
         return True
 
-    def read_shared(self, tx: Tx, child_id: str) -> ChildGate | None:
+    def read_shared(self, tx: Tx, learner_id: str) -> LearnerGate | None:
         t = _memory(tx)
-        t.lock_shared(self._key(child_id))
-        return t.get("gates", child_id)
+        t.lock_shared(self._key(learner_id))
+        return t.get("gates", learner_id)
 
-    def read_exclusive(self, tx: Tx, child_id: str) -> ChildGate | None:
+    def read_exclusive(self, tx: Tx, learner_id: str) -> LearnerGate | None:
         t = _memory(tx)
-        t.lock_exclusive(self._key(child_id))
-        return t.get("gates", child_id)
+        t.lock_exclusive(self._key(learner_id))
+        return t.get("gates", learner_id)
 
-    def write(self, tx: Tx, gate: ChildGate) -> None:
+    def write(self, tx: Tx, gate: LearnerGate) -> None:
         t = _memory(tx)
-        if t.holds(self._key(gate.child_id)) != "exclusive":
+        if t.holds(self._key(gate.learner_id)) != "exclusive":
             raise LockModeError("a gate row is written under FOR UPDATE")
-        t.put("gates", gate.child_id, gate)
+        t.put("gates", gate.learner_id, gate)
 
-    def child_ids(self, tx: Tx) -> tuple[str, ...]:
+    def learner_ids(self, tx: Tx) -> tuple[str, ...]:
         return tuple(key for key, _ in _memory(tx).items("gates"))
 
-    def peek(self, tx: Tx, child_id: str) -> ChildGate | None:
-        return _memory(tx).get("gates", child_id)
+    def peek(self, tx: Tx, learner_id: str) -> LearnerGate | None:
+        return _memory(tx).get("gates", learner_id)
 
-    def consent_of(self, tx: Tx, child_id: str) -> Consent | None:
-        gate = _memory(tx).get("gates", child_id)
+    def consent_of(self, tx: Tx, learner_id: str) -> Consent | None:
+        gate = _memory(tx).get("gates", learner_id)
         return None if gate is None else gate.consent
 
 
@@ -264,24 +264,24 @@ class MemoryHouseholds:
     def of_guardian(self, tx: Tx, guardian_id: str) -> Household | None:
         return next((h for _, h in _memory(tx).items("households") if h.guardian(guardian_id) is not None), None)
 
-    def of_child(self, tx: Tx, child_id: str) -> Household | None:
-        return next((h for _, h in _memory(tx).items("households") if h.child(child_id) is not None), None)
+    def of_learner(self, tx: Tx, learner_id: str) -> Household | None:
+        return next((h for _, h in _memory(tx).items("households") if h.learner(learner_id) is not None), None)
 
-    def has_child(self, tx: Tx, child_id: str) -> bool:
-        return self.of_child(tx, child_id) is not None
+    def has_learner(self, tx: Tx, learner_id: str) -> bool:
+        return self.of_learner(tx, learner_id) is not None
 
-    def profile_of(self, tx: Tx, child_id: str) -> LearnerProfile | None:
-        household = self.of_child(tx, child_id)
-        return None if household is None else household.child(child_id)
+    def profile_of(self, tx: Tx, learner_id: str) -> LearnerProfile | None:
+        household = self.of_learner(tx, learner_id)
+        return None if household is None else household.learner(learner_id)
 
-    def remove_child(self, tx: Tx, child_id: str) -> bool:
+    def remove_learner(self, tx: Tx, learner_id: str) -> bool:
         """Deletes the profile; an adult's account, which holds the adult alone, goes with it (a minor's household keeps its guardians)."""
-        household = self.of_child(tx, child_id)
+        household = self.of_learner(tx, learner_id)
         if household is None:
             return False
-        remaining = household.remove_child(child_id)
-        assert isinstance(remaining, Household)  # the child was found in this household
-        if remaining.guardians or remaining.children:
+        remaining = household.remove_learner(learner_id)
+        assert isinstance(remaining, Household)  # the learner was found in this household
+        if remaining.guardians or remaining.learners:
             self.put(tx, remaining)
         else:
             _memory(tx).delete("households", household.household_id)
@@ -295,8 +295,8 @@ class MemoryConsentRecords:
     def append(self, tx: Tx, record: ConsentRecord) -> None:
         _memory(tx).append("consents", record)
 
-    def of_child(self, tx: Tx, child_id: str) -> tuple[ConsentRecord, ...]:
-        return tuple(r for r in _memory(tx).records("consents") if r.child_id == child_id)
+    def of_learner(self, tx: Tx, learner_id: str) -> tuple[ConsentRecord, ...]:
+        return tuple(r for r in _memory(tx).records("consents") if r.learner_id == learner_id)
 
 
 class _KeyedRows:
@@ -319,10 +319,10 @@ class MemoryPurgeJobs(_KeyedRows):
     table = "purges"
 
     def put(self, tx: Tx, job: PurgeJob) -> None:
-        self._put(tx, job.child_id, job)
+        self._put(tx, job.learner_id, job)
 
-    def get(self, tx: Tx, child_id: str) -> PurgeJob | None:
-        return self._get(tx, child_id)
+    def get(self, tx: Tx, learner_id: str) -> PurgeJob | None:
+        return self._get(tx, learner_id)
 
     def all(self, tx: Tx) -> tuple[PurgeJob, ...]:
         return self._all(tx)
@@ -332,23 +332,23 @@ class MemoryEntitlements(_KeyedRows):
     table = "entitlements"
 
     def put(self, tx: Tx, entitlement: Entitlement) -> None:
-        self._put(tx, entitlement.child_id, entitlement)
+        self._put(tx, entitlement.learner_id, entitlement)
 
-    def get(self, tx: Tx, child_id: str) -> Entitlement | None:
-        return self._get(tx, child_id)
+    def get(self, tx: Tx, learner_id: str) -> Entitlement | None:
+        return self._get(tx, learner_id)
 
 
 class MemoryReconsentRequests(_KeyedRows):
     table = "reconsents"
 
     def put(self, tx: Tx, request: ReconsentRequest) -> None:
-        self._put(tx, request.child_id, request)
+        self._put(tx, request.learner_id, request)
 
-    def delete(self, tx: Tx, child_id: str) -> None:
-        _memory(tx).delete(self.table, child_id)
+    def delete(self, tx: Tx, learner_id: str) -> None:
+        _memory(tx).delete(self.table, learner_id)
 
-    def get(self, tx: Tx, child_id: str) -> ReconsentRequest | None:
-        return self._get(tx, child_id)
+    def get(self, tx: Tx, learner_id: str) -> ReconsentRequest | None:
+        return self._get(tx, learner_id)
 
 
 class MemoryProcessorRegistry:

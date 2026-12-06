@@ -62,7 +62,7 @@ def mig(context: str, version: int, sql: str = "SELECT 1;") -> MigrationFile:
 
 
 def unlocked_table(executed: list[str]) -> list[TableFacts]:
-    return [TableFacts("family", "t", frozenset({"child_id"}), False, False)] if any("CREATE TABLE" in sql for sql in executed) else []
+    return [TableFacts("family", "t", frozenset({"learner_id"}), False, False)] if any("CREATE TABLE" in sql for sql in executed) else []
 
 
 def test_a_refusal_says_its_codes_and_every_way_to_refuse_tells_telemetry_once_with_their_number() -> None:
@@ -73,7 +73,7 @@ def test_a_refusal_says_its_codes_and_every_way_to_refuse_tells_telemetry_once_w
         ("plan", MemoryMigrationStore(), [mig("family", 1), mig("family", 3), mig("elsewhere", 1)]),
         ("destructive", MemoryMigrationStore(), [mig("family", 1, "DROP TABLE x; TRUNCATE y;")]),
         ("migration roles", MemoryMigrationStore(), [mig("family", 1, "CREATE ROLE a; ALTER ROLE b;")]),
-        ("lint", MemoryMigrationStore(facts=unlocked_table), [mig("family", 1, "CREATE TABLE family.t (child_id text);")]),
+        ("lint", MemoryMigrationStore(facts=unlocked_table), [mig("family", 1, "CREATE TABLE family.t (learner_id text);")]),
     ]
     for name, store, files in cases:
         t, exporter = telemetry()
@@ -99,7 +99,7 @@ def test_a_report_keeps_what_was_applied_whole_and_drops_a_notice_that_a_later_m
     def facts(executed: list[str]) -> list[TableFacts]:
         mended = any("-- mended" in sql for sql in executed)
         policy = PolicyFacts("visible", "all", frozenset(), True, () if mended else ("app.role",))
-        return [TableFacts("outcomes", "t", frozenset({"child_id"}), True, True, (policy,))]
+        return [TableFacts("outcomes", "t", frozenset({"learner_id"}), True, True, (policy,))]
 
     first, second = mig("family", 1, "-- bypass\nSELECT 1;"), mig("family", 2, "-- mended\nSELECT 2;")
     store = MemoryMigrationStore(facts=facts)
@@ -136,7 +136,7 @@ class Permit:
 
 
 def ask(route: str = "tutoring.realize", **changes: Any) -> ModelRequest:
-    return ModelRequest(**{"route": route, "system": "You are a gentle tutor.", "user": "The child said: brave.", **changes})
+    return ModelRequest(**{"route": route, "system": "You are a gentle tutor.", "user": "The learner said: brave.", **changes})
 
 
 def test_the_routes_know_their_base_url_and_api_version_and_hash_their_configuration_with_the_host() -> None:
@@ -434,7 +434,7 @@ def test_a_span_lasts_as_long_as_the_clock_says_and_a_span_that_took_no_time_las
 
 
 def test_a_record_holds_as_many_attributes_as_it_may_and_a_refusal_is_a_count_of_one_that_names_its_reason() -> None:
-    samples = {Kind.ID: "child-synthetic-1", Kind.NAME: "tutoring.realize", Kind.LABEL: Level.INFO, Kind.COUNT: 1, Kind.NUMBER: 0.5,
+    samples = {Kind.ID: "learner-synthetic-1", Kind.NAME: "tutoring.realize", Kind.LABEL: Level.INFO, Kind.COUNT: 1, Kind.NUMBER: 0.5,
                Kind.FLAG: True, Kind.MILLIS: 1.0}
     fields = {key: samples[kind] for key, kind in list(KEYS.items())[:24]}
     t = Telemetry(InMemoryExporter(), ManualClock())  # not strict: a refusal is counted

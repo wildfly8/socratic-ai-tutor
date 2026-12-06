@@ -34,11 +34,11 @@ from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentR
 from socratic_ai_tutor.family.application.enrolment import Admission, EnrolmentPolicy
 from socratic_ai_tutor.family.contracts import GateRefusal, GateToken
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
 from socratic_ai_tutor.family.domain.household import Contact, Jurisdiction, LearnerProfile, TimeZone
+from socratic_ai_tutor.family.domain.learner_gate import SetSafetyBlock
 from socratic_ai_tutor.progress.application.templates import render_text
 from socratic_ai_tutor.progress.contracts import Audience, DatedConcept, ReportPeriodView, ReportView
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.fixtures.family.world import SHOWN, World
 
@@ -66,23 +66,23 @@ class ScriptedTutoring:
         self.fail = False
         self._count = 0
 
-    def start(self, child_id: str, reserve_s: int = 720) -> str | GateRefusal:
+    def start(self, learner_id: str, reserve_s: int = 720) -> str | GateRefusal:
         self._count += 1
         session = f"lesson-{self._count}"
-        with self._world.db.begin(scope=LearnerScope(child_id)) as tx:  # type: ignore[arg-type]
-            outcome = self._world.gates.acquire_for_start(tx, child_id, session, reserve_s)
+        with self._world.db.begin(scope=LearnerScope(learner_id)) as tx:  # type: ignore[arg-type]
+            outcome = self._world.gates.acquire_for_start(tx, learner_id, session, reserve_s)
         if isinstance(outcome, GateRefusal):
             return outcome
         assert not isinstance(outcome, GateToken)
-        self.started.append((child_id, session))
+        self.started.append((learner_id, session))
         return session
 
-    def end_session(self, child_id: str, session_id: str, reason: str) -> None:
+    def end_session(self, learner_id: str, session_id: str, reason: str) -> None:
         if self.fail:
             raise ConnectionError("the tutoring service is down")
-        self.closed.append((child_id, session_id, reason))
-        with self._world.db.begin(scope=LearnerScope(child_id)) as tx:  # type: ignore[arg-type]
-            self._world.gates.release(tx, child_id, session_id, self.used_s)
+        self.closed.append((learner_id, session_id, reason))
+        with self._world.db.begin(scope=LearnerScope(learner_id)) as tx:  # type: ignore[arg-type]
+            self._world.gates.release(tx, learner_id, session_id, self.used_s)
 
 
 class ScriptedLabels:
@@ -107,7 +107,7 @@ class ScriptedProgress:
         self.calls += 1
         if isinstance(scope, GuardianScope):
             scope.learner(learner_id)
-        elif scope.child_id != learner_id:
+        elif scope.learner_id != learner_id:
             raise ScopeError("the learner is not in this scope")
         return self.views.get(learner_id) or ReportView(learner_id, 0, None, (), (), (), 0, 0)
 
@@ -171,8 +171,8 @@ class Guardian(Browser):
         self.scope = scope
 
     @property
-    def child_ids(self) -> list[str]:
-        return sorted(self.scope.child_ids)
+    def learner_ids(self) -> list[str]:
+        return sorted(self.scope.learner_ids)
 
     def sign_in(self) -> Guardian:
         self.start("/api/session", {"proof": self.persona})
@@ -192,8 +192,8 @@ class Learner(Browser):
         self.scope = scope
 
     @property
-    def child_id(self) -> str:
-        return str(self.scope.child_id)
+    def learner_id(self) -> str:
+        return str(self.scope.learner_id)
 
     def sign_in(self) -> Learner:
         self.start("/api/self/session", {"proof": self.persona})
@@ -218,10 +218,10 @@ class PortalRig:
     consent: ConsentService
     records: list[logging.LogRecord] = field(default_factory=list)
 
-    def guardian(self, persona: str = "alpha", *, children: int = 1, sign_in: bool = True,
+    def guardian(self, persona: str = "alpha", *, learners: int = 1, sign_in: bool = True,
                  raise_server_exceptions: bool = True) -> Guardian:
-        """A guardian with a household of `children` minors (through the services), registered as a development persona."""
-        scope, _ = self.world.family(children=children)
+        """A guardian with a household of `learners` minors (through the services), registered as a development persona."""
+        scope, _ = self.world.family(learners=learners)
         self.guardian_auth.register(persona, scope.guardian_id)
         guardian = Guardian(self.app, persona, scope, raise_server_exceptions=raise_server_exceptions)
         return guardian.sign_in() if sign_in else guardian
@@ -229,16 +229,16 @@ class PortalRig:
     def adult(self, persona: str = "ada", *, sign_in: bool = True, raise_server_exceptions: bool = True) -> Learner:
         """An adult's account (through the services), registered as a development persona."""
         scope = self.world.adult()
-        self.learner_auth.register(persona, scope.child_id)
+        self.learner_auth.register(persona, scope.learner_id)
         learner = Learner(self.app, persona, scope, raise_server_exceptions=raise_server_exceptions)
         return learner.sign_in() if sign_in else learner
 
-    def minor(self, guardian: Guardian, child_id: str | None = None, *, raise_server_exceptions: bool = True) -> Learner:
+    def minor(self, guardian: Guardian, learner_id: str | None = None, *, raise_server_exceptions: bool = True) -> Learner:
         """A minor of the guardian, signed in with the invitation that the guardian made on the portal."""
-        child = child_id or guardian.child_ids[0]
-        invitation = guardian.post(f"/api/learners/{child}/invitation")
+        target = learner_id or guardian.learner_ids[0]
+        invitation = guardian.post(f"/api/learners/{target}/invitation")
         assert invitation.status_code == 200, invitation.text
-        learner = Learner(self.app, "", LearnerScope(child), raise_server_exceptions=raise_server_exceptions)  # type: ignore[arg-type]
+        learner = Learner(self.app, "", LearnerScope(target), raise_server_exceptions=raise_server_exceptions)  # type: ignore[arg-type]
         return learner.redeem(invitation.json()["invitation"]["code"])
 
     def request(self, scopes: frozenset[str] = frozenset({"core"}), **more: Any) -> ConsentRequest:
@@ -246,23 +246,23 @@ class PortalRig:
         return ConsentRequest(scopes, SHOWN, self.texts.current_version(), "form-synthetic-1",
                               research_assent="research" in scopes, **more)
 
-    def granted(self, guardian: Guardian, child_id: str, scopes: frozenset[str] = frozenset({"core"})) -> None:
+    def granted(self, guardian: Guardian, learner_id: str, scopes: frozenset[str] = frozenset({"core"})) -> None:
         """A guardian's consent granted through the real consent service (the flow the API wraps), for a test about something after it."""
-        outcome = self.consent.grant(guardian.scope, child_id, self.request(scopes))
+        outcome = self.consent.grant(guardian.scope, learner_id, self.request(scopes))
         assert not hasattr(outcome, "code"), outcome
 
     def granted_by(self, learner: Learner, scopes: frozenset[str] = frozenset({"core"})) -> None:
         """An adult's own consent granted through the real consent flow, on a live session of theirs."""
-        session = self.learner_auth.enrol(learner.child_id)
+        session = self.learner_auth.enrol(learner.learner_id)
         assert session is not None
         ref = self.learner_auth.session_ref(session.token)
         assert ref is not None
-        outcome = self.consent.grant(learner.scope, learner.child_id, replace(self.request(scopes), evidence_ref=ref))
+        outcome = self.consent.grant(learner.scope, learner.learner_id, replace(self.request(scopes), evidence_ref=ref))
         assert not hasattr(outcome, "code"), outcome
 
-    def profile(self, child_id: str) -> LearnerProfile:
-        with self.world.db.begin(scope=LearnerScope(child_id)) as tx:  # type: ignore[arg-type]
-            found = self.world.households.profile_of(tx, child_id)
+    def profile(self, learner_id: str) -> LearnerProfile:
+        with self.world.db.begin(scope=LearnerScope(learner_id)) as tx:  # type: ignore[arg-type]
+            found = self.world.households.profile_of(tx, learner_id)
         assert found is not None
         return found
 
@@ -339,12 +339,12 @@ class Population:
     b_challenge: str
 
     @property
-    def a_children(self) -> list[str]:
-        return sorted(self.a.scope.child_ids)
+    def a_learners(self) -> list[str]:
+        return sorted(self.a.scope.learner_ids)
 
     @property
-    def b_children(self) -> list[str]:
-        return sorted(self.b.scope.child_ids)
+    def b_learners(self) -> list[str]:
+        return sorted(self.b.scope.learner_ids)
 
 
 A_NICKNAMES = ("Qxa-one", "Qxa-two")
@@ -361,7 +361,7 @@ def population(rig: PortalRig | None = None) -> Population:
         created = world.household.create_household(GuardianContact(f"{persona}{CONTACT_DOMAIN}"), "sms")
         guardian_id = created.guardians[0].guardian_id
         for nickname in nicknames:
-            added = world.household.add_child(world.household.guardian_scope(guardian_id), Nickname(nickname), Jurisdiction("US"),
+            added = world.household.add_learner(world.household.guardian_scope(guardian_id), Nickname(nickname), Jurisdiction("US"),
                                               TimeZone("UTC"))
             assert not hasattr(added, "code"), added
         rig.guardian_auth.register(persona, guardian_id)
@@ -371,19 +371,19 @@ def population(rig: PortalRig | None = None) -> Population:
         opened = world.household.open_adult_account(Nickname(nickname), Jurisdiction("US"), TimeZone("UTC"),
                                                     Contact("email", GuardianContact(f"{persona}{CONTACT_DOMAIN}")))
         assert not hasattr(opened, "code"), opened
-        scope = world.household.learner_scope(opened.child_id)
-        rig.learner_auth.register(persona, scope.child_id)
+        scope = world.household.learner_scope(opened.learner_id)
+        rig.learner_auth.register(persona, scope.learner_id)
         return Learner(rig.app, persona, scope).sign_in()
 
     a = household("alpha", A_NICKNAMES)
     b = household("beta", B_NICKNAMES)
     c = adult("gamma", C_NICKNAME)
     d = adult("delta", D_NICKNAME)
-    first, second = b.child_ids
+    first, second = b.learner_ids
     rig.granted(b, first)
     rig.granted_by(d)
     rig.progress.set(first, **week_of_progress())
-    rig.progress.set(d.child_id, **week_of_progress())
+    rig.progress.set(d.learner_id, **week_of_progress())
     assert isinstance(rig.tutoring.start(first), str)  # B's first minor has a lesson running (the learner started it, not the portal)
     world.command(second, SetSafetyBlock("event-b"))  # a notice waits for B
     challenge = b.post(f"/api/learners/{first}/deletion").json()["deletion"]["challenge"]

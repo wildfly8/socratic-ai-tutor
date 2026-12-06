@@ -57,14 +57,14 @@ class FakeLeases:
             raise ScopeError("a guardian never leases a thread schema")
         assert self.held < self.limit, "a lease was taken while another was held: a pool of that size would wait for ever"
         self.held += 1
-        connection = FakeConnection(scope.child_id)
-        self.log.append(("open", scope.child_id))
+        connection = FakeConnection(scope.learner_id)
+        self.log.append(("open", scope.learner_id))
         try:
             yield connection
         finally:
             connection.is_open = False
             self.held -= 1
-            self.log.append(("close", scope.child_id))
+            self.log.append(("close", scope.learner_id))
 
     def check_startup(self) -> None:
         return None
@@ -156,35 +156,35 @@ def put(saver: LeasedCheckpointer, learner: str, thread: str = "session-1", **va
 
 def test_every_operation_takes_one_lease_of_the_learner_of_the_config_and_gives_it_back() -> None:
     saver, leases, rows = made()
-    stored = put(saver, "child-a", note="alpha")
+    stored = put(saver, "learner-a", note="alpha")
     saver.put_writes(stored, [("note", "beta")], "task-1")
-    assert saver.get_tuple(cfg("child-a")) is not None
-    assert [t.checkpoint["id"] for t in saver.list(cfg("child-a"))] == [stored["configurable"]["checkpoint_id"]]
-    saver.delete_thread("session-1", learner_id="child-a")
+    assert saver.get_tuple(cfg("learner-a")) is not None
+    assert [t.checkpoint["id"] for t in saver.list(cfg("learner-a"))] == [stored["configurable"]["checkpoint_id"]]
+    saver.delete_thread("session-1", learner_id="learner-a")
     assert [operation for operation, _ in rows.calls] == ["put", "put_writes", "get_tuple", "list", "delete_thread"]
-    assert {learner for _, learner in rows.calls} == {"child-a"}
-    assert leases.opened() == ["child-a"] * 5
-    assert leases.log == [event for learner in ["child-a"] * 5 for event in (("open", learner), ("close", learner))]  # each lease ends before the next
+    assert {learner for _, learner in rows.calls} == {"learner-a"}
+    assert leases.opened() == ["learner-a"] * 5
+    assert leases.log == [event for learner in ["learner-a"] * 5 for event in (("open", learner), ("close", learner))]  # each lease ends before the next
     assert leases.held == 0
 
 
 def test_the_learner_is_read_at_every_call_so_that_one_saver_serves_every_learner() -> None:
     saver, leases, _rows = made()
-    put(saver, "child-a", note="alpha")
-    put(saver, "child-b", note="beta")
-    assert leases.opened() == ["child-a", "child-b"]
-    assert [t.checkpoint["channel_values"] for t in saver.list(cfg("child-a"))] == [{"note": "alpha"}]
-    assert [t.checkpoint["channel_values"] for t in saver.list(cfg("child-b"))] == [{"note": "beta"}]
+    put(saver, "learner-a", note="alpha")
+    put(saver, "learner-b", note="beta")
+    assert leases.opened() == ["learner-a", "learner-b"]
+    assert [t.checkpoint["channel_values"] for t in saver.list(cfg("learner-a"))] == [{"note": "alpha"}]
+    assert [t.checkpoint["channel_values"] for t in saver.list(cfg("learner-b"))] == [{"note": "beta"}]
 
 
 def test_another_learner_reads_lists_and_deletes_nothing_of_a_thread_it_does_not_own() -> None:
     saver, _leases, _rows = made()
-    stored = put(saver, "child-a", note="alpha")
-    assert saver.get_tuple(cfg("child-b")) is None
-    assert saver.get_tuple(cfg("child-b", checkpoint_id=stored["configurable"]["checkpoint_id"])) is None
-    assert list(saver.list(cfg("child-b"))) == []
-    saver.delete_thread("session-1", learner_id="child-b")  # the rows are not child-b's to see: nothing of child-a's goes
-    got = saver.get_tuple(cfg("child-a"))
+    stored = put(saver, "learner-a", note="alpha")
+    assert saver.get_tuple(cfg("learner-b")) is None
+    assert saver.get_tuple(cfg("learner-b", checkpoint_id=stored["configurable"]["checkpoint_id"])) is None
+    assert list(saver.list(cfg("learner-b"))) == []
+    saver.delete_thread("session-1", learner_id="learner-b")  # the rows are not learner-b's to see: nothing of learner-a's goes
+    got = saver.get_tuple(cfg("learner-a"))
     assert got is not None and got.checkpoint["channel_values"] == {"note": "alpha"}
 
 
@@ -206,13 +206,13 @@ def test_a_config_that_names_no_learner_is_refused_before_any_lease_is_taken() -
 def test_a_learner_id_that_is_not_an_id_is_refused_before_any_lease_is_taken() -> None:
     saver, leases, rows = made()
     with pytest.raises(ValueError):
-        saver.get_tuple(cfg("child a; DROP TABLE"))
+        saver.get_tuple(cfg("learner a; DROP TABLE"))
     assert leases.log == [] and rows.calls == []
 
 
 def test_a_guardians_scope_is_refused_by_the_lease_and_the_error_reaches_the_caller() -> None:
     leases = FakeLeases()
-    with pytest.raises(ScopeError), leases.lease(GuardianScope("guardian-1", frozenset({"child-a"}))):  # type: ignore[arg-type]
+    with pytest.raises(ScopeError), leases.lease(GuardianScope("guardian-1", frozenset({"learner-a"}))):  # type: ignore[arg-type]
         pass
     assert leases.log == []
 
@@ -222,24 +222,24 @@ def test_a_guardians_scope_is_refused_by_the_lease_and_the_error_reaches_the_cal
 
 def test_deleting_a_thread_without_naming_its_learner_is_refused_because_a_scoped_lease_needs_one() -> None:
     saver, leases, _rows = made()
-    put(saver, "child-a", note="alpha")
+    put(saver, "learner-a", note="alpha")
     before = list(leases.log)
     for refused in (None, ""):
         with pytest.raises(MissingLearner):
             saver.delete_thread("session-1", learner_id=refused)
     with pytest.raises(MissingLearner):
         saver.delete_thread("session-1")
-    assert leases.log == before and saver.get_tuple(cfg("child-a")) is not None  # no lease was taken for any of the three
+    assert leases.log == before and saver.get_tuple(cfg("learner-a")) is not None  # no lease was taken for any of the three
 
 
 def test_deleting_a_thread_removes_its_checkpoints_and_writes_and_leaves_the_learners_other_threads() -> None:
     saver, _leases, _rows = made()
-    first = put(saver, "child-a", "session-1", note="alpha")
+    first = put(saver, "learner-a", "session-1", note="alpha")
     saver.put_writes(first, [("note", "beta")], "task-1")
-    put(saver, "child-a", "session-2", note="gamma")
-    saver.delete_thread("session-1", learner_id="child-a")
-    assert saver.get_tuple(cfg("child-a", "session-1")) is None
-    assert saver.get_tuple(cfg("child-a", "session-2")) is not None
+    put(saver, "learner-a", "session-2", note="gamma")
+    saver.delete_thread("session-1", learner_id="learner-a")
+    assert saver.get_tuple(cfg("learner-a", "session-1")) is None
+    assert saver.get_tuple(cfg("learner-a", "session-2")) is not None
 
 
 # --- a list is read inside its lease and handed out after it -----------------------------------------------------------------
@@ -247,11 +247,11 @@ def test_deleting_a_thread_removes_its_checkpoints_and_writes_and_leaves_the_lea
 
 def test_a_list_is_read_in_full_inside_its_lease_so_that_a_consumer_may_call_the_saver_in_its_loop_on_a_pool_of_one() -> None:
     saver, leases, _rows = made(limit=1)
-    stored = [put(saver, "child-a", note=str(n)) for n in range(3)]
+    stored = [put(saver, "learner-a", note=str(n)) for n in range(3)]
     seen = []
-    for found in saver.list(cfg("child-a")):  # the delegate fails when it reads after the lease ended and the lease when a second is taken inside it
+    for found in saver.list(cfg("learner-a")):  # the delegate fails when it reads after the lease ended and the lease when a second is taken inside it
         assert leases.held == 0, "the lease is held while the consumer works"
-        again = saver.get_tuple(cfg("child-a", checkpoint_id=found.checkpoint["id"]))
+        again = saver.get_tuple(cfg("learner-a", checkpoint_id=found.checkpoint["id"]))
         assert again is not None and again.checkpoint["id"] == found.checkpoint["id"]
         seen.append(found.checkpoint["id"])
     assert sorted(seen) == sorted(s["configurable"]["checkpoint_id"] for s in stored)
@@ -259,20 +259,20 @@ def test_a_list_is_read_in_full_inside_its_lease_so_that_a_consumer_may_call_the
 
 def test_a_list_honours_the_limit_the_filter_and_the_bound_of_the_library() -> None:
     saver, _leases, _rows = made()
-    stored = [put(saver, "child-a", note=str(n)) for n in range(4)]
+    stored = [put(saver, "learner-a", note=str(n)) for n in range(4)]
     newest_first = [s["configurable"]["checkpoint_id"] for s in reversed(stored)]
-    assert [t.checkpoint["id"] for t in saver.list(cfg("child-a"))] == newest_first
-    assert [t.checkpoint["id"] for t in saver.list(cfg("child-a"), limit=2)] == newest_first[:2]
-    before = cfg("child-a", checkpoint_id=newest_first[1])
-    assert [t.checkpoint["id"] for t in saver.list(cfg("child-a"), before=before)] == newest_first[2:]
-    assert list(saver.list(cfg("child-a"), filter={"source": "nothing"})) == []
+    assert [t.checkpoint["id"] for t in saver.list(cfg("learner-a"))] == newest_first
+    assert [t.checkpoint["id"] for t in saver.list(cfg("learner-a"), limit=2)] == newest_first[:2]
+    before = cfg("learner-a", checkpoint_id=newest_first[1])
+    assert [t.checkpoint["id"] for t in saver.list(cfg("learner-a"), before=before)] == newest_first[2:]
+    assert list(saver.list(cfg("learner-a"), filter={"source": "nothing"})) == []
 
 
 def test_a_list_abandoned_half_way_leaves_no_lease_behind() -> None:
     saver, leases, _rows = made()
     for n in range(3):
-        put(saver, "child-a", note=str(n))
-    iterator = iter(saver.list(cfg("child-a")))
+        put(saver, "learner-a", note=str(n))
+    iterator = iter(saver.list(cfg("learner-a")))
     next(iterator)
     del iterator
     assert leases.held == 0
@@ -289,8 +289,8 @@ def test_an_error_of_the_library_reaches_the_caller_unchanged_and_the_lease_ends
 
     saver = LeasedCheckpointer(leases, delegate=failing)
     with pytest.raises(RuntimeError, match="the table is gone"):
-        saver.get_tuple(cfg("child-a"))
-    assert leases.log == [("open", "child-a"), ("close", "child-a")]
+        saver.get_tuple(cfg("learner-a"))
+    assert leases.log == [("open", "learner-a"), ("close", "learner-a")]
     assert leases.held == 0
 
 
@@ -310,9 +310,9 @@ def test_the_library_derives_a_clone_with_its_own_allowlist_and_the_clone_serves
     saver, leases, rows = made()
     clone = saver.with_allowlist({("tests.unit.tutoring.test_checkpointer", "Marker")})
     assert isinstance(clone, LeasedCheckpointer)
-    put(clone, "child-a", note="alpha")  # type: ignore[arg-type]
+    put(clone, "learner-a", note="alpha")  # type: ignore[arg-type]
     assert rows.serdes[-1] is clone.serde
-    assert leases.opened() == ["child-a"]  # the clone shares the leases: no second pool
+    assert leases.opened() == ["learner-a"]  # the clone shares the leases: no second pool
 
 
 def test_the_factories_return_a_postgres_adapter_over_the_given_leases_and_the_same_adapter_over_memory() -> None:
@@ -332,38 +332,38 @@ def test_the_in_memory_variant_keeps_the_discipline_of_the_database_one() -> Non
         saver.get_tuple(cfg(None))
     with pytest.raises(MissingLearner):
         saver.delete_thread("session-1")
-    stored = put(saver, "child-a", note="alpha")
-    assert stored["configurable"][LEARNER_KEY] == "child-a"  # what comes back names the learner, as the library's own configs do not
-    assert saver.get_tuple(cfg("child-b")) is None and list(saver.list(cfg("child-b"))) == []
-    got = saver.get_tuple(cfg("child-a"))
+    stored = put(saver, "learner-a", note="alpha")
+    assert stored["configurable"][LEARNER_KEY] == "learner-a"  # what comes back names the learner, as the library's own configs do not
+    assert saver.get_tuple(cfg("learner-b")) is None and list(saver.list(cfg("learner-b"))) == []
+    got = saver.get_tuple(cfg("learner-a"))
     assert got is not None and got.checkpoint["channel_values"] == {"note": "alpha"}
-    assert got.config["configurable"][LEARNER_KEY] == "child-a"
-    for found in saver.list(cfg("child-a")):  # a consumer's call inside the loop takes a lease of its own, and none is held
+    assert got.config["configurable"][LEARNER_KEY] == "learner-a"
+    for found in saver.list(cfg("learner-a")):  # a consumer's call inside the loop takes a lease of its own, and none is held
         assert saver.get_tuple(found.config) is not None
-    with pytest.raises(ScopeError), leases.lease(GuardianScope("guardian-1", frozenset({"child-a"}))):  # type: ignore[arg-type]
+    with pytest.raises(ScopeError), leases.lease(GuardianScope("guardian-1", frozenset({"learner-a"}))):  # type: ignore[arg-type]
         pass
-    saver.delete_thread("session-1", learner_id="child-b")
-    assert saver.get_tuple(cfg("child-a")) is not None
-    saver.delete_thread("session-1", learner_id="child-a")
-    assert saver.get_tuple(cfg("child-a")) is None
+    saver.delete_thread("session-1", learner_id="learner-b")
+    assert saver.get_tuple(cfg("learner-a")) is not None
+    saver.delete_thread("session-1", learner_id="learner-a")
+    assert saver.get_tuple(cfg("learner-a")) is None
 
 
 def test_a_lease_taken_inside_another_one_fails_instead_of_waiting_for_ever_over_memory() -> None:
     leases = MemoryLeases(wait_s=0.1)
-    with leases.lease(LearnerScope("child-a")), pytest.raises(TimeoutError), leases.lease(LearnerScope("child-a")):  # type: ignore[arg-type]
+    with leases.lease(LearnerScope("learner-a")), pytest.raises(TimeoutError), leases.lease(LearnerScope("learner-a")):  # type: ignore[arg-type]
         pass
 
 
 def test_the_returned_configs_name_the_learner_so_that_time_travel_from_a_snapshot_works() -> None:
     saver, _leases, _rows = made()
-    first = put(saver, "child-a", note="alpha")
-    assert first["configurable"][LEARNER_KEY] == "child-a"
-    second = put(saver, "child-a", note="beta")
-    latest = saver.get_tuple(cfg("child-a"))
-    assert latest is not None and latest.config["configurable"][LEARNER_KEY] == "child-a"
-    assert latest.parent_config is None or latest.parent_config["configurable"][LEARNER_KEY] == "child-a"
-    listed = list(saver.list(cfg("child-a")))
-    assert listed and all(item.config["configurable"][LEARNER_KEY] == "child-a" for item in listed)
+    first = put(saver, "learner-a", note="alpha")
+    assert first["configurable"][LEARNER_KEY] == "learner-a"
+    second = put(saver, "learner-a", note="beta")
+    latest = saver.get_tuple(cfg("learner-a"))
+    assert latest is not None and latest.config["configurable"][LEARNER_KEY] == "learner-a"
+    assert latest.parent_config is None or latest.parent_config["configurable"][LEARNER_KEY] == "learner-a"
+    listed = list(saver.list(cfg("learner-a")))
+    assert listed and all(item.config["configurable"][LEARNER_KEY] == "learner-a" for item in listed)
     assert second["configurable"]["checkpoint_id"] == listed[0].checkpoint["id"]
 
 
@@ -405,14 +405,14 @@ def build(saver: BaseCheckpointSaver[Any]) -> Any:
 
 def test_a_graph_interrupted_over_the_adapter_resumes_in_a_new_graph_over_a_new_adapter() -> None:
     leases, rows = FakeLeases(limit=2), Rows()
-    config = thread_config("session-1", "child-a")
+    config = thread_config("session-1", "learner-a")
     first = build(LeasedCheckpointer(leases, delegate=rows.delegate))
     first.invoke({"session_id": "session-1"}, config, durability="sync")
     assert first.get_state(config).next == ("ingest",)
     restarted = build(LeasedCheckpointer(leases, delegate=rows.delegate))  # a new process: no memory of the first but the rows
     result = restarted.invoke(Command(resume="hello"), config, durability="sync")
     assert result["spoke"] == "ok: hello" and result["heard"] == "hello"
-    assert set(rows.by_learner) == {"child-a"}  # the library never named another learner: the lease's was the only scope
+    assert set(rows.by_learner) == {"learner-a"}  # the library never named another learner: the lease's was the only scope
     assert leases.held == 0
 
 
@@ -420,7 +420,7 @@ def test_the_same_thread_id_under_another_learner_is_another_thread() -> None:
     leases, rows = FakeLeases(limit=2), Rows()
     saver = LeasedCheckpointer(leases, delegate=rows.delegate)
     graph = build(saver)
-    graph.invoke({"session_id": "session-1"}, thread_config("session-1", "child-a"), durability="sync")
-    assert graph.get_state(thread_config("session-1", "child-a")).next == ("ingest",)
-    assert graph.get_state(thread_config("session-1", "child-b")).next == ()
-    assert graph.get_state(thread_config("session-1", "child-b")).values == {}
+    graph.invoke({"session_id": "session-1"}, thread_config("session-1", "learner-a"), durability="sync")
+    assert graph.get_state(thread_config("session-1", "learner-a")).next == ("ingest",)
+    assert graph.get_state(thread_config("session-1", "learner-b")).next == ()
+    assert graph.get_state(thread_config("session-1", "learner-b")).values == {}

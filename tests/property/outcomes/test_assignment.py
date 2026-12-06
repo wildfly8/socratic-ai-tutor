@@ -48,7 +48,7 @@ def step(register: E.EnrollmentRegister | None, command, protocol: ProtocolState
     if register is not None:
         # (a) no command changes an assignment, a number, a learner or a participant key
         for before, after in zip(register.enrollments, new.enrollments, strict=False):
-            assert (before.seq, before.arm, before.child_id, before.participant_key) == (after.seq, after.arm, after.child_id, after.participant_key)
+            assert (before.seq, before.arm, before.learner_id, before.participant_key) == (after.seq, after.arm, after.learner_id, after.participant_key)
         assert len(new.enrollments) in (len(register.enrollments), len(register.enrollments) + 1)
         if isinstance(command, E.Enroll) and outcome:
             added = new.enrollments[-1]
@@ -102,7 +102,7 @@ def test_every_command_on_any_protocol_and_register_preserves_j3_when_there_is_a
 def test_a_withdrawn_learners_number_is_never_given_again(protocol: ProtocolState, data: st.DataObject) -> None:
     """The mutant that counts only the active learners hands out a number twice once somebody has withdrawn."""
     register = data.draw(registers_for(protocol, max_size=6))
-    for command in [E.Withdraw(e.child_id, "owner_decision", at(days=30)) for e in register.enrollments]:
+    for command in [E.Withdraw(e.learner_id, "owner_decision", at(days=30)) for e in register.enrollments]:
         register = step(register, command, protocol)
     seqs_before = [e.seq for e in register.enrollments]
     new = step(register, data.draw(valid_enroll_commands(register)), protocol)
@@ -136,12 +136,12 @@ class AssignmentTrace(RuleBasedStateMachine):
             self.log.append(event)
             self.register = E.evolve(self.register, event)
             if isinstance(event, E.Enrolled):
-                self.ghost.append((event.seq, event.arm, event.child_id))
+                self.ghost.append((event.seq, event.arm, event.learner_id))
 
     @precondition(lambda self: self.register.enrollments)
     @rule(data=st.data())
     def somebody_withdraws(self, data) -> None:
-        person = data.draw(st.sampled_from([e.child_id for e in self.register.enrollments]))
+        person = data.draw(st.sampled_from([e.learner_id for e in self.register.enrollments]))
         outcome = E.decide(self.register, E.Withdraw(person, "owner_decision", at(days=30)), self.protocol)
         if not isinstance(outcome, Rejection):
             for event in outcome:
@@ -154,7 +154,7 @@ class AssignmentTrace(RuleBasedStateMachine):
 
     @invariant()
     def every_number_handed_out_is_still_the_same_learners_with_the_same_arm(self) -> None:
-        assert [(e.seq, e.arm, e.child_id) for e in self.register.enrollments] == self.ghost
+        assert [(e.seq, e.arm, e.learner_id) for e in self.register.enrollments] == self.ghost
         assert [seq for seq, _, _ in self.ghost] == list(range(1, len(self.ghost) + 1))  # consecutive, never reused
 
     @invariant()

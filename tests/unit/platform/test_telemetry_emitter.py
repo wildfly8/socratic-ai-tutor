@@ -22,8 +22,8 @@ from socratic_ai_tutor.platform.domain.telemetry import (
     TelemetryAttributes,
     TelemetryRefused,
 )
-from socratic_ai_tutor.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, LearnerDataError, Nickname, RedactedText, Transcript
 from tests.property.platform.oracles import leaked
 from tests.property.platform.strategies import SHAPES, canary
 from tests.unit.platform.doubles import FailingExporter
@@ -327,10 +327,10 @@ def test_learner_data_cannot_be_formatted_into_a_log_message_and_its_repr_shows_
         for template in ("said %s", "said {}", "said %5s"):
             record = logging.LogRecord("a.b", logging.WARNING, __file__, 1, template, (value,), None)
             if "{}" in template:
-                with pytest.raises(ChildDataError):
+                with pytest.raises(LearnerDataError):
                     template.format(value)
             else:
-                with pytest.raises(ChildDataError):
+                with pytest.raises(LearnerDataError):
                     record.getMessage()
         shown = logging.LogRecord("a.b", logging.WARNING, __file__, 1, "said %r", (value,), None).getMessage()
         assert CANARY not in shown and type(value).__name__ in shown

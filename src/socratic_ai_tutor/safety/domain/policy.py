@@ -54,7 +54,7 @@ class Thresholds:
 class Readability:
     """One audience's limits on a spoken utterance (TUT-D9, SAF-D37, GS-AGE-01): at most so many sentences, each of at most so
     many words, at most so many questions, and a character cap as a backstop. PROVISIONAL: the values are `001`'s decision as
-    re-read and the owner's (proposed: three sentences and one question, SAF-Q3, T113); the child's two sentences of twelve
+    re-read and the owner's (proposed: three sentences and one question, SAF-Q3, T113); the learner's two sentences of twelve
     words are withdrawn."""
 
     max_sentences: int = 3

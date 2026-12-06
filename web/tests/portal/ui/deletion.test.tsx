@@ -20,7 +20,7 @@ const type = (value: string): void => {
   fireEvent.change(screen.getByTestId('typed'), { target: { value } });
 };
 
-describe('deleting a childs information', () => {
+describe('deleting a learner’s information', () => {
   it('says what deletion is, that it cannot be undone and that the information is removed in days, before anything is asked', async () => {
     await open();
     expect(screen.getByTestId('legal-deletion_info')).toBeTruthy();

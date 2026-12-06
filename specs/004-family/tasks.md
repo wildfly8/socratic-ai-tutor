@@ -8,7 +8,7 @@ description: "Tasks of the family and consent context"
 
 **Tests**: required, written first and failing first (constitution III).
 
-**Reading this file after the redefinition.** The code and its evidence still follow the earlier design (a child of 4 to 6 with a guardian, Korean first) until the tasks of Phase 9 are done. Done tasks keep their text as history. Tasks marked `(owner)` are the owner's words and are not work for an agent. What the redefinition withdrew is listed at the end ("Withdrawn by the redefinition of 2026-12-03").
+**Reading this file after the redefinition.** The code and its evidence still follow the earlier design (a learner of 4 to 6 with a guardian, Korean first) until the tasks of Phase 9 are done. Done tasks keep their text as history. Tasks marked `(owner)` are the owner's words and are not work for an agent. What the redefinition withdrew is listed at the end ("Withdrawn by the redefinition of 2026-12-03").
 
 ## Open tasks
 
@@ -21,7 +21,7 @@ description: "Tasks of the family and consent context"
 
 - [ ] T043 The notification channel behind `GuardianNotifier` (re-consent requests to the account holder, SAF-Q4) and the delivery of `005-safety`'s notices to the guardian of a minor; nothing here contacts anyone
 - [ ] T048 The relay's and the audits' roles (FAM-Q8): ask `009-platform` whether the registry (`domain/roles.py`) gets a role for the outbox relay and one for the nightly audits, so that `family.outbox` can be scoped and T090's readers need no broader role · `009-platform`
-- [ ] T049 Narrow what the notifier reads of `children` (FAM-D18): `HouseholdService.contacts_for` loads the household through `HouseholdRows.get`, which reads the children's profiles (nickname, age band, interests) that a guardian's contact needs none of, so the notifier's grant on `children` is table-wide and it keeps one on `households`; a `HouseholdRows.guardians_of_child` read (one join of `children` to `guardians`) would let the grants be `children (child_id, household_id)` and `guardians`, and `households` go. The platform's `tests/integration/platform/test_learner_isolation.py` asserts that the notifier reads `family.households` and `family.children`, so that test changes with it; application code, so the mutation run of `family` goes with it · `004-family`, with `009-platform` for that test
+- [ ] T049 Narrow what the notifier reads of `learners` (FAM-D18): `HouseholdService.contacts_for` loads the household through `HouseholdRows.get`, which reads the learners' profiles (nickname, age band, interests) that a guardian's contact needs none of, so the notifier's grant on `learners` is table-wide and it keeps one on `households`; a `HouseholdRows.guardians_of_learner` read (one join of `learners` to `guardians`) would let the grants be `learners (learner_id, household_id)` and `guardians`, and `households` go. The platform's `tests/integration/platform/test_learner_isolation.py` asserts that the notifier reads `family.households` and `family.learners`, so that test changes with it; application code, so the mutation run of `family` goes with it · `004-family`, with `009-platform` for that test
 
 ### Final phase
 
@@ -30,17 +30,17 @@ description: "Tasks of the family and consent context"
 
 ## Done
 
-- [x] T041 `001`'s `contracts/ports.md`: `ChildGatePort.check_for_commit` takes the consent epoch the lesson started under (`GateGrant.consent_epoch`, kept by `001` as `epochAtStart`) (done: the file carries `consent_epoch_at_start`; moved from Phase 5 by FAM-2026-12-03 b, read, not run)
+- [x] T041 `001`'s `contracts/ports.md`: `LearnerGatePort.check_for_commit` takes the consent epoch the lesson started under (`GateGrant.consent_epoch`, kept by `001` as `epochAtStart`) (done: the file carries `consent_epoch_at_start`; moved from Phase 5 by FAM-2026-12-03 b, read, not run)
 - [x] T044a The swaps of the other contexts' stand-ins for `family.contracts` types (the open T044 of Phase 5, renamed because T044 below is the in-memory reference): done for vision, progress and safety by INTEGRATION 1 (2026-11-29) and for voice (`voice/application/ports.py` imports `family.contracts`' `AudioGate`, `GateToken`, `ProcessorEntry` and `ProcessorPermit`; read 2026-12-03); the cross-context scenarios on the real gate are `tests/integration/cross`
 - [x] T046 Swap the stand-ins of `006-voice`, `010-vision` and `002-learner-progress` for `family.contracts` (see T044a): done
 - [x] T036a The parent portal's API (FAM-2026-11-29 b, FAM-D19 to FAM-D26): `adapters/http_portal.py` (`create_portal_app`, the
   configuration check that refuses a production profile), `http_portal_auth.py` (`GuardianAuthenticator` and its fake),
-  `http_portal_models.py` (closed bodies, the nickname rules), `http_portal_routes.py` (children, consent, limit, lesson, safety
+  `http_portal_models.py` (closed bodies, the nickname rules), `http_portal_routes.py` (learners, consent, limit, lesson, safety
   acknowledgement, deletion, progress), `http_portal_security.py` (the guards), `http_portal_services.py` (the three Protocols the
   services lack, and the plain states), `http_portal_texts.py` (the legal texts, every one a draft); tests first, 479 unit tests
   (`tests/unit/family/test_portal_*.py`) and 44 integration tests on memory and PostgreSQL (`tests/integration/family/test_portal_flows.py`)
 - [x] T036b The parent portal's screens in `web/` (`portal.html`, `src/portal/`; a second Vite entry of the talk screen's package, React and
-  plain CSS): sign-in, household, child profile (create and edit), consent with the disclosure, the child's assent and the draft markers,
+  plain CSS): sign-in, household, learner profile (create and edit), consent with the disclosure, the learner's assent and the draft markers,
   daily limit, start and stop, safety acknowledgement, deletion with a typed confirmation, progress (words met, recalled and mastered with
   their days, lessons, minutes); Korean first and English second from one typed message catalog, no string in a component; a phone first
   stylesheet; `tests/e2e/portal_server.py` serves it with synthetic data for trying it by hand
@@ -49,26 +49,26 @@ description: "Tasks of the family and consent context"
   `web/node_modules`, Playwright or Chromium is missing), and hand-made mutants of the web logic (99) and of the guards, the routes, the
   models, the configuration and the services (64), all killed, as plan.md's As built entry of 2026-11-29 says
 
-- [x] T047 Row-level security on the ten child-data tables the platform's lint listed as known gaps, and on `households`
+- [x] T047 Row-level security on the ten learner-data tables the platform's lint listed as known gaps, and on `households`
   (FAM-D18, FAM-2026-11-29, completed by FAM-2026-11-29 c): the policies and grants in `0001_family.sql` (amended in place, twice: it had been
   applied to no database but throwaway ones), tests for what could be (`tests/integration/family/test_postgres_rls.py`: ten probes as a
   login that is no superuser (the lint, what each scope sees, a session that never served a scope, a setting that was reset, membership,
-  writes, the gate's lock modes, every privilege and column grant against a written contract, the cross-child roles, the owner under
+  writes, the gate's lock modes, every privilege and column grant against a written contract, the cross-learner roles, the owner under
   `FORCE`), twenty-one hand-written mutants of the migration and the migration under database defaults that open every table to PUBLIC;
   `test_postgres_rls_sweep.py` with `rls_sweep.py`: the 255 mutants that the migration's own text offers, all caught
   (`FAMILY_RLS_SWEEP=all`; one of each kind, 20, by default); `test_rls_services.py`: the services and repositories under
   the real role; `tests/unit/family/test_identity.py`: the scope and the role of every transaction), `application/identity.py`,
-  `Database.begin(…, scope, role)`, reads inside the transaction, `has_child`, `remove_child`, `consent_of`, the re-consent scan and the
-  purge split into a cross-child read and per-child writes, and the PostgreSQL integration suite run as the application's login; the
+  `Database.begin(…, scope, role)`, reads inside the transaction, `has_learner`, `remove_learner`, `consent_of`, the re-consent scan and the
+  purge split into a cross-learner read and per-learner writes, and the PostgreSQL integration suite run as the application's login; the
   ten entries of `rls.py`'s `KNOWN_GAPS` can be dropped
 
 - [x] T042 The enforcement of FAM-P2 S3 (FAM-2026-11-28 b): an import contract cannot see a method's parameters, so the rule
-  "child-data types reach an adapter only through a method that takes a `GateToken`" stays a static scan of every context's
+  "learner-data types reach an adapter only through a method that takes a `GateToken`" stays a static scan of every context's
   adapters (`tests/integration/family/test_processor_disclosure.py`, part of the suite and so of the gate), which today
   reports `010-vision`'s `NuanceClient.post_frame(Frame)` as an expected failure; the swap that clears it is T044
 
 - [x] T002 [P] Migration `src/socratic_ai_tutor/family/adapters/migrations/0001_family.sql`: the schema `family` (`households`,
-  `guardians`, `children`, `child_gate`, `gate_ledger`, `gate_log`, `consent_records`, `outbox`, `purge_jobs`, `purge_done`,
+  `guardians`, `learners`, `learner_gate`, `gate_ledger`, `gate_log`, `consent_records`, `outbox`, `purge_jobs`, `purge_done`,
   `entitlements`, `reconsent_requests`), additive and idempotent, with the cheap parts of FAM-I1 (b), FAM-I2 and FAM-I3 (a)
   as CHECK constraints and the two logs append-only; `tests/integration/family/test_postgres_schema.py` applies it twice to a
   throwaway PostgreSQL 16 (`tests/pg.py`), tries what the model never reaches, and checks the row-lock behaviour that
@@ -82,7 +82,7 @@ description: "Tasks of the family and consent context"
   (`tests/integration/family/test_pg_storage.py`); the PostgreSQL variants are skipped where PostgreSQL is not installed and in
   mutation runs
 - [x] T001 Package skeleton `src/socratic_ai_tutor/family/{domain,application,adapters,contracts}/__init__.py` (FAM-2026-11-28)
-- [x] T010 `GateToken` bound to its transaction and the `ChildGate` contract in `src/socratic_ai_tutor/family/contracts/` (FAM-D9):
+- [x] T010 `GateToken` bound to its transaction and the `LearnerGate` contract in `src/socratic_ai_tutor/family/contracts/` (FAM-D9):
   `GateToken` (`permits`, `refusal`, `require`), `GateGrant`, `GateRefusal`, `AudioGate`, `Tx`, the processor entry and
   registry types, `ProcessorGuard`, `ScopeIssuer`, `GuardianContacts`, `Entitlement`, `PurgeTarget` and the `family.*` topics;
   `tests/unit/family/test_contracts.py`, `tests/contract/family/` (the stand-ins of `006-voice` keep their names and fields;
@@ -103,11 +103,11 @@ description: "Tasks of the family and consent context"
   processor and the import-contract scan (`tests/integration/family/test_processor_disclosure.py`)
 - [x] T023 [P] FAM-P1 evidence: protocol property suite (`tests/property/family/test_consent_cutoff.py`), mutants `mu-1`…`mu-3`
   killed, revocation-race and purge integration tests with threads (`tests/integration/family/test_consent_cutoff.py`)
-- [x] T030 [US1] `Household`, `ChildGate` in `src/socratic_ai_tutor/family/domain/` (FR-FAM-1, FR-FAM-2): `child_gate.py`,
+- [x] T030 [US1] `Household`, `LearnerGate` in `src/socratic_ai_tutor/family/domain/` (FR-FAM-1, FR-FAM-2): `learner_gate.py`,
   `household.py`
 - [x] T031a [US1] [US7] The consent flow over ports: `ConsentService.offer`, `grant` (with a `GuardianVerifier` port and a fake),
   `update`, `revoke`, `delete`, the AI notice version check, the scopes the deployment offers (`vision` only when its gate is
-  open, FAM-D2) and the child's assent for `research`; `src/socratic_ai_tutor/family/application/consent.py`
+  open, FAM-D2) and the learner's assent for `research`; `src/socratic_ai_tutor/family/application/consent.py`
 - [x] T037 [US8] Re-consent flow for a changed disclosure and `GateToken.permits` (FAM-D11): `ReconsentService`,
   `MemoryProcessorRegistry` (content-addressed entries, retirement), `GateToken.permits(entry, purpose)`
 - [x] T038 Entitlement record from enrolment and from billing (FR-FAM-10, FAM-D13): `EntitlementService`
@@ -122,7 +122,7 @@ description: "Tasks of the family and consent context"
 - [x] T044 The in-memory reference implementation of the storage ports (FAM-D17): `adapters/locks.py`, `adapters/memory.py`
 - [x] T045 Scope issuance and guardianship: `HouseholdService` implements `ScopeIssuer` and `GuardianContacts`
 - [x] T090a The audits as functions: `audit_cutoff` (SC-FAM-1), `PurgeService.overdue` (SC-FAM-2) and `audit_registry` (FAM-P2: two
-  contents under one hash, a disclosure that names an entry the registry lacks, a consented child whose disclosure leaves an
+  contents under one hash, a disclosure that names an entry the registry lacks, a consented learner whose disclosure leaves an
   active entry out)
 
 ## Verification before closing a change
@@ -133,21 +133,21 @@ these boxes stay unticked.*
 - [ ] Unit, property, integration green; mutmut ≥ 90 % on `family/domain`; curated mutants killed
 - [ ] `python3 tools/check_invariants.py` passes
 - [ ] The spec's History, Current model, Decisions in force and invariants are amended
-- [ ] No secrets and no real child data committed
+- [ ] No secrets and no real learner data committed
 
 ## Phase 7: Convergence
 
-- [ ] T110 CRITICAL: Make the deletion manifest complete: `PurgeService` finishes a job when every registered target succeeds and never asks whether a schema that holds child data has no target; today targets exist for `progress`, `voice` audio and `outcomes` only, none for `tutoring` (`001` T097), `safety` or `vision`. Add an expected set (the platform's schema list, minus schemas declared child-free) that `run` and `overdue` compare with the registered targets, a failing test when one is missing, and a cross-context case in `tests/integration/cross/test_deletion.py` per FR-FAM-7, SC-FAM-2, FAM-D10, Constitution I (code present: `CHILD_DATA_SCHEMAS`, `PurgeService.missing`, the cross-context manifest test, defined as FAM-D33 by FAM-2026-12-03 b; read in the code on 2026-12-03 and not run: verify at the next converge, then tick)
+- [ ] T110 CRITICAL: Make the deletion manifest complete: `PurgeService` finishes a job when every registered target succeeds and never asks whether a schema that holds learner data has no target; today targets exist for `progress`, `voice` audio and `outcomes` only, none for `tutoring` (`001` T097), `safety` or `vision`. Add an expected set (the platform's schema list, minus schemas declared learner-free) that `run` and `overdue` compare with the registered targets, a failing test when one is missing, and a cross-context case in `tests/integration/cross/test_deletion.py` per FR-FAM-7, SC-FAM-2, FAM-D10, Constitution I (code present: `LEARNER_DATA_SCHEMAS`, `PurgeService.missing`, the cross-context manifest test, defined as FAM-D33 by FAM-2026-12-03 b; read in the code on 2026-12-03 and not run: verify at the next converge, then tick)
 - [ ] T111 HIGH: Correct `ProcessorPermit` in `family.contracts.processors`, which declares `permits(entry)` while `GateToken.permits(entry, purpose)` and `platform.contracts.model.ProcessorPermit` take the purpose, so a stand-in written to the declared contract is asked without the purpose and the purpose is not asked; declare `permits(entry, purpose)`, update the copy in `safety/contracts/permit.py` through `005`, and add a contract test that the token and every stand-in satisfy it per FAM-P2, FAM-D15, gate-port.md (code present: `ProcessorPermit.permits(entry, purpose)` in `family.contracts.processors` and `005`'s `safety/contracts/permit.py` re-exporting it; read in the code on 2026-12-03 and not run: verify at the next converge, then tick)
 - [ ] T112 HIGH: Bring `family` to the change gate's standard: mypy strict on domain and application (15 recorded findings) and ruff (47 recorded in `src`, `tests/fixtures`, `tests/unit`, `tests/integration` and `tests/property`) to zero, then delete the records from `[tool.socratic_ai_tutor.gate]` and add the paths to `strict` per Constitution Quality Gates (partial)
 - [ ] T113 Build the portal's production entry point (`family/adapters/portal_main.py`: configuration, the production profile that refuses drafts and the development authenticator, the CSRF key from the platform's secrets (FAM-D21), `portal.html` served with its CSP and its own copy of the assets, `/healthz`) with a test that the production profile refuses to start on a draft text or a fake authenticator; the composition root stays `009`'s and the real authenticator is FAM-Q9's per FAM-D19 to FAM-D22, FR-FAM-9 (missing)
-- [ ] T114 Add the one-call listing of a household's children with their gate states (a `HouseholdRows` and `GateService` read that takes one transaction and the guardian's scope) and use it in `GET /children`, which now asks the gate once per child per FAM-D23, T036a (partial)
+- [ ] T114 Add the one-call listing of a household's learners with their gate states (a `HouseholdRows` and `GateService` read that takes one transaction and the guardian's scope) and use it in `GET /learners`, which now asks the gate once per learner per FAM-D23, T036a (partial)
 - [ ] T116 Offer one helper in `family.contracts` for holding a token across an async or foreign call (`hold_token`), and replace the three private copies (`voice/adapters/family_gate.py`, `vision/adapters/family_gate.py`, `progress/adapters/family.py`) through their owners, with the helper's contract tests per FAM-D9, FAM-P1 (unrequested)
 - [x] T118 (done by FAM-2026-12-03 b: T041, T044a and T046 are in Done, gate-port.md no longer lists voice as a stand-in, and the plan's "Not built" lists are replaced by "As planned") Amend the stale statements: T041 (done: `001` contracts/ports.md carries `consent_epoch_at_start`), T044 and T046 (voice imports `family.contracts` types in `voice/application/ports.py`, so no swap remains) are open in this file though done, and gate-port.md still lists voice as a stand-in; update them and the plan's "Not built" lists per Constitution II (contradicts)
 
 ## Phase 8: Removal of 2026-12-03
 
-- [x] T119 Remove the group program from this context (owner's decision of 2026-12-03: one-on-one only; the classroom program withdrawn): the `group_session` scope, the class lease kind and class minutes of the ledger, the multi-child audio gate, `permits_all` and `call_all`, the class purposes, `ClassScope`, `OperatorScope`, `ClassId` and `OperatorId` of the shared kernel, the operator authenticator, the class eligibility and roster, migration 0002, the portal's group scope, classmate notice and class limit with their draft texts, FAM-I1/I2/I3/P1/P2 restored to the statements of 2026-11-29 and their 13 group mutants deleted; T115 and T117 (class revocation, the TLA+ model for classes) removed (done)
+- [x] T119 Remove the group program from this context (owner's decision of 2026-12-03: one-on-one only; the classroom program withdrawn): the `group_session` scope, the class lease kind and class minutes of the ledger, the multi-learner audio gate, `permits_all` and `call_all`, the class purposes, `ClassScope`, `OperatorScope`, `ClassId` and `OperatorId` of the shared kernel, the operator authenticator, the class eligibility and roster, migration 0002, the portal's group scope, classmate notice and class limit with their draft texts, FAM-I1/I2/I3/P1/P2 restored to the statements of 2026-11-29 and their 13 group mutants deleted; T115 and T117 (class revocation, the TLA+ model for classes) removed (done)
 - [x] T120 Remove every reference to the former partner (the signed-form route through its records, its billing and its educator) from the specification (done)
 
 ## Phase 9: Redefinition of 2026-12-03 (FAM-2026-12-03 b)
@@ -155,7 +155,7 @@ these boxes stay unticked.*
 *Spec first, tests first; the order is plan.md "As planned" (domain, contracts, application, adapters, web, the rename, the evidence). Each task leaves the tree green. The curated mutants keep their ids; the patches are re-made with the code. Tasks marked `(owner)` are the owner's words.*
 
 - [x] T121 The amendment itself (FAM-2026-12-03 b): spec.md (History, Current model, Decisions, requirements, questions), invariants.md (the five invariants re-read), plan.md ("As planned"), tasks.md (this phase), contracts/gate-port.md, data-model.md and quickstart.md, with `python3 tools/check_invariants.py` passing (done)
-- [x] T122 [US1] [US2] [US3] Domain: the learner profile and the account (FR-FAM-1, FR-FAM-11, FR-FAM-14; FAM-D1, FAM-D34, FAM-D36). `AgeBand` (`MINOR`, `ADULT`) replaces `AGE_BANDS = {4, 5, 6}`; `LearnerProfile` holds a nickname, a band, a jurisdiction and a time zone and no interests; a minor's account has at least one guardian and an adult's none; the band and the jurisdiction never change; an age under 13 is refused. Unit and property tests first (`tests/unit/family/test_household.py` rewritten); `src/socratic_ai_tutor/family/domain/household.py`, `shared.childdata` (with `009`)
+- [x] T122 [US1] [US2] [US3] Domain: the learner profile and the account (FR-FAM-1, FR-FAM-11, FR-FAM-14; FAM-D1, FAM-D34, FAM-D36). `AgeBand` (`MINOR`, `ADULT`) replaces `AGE_BANDS = {4, 5, 6}`; `LearnerProfile` holds a nickname, a band, a jurisdiction and a time zone and no interests; a minor's account has at least one guardian and an adult's none; the band and the jurisdiction never change; an age under 13 is refused. Unit and property tests first (`tests/unit/family/test_household.py` rewritten); `src/socratic_ai_tutor/family/domain/household.py`, `shared.learnerdata` (with `009`)
 - [x] T123 [US1] [US2] FAM-I1 re-read evidence (FAM-D35): the gate takes its band at creation (a band outside the two creates none); `GrantConsent` and `UpdateConsent` take the party `by` and refuse a kind other than `holder(band)`; `basis` in the state, the events and the log's codec; `FAM-I1/pt-init`, `pt-step` (J-states of both bands and every basis that fits, any command with a party of either kind) and `pt-trace` extended in `tests/property/family/test_consent.py`; the curated mutants `FAM-I1/mu-1` to `mu-3` re-made (`mu-3` now the party's kind); unit tests (a minor's gate refuses the learner's own consent, an adult's a guardian's, under 13 creates no gate); the table's CHECK constraint; GS-CONSENT-01 with `007`
 - [x] T124 [US5] FAM-I2 re-read evidence (FAM-D6, FAM-D37): `LimitPolicy` by band (configuration: the provisional values of FAM-D6), the party's kind and the band's bounds checked by `SetDailyLimit`, the learner's local day computed from the declared time zone and passed to the gate; `FAM-I2/pt-step` and `pt-trace` extended (`tests/property/family/test_ledger.py`); the curated mutants `FAM-I2/mu-1` to `mu-3` re-made where their patches break; a unit test for a session across midnight in a zone other than UTC; GS-CONSENT-02 with `007`
 - [x] T125 [US7] FAM-I3 re-read evidence (FAM-D7): `AcknowledgeSafety` takes the party `by` and refuses a kind other than `holder(band)`; `FAM-I3/pt-step` and `pt-trace` extended (`tests/property/family/test_start_gate.py`); the curated mutants `FAM-I3/mu-1` to `mu-3` re-made (`mu-3` now the party's kind); unit tests (a minor's own acknowledgement refused, a guardian's acknowledgement of an adult's block refused); GS-SAFE-01 and GS-SAFE-08 (both bands) with `007`
@@ -169,7 +169,7 @@ these boxes stay unticked.*
 - [x] T133 [US11] The web client (FAM-D24, FAM-D38): `web/portal.html` and `web/src/portal/` in English only (the Korean message catalogue and its tests removed), the adult's settings screen, a minor's own screen, the guardian's screens without the start screen (the stop stays); vitest and the end-to-end test (`tests/e2e/test_portal.py`) updated; the hygiene scan of the sources stays
 - [x] T134 Migration and storage (FAM-D18): `0001_family.sql` amended in place (nothing is deployed): `age_band IN ('minor', 'adult')`, `jurisdiction`, `time_zone`, a nullable `channel` and `contact` (required for an adult), `band` and `basis` on the gate and the CHECK that the basis fits the band, the party's kind on `consent_records`, one policy for an adult's own profile, a guardian's scope seeing only minors' households; `memory.py`, `pg_family.py` and `codec.py` carry the fields; the row-level-security probes and the 255-mutant sweep re-run (`tests/integration/family/test_postgres_rls.py`, `rls_sweep.py`); the platform's lint passes with no exemption
 - [x] T135 The registry fixtures and the disclosure for the redefined product (FAM-D11, FR-FAM-8) with `009` and `006`: entries for the model provider, the transport platform, the speech providers and the notification provider with their countries, purposes and data categories, and the retention column that the registry lacks (FAM-D8); the owner publishes the disclosure (T144)
-- [ ] T136 The mechanical rename (plan.md step 6): `child_*` becomes `learner_*` in the code, tables, tests and import contracts of every context at once, with no change of behaviour; the registry's aggregate name `ChildGate` and the registry's tables follow, in the same change · with `009-platform` and the coordinator
+- [x] T136 **Done (2026-12-06)**: The mechanical rename (plan.md step 6): `child_*` becomes `learner_*` in the code, tables, tests and import contracts of every context at once, with no change of behaviour; the registry's aggregate name `LearnerGate` and the registry's tables follow, in the same change · with `009-platform` and the coordinator
 - [x] T137 The evidence run of the redefinition: `python3 tools/run_mutants.py --only FAM-I1 --only FAM-I2 --only FAM-I3 --only FAM-P1 --only FAM-P2` (every curated mutant KILLED), `python3 tools/run_mutmut.py family` (at least 90 % on the domain, 80 % on the application), `python3 tools/check_invariants.py --code --only FAM`, the integration suite on PostgreSQL 16, the golden scenarios of `007` on both bands, and the planned additional mutants of plan.md numbered and killed
 - [ ] T138 (owner) The wording of every text: the AI notice, the adult's self-consent, the guardian's consent for a minor, the minor's assent, the declarations of age band and jurisdiction, the refusal of an age under 13, the safe-response notice, the information on withdrawal and deletion (FAM-Q18); counsel reviews them (FAM-Q3)
 - [ ] T139 (owner) The guardian-verification method and provider for a minor's guardian, by jurisdiction, and how the evidence reaches the adapter (FAM-Q1, FAM-Q6); then the adapter is T031
@@ -183,10 +183,10 @@ these boxes stay unticked.*
 
 | Task | What is withdrawn | Why | Replaced by |
 |---|---|---|---|
-| T030 (part) | the age bands 4 to 6 and the interests of the child profile | older learners; data minimization (FAM-D1) | T122 |
+| T030 (part) | the age bands 4 to 6 and the interests of the learner profile | older learners; data minimization (FAM-D1) | T122 |
 | T031 (part) | the consent screen and the AI notice in Korean; the signed-form method of the Korean pilot | English only; the Korean pilot is withdrawn | T031 (re-scoped), T132, T139 |
 | T031a (part) | the Korean wording of the offer | English only | T129, T132 |
 | T036a (part) | the portal's lesson start route and the Korean legal texts | a learner starts their own session (FAM-D38); English only | T131, T132 |
-| T036b (part) | the Korean-first screens and their message catalogue, the start screen, the child profile screen with interests | English only; older learners | T133 |
+| T036b (part) | the Korean-first screens and their message catalogue, the start screen, the learner profile screen with interests | English only; older learners | T133 |
 | T036c (part) | the Korean end-to-end cases and the vitest of the Korean catalogue | English only | T133, T137 |
 | T036d (part) | the native reader's review of the Korean screens (FAM-Q11); the tablet's link to a lesson that a guardian started | withdrawn with the Korean screens and the guardian's start | T036d (re-scoped) |

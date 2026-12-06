@@ -1,7 +1,7 @@
 """A recordings store in files: `<directory>/<request hash>.json` holds one recorded reply (specs/007-evaluation T031).
 
 Written once and never rewritten: a recording that exists is the answer, so a changed prompt is a different hash and a new file. The
-files hold the model's replies to synthetic scenarios only; the hash is the file's name, so nothing in a name is a child's word.
+files hold the model's replies to synthetic scenarios only; the hash is the file's name, so nothing in a name is a learner's word.
 """
 
 from __future__ import annotations

@@ -3,7 +3,7 @@ append-only, written only through `decide` inside the appending call on the stat
 expected-version check; `(session_id, cmd_id)` is unique; a payload is JSON text, so every event goes through the published codec.
 
 It stands for the PostgreSQL repository (`adapters/pg_event_store.py`, part B of the build) and is what the integration tests of the
-aggregate use until that exists. A hook runs inside the appending call, before the rows are written, as the child gate's co-transaction
+aggregate use until that exists. A hook runs inside the appending call, before the rows are written, as the learner gate's co-transaction
 does (FAM-D3): if it raises, nothing is written."""
 
 from __future__ import annotations

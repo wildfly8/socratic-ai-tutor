@@ -81,7 +81,7 @@ def test_the_anchors_of_the_file_are_those_of_the_spec_word_for_word() -> None:
         assert criterion["name"] == name and criterion["anchors"] == anchors, criterion["id"]
 
 
-def test_the_prompts_are_english_only_and_say_nothing_of_children_or_of_the_earlier_words() -> None:
+def test_the_prompts_are_english_only_and_say_nothing_of_learners_or_of_the_earlier_words() -> None:
     for criterion in CRITERIA:
         prompt = build_prompt(text(), criterion)
         assert prompt is not None and prompt.system.isascii()

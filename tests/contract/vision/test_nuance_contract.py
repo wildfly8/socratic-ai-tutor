@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from socratic_ai_tutor.family.contracts import EndpointMismatch, GateToken, ProcessorEntry, ProcessorGuard, ProcessorNotPermitted
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, NuanceAdapter, nuance_adapter
 from socratic_ai_tutor.vision.adapters.nuance_client import NuanceClient
 from socratic_ai_tutor.vision.application.ports import PartnerContractViolation, PartnerError, PartnerUnavailable
@@ -157,7 +157,7 @@ def test_a_call_that_is_cancelled_is_cancelled_and_not_swallowed_as_a_failure() 
     GateToken(True, frozenset({"core", "audio", "research"}), 1, frozenset({ENTRY.hash})),  # every scope of the pilot but `vision`
     GateToken(True, frozenset({"core", "vision"}), 1, frozenset()),  # the account holder was shown no processor
     GateToken(True, frozenset({"core", "vision"}), 1, frozenset({OTHER.hash})),  # another partner's entry
-    GateToken(True, frozenset({"core", "vision"}), 1, frozenset({ENTRY.hash}), "child-synthetic-1", Ended(), "granted"),  # it ended
+    GateToken(True, frozenset({"core", "vision"}), 1, frozenset({ENTRY.hash}), "learner-synthetic-1", Ended(), "granted"),  # it ended
 ], ids=["revoked", "never-consented", "core-only", "pilot-scopes-without-vision", "nothing-disclosed", "other-entry",
         "token-of-an-ended-transaction"])
 def test_a_token_that_does_not_cover_this_partner_for_the_vision_purpose_sends_nothing(refusing: GateToken) -> None:

@@ -1,7 +1,7 @@
 """A throwaway PostgreSQL migrated with the platform's, the family's and the tutoring migrations, as the application reaches it: through a
 login that is a member of the application's role and the purge's and is no superuser (a superuser bypasses row-level security whatever
 the tables say). `family.adapters.pg_family.PgDatabase` is the database of the family context, and the tutoring store works through
-it, so that the child gate's co-transactions and the lesson's own rows share one transaction (FAM-D3). Synthetic data only."""
+it, so that the learner gate's co-transactions and the lesson's own rows share one transaction (FAM-D3). Synthetic data only."""
 
 from __future__ import annotations
 

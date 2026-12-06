@@ -61,7 +61,7 @@ def with_schedule(**changes) -> ProtocolState:
 @pytest.mark.invariant("OUT-I3", "unit")
 def test_two_enrollments_in_a_row_get_consecutive_numbers_and_the_arms_of_the_list() -> None:
     register = apply(apply(opened(), command(1)), command(2))
-    assert [(e.seq, e.child_id, e.arm) for e in register.enrollments] == [(1, "learner-synthetic-1", "A"), (2, "learner-synthetic-2", "B")]
+    assert [(e.seq, e.learner_id, e.arm) for e in register.enrollments] == [(1, "learner-synthetic-1", "A"), (2, "learner-synthetic-2", "B")]
     assert register.next_seq == 3 and register.version == 3
 
 
@@ -89,7 +89,7 @@ def test_withdrawing_changes_the_status_and_nothing_about_the_assignment() -> No
     before = enrollment_of(register)
     withdrawn = enrollment_of(apply(register, E.Withdraw(WHO, "learner_stopped", at(days=3))))
     assert withdrawn == dataclasses.replace(before, status=E.EnrollmentStatus.WITHDRAWN, ended_at=at(days=3), withdrawn_reason="learner_stopped")
-    assert (withdrawn.seq, withdrawn.arm, withdrawn.child_id, withdrawn.participant_key) == (before.seq, before.arm, before.child_id,
+    assert (withdrawn.seq, withdrawn.arm, withdrawn.learner_id, withdrawn.participant_key) == (before.seq, before.arm, before.learner_id,
                                                                                             before.participant_key)
 
 
@@ -366,7 +366,7 @@ def test_enrollment_commands_are_made_at_utc_times_with_ids_and_a_known_stratum(
     with pytest.raises(ValueError, match="^the stratum is typical or speech_language_difference$"):
         command(stratum="other")
     with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
-        command(child_id="not an id")
+        command(learner_id="not an id")
     with pytest.raises(ValueError, match="^a participant key is a short identifier$"):
         command(participant_key="not a key")
     for make in (lambda: E.Withdraw(WHO, "learner_stopped", datetime(2027, 1, 1)), lambda: E.OpenDelayWindow("c", (), datetime(2027, 1, 1)),

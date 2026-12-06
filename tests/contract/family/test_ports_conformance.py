@@ -12,8 +12,8 @@ from socratic_ai_tutor.family.application.gate_service import BoundGate, GateSer
 from socratic_ai_tutor.family.application.household_service import HouseholdService
 from socratic_ai_tutor.family.contracts import (
     AudioGate,
-    ChildGate,
     EntitlementQuery,
+    LearnerGate,
     LearnerProfiles,
     NoticeContacts,
     ScopeIssuer,
@@ -26,7 +26,7 @@ def parameters(function) -> list[str]:
 
 @pytest.mark.parametrize(
     ("protocol", "implementation"),
-    [(ChildGate, GateService), (AudioGate, BoundGate), (ScopeIssuer, HouseholdService), (NoticeContacts, HouseholdService),
+    [(LearnerGate, GateService), (AudioGate, BoundGate), (ScopeIssuer, HouseholdService), (NoticeContacts, HouseholdService),
      (LearnerProfiles, HouseholdService),
      (EntitlementQuery, EntitlementService)],
 )
@@ -39,6 +39,6 @@ def test_the_implementation_has_every_member_of_the_protocol_with_the_same_param
 
 
 def test_the_gate_protocol_is_the_one_001_tutoring_calls() -> None:
-    assert typing.get_protocol_members(ChildGate) == {"acquire_for_start", "check_for_commit", "set_safety_block", "release", "token"}
+    assert typing.get_protocol_members(LearnerGate) == {"acquire_for_start", "check_for_commit", "set_safety_block", "release", "token"}
     # `check_for_commit` takes the consent epoch the lesson started under, which `001`'s ports.md does not list yet (FAM-I1 (d), FAM-P1)
-    assert parameters(ChildGate.check_for_commit) == ["tx", "child_id", "session_id", "consent_epoch_at_start"]
+    assert parameters(LearnerGate.check_for_commit) == ["tx", "learner_id", "session_id", "consent_epoch_at_start"]

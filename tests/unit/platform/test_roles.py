@@ -9,7 +9,7 @@ import pytest
 from socratic_ai_tutor.platform.adapters.pg_migrations import discover
 from socratic_ai_tutor.platform.application.migrator import MigrationRefused, ensure_roles
 from socratic_ai_tutor.platform.domain.migrations import role_statements
-from socratic_ai_tutor.platform.domain.roles import CROSS_CHILD, ROLES, RoleFacts, RoleSpec, create_role_sql, role_problems
+from socratic_ai_tutor.platform.domain.roles import CROSS_LEARNER, ROLES, RoleFacts, RoleSpec, create_role_sql, role_problems
 from tests.unit.platform.doubles import MemoryRoleStore
 
 
@@ -17,9 +17,9 @@ def run(coroutine):
     return asyncio.run(coroutine)
 
 
-def test_the_registry_has_the_application_and_the_three_cross_child_roles() -> None:
+def test_the_registry_has_the_application_and_the_three_cross_learner_roles() -> None:
     assert sorted(ROLES) == ["socratic_ai_tutor_app", "socratic_ai_tutor_notifier", "socratic_ai_tutor_purge", "socratic_ai_tutor_reviewer"]
-    assert {"socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"} == CROSS_CHILD and "socratic_ai_tutor_app" not in CROSS_CHILD
+    assert {"socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"} == CROSS_LEARNER and "socratic_ai_tutor_app" not in CROSS_LEARNER
     assert all(spec.purpose and spec.name == name for name, spec in ROLES.items())
     with pytest.raises(ValueError, match="^a role is a lower-case word$"):
         RoleSpec("Bad Role", "x")
@@ -95,7 +95,7 @@ def test_statements_that_create_change_or_use_a_role_are_named(sql: str, kinds: 
     ["GRANT SELECT, INSERT ON safety.verdicts TO socratic_ai_tutor_app", "GRANT USAGE ON SCHEMA safety TO socratic_ai_tutor_app, socratic_ai_tutor_purge",
      "REVOKE ALL ON TABLE t FROM PUBLIC", "ALTER DEFAULT PRIVILEGES IN SCHEMA s GRANT SELECT ON TABLES TO socratic_ai_tutor_app",
      "CREATE POLICY p ON t TO socratic_ai_tutor_app USING (true)", "-- CREATE ROLE x\nSELECT 'DROP ROLE y'", "CREATE TABLE role_names (role text)",
-     "SELECT set_config('app.child_id', 'c', true)", "INSERT INTO t VALUES ('SET ROLE x')"],
+     "SELECT set_config('app.learner_id', 'c', true)", "INSERT INTO t VALUES ('SET ROLE x')"],
 )
 def test_grants_on_tables_and_policies_for_a_role_are_what_a_migration_may_do(sql: str) -> None:
     assert role_statements(sql) == ()

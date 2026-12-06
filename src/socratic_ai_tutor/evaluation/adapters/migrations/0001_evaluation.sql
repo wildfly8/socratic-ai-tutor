@@ -1,6 +1,6 @@
 -- The evaluation context's schema (specs/007-evaluation T002; plan.md; invariants.md assumptions A1 and A3).
 --
--- Additive and idempotent (`009-platform` PLT-D9). No child data lives here: transcripts stay in `001`'s store and are referenced by
+-- Additive and idempotent (`009-platform` PLT-D9). No learner data lives here: transcripts stay in `001`'s store and are referenced by
 -- session id, so there is no row-level security; what the schema holds is configuration, measurements and verdicts.
 --
 -- Every aggregate is an append-only change log (invariants.md, "Standard rehydration"): `events` holds the logs of the versioned

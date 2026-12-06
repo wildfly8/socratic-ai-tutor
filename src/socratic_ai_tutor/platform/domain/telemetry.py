@@ -132,7 +132,7 @@ _FUNCTION = re.compile(r"[A-Za-z_<][A-Za-z0-9_<>.]{0,79}")
 
 
 def is_id(value: object) -> bool:
-    """A UUID, or a generated id such as `child-synthetic-1` (segments of lower case, then digits). Not a word, not a number."""
+    """A UUID, or a generated id such as `learner-synthetic-1` (segments of lower case, then digits). Not a word, not a number."""
     return isinstance(value, str) and len(value) <= MAX_ID and (
         _UUID.fullmatch(value) is not None or _GENERATED_ID.fullmatch(value) is not None
     )
@@ -254,7 +254,7 @@ class Frame:
 @dataclass(frozen=True)
 class ErrorSummary:
     """What is exported about an exception (PLT-P1 S2): its type, the types it was raised from, where it was raised, and the node
-    that handled it. Never its message or arguments (they may hold a child's words), never a local variable."""
+    that handled it. Never its message or arguments (they may hold a learner's words), never a local variable."""
 
     type_name: str
     frames: tuple[Frame, ...] = ()

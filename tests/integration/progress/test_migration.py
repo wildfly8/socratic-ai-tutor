@@ -335,7 +335,7 @@ def test_row_level_security_is_enabled_and_forced_on_every_table_that_holds_a_le
             assert all(r["relrowsecurity"] and r["relforcerowsecurity"] for r in rows)
             policies = await connection.fetch("SELECT tablename, qual, with_check FROM pg_policies WHERE schemaname = 'progress'")
             assert {p["tablename"] for p in policies} == set(TABLES)
-            assert all("app.child_id" in p["qual"] and "app.child_id" in p["with_check"] for p in policies)
+            assert all("app.learner_id" in p["qual"] and "app.learner_id" in p["with_check"] for p in policies)
             findings = errors_of(lint_tables([t for t in await read_table_facts(connection) if t.schema == "progress"]))
             assert findings == (), "the platform's row-level security lint finds a table of the progress schema unprotected"
         finally:
@@ -363,7 +363,7 @@ def test_row_level_security_shows_a_transaction_only_the_learner_it_names_in_eve
             app = await asyncpg.connect(host=pg_database.socket_dir, user=role, database=pg_database.name)
             try:
                 async with app.transaction():
-                    await app.execute("SELECT set_config('app.child_id', 'learner-1', true)")
+                    await app.execute("SELECT set_config('app.learner_id', 'learner-1', true)")
                     for table in ("learner", "evidence", "session_facts", "concept_state", "reports"):
                         assert [r["learner_id"] for r in await app.fetch(f"SELECT learner_id FROM progress.{table}")] == ["learner-1"], table
                     assert sorted(r["event_id"] for r in await app.fetch("SELECT event_id FROM progress.processed_events")) == ["evt-1", "evt-3"]

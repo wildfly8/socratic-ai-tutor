@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 
 TOPIC_CONSENT = "family.consent"  # every consent change, for the revocation handler and the audit
-TOPIC_DELETION = "family.deletion"  # a child's deletion: every context purges its derived data (FR-FAM-7)
+TOPIC_DELETION = "family.deletion"  # a learner's deletion: every context purges its derived data (FR-FAM-7)
 TOPIC_SAFETY_ACK = "family.safety_ack"  # the account holder's acknowledgement of a safety block, for `005-safety`
 
 CONSENT_KINDS = frozenset({"granted", "updated", "revoked", "deleted"})
@@ -16,14 +16,14 @@ CONSENT_KINDS = frozenset({"granted", "updated", "revoked", "deleted"})
 
 @dataclass(frozen=True)
 class ConsentChanged:
-    child_id: str
+    learner_id: str
     epoch: int  # the epoch after the change
     kind: str  # one of CONSENT_KINDS
 
 
 @dataclass(frozen=True)
-class ChildDeleted:
-    child_id: str
+class LearnerDeleted:
+    learner_id: str
     epoch: int
 
 
@@ -37,7 +37,7 @@ class SafetyAcknowledgement:
     """The account holder acknowledged the block that this cause set: `party_kind` and `party_id` name who (a guardian's id, or the
     learner's own id for `self`; FAM-D7, FAM-D35)."""
 
-    child_id: str
+    learner_id: str
     party_id: str
     cause_event_id: str
     party_kind: str = PARTY_GUARDIAN
@@ -53,10 +53,10 @@ class SafetyAcknowledgement:
 
 
 class PurgeTarget(Protocol):
-    """A context's deletion manifest entry (FAM-D10): `purge` removes the child's rows from `schema`, and may be called
+    """A context's deletion manifest entry (FAM-D10): `purge` removes the learner's rows from `schema`, and may be called
     again after it has finished (idempotent)."""
 
     @property
     def schema(self) -> str: ...
 
-    def purge(self, child_id: ChildId) -> None: ...
+    def purge(self, learner_id: LearnerId) -> None: ...

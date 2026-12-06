@@ -14,10 +14,10 @@ from socratic_ai_tutor.outcomes.domain import assessment as A
 from socratic_ai_tutor.outcomes.domain.claims import ClaimKey
 from socratic_ai_tutor.outcomes.domain.exposure import Exposure, SessionFact
 from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 from socratic_ai_tutor.shared.result import Rejection
-from tests.property.outcomes.strategies import CHILD, RUBRIC, answer_for, at, choice_item, claim_pin, explain_item
+from tests.property.outcomes.strategies import LEARNER, RUBRIC, answer_for, at, choice_item, claim_pin, explain_item
 
 ITEMS = (choice_item(0), explain_item(1), choice_item(2))
 CLOCK = at(days=21)
@@ -25,7 +25,7 @@ CLAIM_0 = ClaimKey("inq-a1", "c1")  # the claim of `ITEMS[0]`: its concealed ter
 
 
 def begun(kind: AssessmentKind = AssessmentKind.PRE, items=ITEMS) -> A.AssessmentSession:
-    outcome = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, CLOCK))
+    outcome = A.decide(None, A.Begin("assessment-synthetic-1", LEARNER, kind, items, CLOCK))
     assert not isinstance(outcome, Rejection), outcome
     state = A.fold(outcome)
     assert state is not None
@@ -64,7 +64,7 @@ def stem(prompt: str, *forms: str, allow: tuple[str, ...] = (), item: A.Item | N
 
 
 def begin(*items: A.Item) -> A.Begin:
-    return A.Begin("assessment-synthetic-1", CHILD, AssessmentKind.PRE, items, CLOCK)
+    return A.Begin("assessment-synthetic-1", LEARNER, AssessmentKind.PRE, items, CLOCK)
 
 
 # --- OUT-I2 ----------------------------------------------------------------------------------------------------------------------
@@ -213,11 +213,11 @@ def test_a_stem_is_checked_against_its_own_claims_terms_and_every_item_is_checke
 @pytest.mark.invariant("OUT-I2", "unit")
 def test_the_session_has_begun_with_its_items_and_a_repeat_of_begin_changes_nothing() -> None:
     session = begun()
-    assert (session.session_id, session.child_id, session.kind, session.items, session.version) == \
-        ("assessment-synthetic-1", CHILD, AssessmentKind.PRE, ITEMS, 1)
-    assert A.decide(session, A.Begin("assessment-synthetic-1", CHILD, AssessmentKind.PRE, ITEMS, t(5))) == ()
+    assert (session.session_id, session.learner_id, session.kind, session.items, session.version) == \
+        ("assessment-synthetic-1", LEARNER, AssessmentKind.PRE, ITEMS, 1)
+    assert A.decide(session, A.Begin("assessment-synthetic-1", LEARNER, AssessmentKind.PRE, ITEMS, t(5))) == ()
     for other in (A.Begin("assessment-synthetic-1", "learner-other", AssessmentKind.PRE, ITEMS, CLOCK),
-                  A.Begin("assessment-synthetic-1", CHILD, AssessmentKind.POST, ITEMS, CLOCK)):
+                  A.Begin("assessment-synthetic-1", LEARNER, AssessmentKind.POST, ITEMS, CLOCK)):
         refused(A.decide(session, other), "session_exists", "the session id is taken")
 
 
@@ -501,7 +501,7 @@ def test_the_blind_review_sample_is_a_fixed_function_of_the_session_the_item_and
 
 
 def test_a_log_that_decide_could_not_have_produced_is_refused() -> None:
-    begun_event = A.Begun("assessment-synthetic-1", CHILD, AssessmentKind.PRE, ITEMS, CLOCK)
+    begun_event = A.Begun("assessment-synthetic-1", LEARNER, AssessmentKind.PRE, ITEMS, CLOCK)
     prompted = A.Prompted(0, ITEMS[0].prompt, t(1))
     response = A.ResponseRecorded(answer_for(ITEMS[0], 0), t(2))
     bad = [
@@ -528,7 +528,7 @@ def test_a_log_that_decide_could_not_have_produced_is_refused() -> None:
 
 def test_every_move_at_the_end_of_the_items_is_refused_in_the_log_too() -> None:
     one = (ITEMS[0],)
-    short = A.fold([A.Begun("a-1", CHILD, AssessmentKind.PRE, one, CLOCK), A.Prompted(0, one[0].prompt, t(1)),
+    short = A.fold([A.Begun("a-1", LEARNER, AssessmentKind.PRE, one, CLOCK), A.Prompted(0, one[0].prompt, t(1)),
                     A.ResponseRecorded(answer_for(one[0], 0), t(2)), A.Acknowledged(0, "Thank you.", t(3))])
     assert short is not None and short.cursor == 1 and short.phase is A.Phase.PROMPT_DUE
     with pytest.raises(A.AssessmentLogError):
@@ -542,7 +542,7 @@ def test_assessment_commands_are_made_at_utc_times_with_ids() -> None:
     naive = datetime(2027, 1, 1)
     plus_nine = datetime(2027, 1, 1, 9, tzinfo=timezone(timedelta(hours=9)))
     makers = (
-        lambda w: A.Begin("assessment-synthetic-1", CHILD, AssessmentKind.PRE, ITEMS, w), lambda w: A.Prompt(0, w), lambda w: A.Repeat(0, w),
+        lambda w: A.Begin("assessment-synthetic-1", LEARNER, AssessmentKind.PRE, ITEMS, w), lambda w: A.Prompt(0, w), lambda w: A.Repeat(0, w),
         lambda w: A.RecordResponse(answer_for(ITEMS[0], 0), w), lambda w: A.Acknowledge(0, w), lambda w: A.End(w),
         lambda w: A.Withdraw("learner_stopped", w),
     )
@@ -552,7 +552,7 @@ def test_assessment_commands_are_made_at_utc_times_with_ids() -> None:
                 make(bad)
         assert make(datetime(2027, 1, 1, tzinfo=UTC)) is not None
     with pytest.raises(ValueError, match="^a session id is a short identifier$"):
-        A.Begin("not an id", CHILD, AssessmentKind.PRE, ITEMS, CLOCK)
+        A.Begin("not an id", LEARNER, AssessmentKind.PRE, ITEMS, CLOCK)
     with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
         A.Begin("assessment-synthetic-1", "not an id", AssessmentKind.PRE, ITEMS, CLOCK)
     with pytest.raises(ValueError, match="^a withdrawal reason is a short identifier$"):
@@ -563,11 +563,11 @@ def test_a_session_that_ended_with_fewer_responses_than_items_has_no_scores_and_
     """J forbids it (S1): `scores` zips items and responses strictly, so a state that breaks J is an error and not a short list of scores."""
     ended = run_through(begun())
     assert len(ended.scores()) == len(ended.items)
-    corrupt = A.AssessmentSession(ended.session_id, ended.child_id, ended.kind, ended.items, A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
+    corrupt = A.AssessmentSession(ended.session_id, ended.learner_id, ended.kind, ended.items, A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
                                   ended.responses[:-1], ended.last_at, ended.version)
     with pytest.raises(ValueError, match="zip"):
         corrupt.scores()
-    longer = A.AssessmentSession(ended.session_id, ended.child_id, ended.kind, ended.items[:-1], A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
+    longer = A.AssessmentSession(ended.session_id, ended.learner_id, ended.kind, ended.items[:-1], A.Status.ENDED, A.Phase.PROMPT_DUE, ended.moves,
                                  ended.responses, ended.last_at, ended.version)
     with pytest.raises(ValueError, match="zip"):
         longer.scores()
@@ -580,7 +580,7 @@ def test_a_withdrawal_keeps_its_reason_and_every_event_of_a_session_adds_one_to_
     assert not isinstance(events, Rejection)
     assert events == (A.Withdrawn("learner_stopped", at(days=21, minutes=1)),)
     assert A.evolve(session, events[0]).version == 2 and A.evolve(session, events[0]).last_at == at(days=21, minutes=1)
-    log: list[A.Event] = [A.Begun(session.session_id, CHILD, AssessmentKind.PRE, ITEMS, CLOCK)]
+    log: list[A.Event] = [A.Begun(session.session_id, LEARNER, AssessmentKind.PRE, ITEMS, CLOCK)]
     state = A.fold(log)
     clock = CLOCK
     for index, item in enumerate(ITEMS):

@@ -22,7 +22,7 @@
  *
  * How a barge-in by voice is told from the natural end: the gateway says `listening` both when it has finished sending the
  * tutor's words and when it has stopped them because the learner spoke, and the client may still hold seconds of audio. The
- * client hears the learner itself (`child-voice`, `voice.ts`): `listening` or `thinking` with audio queued and the learner's
+ * client hears the learner itself (`learner-voice`, `voice.ts`): `listening` or `thinking` with audio queued and the learner's
  * voice heard since the sentence began and within `BARGE_IN_WINDOW_MS` of the gateway's word (or the talk button held) is a
  * barge-in and the queue is flushed on the spot; otherwise the sentence is played to its end. The client never stops the
  * tutor on its own detection alone while the gateway says the tutor is speaking: a false detection would cut a sentence
@@ -82,7 +82,7 @@ export type ScreenEvent =
   | { readonly type: 'gateway-state'; readonly state: GatewayState; readonly at: number }
   | { readonly type: 'audio-chunk' }
   | { readonly type: 'playback-drained' }
-  | { readonly type: 'child-voice'; readonly at: number }
+  | { readonly type: 'learner-voice'; readonly at: number }
   | { readonly type: 'microphone'; readonly status: 'denied' | 'lost' };
 
 export type Effect =
@@ -206,7 +206,7 @@ export function reduce(state: ScreenState, event: ScreenEvent): Step {
     case 'playback-drained':
       return connected(state) && state.playing ? [{ ...state, playing: false }, none] : stay(state);
 
-    case 'child-voice': {
+    case 'learner-voice': {
       if (state.mode !== 'live') return stay(state);
       const heard = { ...state, lastVoiceAt: event.at };
       if (state.playing && state.gateway !== 'speaking') return [{ ...heard, playing: false }, [{ kind: 'flush-playback' }]]; // over the tail

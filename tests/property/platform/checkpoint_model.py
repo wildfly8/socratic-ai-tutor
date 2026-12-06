@@ -35,11 +35,11 @@ from psycopg import errors
 from psycopg.rows import DictRow
 from psycopg_pool import ConnectionPool
 
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.integration.platform.checkpoint_pg import METADATA, SCHEMA, TABLES, checkpoint_with, config, save
 
-LEARNERS = ("child-a", "child-b", "child-c")
+LEARNERS = ("learner-a", "learner-b", "learner-c")
 THREADS = ("thread-1", "thread-2")
 KEYS = {
     "checkpoints": ("thread_id", "checkpoint_ns", "checkpoint_id"),
@@ -59,7 +59,7 @@ class Interrupted(Exception):
 
 
 def scope_of(learner: str) -> LearnerScope:
-    return LearnerScope(ChildId(learner))
+    return LearnerScope(LearnerId(learner))
 
 
 def snapshot(owner: psycopg.Connection[DictRow]) -> Snapshot:
@@ -240,14 +240,14 @@ class Checkpoints:
     def outside_a_lease(self) -> None:
         """A connection that no lease holds, right after leases of other learners: it sees no row and writes none (A12)."""
         with self.pool.connection() as connection:
-            setting = connection.execute("SELECT current_setting('app.child_id', true) AS value").fetchone()
+            setting = connection.execute("SELECT current_setting('app.learner_id', true) AS value").fetchone()
             assert setting is not None and setting["value"] in (None, ""), "a scope outlived its lease"
             for table in TABLES:
                 row = connection.execute(f"SELECT count(*) AS n FROM {SCHEMA}.{table}").fetchone()
                 assert row is not None and row["n"] == 0, f"a connection outside a lease saw rows of {table}"
             for statement in (
                 f"INSERT INTO {SCHEMA}.checkpoint_blobs (thread_id, channel, version, type, blob) VALUES ('thread-x', 'c', '1', 'bytes', NULL)",
-                f"INSERT INTO {SCHEMA}.checkpoint_blobs (thread_id, channel, version, type, blob, learner_id) VALUES ('thread-x', 'c', '1', 'bytes', NULL, 'child-a')",
+                f"INSERT INTO {SCHEMA}.checkpoint_blobs (thread_id, channel, version, type, blob, learner_id) VALUES ('thread-x', 'c', '1', 'bytes', NULL, 'learner-a')",
             ):
                 try:
                     connection.execute(statement)  # type: ignore[call-overload]

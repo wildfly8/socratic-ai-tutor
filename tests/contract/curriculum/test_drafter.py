@@ -247,8 +247,8 @@ def test_the_decoder_is_total_on_any_text(text: str) -> None:
 
 @settings(max_examples=200, deadline=None)
 @given(st.recursive(st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=8),
-                    lambda children: st.lists(children, max_size=4) | st.dictionaries(st.sampled_from(
-                        ["title", "concepts", "claims", "id", "label", "usage", "questions", "forms", "fallbacks", "x"]), children, max_size=4),
+                    lambda learners: st.lists(learners, max_size=4) | st.dictionaries(st.sampled_from(
+                        ["title", "concepts", "claims", "id", "label", "usage", "questions", "forms", "fallbacks", "x"]), learners, max_size=4),
                     max_leaves=25))
 def test_the_decoder_is_total_on_any_json_value(value: object) -> None:
     with contextlib.suppress(DraftError):

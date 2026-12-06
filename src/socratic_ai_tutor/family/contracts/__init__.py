@@ -1,11 +1,11 @@
 """What the family context offers other contexts: the only module other contexts may import from it (constitution,
 Dependency Rules). Types and Protocols; the implementations are in `application` and `adapters`."""
 
-from socratic_ai_tutor.shared.childdata import GuardianContact
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 
 from .deletion import (
-    CHILD_DATA_SCHEMAS,
     DELETED,
+    LEARNER_DATA_SCHEMAS,
     DeletionGate,
     GateDeletionReader,
     PurgeRefused,
@@ -19,8 +19,8 @@ from .events import (
     TOPIC_CONSENT,
     TOPIC_DELETION,
     TOPIC_SAFETY_ACK,
-    ChildDeleted,
     ConsentChanged,
+    LearnerDeleted,
     PurgeTarget,
     SafetyAcknowledgement,
 )
@@ -30,11 +30,11 @@ from .gate import (
     BANDS,
     REFUSAL_CODES,
     AudioGate,
-    ChildGate,
     GateGrant,
     GateRefusal,
     GateRefused,
     GateToken,
+    LearnerGate,
     Tx,
 )
 from .household import (
@@ -75,12 +75,12 @@ __all__ = [
     "BANDS",
     "BAND_ADULT",
     "BAND_MINOR",
-    "CHILD_DATA_SCHEMAS",
     "CONSENT_KINDS",
     "DELETED",
     "ENTITLEMENT_KINDS",
     "KIND_PAID",
     "KIND_PILOT",
+    "LEARNER_DATA_SCHEMAS",
     "LESSON",
     "PARTY_GUARDIAN",
     "PARTY_KINDS",
@@ -94,8 +94,6 @@ __all__ = [
     "TOPIC_SAFETY_ACK",
     "VISION",
     "AudioGate",
-    "ChildDeleted",
-    "ChildGate",
     "ConsentChanged",
     "DeletionGate",
     "EndpointMismatch",
@@ -109,6 +107,8 @@ __all__ = [
     "GuardianContact",
     "GuardianContactRecord",
     "GuardianContacts",
+    "LearnerDeleted",
+    "LearnerGate",
     "LearnerProfile",
     "LearnerProfiles",
     "NoticeContacts",

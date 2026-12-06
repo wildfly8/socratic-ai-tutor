@@ -1,7 +1,7 @@
 /**
  * The microphone of the talk screen: the one place that asks the browser for it, and only for audio (the camera is never
  * asked for: the vision gate, specs/010-vision, is closed and opening it is the owner's decision). The constraints ask
- * for the browser's echo cancellation, noise suppression and automatic gain, which is what lets the child interrupt the
+ * for the browser's echo cancellation, noise suppression and automatic gain, which is what lets the learner interrupt the
  * tutor without the tutor's own voice reaching the gateway (VOX-D5). The audio goes through a worklet that resamples it to
  * 16 kHz and cuts it into frames of 20 ms (`capture.worklet.ts`); the frames are handed over as bytes and never stored.
  */

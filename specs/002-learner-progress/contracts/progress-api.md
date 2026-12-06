@@ -11,7 +11,7 @@ their own amendments; the files outside this context that still use the earlier 
 | From | What | Where it is defined |
 |---|---|---|
 | `001-tutoring` | `QuestionResolved@v2` on the topic `tutoring.evidence` (not `Unfinished`); `SessionClosed@v2` on `tutoring.lifecycle` (`SessionStarted@v2`, `SessionPaused@v2` and `SessionResumed@v2` travel on the same topic and are ignored here); every outbox row carries the envelope and the learner id | [session-events.md](../../001-tutoring/contracts/session-events.md) |
-| `004-family` | the learner gate (`ChildGate.token`, `FOR SHARE`, status and scope), the `family.deletion` event through `PurgeTarget`, and the learner's declared time zone (FAM-D37) through a port that `004` publishes (LRN-Q4) | `family.contracts` |
+| `004-family` | the learner gate (`LearnerGate.token`, `FOR SHARE`, status and scope), the `family.deletion` event through `PurgeTarget`, and the learner's declared time zone (FAM-D37) through a port that `004` publishes (LRN-Q4) | `family.contracts` |
 | `003-curriculum` | `ConceptRef`, `ConceptLabels` (the labels of concepts for the report's text), and the shape of `curriculum.contracts.ProgressView` | [curriculum-api.md](../../003-curriculum/contracts/curriculum-api.md) |
 | `009-platform` | the outbox relay, the database, the scheduler | `platform.outbox`, `platform.db`, `platform.contracts.jobs` |
 

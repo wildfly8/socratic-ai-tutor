@@ -9,7 +9,7 @@
     "at": "2027-01-18T05:40:00+00:00",
     "payload": {
       "status": "Ended",
-      "reason": "ChildStopped",
+      "reason": "LearnerStopped",
       "active_s": 125
     }
   },

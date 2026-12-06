@@ -1,8 +1,8 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -472,7 +472,7 @@
  
- def _release(gate: ChildGate, command: ReleaseLease) -> tuple[Event, ...] | Rejection:
+ def _release(gate: LearnerGate, command: ReleaseLease) -> tuple[Event, ...] | Rejection:
      lease = gate.lease
 -    if lease is None or lease.session_id != command.session_id:
 +    if lease is None:

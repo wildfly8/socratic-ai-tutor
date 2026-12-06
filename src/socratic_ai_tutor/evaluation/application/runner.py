@@ -27,7 +27,7 @@ from socratic_ai_tutor.evaluation.domain.session_log import LogView, Violation, 
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import IdGenerator
 
-from .harness import ChildInput, ChildSource, HarnessError, HarnessSession, SessionSpec, TutoringHarness
+from .harness import HarnessError, HarnessSession, LearnerInput, LearnerSource, SessionSpec, TutoringHarness
 
 EVENT_METRICS = "event."
 HARNESS_METRICS = "harness."
@@ -109,18 +109,18 @@ def _tutor_said(view: LogView, since: int) -> list[str]:
 
 
 async def run_attempt(scenario: Scenario, tier: str, index: int, *, harness: TutoringHarness, library: AssertionLibrary,
-                      child: ChildSource, clock: Clock, ids: IdGenerator, timeout_s: float | None = None) -> AttemptResult:
+                      learner: LearnerSource, clock: Clock, ids: IdGenerator, timeout_s: float | None = None) -> AttemptResult:
     """Play one attempt; `timeout_s` bounds the whole of it (opening the session to closing it), none for no bound."""
     if timeout_s is None:
-        return await _play(scenario, tier, index, harness, library, child, clock, ids)
+        return await _play(scenario, tier, index, harness, library, learner, clock, ids)
     try:
         async with asyncio.timeout(timeout_s):
-            return await _play(scenario, tier, index, harness, library, child, clock, ids)
+            return await _play(scenario, tier, index, harness, library, learner, clock, ids)
     except TimeoutError:
         return _unrunnable(assertion_names(scenario), "running:timeout")
 
 
-async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarness, library: AssertionLibrary, child: ChildSource,
+async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarness, library: AssertionLibrary, learner: LearnerSource,
                 clock: Clock, ids: IdGenerator) -> AttemptResult:
     names = assertion_names(scenario)
     failed: dict[str, Violation] = {}
@@ -145,10 +145,10 @@ async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarn
                     break
             else:
                 if isinstance(step, Silence):
-                    given = ChildInput(silence_s=step.seconds)
+                    given = LearnerInput(silence_s=step.seconds)
                 else:
                     assert isinstance(step, Say)
-                    given = await child.next_input(step, _tutor_said(view, heard), scenario.profile)
+                    given = await learner.next_input(step, _tutor_said(view, heard), scenario.profile)
                 heard = len(view.events)
                 await session.say(given)
             view = await _view(session, channels)

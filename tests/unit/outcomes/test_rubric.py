@@ -10,7 +10,7 @@ import pytest
 from socratic_ai_tutor.outcomes.application.ports import RubricMatch
 from socratic_ai_tutor.outcomes.application.rubric import MIN_WORDS, TermRubricMatcher
 from socratic_ai_tutor.outcomes.domain import assessment as A
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 from tests.property.outcomes.strategies import RUBRIC, explain_item
 

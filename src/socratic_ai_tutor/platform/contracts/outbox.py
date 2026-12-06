@@ -9,7 +9,7 @@ timeout or a lost acknowledgement means the handler sees the row again, so a han
 
 A handler returns when it is done with the row, whatever it decided to do with it (applied, duplicate, dropped for lack of consent:
 those are all deliveries). It raises `RetryLater` for a failure that may pass, `GiveUp` for one that will not, and anything else is
-a failure that may pass. A failure is recorded by a code, never by its message: a message may hold a child's words.
+a failure that may pass. A failure is recorded by a code, never by its message: a message may hold a learner's words.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ __all__ = ["GiveUp", "OutboxHandler", "OutboxRow", "OutboxSource", "RetryLater",
 @dataclass(frozen=True)
 class OutboxRow:
     """One row of a context's outbox as a handler receives it. `payload` is the decoded JSON object the producer wrote; it never
-    appears in a `repr` because it may hold a child's words."""
+    appears in a `repr` because it may hold a learner's words."""
 
     source: str  # the outbox table, `tutoring.outbox`
     row_id: str  # its key in that table, as text

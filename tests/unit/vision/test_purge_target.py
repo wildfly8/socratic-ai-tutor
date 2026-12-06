@@ -11,20 +11,20 @@ from pathlib import Path
 
 import pytest
 
-from socratic_ai_tutor.family.contracts import CHILD_DATA_SCHEMAS, PurgeRefused
+from socratic_ai_tutor.family.contracts import LEARNER_DATA_SCHEMAS, PurgeRefused
 from socratic_ai_tutor.vision.adapters.purge import StillHeld, VisionPurgeTarget
 from tests.integration.vision.rig import LABELS, FakeCamera, FakeClock, synthetic_frame
 
 ROOT = Path(__file__).resolve().parents[3]
-CHILD = "child-synthetic-1"
+LEARNER = "learner-synthetic-1"
 
 
 @dataclass
 class Gate:
     deleted: set[str] = field(default_factory=set)
 
-    def is_deleted(self, child_id: str) -> bool:
-        return child_id in self.deleted
+    def is_deleted(self, learner_id: str) -> bool:
+        return learner_id in self.deleted
 
 
 @dataclass
@@ -45,39 +45,39 @@ class Route:
 
 @pytest.mark.invariant("VIS-I2", "unit")
 def test_the_target_is_the_manifest_entry_of_the_vision_context() -> None:
-    assert VisionPurgeTarget(Gate()).schema == "vision" and "vision" in CHILD_DATA_SCHEMAS
+    assert VisionPurgeTarget(Gate()).schema == "vision" and "vision" in LEARNER_DATA_SCHEMAS
 
 
 @pytest.mark.invariant("VIS-I2", "unit")
-def test_a_child_with_no_live_route_is_purged_by_proving_nothing_is_held_and_again_without_error() -> None:
-    target = VisionPurgeTarget(Gate({CHILD}))
-    target.purge(CHILD)
-    target.purge(CHILD)
+def test_a_learner_with_no_live_route_is_purged_by_proving_nothing_is_held_and_again_without_error() -> None:
+    target = VisionPurgeTarget(Gate({LEARNER}))
+    target.purge(LEARNER)
+    target.purge(LEARNER)
 
 
 @pytest.mark.invariant("VIS-I2", "unit")
-def test_the_childs_live_routes_are_closed_and_hold_nothing_afterwards() -> None:
-    routes = {CHILD: [Route(held=3), Route(held=1)], "child-synthetic-2": [Route(held=2)]}
-    VisionPurgeTarget(Gate({CHILD}), lambda child: routes.get(child, ())).purge(CHILD)
-    assert [(r.closed, r.held) for r in routes[CHILD]] == [(1, 0), (1, 0)]
-    assert [(r.closed, r.held) for r in routes["child-synthetic-2"]] == [(0, 2)]  # the sibling's camera goes on
+def test_the_learners_live_routes_are_closed_and_hold_nothing_afterwards() -> None:
+    routes = {LEARNER: [Route(held=3), Route(held=1)], "learner-synthetic-2": [Route(held=2)]}
+    VisionPurgeTarget(Gate({LEARNER}), lambda learner: routes.get(learner, ())).purge(LEARNER)
+    assert [(r.closed, r.held) for r in routes[LEARNER]] == [(1, 0), (1, 0)]
+    assert [(r.closed, r.held) for r in routes["learner-synthetic-2"]] == [(0, 2)]  # the sibling's camera goes on
 
 
 @pytest.mark.invariant("VIS-I2", "unit")
 def test_a_route_that_still_holds_a_frame_or_a_store_that_holds_anything_fails_the_purge() -> None:
     with pytest.raises(StillHeld, match="^frames$"):
-        VisionPurgeTarget(Gate({CHILD}), lambda _child: [Route(held=1, stuck=True)]).purge(CHILD)
+        VisionPurgeTarget(Gate({LEARNER}), lambda _learner: [Route(held=1, stuck=True)]).purge(LEARNER)
     with pytest.raises(StillHeld, match="^stored$"):
-        VisionPurgeTarget(Gate({CHILD}), persisted=[lambda _child: 0, lambda _child: 2]).purge(CHILD)
-    VisionPurgeTarget(Gate({CHILD}), persisted=[lambda _child: 0]).purge(CHILD)
+        VisionPurgeTarget(Gate({LEARNER}), persisted=[lambda _learner: 0, lambda _learner: 2]).purge(LEARNER)
+    VisionPurgeTarget(Gate({LEARNER}), persisted=[lambda _learner: 0]).purge(LEARNER)
 
 
 @pytest.mark.invariant("VIS-I2", "unit")
-@pytest.mark.parametrize("child", [CHILD, "someone", "", "a b"])
-def test_a_purge_is_refused_unless_the_gate_says_deleted_and_nothing_is_closed_then(child: str) -> None:
+@pytest.mark.parametrize("learner", [LEARNER, "someone", "", "a b"])
+def test_a_purge_is_refused_unless_the_gate_says_deleted_and_nothing_is_closed_then(learner: str) -> None:
     route = Route(held=2)
     with pytest.raises(PurgeRefused) as refused:
-        VisionPurgeTarget(Gate({"another"}), lambda _child: [route]).purge(child)
+        VisionPurgeTarget(Gate({"another"}), lambda _learner: [route]).purge(learner)
     assert str(refused.value) in {"not_deleted", "invalid"} and (route.closed, route.held) == (0, 2)
 
 
@@ -101,7 +101,7 @@ def test_it_closes_a_real_route_with_frames_in_memory_and_runs_inside_a_running_
         await route.open_camera()
         await route.on_frame(synthetic_frame(1))
         assert route.held_frames == 1
-        VisionPurgeTarget(Gate({CHILD}), lambda _child: [route]).purge(CHILD)  # a loop is running here: the close runs in a thread
+        VisionPurgeTarget(Gate({LEARNER}), lambda _learner: [route]).purge(LEARNER)  # a loop is running here: the close runs in a thread
         assert route.held_frames == 0 and route.session.closed
 
     asyncio.run(scenario())

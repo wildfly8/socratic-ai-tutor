@@ -8,4 +8,4 @@
 -        return Rejection("protocol_not_locked", "enrollment needs the locked protocol")
      if protocol.locked_hash != register.protocol_hash:
          return Rejection("protocol_mismatch", "the register belongs to another protocol")
-     if register.of(command.child_id) is not None:
+     if register.of(command.learner_id) is not None:

@@ -16,7 +16,7 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from socratic_ai_tutor.family.contracts import AUDIO_REVIEW, LESSON, RESEARCH, SAFETY_NOTICE, VISION
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from tests.property.family.protocol import VENDOR_REGIONS, ProcessorWorld, check_p2
 from tests.property.family.strategies import admin_changes, bands, p2_gates, processor_operations, slots, writer_kinds
 

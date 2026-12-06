@@ -114,7 +114,7 @@ def scenario(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Scenario]:
         with build(dist) as server:
             started = time.monotonic()
             out = work / "report.json"
-            arguments = json.dumps({"base": server.base, "canaryChild": server.canary_child, "out": str(out)})
+            arguments = json.dumps({"base": server.base, "canaryLearner": server.canary_learner, "out": str(out)})
             done = subprocess.run([node, str(DRIVER), arguments], capture_output=True, text=True, timeout=150, cwd=ROOT)
             elapsed = time.monotonic() - started
             assert out.exists(), f"the driver gave no report (exit {done.returncode}):\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
@@ -237,7 +237,7 @@ def test_the_page_made_no_request_that_was_not_its_own_and_raised_no_error_but_t
 def test_nothing_is_logged_but_counts(scenario: Scenario) -> None:
     assert scenario.logs and all(LOG_LINE.match(line) for line in scenario.logs), [line for line in scenario.logs if not LOG_LINE.match(line)]
     text = "\n".join(scenario.logs)
-    for forbidden in ("Dalbit", "Dana", "Qxc", "form-synthetic", "event-e2e", scenario.flow("guardian")["learner"]["id"], scenario.server.canary_child,
+    for forbidden in ("Dalbit", "Dana", "Qxc", "form-synthetic", "event-e2e", scenario.flow("guardian")["learner"]["id"], scenario.server.canary_learner,
                       "@synthetic.example"):
         assert forbidden not in text, forbidden
 
@@ -409,7 +409,7 @@ def test_the_server_saw_what_each_person_did_and_sent_the_messages_the_other_con
     guardian_learner = scenario.flow("guardian")["learner"]["id"]
     assert state["consent"][guardian_learner] == "deleted"
     assert list(state["consent"].values()).count("deleted") == 2
-    assert state["consent"][scenario.server.canary_child] == "none"  # the other household was never touched
+    assert state["consent"][scenario.server.canary_learner] == "none"  # the other household was never touched
 
 
 # --- a household that is not this one's -----------------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ either a `ModelReply` or a `ModelFailure`, never an exception.
 
 A model's output is untrusted input to the domain (constitution IV): `ModelReply.text` is the model's words, the caller parses and
 validates them (`schema` makes the model answer in JSON, the gateway only checks that it is a JSON object). A request holds the
-prompt, which may hold a child's words: it is kept out of every `repr`, and nothing that leaves the gateway (a failure, a log line,
+prompt, which may hold a learner's words: it is kept out of every `repr`, and nothing that leaves the gateway (a failure, a log line,
 a metric) quotes it. A failure carries a kind and a few numbers, never the provider's message, which can echo the prompt.
 
 Pure: the standard library only.
@@ -71,7 +71,7 @@ class ModelRequest:
     """One call on a route. The route says which model, effort, processor and limits; the request says what to ask.
 
     There is no message thread, no sampling parameter and no tool: a turn is one system prompt and one user turn, and the context
-    puts whatever history it wants the model to see into the user turn (constitution I: no threads on child-data routes)."""
+    puts whatever history it wants the model to see into the user turn (constitution I: no threads on learner-data routes)."""
 
     route: str
     system: str | tuple[PromptBlock, ...] = field(repr=False)

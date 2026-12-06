@@ -18,14 +18,14 @@ from tests.integration.outcomes.test_postgres_store import migrated_store, query
 
 
 class StaticGate:
-    """`ChildGateReader` for a test: the consent status of each learner, `granted` unless the test says otherwise."""
+    """`LearnerGateReader` for a test: the consent status of each learner, `granted` unless the test says otherwise."""
 
     def __init__(self) -> None:
         self.status: dict[str, str] = {}
 
-    async def token(self, child_id: str) -> GateToken:
-        status = self.status.get(child_id, "granted")
-        return GateToken(status == "granted", frozenset({"core", "research"}), 1, child_id=child_id, consent_status=status)
+    async def token(self, learner_id: str) -> GateToken:
+        status = self.status.get(learner_id, "granted")
+        return GateToken(status == "granted", frozenset({"core", "research"}), 1, learner_id=learner_id, consent_status=status)
 
 
 class RecordingStore:
@@ -34,8 +34,8 @@ class RecordingStore:
     def __init__(self) -> None:
         self.purged: list[str] = []
 
-    async def purge_child(self, child_id: str) -> str:
-        self.purged.append(child_id)
+    async def purge_learner(self, learner_id: str) -> str:
+        self.purged.append(learner_id)
         return "deleted-synthetic-1"
 
 
@@ -46,7 +46,7 @@ def target(store, gate) -> OutcomesPurgeTarget:
 def test_the_target_is_the_schema_outcomes_and_has_the_shape_the_deletion_manifest_calls() -> None:
     manifest: PurgeTarget = target(RecordingStore(), StaticGate())
     assert manifest.schema == "outcomes" and OutcomesPurgeTarget.schema == "outcomes"
-    assert list(inspect.signature(manifest.purge).parameters) == list(inspect.signature(PurgeTarget.purge).parameters)[1:] == ["child_id"]
+    assert list(inspect.signature(manifest.purge).parameters) == list(inspect.signature(PurgeTarget.purge).parameters)[1:] == ["learner_id"]
     assert not inspect.iscoroutinefunction(manifest.purge)  # the manifest's job is synchronous
 
 
@@ -107,7 +107,7 @@ def test_a_purge_on_postgres_removes_the_learners_rows_keeps_the_enrollment_unde
         assert await streams_of(person(1)) == [] and len(await streams_of(person(2))) > 0  # nobody else's rows go
         after = await world.register()
         assert [(e.seq, e.arm, e.participant_key) for e in after.enrollments] == [(e.seq, e.arm, e.participant_key) for e in before.enrollments]
-        assert after.of(person(1)) is None and sum(1 for e in after.enrollments if e.child_id.startswith("deleted-")) == 1
+        assert after.of(person(1)) is None and sum(1 for e in after.enrollments if e.learner_id.startswith("deleted-")) == 1
         await asyncio.to_thread(purging.purge, person(1))  # again: the learner's id is not in the register any more, and nothing else changes
         assert await world.register() == after
 

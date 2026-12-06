@@ -144,7 +144,7 @@ def test_two_transactions_that_both_decide_the_same_number_without_the_lock_cann
                 await blocked
         finally:
             await second_cm.__aexit__(RuntimeError, RuntimeError("rolled back"), None)
-        assert [e.child_id for e in (await world.register()).enrollments] == [person(1)]
+        assert [e.learner_id for e in (await world.register()).enrollments] == [person(1)]
 
     run(scenario())
 
@@ -160,8 +160,8 @@ def test_an_administration_racing_a_lesson_start_for_the_same_learner_against_po
         order: list[str] = []
         original = world.tutoring.sessions
 
-        async def slow_sessions(tx, child_id, since):
-            found = await original(tx, child_id, since)
+        async def slow_sessions(tx, learner_id, since):
+            found = await original(tx, learner_id, since)
             order.append("administration read the index")
             await asyncio.sleep(0.3)
             return found
@@ -202,7 +202,7 @@ def test_the_delayed_test_on_postgres_postpones_for_a_lesson_the_ledger_has_not_
             await world.assessment.respond(person(1), session.session_id, outcome=A.Outcome.NO_RESPONSE)
         ended = await world.assessment.end(person(1), session.session_id)
         assert ended.status is A.Status.ENDED and oracles.j2(ended)
-        rows = await query(pg_database, "SELECT status, window_opened_at IS NOT NULL AS opened FROM outcomes.enrollment_state WHERE child_id = $1", person(1))
+        rows = await query(pg_database, "SELECT status, window_opened_at IS NOT NULL AS opened FROM outcomes.enrollment_state WHERE learner_id = $1", person(1))
         assert [(r["status"], r["opened"]) for r in rows] == [("Completed", True)]  # the session ended and the enrollment completed together
 
     run(scenario())
@@ -223,7 +223,7 @@ def test_the_exposure_ledger_is_kept_per_learner_with_set_semantics_in_postgres(
         async with world.store.begin() as tx:
             ledger = await tx.ledger(person(1))
         assert [(s.session_id, set(s.claims), set(s.concealed), s.closed_at) for s in ledger.sessions] == [("lesson-7", {C1}, {B1}, at(days=3, hours=1))]
-        assert await query(pg_database, "SELECT 1 FROM outcomes.ledger_session WHERE child_id = $1", person(2)) == []
+        assert await query(pg_database, "SELECT 1 FROM outcomes.ledger_session WHERE learner_id = $1", person(2)) == []
 
     run(scenario())
 
@@ -341,12 +341,12 @@ def test_a_lesson_start_scoped_to_its_learner_reads_the_held_out_set_under_row_l
         world = World(store=admin_store)
         await world.lock()
         await world.enroll_cohort(2)  # learner 1 is taught A and held out of B, learner 2 the other way round
-        scoped = PgOutcomesStore(connection_factory(pg_database, role)).for_child(person(1))
+        scoped = PgOutcomesStore(connection_factory(pg_database, role)).for_learner(person(1))
         service = HeldOutService(scoped)
         assert keys(await service.held_out(person(1))) == B_CLAIMS
         with pytest.raises(asyncpg.InsufficientPrivilegeError):  # scoped to learner 1, it is refused for learner 2, not answered with an empty set (fails closed)
             await service.held_out(person(2))
-        assert await HeldOutService(PgOutcomesStore(connection_factory(pg_database, role)).for_child("learner-stranger")).held_out("learner-stranger") == frozenset()
+        assert await HeldOutService(PgOutcomesStore(connection_factory(pg_database, role)).for_learner("learner-stranger")).held_out("learner-stranger") == frozenset()
         # the scoped transaction sees the protocol (no learner data) and its own streams only
         async with scoped.begin() as tx:
             assert P.fold(await tx.read("protocol:pilot-2027")) is not None
@@ -355,7 +355,7 @@ def test_a_lesson_start_scoped_to_its_learner_reads_the_held_out_set_under_row_l
         # and what it writes is its own: another learner's stream is refused by the policy
         with pytest.raises(asyncpg.PostgresError):
             async with scoped.begin() as tx:
-                await tx.append(f"assessment:{person(2)}:s-9", [A.Withdrawn("learner_stopped", at())], child_id=person(2))
+                await tx.append(f"assessment:{person(2)}:s-9", [A.Withdrawn("learner_stopped", at())], learner_id=person(2))
 
     run(scenario())
 
@@ -370,7 +370,7 @@ def test_a_deletion_through_the_adapter_purges_the_learner_and_keeps_the_pilot_w
         await sit(world, person(1), AssessmentKind.PRE)
         await sit(world, person(2), AssessmentKind.PRE)
         before = await world.register()
-        tombstone = await store.purge_child(person(1))
+        tombstone = await store.purge_learner(person(1))
         assert tombstone.startswith("deleted-") and person(1) not in tombstone
         assert await query(pg_database, "SELECT 1 FROM outcomes.event_log WHERE stream LIKE $1", f"assessment:{person(1)}:%") == []
         assert len(await query(pg_database, "SELECT 1 FROM outcomes.event_log WHERE stream LIKE $1", f"assessment:{person(2)}:%")) > 0
@@ -378,7 +378,7 @@ def test_a_deletion_through_the_adapter_purges_the_learner_and_keeps_the_pilot_w
         assert [(e.seq, e.arm, e.participant_key) for e in after.enrollments] == [(e.seq, e.arm, e.participant_key) for e in before.enrollments]
         assert after.of(person(1)) is None and after.of(tombstone) is not None  # the number and the arm are kept, under a tombstone
         assert await world.held_out.held_out(person(1)) == frozenset()
-        assert json.dumps([e.child_id for e in after.enrollments]).count(person(1)) == 0
+        assert json.dumps([e.learner_id for e in after.enrollments]).count(person(1)) == 0
         snapshot = await world.decisions.freeze()
         assert {r.participant_key for r in snapshot.tables.enrollments} == {e.participant_key for e in before.enrollments}  # the snapshot is unaffected
 

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from socratic_ai_tutor.platform.contracts import Permit
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.application.realization import Draft, MoveIntent, RealizationContext, RealizationFailure
 from socratic_ai_tutor.tutoring.application.speakable import SpeakableUtterance
 from socratic_ai_tutor.tutoring.application.understanding import ClassificationFailure, Labelled, QuestionView

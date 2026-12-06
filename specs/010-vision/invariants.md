@@ -37,7 +37,7 @@ Actions:
 **As built (VIS-2026-11-28), refinements that weaken no P and no J**: `VisionSession` is a pure state machine in
 `vision/domain/session.py` that returns each input's effects (`CameraOn`, `CameraOff`, `CallPartner`, `Drop`, `Refused`); it holds
 frame ids and capture times and never pixels, and `VisionRoute` (`vision/application/route.py`) holds the pixels (a
-`shared.childdata.Frame`) and lets go of them when told to `Drop`; `armed` records that the last batch passed and nothing has
+`shared.learnerdata.Frame`) and lets go of them when told to `Drop`; `armed` records that the last batch passed and nothing has
 disarmed it since. A failed check, `Revoke`, `ScopeChanged`, `GateChanged`, `Fence(e)` for any `e` (the next batch reads the
 epoch again) and `Close` disarm; the tap on the indicator closes the camera and forgets the frames but keeps the check. `Capture`
 needs the camera on as well as the passing check (A1), and a frame arrives at the session's own time, which never goes back. In
@@ -56,8 +56,8 @@ second (outboxes of `004` and `001`), and every batch re-reads the gate anyway.
 an empty buffer, which is Init.
 
 **Re-read for adult learners (VIS-2026-12-03 b)**: the consent that the token carries is the learner's own for an adult and the guardian's for a
-minor (`004`); the model, the actions and the assumptions A1 to A3 are unchanged. The code still names `ChildGate`, `child_id` and `lesson_epoch`
-until the mechanical rename (`child_*` to `learner_*`), and this file says "learner" in prose.
+minor (`004`); the model, the actions and the assumptions A1 to A3 are unchanged. The code says `LearnerGate`, `learner_id` and `session_epoch`
+since the mechanical rename of 2026-12-06 (T060; they were `ChildGate`, `child_id` and `lesson_epoch`), and this file says "learner" in prose.
 
 ---
 
@@ -219,8 +219,8 @@ until the mechanical rename (`child_*` to `learner_*`), and this file says "lear
     which is not a `PartnerError`, so a refusal escapes `process_next`; `VIS-P1/mu-10` (added) the reader gives the gate row back
     before the call, so the token it hands over has ended and the revocation is not ordered after the call (clarified 2026-11-28: as built
     `mu-1` is a batch that, once armed, does not read the guard again, so the scope and everything else are checked once per
-    connection; the patches are made against today's lines, which name `ChildGate`, `child_id` and `lesson_epoch`: those that stop applying
-    after the rename are re-made with `tools/make_mutant.py`, to be re-made with the code (2026-12-03), and the counts stay)
+    connection; the patches are made against the lines as they are after the rename of 2026-12-06 (`LearnerGate`, `learner_id`, `session_epoch`); those
+    that stopped applying were re-made with `tools/make_mutant.py`, and the counts stay)
   - *Unit*: `CameraOn` refused without the scope; a fence turns the camera off; a closed gate refuses every batch; a token that
     holds `core` and the partner's disclosure but not `vision` is refused by the client before any byte leaves, whatever else it
     holds (`tests/contract/vision/test_nuance_contract.py`, 2026-11-29); a learner's own `vision` consent with the gate closed captures nothing, so

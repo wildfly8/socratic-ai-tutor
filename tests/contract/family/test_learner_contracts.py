@@ -33,7 +33,7 @@ from socratic_ai_tutor.family.contracts import (
     SafetyAcknowledgement,
     scope_for,
 )
-from socratic_ai_tutor.shared.childdata import ChildDataError, GuardianContact, Nickname
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, LearnerDataError, Nickname
 
 
 def token(**changes) -> GateToken:
@@ -55,7 +55,7 @@ def test_a_token_and_a_grant_carry_the_learners_band_and_none_when_it_is_not_kno
     assert GateGrant("session-1", date(2027, 1, 18), 600, 1, token()).band == ""  # a neighbour's fake that builds the five fields still works
 
 
-@pytest.mark.parametrize("band", ["Adult", "child", "13", " minor", "minor ", "none"])
+@pytest.mark.parametrize("band", ["Adult", "learner", "13", " minor", "minor ", "none"])
 def test_a_band_that_is_neither_minor_nor_adult_nor_unknown_is_refused(band: str) -> None:
     with pytest.raises(ValueError, match="^a band is minor, adult or not known$"):
         token(band=band)
@@ -97,14 +97,14 @@ def test_a_learner_profile_holds_a_nickname_a_band_a_jurisdiction_and_a_zone_and
     profile = LearnerProfile("learner-synthetic-1", Nickname("wren"), BAND_ADULT, "XA", "Europe/Berlin")
     assert [f.name for f in dataclasses.fields(LearnerProfile)] == ["learner_id", "nickname", "band", "jurisdiction", "time_zone"]
     assert profile.time_zone == "Europe/Berlin" and profile.jurisdiction == "XA"
-    with pytest.raises(ChildDataError):
+    with pytest.raises(LearnerDataError):
         str(profile.nickname)
     assert "wren" not in repr(profile)
     with pytest.raises(dataclasses.FrozenInstanceError):
         profile.band = BAND_MINOR  # type: ignore[misc]
 
 
-@pytest.mark.parametrize("band", ["", "Adult", "child", "unknown"])
+@pytest.mark.parametrize("band", ["", "Adult", "learner", "unknown"])
 def test_a_learner_profile_has_one_of_the_two_bands(band: str) -> None:
     with pytest.raises(ValueError, match="^a band is minor or adult$"):
         LearnerProfile("learner-synthetic-1", Nickname("wren"), band, "XA", "UTC")
@@ -135,7 +135,7 @@ def test_an_acknowledgement_names_who_acknowledged() -> None:
     assert (by_guardian.party_kind, by_guardian.party_id, by_guardian.guardian_id) == ("guardian", "guardian-1", "guardian-1")
     by_learner = SafetyAcknowledgement("learner-1", "learner-1", "event-1", PARTY_SELF)
     assert (by_learner.party_kind, by_learner.party_id, by_learner.guardian_id) == ("self", "learner-1", "")
-    assert [f.name for f in dataclasses.fields(SafetyAcknowledgement)] == ["child_id", "party_id", "cause_event_id", "party_kind"]
+    assert [f.name for f in dataclasses.fields(SafetyAcknowledgement)] == ["learner_id", "party_id", "cause_event_id", "party_kind"]
 
 
 def test_a_third_kind_of_party_does_not_exist() -> None:

@@ -29,11 +29,11 @@ REGISTER = ("register",)
 
 
 def shared(who: str) -> tuple[str, str, bool]:
-    return ("child", who, False)
+    return ("learner", who, False)
 
 
 def exclusive(who: str) -> tuple[str, str, bool]:
-    return ("child", who, True)
+    return ("learner", who, True)
 
 
 class RecordingTransaction:
@@ -46,9 +46,9 @@ class RecordingTransaction:
         self._calls.append(REGISTER)
         await self._inner.lock_register()
 
-    async def lock_child(self, child_id: str, *, exclusive: bool) -> None:
-        self._calls.append(("child", child_id, exclusive))
-        await self._inner.lock_child(child_id, exclusive=exclusive)
+    async def lock_learner(self, learner_id: str, *, exclusive: bool) -> None:
+        self._calls.append(("learner", learner_id, exclusive))
+        await self._inner.lock_learner(learner_id, exclusive=exclusive)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)

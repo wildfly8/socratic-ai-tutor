@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from socratic_ai_tutor.family.contracts import VISION, GateToken, ProcessorEntry, ProcessorGuard, ProcessorNotPermitted
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 
 from ..application.ports import PartnerUnavailable
 

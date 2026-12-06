@@ -1,8 +1,8 @@
 {
   "format": "socratic_ai_tutor.model-recording/1",
-  "request_hash": "eb0397bbd010f8e58ce3aa4563d8312e8c796d6d0d5a054c668b1e5af8b64e4b",
+  "request_hash": "853928c0ff929db1be8ef2b7eab89e0610c5282e886dadd08ca1a110356c10a4",
   "result": {
-    "config_hash": "beb10f6545c9ce601341c1b088cb7d86541eddde377ec104c44dc0ca0c9660d2",
+    "config_hash": "fb8ef464a28fc4582374c6e8624ebe141b87e95527df105ebe11971e92e687b5",
     "error_type": null,
     "failure": "refused",
     "http_status": 200,

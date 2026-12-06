@@ -3,7 +3,7 @@
 Two kinds of person use it, and each route takes the scope of the one it is for from the authenticator and passes it to the services:
 
 - a **guardian** of minors (`/api/learners/...`): `GuardianScope`. A learner's id in a path is checked against the scope before any
-  service is called (`child_subject`) and the services check it again: a learner of another household, an unknown learner and one
+  service is called (`learner_subject`) and the services check it again: a learner of another household, an unknown learner and one
   already purged are the same `404 {"error": "not_found"}`;
 - a **learner** (`/api/self/...`): `LearnerScope`, the learner's own and nobody else's. An adult is their own account holder and does
   what a guardian does for a minor (the consent, the limit, the safety acknowledgement, deletion); a minor's own screen is read-only
@@ -59,7 +59,7 @@ from socratic_ai_tutor.family.adapters.http_portal_services import (
     FORBIDDEN_STATES,
     INVALID_STATES,
     NOT_FOUND_CODES,
-    ChildState,
+    LearnerState,
     PortalServices,
     plain_state,
 )
@@ -69,12 +69,12 @@ from socratic_ai_tutor.family.application.enrolment import EnrolmentPolicy, Enro
 from socratic_ai_tutor.family.application.purge import PURGE_WITHIN
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import MIN_START_S, Party
 from socratic_ai_tutor.family.domain.household import Contact, LearnerProfile, TimeZone
+from socratic_ai_tutor.family.domain.learner_gate import MIN_START_S, Party
 from socratic_ai_tutor.progress.contracts import Audience
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import is_valid_id
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 GUARDIAN_STOPPED = "GuardianStopped"  # `001`'s EndReason for a stop from the guardian's screen (FR-TUT-12)
@@ -103,11 +103,11 @@ def _minutes(seconds: int) -> int:
     return seconds // 60
 
 
-def consent_json(state: ChildState) -> dict[str, Any]:
+def consent_json(state: LearnerState) -> dict[str, Any]:
     return {"status": state.consent, "scopes": list(state.scopes), "reconsent_needed": state.reconsent_missing > 0}
 
 
-def state_json(state: ChildState) -> dict[str, Any]:
+def state_json(state: LearnerState) -> dict[str, Any]:
     """The gate as its account holder sees it: no epoch, no session id, no ledger; minutes rounded down for people."""
     return {
         "consent": consent_json(state),
@@ -127,10 +127,10 @@ def profile_json(profile: LearnerProfile, *, own: bool = False) -> dict[str, Any
     return body
 
 
-def learner_json(child_id: str, profile: LearnerProfile | None, state: ChildState, *, own: bool = False) -> dict[str, Any]:
+def learner_json(learner_id: str, profile: LearnerProfile | None, state: LearnerState, *, own: bool = False) -> dict[str, Any]:
     """A learner's profile and state, for their account holder. A learner whose deletion was asked for shows no profile: it waits for
     the purge and there is nothing to read (FR-FAM-7)."""
-    body: dict[str, Any] = {"learner_id": child_id, "profile": None, **state_json(state)}
+    body: dict[str, Any] = {"learner_id": learner_id, "profile": None, **state_json(state)}
     if profile is not None and state.consent != "deleted":
         body["profile"] = profile_json(profile, own=own)
     return body
@@ -167,13 +167,13 @@ def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
-def deletion_challenge(key: bytes, actor_id: str, child_id: str, expires_at: int) -> str:
+def deletion_challenge(key: bytes, actor_id: str, learner_id: str, expires_at: int) -> str:
     """The step between asking for a deletion and confirming it: a token that names the person who asked and the learner and ends."""
-    body = _b64(json.dumps({"a": actor_id, "c": child_id, "e": expires_at}, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    body = _b64(json.dumps({"a": actor_id, "c": learner_id, "e": expires_at}, sort_keys=True, separators=(",", ":")).encode("utf-8"))
     return f"{body}.{_b64(hmac.new(key, b'deletion|' + body.encode('ascii'), hashlib.sha256).digest())}"
 
 
-def challenge_valid(key: bytes, token: str, actor_id: str, child_id: str, now: int) -> bool:
+def challenge_valid(key: bytes, token: str, actor_id: str, learner_id: str, now: int) -> bool:
     if token.count(".") != 1:
         return False
     body, signature = token.split(".")
@@ -184,7 +184,7 @@ def challenge_valid(key: bytes, token: str, actor_id: str, child_id: str, now: i
         payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
     except (ValueError, UnicodeError):
         return False
-    return (isinstance(payload, dict) and payload.get("a") == actor_id and payload.get("c") == child_id
+    return (isinstance(payload, dict) and payload.get("a") == actor_id and payload.get("c") == learner_id
             and isinstance(payload.get("e"), int) and payload["e"] > now)
 
 
@@ -204,18 +204,18 @@ class Subject:
     account holder's route works with."""
 
     party: Party
-    child_id: str
+    learner_id: str
 
     @property
     def actor_id(self) -> str:
-        return self.party.guardian_id if isinstance(self.party, GuardianScope) else self.party.child_id
+        return self.party.guardian_id if isinstance(self.party, GuardianScope) else self.party.learner_id
 
     @property
     def audience(self) -> Audience:
         return "guardian" if isinstance(self.party, GuardianScope) else "learner"
 
 
-ChildContext = Subject  # the name of the earlier design, which only a guardian had
+LearnerContext = Subject  # the name of the earlier design, which only a guardian had
 
 
 def build_api(*, services: PortalServices, authenticators: Authenticators, enrolment: EnrolmentService, texts: PortalTextCatalog,
@@ -248,29 +248,29 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
             raise refusal_error(profile.code)
         return profile
 
-    def child_subject(child_id: str, scope: Guardian) -> Subject:
-        if not is_valid_id(child_id) or not scope.covers(child_id):
+    def learner_subject(learner_id: str, scope: Guardian) -> Subject:
+        if not is_valid_id(learner_id) or not scope.covers(learner_id):
             raise PortalError(404, "not_found")  # another household's learner and an unknown one are the same answer
-        return Subject(scope, child_id)
+        return Subject(scope, learner_id)
 
     def adult_subject(scope: Learner) -> Subject:
         if own_profile(scope).band is not AgeBand.ADULT:
             raise PortalError(403, "refused", "not_allowed")  # a minor's own screen is read-only: the gate would refuse as well
-        return Subject(scope, scope.child_id)
+        return Subject(scope, scope.learner_id)
 
     def own_subject(scope: Learner) -> Subject:
-        return Subject(scope, scope.child_id)
+        return Subject(scope, scope.learner_id)
 
-    Child = Annotated[Subject, Depends(child_subject)]
+    LearnerSubject = Annotated[Subject, Depends(learner_subject)]
 
-    def state_of(subject: Subject) -> ChildState:
-        state = gates.state_of(subject.party, subject.child_id)
+    def state_of(subject: Subject) -> LearnerState:
+        state = gates.state_of(subject.party, subject.learner_id)
         if isinstance(state, Refused):
             raise refusal_error(state.code)
         return state
 
     def profile_of(subject: Subject) -> LearnerProfile:
-        found = household.child(subject.party, subject.child_id) if isinstance(subject.party, GuardianScope) \
+        found = household.learner(subject.party, subject.learner_id) if isinstance(subject.party, GuardianScope) \
             else household.own_profile(subject.party)
         if isinstance(found, Refused):
             raise refusal_error(found.code)
@@ -333,13 +333,13 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
         guardian = authenticators.guardians.verify(token)
         if guardian is not None:
             _session_cookie(response, CSRF_COOKIE, csrf, None)  # the same token again: a reload finds its way back
-            return {"role": "guardian", "learner_ids": sorted(guardian.child_ids), "csrf_token": csrf, "options": options(AgeBand.MINOR)}
+            return {"role": "guardian", "learner_ids": sorted(guardian.learner_ids), "csrf_token": csrf, "options": options(AgeBand.MINOR)}
         learner = authenticators.learners.verify(token)
         if learner is None:
             raise PortalError(401, "unauthenticated")
         band = own_profile(learner).band
         _session_cookie(response, CSRF_COOKIE, csrf, None)
-        return {"role": band.value, "learner_id": learner.child_id, "csrf_token": csrf,
+        return {"role": band.value, "learner_id": learner.learner_id, "csrf_token": csrf,
                 "options": options(band if band is AgeBand.ADULT else None)}
 
     @router.get("/texts")
@@ -352,9 +352,9 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
         profile = enrolment.enrol_adult(body.age_band, body.jurisdiction, body.time_zone, _nickname(body.nickname), contact)
         if isinstance(profile, Refused):
             raise refusal_error(profile.code)
-        csrf = begin(response, authenticators.learners.enrol(profile.child_id), error="sign_in_unavailable")
-        subject = Subject(household.learner_scope(profile.child_id), profile.child_id)
-        return {"csrf_token": csrf, "role": "adult", "learner": learner_json(profile.child_id, profile, state_of(subject), own=True)}
+        csrf = begin(response, authenticators.learners.enrol(profile.learner_id), error="sign_in_unavailable")
+        subject = Subject(household.learner_scope(profile.learner_id), profile.learner_id)
+        return {"csrf_token": csrf, "role": "adult", "learner": learner_json(profile.learner_id, profile, state_of(subject), own=True)}
 
     @router.post("/enrol/household", status_code=201)
     def enrol_household(body: HouseholdEnrolBody, response: Response) -> dict[str, Any]:
@@ -368,19 +368,19 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
             raise refusal_error(made.code)
         created, profile = made
         csrf = begin(response, authenticators.guardians.enrol(created.guardians[0].guardian_id), error="sign_in_unavailable")
-        return {"csrf_token": csrf, "role": "guardian", "learner_ids": [profile.child_id]}
+        return {"csrf_token": csrf, "role": "guardian", "learner_ids": [profile.learner_id]}
 
     # --- a guardian's learners ------------------------------------------------------------------------------------------------
 
     @router.get("/learners")
     def list_learners(scope: Guardian) -> dict[str, Any]:
         found = []
-        for child_id in sorted(scope.child_ids):
-            profile = household.child(scope, child_id)
-            state = gates.state_of(scope, child_id)
+        for learner_id in sorted(scope.learner_ids):
+            profile = household.learner(scope, learner_id)
+            state = gates.state_of(scope, learner_id)
             if isinstance(profile, Refused) or isinstance(state, Refused):
                 continue  # purged, or not yet complete: not listed
-            found.append(learner_json(child_id, profile, state))
+            found.append(learner_json(learner_id, profile, state))
         return {"learners": found}
 
     @router.post("/learners", status_code=201)
@@ -392,14 +392,14 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
             fresh = household.guardian_scope(scope.guardian_id)  # the scope that the request came with does not hold the new learner
         except ScopeError:
             raise PortalError(404, "not_found") from None
-        return learner_json(created.child_id, created, state_of(Subject(fresh, created.child_id)))
+        return learner_json(created.learner_id, created, state_of(Subject(fresh, created.learner_id)))
 
-    @router.get("/learners/{child_id}")
-    def read_minor(subject: Child) -> dict[str, Any]:
-        return learner_json(subject.child_id, profile_of(subject), state_of(subject))
+    @router.get("/learners/{learner_id}")
+    def read_minor(subject: LearnerSubject) -> dict[str, Any]:
+        return learner_json(subject.learner_id, profile_of(subject), state_of(subject))
 
-    @router.patch("/learners/{child_id}")
-    def update_minor(body: MinorPatchBody, subject: Child) -> dict[str, Any]:
+    @router.patch("/learners/{learner_id}")
+    def update_minor(body: MinorPatchBody, subject: LearnerSubject) -> dict[str, Any]:
         if body.changes_nothing:
             raise PortalError(422, "invalid_request", "nothing_to_change")
         current = profile_of(subject)
@@ -409,26 +409,26 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
         if body.time_zone is not None:
             changes["time_zone"] = _zone(body.time_zone)
         assert isinstance(subject.party, GuardianScope)
-        updated = household.update_child(subject.party, replace(current, **changes))
+        updated = household.update_learner(subject.party, replace(current, **changes))
         if isinstance(updated, Refused):
             raise refusal_error(updated.code)
-        return learner_json(subject.child_id, updated, state_of(subject))
+        return learner_json(subject.learner_id, updated, state_of(subject))
 
-    @router.post("/learners/{child_id}/invitation")
-    def invite(subject: Child) -> dict[str, Any]:
+    @router.post("/learners/{learner_id}/invitation")
+    def invite(subject: LearnerSubject) -> dict[str, Any]:
         assert isinstance(subject.party, GuardianScope)
-        invitation = authenticators.learners.invite(subject.party, subject.child_id)
+        invitation = authenticators.learners.invite(subject.party, subject.learner_id)
         if invitation is None:
             raise PortalError(404, "not_found")
         return {"invitation": {"code": invitation.code, "expires_in_s": invitation.expires_in_s}}
 
-    @router.delete("/learners/{child_id}/lesson")
-    def stop_lesson(subject: Child) -> dict[str, Any]:
+    @router.delete("/learners/{learner_id}/lesson")
+    def stop_lesson(subject: LearnerSubject) -> dict[str, Any]:
         session = state_of(subject).lesson_session
         if session is None:
             raise PortalError(409, "refused", "no_lesson_running")
         try:
-            services.closer.end_session(subject.child_id, session, GUARDIAN_STOPPED)
+            services.closer.end_session(subject.learner_id, session, GUARDIAN_STOPPED)
         except Exception as error:  # noqa: BLE001  (the tutoring service is outside this process: its failure is a 503, never an escape)
             logger.warning("portal.lessons_unavailable type=%s", type(error).__name__)
             raise PortalError(503, "lessons_unavailable") from None
@@ -440,8 +440,8 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
     def read_self(subject: Annotated[Subject, Depends(own_subject)]) -> dict[str, Any]:
         profile = profile_of(subject)
         if profile.band is AgeBand.MINOR:  # a minor's own screen: their nickname and band, and nothing that is the guardian's
-            return {"learner_id": subject.child_id, "role": "minor", "profile": {"nickname": profile.nickname.reveal(), "band": "minor"}}
-        return {"role": "adult", **learner_json(subject.child_id, profile, state_of(subject), own=True)}
+            return {"learner_id": subject.learner_id, "role": "minor", "profile": {"nickname": profile.nickname.reveal(), "band": "minor"}}
+        return {"role": "adult", **learner_json(subject.learner_id, profile, state_of(subject), own=True)}
 
     @router.patch("/self")
     def update_self(body: OwnPatchBody, subject: Annotated[Subject, Depends(adult_subject)]) -> dict[str, Any]:
@@ -461,7 +461,7 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
         updated = household.update_own_profile(subject.party, replace(current, **changes))
         if isinstance(updated, Refused):
             raise refusal_error(updated.code)
-        return {"role": "adult", **learner_json(subject.child_id, updated, state_of(subject), own=True)}
+        return {"role": "adult", **learner_json(subject.learner_id, updated, state_of(subject), own=True)}
 
     # --- what the account holder does: the same for a guardian of a minor and for an adult ---------------------------------------
 
@@ -495,28 +495,28 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
 
         @router.post(prefix + "/consent", status_code=201)
         def grant_consent(body: ConsentBody, subject: Holder, request: Request) -> dict[str, Any]:
-            done = consent.grant(subject.party, subject.child_id, consent_request(body, subject, request))
+            done = consent.grant(subject.party, subject.learner_id, consent_request(body, subject, request))
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"consent": consent_json(state_of(subject))}
 
         @router.put(prefix + "/consent")
         def update_consent(body: ConsentBody, subject: Holder, request: Request) -> dict[str, Any]:
-            done = consent.update(subject.party, subject.child_id, consent_request(body, subject, request))
+            done = consent.update(subject.party, subject.learner_id, consent_request(body, subject, request))
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"consent": consent_json(state_of(subject))}
 
         @router.delete(prefix + "/consent")
         def revoke_consent(subject: Holder) -> dict[str, Any]:
-            done = consent.revoke(subject.party, subject.child_id)
+            done = consent.revoke(subject.party, subject.learner_id)
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"consent": consent_json(state_of(subject))}
 
         @router.put(prefix + "/limit")
         def set_limit(body: LimitBody, subject: Holder) -> dict[str, Any]:
-            done = limits.set_daily_limit(subject.party, subject.child_id, body.minutes * 60)
+            done = limits.set_daily_limit(subject.party, subject.learner_id, body.minutes * 60)
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"limit": {"minutes": _minutes(done.setting_s), "applies_from": done.applies_from.isoformat()}}
@@ -525,7 +525,7 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
         def acknowledge(body: AcknowledgeBody, subject: Holder) -> dict[str, Any]:
             if not is_valid_id(body.cause):
                 raise PortalError(422, "invalid_request", "invalid_request")
-            done = services.safety_ack.acknowledge(subject.party, subject.child_id, body.cause)
+            done = services.safety_ack.acknowledge(subject.party, subject.learner_id, body.cause)
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"safety": {"pending_count": done.blocks_left}}
@@ -535,21 +535,21 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
             if state_of(subject).consent == "deleted":
                 raise PortalError(409, "refused", "consent_deleted")
             expires = int(clock.now().timestamp()) + deletion_ttl_s
-            challenge = deletion_challenge(csrf_key, subject.actor_id, subject.child_id, expires)
+            challenge = deletion_challenge(csrf_key, subject.actor_id, subject.learner_id, expires)
             return {"deletion": {"challenge": challenge, "expires_in_s": deletion_ttl_s, "purge_within_days": PURGE_DAYS}}
 
         @router.post(prefix + "/deletion/confirm")
         def confirm_deletion(body: DeletionConfirmBody, subject: Holder) -> dict[str, Any]:
-            if not challenge_valid(csrf_key, body.challenge, subject.actor_id, subject.child_id, int(clock.now().timestamp())):
+            if not challenge_valid(csrf_key, body.challenge, subject.actor_id, subject.learner_id, int(clock.now().timestamp())):
                 raise PortalError(409, "refused", "confirmation_expired")
             if not typed_matches(body.typed, profile_of(subject).nickname.reveal()):
                 raise PortalError(409, "refused", "confirmation_mismatch")
-            done = consent.delete(subject.party, subject.child_id)
+            done = consent.delete(subject.party, subject.learner_id)
             if isinstance(done, Refused):
                 raise refusal_error(done.code)
             return {"deletion": {"state": "requested", "purge_within_days": PURGE_DAYS}}
 
-    account_routes("/learners/{child_id}", child_subject)
+    account_routes("/learners/{learner_id}", learner_subject)
     account_routes("/self", adult_subject)
 
     # --- progress: a guardian's report of a minor, a learner's own ------------------------------------------------------------
@@ -563,14 +563,14 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
             if state.consent == "deleted":
                 raise PortalError(409, "refused", "consent_deleted")
             try:
-                view = await services.reports.view(subject.party, subject.child_id)
+                view = await services.reports.view(subject.party, subject.learner_id)
             except ScopeError:
                 raise PortalError(404, "not_found") from None
             concepts = sorted({d.concept_id for d in view.met} | {d.concept_id for d in view.articulated} | set(view.understood))
             labels = await services.labels.labels(concepts)
             try:
                 name = await run_in_threadpool(lambda: profile_of(subject).nickname) if subject.audience == "guardian" else None
-                text: str | None = await services.reports.text(subject.party, subject.child_id, subject.audience, name=name)
+                text: str | None = await services.reports.text(subject.party, subject.learner_id, subject.audience, name=name)
             except ScopeError:
                 raise PortalError(404, "not_found") from None
             except ValueError:  # a concept without a label: no text is made rather than an opaque id shown (LRN-D6)
@@ -590,7 +590,7 @@ def build_api(*, services: PortalServices, authenticators: Authenticators, enrol
                 "text": text,
             }
 
-    progress_routes("/learners/{child_id}", child_subject)
+    progress_routes("/learners/{learner_id}", learner_subject)
     progress_routes("/self", own_subject)
 
     return router
@@ -600,4 +600,4 @@ def _session_cookie(response: Response, name: str, value: str, max_age_s: int | 
     response.set_cookie(name, value, max_age=max_age_s, path="/", secure=True, httponly=True, samesite="strict")
 
 
-__all__ = ["ChildContext", "Subject", "build_api", "challenge_valid", "deletion_challenge", "refusal_error", "typed_matches"]
+__all__ = ["LearnerContext", "Subject", "build_api", "challenge_valid", "deletion_challenge", "refusal_error", "typed_matches"]

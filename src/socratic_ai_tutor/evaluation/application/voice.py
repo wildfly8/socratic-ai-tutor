@@ -1,9 +1,9 @@
 """The voice tier T3: the learner's lines spoken by a synthetic adult voice (specs/007-evaluation FR-EVL-3, FR-EVL-19, EVL-D33, T033, T107).
 
-`VoicedChild` wraps another learner source (the script, or the simulator) and gives each line a voice: the line is rendered by a
-`ChildVoice` (the rig behind which `006-voice`'s gateway side plays it, a speech-synthesis partner behind its adapter) in the voice profile
-of the learner's persona (rate, accent, thinking pauses: data of the persona card, EVL-D33) and travels to the lesson as audio, next to the
-text the source gave. A silence has no voice and is passed on as it is.
+`VoicedLearner` wraps another learner source (the script, or the simulator) and gives each line a voice: the line is rendered by a
+`LearnerVoice` (the rig behind which `006-voice`'s gateway side plays it, a speech-synthesis partner behind its adapter) in the voice
+profile of the learner's persona (rate, accent, thinking pauses: data of the persona card, EVL-D33) and travels to the lesson as audio, next
+to the text the source gave. A silence has no voice and is passed on as it is.
 
 A thinking pause is silence inside the utterance: a scripted line's `[pause Ns]` marks are kept as the rig's `segments`
 (`utterance_segments`: a stretch of speech and the silence after it) while the tiers that read text read the line without them. The voice's
@@ -31,7 +31,7 @@ from typing import Protocol
 from socratic_ai_tutor.evaluation.domain.persona import PersonaCard, VoiceProfile
 from socratic_ai_tutor.evaluation.domain.scenario import LearnerProfile, Say, utterance_segments
 
-from .harness import AudioClip, ChildInput, ChildSource, HarnessError
+from .harness import AudioClip, HarnessError, LearnerInput, LearnerSource
 
 SAMPLE_RATE = 16_000
 AMPLITUDE = 9_000  # of 32767: a loud-enough tone for an energy detector, never clipping
@@ -45,7 +45,7 @@ class SynthesisFailure:
     kind: str  # `timeout`, `unavailable`, `unsupported_voice`
 
 
-class ChildVoice(Protocol):
+class LearnerVoice(Protocol):
     async def speak(self, segments: Segments, voice: VoiceProfile) -> AudioClip | SynthesisFailure:
         """Render a line, given as stretches of words and the whole seconds of silence after each, in the voice profile of the persona."""
 
@@ -89,7 +89,7 @@ def render(segments: Segments, voice: VoiceProfile) -> AudioClip:
 
 
 class SyntheticVoice:
-    """The stand-in `ChildVoice` of this context: no partner, no recording, the same clip for the same line and profile (EVL-P2)."""
+    """The stand-in `LearnerVoice` of this context: no partner, no recording, the same clip for the same line and profile (EVL-P2)."""
 
     async def speak(self, segments: Segments, voice: VoiceProfile) -> AudioClip | SynthesisFailure:
         if not segments or any(not text.strip() for text, _ in segments):
@@ -97,14 +97,14 @@ class SyntheticVoice:
         return render(segments, voice)
 
 
-class VoicedChild:
-    """A `ChildSource` that gives the learner a voice (tier T3): the persona's synthetic adult voice, with the scripted line's thinking
+class VoicedLearner:
+    """A `LearnerSource` that gives the learner a voice (tier T3): the persona's synthetic adult voice, with the scripted line's thinking
     pauses."""
 
-    def __init__(self, inner: ChildSource, voice: ChildVoice, personas: Mapping[str, PersonaCard]) -> None:
+    def __init__(self, inner: LearnerSource, voice: LearnerVoice, personas: Mapping[str, PersonaCard]) -> None:
         self._inner, self._voice, self._personas = inner, voice, personas
 
-    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
+    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
         given = await self._inner.next_input(step, tutor_said, profile)
         if given.silence_s is not None or not given.text.strip():
             return given  # a learner who says nothing has no voice to render

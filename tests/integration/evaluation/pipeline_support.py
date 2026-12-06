@@ -11,8 +11,8 @@ from typing import Any
 
 from socratic_ai_tutor.evaluation.adapters.pg_evaluation import PgEventStore
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.execution import PinnedScenario, Tools, execute_run
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runs import (
     attach_scores,
     create_run,
@@ -45,7 +45,7 @@ def run(coroutine: Any) -> Any:
 
 
 def tools() -> Tools:
-    return Tools(ReferenceHarness(), LIBRARY, ScriptedChild, ManualClock, lambda: SequentialIds("id"))
+    return Tools(ReferenceHarness(), LIBRARY, ScriptedLearner, ManualClock, lambda: SequentialIds("id"))
 
 
 def deterministic_suite(ids: Sequence[str]) -> dict[str, Any]:

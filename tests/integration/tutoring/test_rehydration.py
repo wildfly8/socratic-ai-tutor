@@ -15,7 +15,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from socratic_ai_tutor.curriculum.contracts.fakes import FakeCurriculum, synthetic_inquiry
-from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
+from socratic_ai_tutor.shared.ids import LearnerId, SequentialIds
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.application.assembler import LessonAssembler
 from socratic_ai_tutor.tutoring.application.committer import SessionCommitter
@@ -31,7 +31,7 @@ from tests.property.tutoring.factories import LEARNER, SAYS, SESSION, start_comm
 from tests.property.tutoring.machine import J
 from tests.property.tutoring.strategies import JState, commands, plans
 
-SCOPE = LearnerScope(ChildId(LEARNER))
+SCOPE = LearnerScope(LearnerId(LEARNER))
 COUNTER = itertools.count(1)
 
 

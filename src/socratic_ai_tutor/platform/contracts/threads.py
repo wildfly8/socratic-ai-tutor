@@ -1,8 +1,8 @@
 """Leases on a thread schema's connection, as other contexts use them (specs/009-platform PLT-D40 (3), FR-PLT-24, T133; PLT-P2 S6, A12).
 
 A context whose library keeps state in tables it keys by a free-text thread id (LangGraph's saver, in `tutoring_cp`) runs that library only
-inside a *lease*: `with leases.lease(LearnerScope(child_id)) as connection:` hands over a connection inside one transaction scoped to that
-learner (`set_config('app.child_id', <learner>, true)`, gone when the transaction ends), for one operation of the library, and takes it
+inside a *lease*: `with leases.lease(LearnerScope(learner_id)) as connection:` hands over a connection inside one transaction scoped to that
+learner (`set_config('app.learner_id', <learner>, true)`, gone when the transaction ends), for one operation of the library, and takes it
 back. The connection is the driver's own (`psycopg.Connection`), which is why this module names no type for it:
 `ThreadLeases[psycopg.Connection[Any]]` is what the context writes, and the driver stays behind the two modules the import contracts name.
 

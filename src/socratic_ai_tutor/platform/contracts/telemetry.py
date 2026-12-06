@@ -2,7 +2,7 @@
 
 A context emits through a `TelemetryPort` it is given. What it attaches is a `TelemetryAttributes`: ids, names, enumerated labels,
 counts, numbers, flags and durations under the keys of `KEYS`; a transcript, a nickname or a model's text has no place in it and the
-child-data types refuse to become text anyway (`shared.childdata`). A key, a span, a metric or an event that is not in the registry is
+learner-data types refuse to become text anyway (`shared.learnerdata`). A key, a span, a metric or an event that is not in the registry is
 a reviewed addition to `platform.domain.telemetry`, in the same change as the code that emits it.
 """
 

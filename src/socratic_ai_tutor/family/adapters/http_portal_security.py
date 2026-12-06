@@ -14,7 +14,7 @@ Pure ASGI middleware, so that no route can forget a guard:
   session (the double-submit cookie, bound to the session so that a cookie planted from a sibling domain does not pass).
   The cookies are `__Host-` prefixed, `Secure`, `HttpOnly` and `SameSite=Strict`.
 - `AccessLogMiddleware`: one counts-only line per request: the method, the route's template, the status, the milliseconds.
-  Never the path (it holds a child's id), the query, a header or a body.
+  Never the path (it holds a learner's id), the query, a header or a body.
 
 Errors are `{"error": <code>}` (and a `detail` from a closed set): the code is the program's, never the request's, so nothing a
 person typed comes back.
@@ -122,7 +122,7 @@ def origin_allowed(origin: str | None, allowed: frozenset[str], scope: Scope) ->
 
 
 class PortalMetrics:
-    """Counts of requests by method, route template and status: nothing that names a person or a child."""
+    """Counts of requests by method, route template and status: nothing that names a person or a learner."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -282,7 +282,7 @@ class AccessLogMiddleware:
 
 
 def _route_label(scope: MutableMapping[str, Any]) -> str:
-    """The template of the route that answered (`/api/learners/{child_id}`), never the path: a path holds a child's id."""
+    """The template of the route that answered (`/api/learners/{learner_id}`), never the path: a path holds a learner's id."""
     route = scope.get("route")
     template = getattr(route, "path_format", None)
     if isinstance(template, str):

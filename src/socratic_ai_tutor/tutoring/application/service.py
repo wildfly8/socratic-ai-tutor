@@ -33,7 +33,7 @@ from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal, LearnerPr
 from socratic_ai_tutor.safety.contracts import Audience as SafetyAudience
 from socratic_ai_tutor.safety.contracts import SafeResponseSource
 from socratic_ai_tutor.shared.clock import Clock
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.domain import (
@@ -131,7 +131,7 @@ class LessonService:
         gathered = await self._assembler.gather(scope, course_id)
         if isinstance(gathered, AssemblyRefused):
             return StartRefused(gathered.reason)
-        learner = scope.child_id
+        learner = scope.learner_id
         try:
             with self._store.begin(scope) as t:
                 grant = self._gate.acquire_for_start(t.tx, learner, session_id, gathered.budget_s)
@@ -216,10 +216,10 @@ class LessonService:
         Idempotent: ending a lesson that is over answers `terminal`, which is also what was asked."""
         return self._command(scope, session_id, lambda epoch, now: EndSession(ids.end_id(session_id, reason.value), epoch, now, reason))
 
-    def end_session(self, child_id: str, session_id: str, reason: str) -> None:
+    def end_session(self, learner_id: str, session_id: str, reason: str) -> None:
         """`004-family`'s `LessonCloser`: end the lesson of a learner whose consent was revoked. Idempotent; raises when it cannot, so that
         the outbox delivers the revocation again."""
-        result = self.end(LearnerScope(ChildId(child_id)), session_id, EndReason(reason))
+        result = self.end(LearnerScope(LearnerId(learner_id)), session_id, EndReason(reason))
         if result.refusal is not None:
             raise RuntimeError(result.refusal.code)
         if result.rejection is not None and result.rejection.code not in ("terminal", "unknown_session"):

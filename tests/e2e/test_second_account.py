@@ -4,7 +4,7 @@ The web client keeps no learner data in the browser's storage, and the credentia
 `__Host-`, `SameSite=Strict`). `tests/architecture/test_web_storage.py` reads the sources for the doors to the browser's storage; this test looks at what
 the browser keeps after real sessions, which is what the invariant is about and what a name put together at run time would escape.
 
-`second_account.cjs` drives one browser context and one page. The first account (the portal server's `canary` household, whose child has a canary
+`second_account.cjs` drives one browser context and one page. The first account (the portal server's `canary` household, whose learner has a canary
 nickname) signs in, opens its pages and signs out; the second account (`alpha`, an empty household) signs in on the same page, looks for what the first
 had, by the screens and by the API, and signs out; a fresh page of the same context is opened. At every step the driver reports what each door to the
 browser's storage holds (local and session storage, `document.cookie`, IndexedDB, the Cache API, service workers, the origin's private file system, the
@@ -13,7 +13,7 @@ history's state, the window's name) and the cookie jar's names and flags. This f
 The measurement is checked first, against two stand-in pages: one that keeps nothing and one that writes to every door. A measurement that cannot see
 what a leaky page keeps would pass every real scenario.
 
-The portal server (`portal_server.py`, `004`'s) and its personas are what the scenario runs on: `canary` has one child, `alpha` has none. The tests are
+The portal server (`portal_server.py`, `004`'s) and its personas are what the scenario runs on: `canary` has one learner, `alpha` has none. The tests are
 skipped when `node`, `web/node_modules` or the Playwright library is missing, or Chromium cannot be started; a portal that does not import is a failure,
 not a skip. Nothing here is a real person: the households are synthetic.
 """
@@ -38,7 +38,7 @@ DRIVER = Path(__file__).with_name("second_account.cjs")
 
 SESSION_COOKIES = {"__Host-ark_portal_session", "__Host-ark_portal_csrf"}
 NOTHING = {"local": 0, "session": 0, "cookie": "", "databases": 0, "caches": 0, "workers": 0, "files": 0, "historyState": None, "windowName": ""}
-FIRST, SECOND = "canary", "alpha"  # the portal server's personas: a household with one child, and an empty one
+FIRST, SECOND = "canary", "alpha"  # the portal server's personas: a household with one learner, and an empty one
 
 CLEAN_PAGE = "<!doctype html><meta charset=utf-8><title>clean</title><p>nothing is kept here</p><script>window.__done = true;</script>"
 LEAKY_PAGE = """<!doctype html><meta charset=utf-8><title>leaky</title><p>this page writes to every door</p>
@@ -176,7 +176,7 @@ def test_each_door_is_seen_by_itself(detector: dict[str, Any]) -> None:
 class Scenario:
     report: dict[str, Any]
     nickname: str
-    child: str
+    learner: str
 
     @property
     def steps(self) -> dict[str, Any]:
@@ -195,8 +195,8 @@ def scenario(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Scenario]:
                            cwd=WEB, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, built.stdout + built.stderr  # outside web/dist: the build of the test is not left behind
     with build(dist) as server:
-        report = run_driver(node, work, mode="portal", base=server.base, canaryChild=server.canary_child, first=FIRST, second=SECOND)
-        yield Scenario(report, CANARY_NICKNAME, server.canary_child)
+        report = run_driver(node, work, mode="portal", base=server.base, canaryLearner=server.canary_learner, first=FIRST, second=SECOND)
+        yield Scenario(report, CANARY_NICKNAME, server.canary_learner)
 
 
 def test_the_scenario_ran_to_its_end_without_a_script_error(scenario: Scenario) -> None:
@@ -207,14 +207,14 @@ def test_the_scenario_ran_to_its_end_without_a_script_error(scenario: Scenario) 
 def test_the_first_account_saw_its_own_data_so_that_what_follows_is_not_vacuous(scenario: Scenario) -> None:
     steps = scenario.steps
     assert scenario.nickname in steps["firstHome"]["text"] and steps["firstHome"]["hasCard"] is True
-    assert steps["firstChild"]["isChildPage"] is True and scenario.nickname in steps["firstChild"]["text"]
+    assert steps["firstLearner"]["isLearnerPage"] is True and scenario.nickname in steps["firstLearner"]["text"]
     assert steps["firstApi"]["me"]["status"] == 200
-    assert steps["firstApi"]["child"]["status"] == 200 and scenario.nickname in steps["firstApi"]["child"]["body"]
+    assert steps["firstApi"]["learner"]["status"] == 200 and scenario.nickname in steps["firstApi"]["learner"]["body"]
 
 
 def test_the_browser_keeps_nothing_in_any_door_at_any_step_signed_in_or_out(scenario: Scenario) -> None:
     steps = scenario.steps
-    for step in ("firstHome", "firstChild", "afterSignOut", "secondHome", "secondOpensFirstChild", "afterSecondSignOut", "fresh"):
+    for step in ("firstHome", "firstLearner", "afterSignOut", "secondHome", "secondOpensFirstLearner", "afterSecondSignOut", "fresh"):
         assert keeps_nothing(steps[step]["kept"]), (step, steps[step]["kept"])
     assert keeps_nothing({**NOTHING, **steps["firstHome"]["kept"]}) and steps["firstHome"]["kept"]["cookie"] == ""  # the credential is not script's to read
 
@@ -235,7 +235,7 @@ def test_after_the_first_account_signs_out_the_browser_holds_no_session_and_no_p
         assert scenario.nickname.lower() not in steps[step]["text"].lower(), step
     assert steps["afterBack"]["signedOut"] is True and steps["afterReload"]["signedOut"] is True  # the back button and a reload show the sign-in
     api = steps["afterSignOut"]["api"]
-    assert {name: answer["status"] for name, answer in api.items()} == {"me": 401, "child": 401, "children": 401}
+    assert {name: answer["status"] for name, answer in api.items()} == {"me": 401, "learner": 401, "learners": 401}
     assert all(scenario.nickname not in answer["body"] for answer in api.values())
     persisted = scenario.report["state"]["afterFirst"]
     assert persisted["cookies"] == [] and all(origin["local"] == 0 and origin["indexedDB"] == 0 for origin in persisted["origins"])
@@ -244,19 +244,19 @@ def test_after_the_first_account_signs_out_the_browser_holds_no_session_and_no_p
 def test_a_second_account_on_the_same_browser_finds_nothing_of_the_first(scenario: Scenario) -> None:
     steps = scenario.steps
     home = steps["secondHome"]
-    assert home["noChildren"] is True and home["hasFirstCard"] is False
-    for step in ("secondHome", "secondOpensFirstChild", "afterSecondSignOut"):
+    assert home["noLearners"] is True and home["hasFirstCard"] is False
+    for step in ("secondHome", "secondOpensFirstLearner", "afterSecondSignOut"):
         assert scenario.nickname.lower() not in steps[step]["text"].lower(), step
-    opened = steps["secondOpensFirstChild"]  # the first account's child page, by its address
-    assert opened["isChildPage"] is False and opened["loadFailed"] is True and opened["status"] in (403, 404)
+    opened = steps["secondOpensFirstLearner"]  # the first account's learner page, by its address
+    assert opened["isLearnerPage"] is False and opened["loadFailed"] is True and opened["status"] in (403, 404)
     api = steps["secondApi"]
-    assert api["me"]["status"] == 200 and api["child"]["status"] in (403, 404)
-    assert all(scenario.nickname not in answer["body"] and scenario.child not in answer["body"] for answer in api.values())
+    assert api["me"]["status"] == 200 and api["learner"]["status"] in (403, 404)
+    assert all(scenario.nickname not in answer["body"] and scenario.learner not in answer["body"] for answer in api.values())
 
 
 def test_a_fresh_page_of_the_same_browser_after_both_have_signed_out_is_signed_out_and_empty(scenario: Scenario) -> None:
     fresh = scenario.steps["fresh"]
     assert fresh["signedOut"] is True and scenario.nickname.lower() not in fresh["text"].lower()
-    assert {name: answer["status"] for name, answer in fresh["api"].items()} == {"children": 401, "child": 401}
+    assert {name: answer["status"] for name, answer in fresh["api"].items()} == {"learners": 401, "learner": 401}
     persisted = scenario.report["state"]["afterSecond"]
     assert persisted["cookies"] == [] and all(origin["local"] == 0 and origin["indexedDB"] == 0 for origin in persisted["origins"])

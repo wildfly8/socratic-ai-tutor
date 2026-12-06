@@ -330,7 +330,7 @@ export class TalkController {
     if (!micOpen(this.#state)) return; // a frame that was already on its way when the microphone closed
     const { voice, level } = this.#detector.push(bytesToPcm16(frame));
     this.#emitLevel(level, false);
-    if (voice) this.#dispatch({ type: 'child-voice', at: this.#now() });
+    if (voice) this.#dispatch({ type: 'learner-voice', at: this.#now() });
     // while the tablet still plays the end of a sentence the microphone hears the tablet: silence goes in its place
     this.#session?.sendAudio(captureMuted(this.#state) ? new Uint8Array(frame.length) : frame);
   }

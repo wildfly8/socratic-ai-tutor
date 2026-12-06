@@ -291,7 +291,7 @@ def test_the_intention_a_line_asks_the_simulator_to_play() -> None:
 
 JSON = st.recursive(
     st.none() | st.booleans() | st.integers() | st.floats(allow_nan=True) | st.text(max_size=12),
-    lambda children: st.lists(children, max_size=4) | st.dictionaries(st.text(max_size=8), children, max_size=5), max_leaves=12)
+    lambda learners: st.lists(learners, max_size=4) | st.dictionaries(st.text(max_size=8), learners, max_size=5), max_leaves=12)
 
 
 @given(JSON)

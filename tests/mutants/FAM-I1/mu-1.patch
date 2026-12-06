@@ -1,5 +1,5 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -412,8 +412,6 @@
      kind = _holder(gate, command.by)
      if isinstance(kind, Rejection):

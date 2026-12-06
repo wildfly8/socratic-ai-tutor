@@ -6,7 +6,7 @@ of a minor, or support for an adult (SAF-D35); the channel is email until the ow
 (`application/ports.py`, `NotificationProvider`); this module decides what to say, on which channel, and when to try again. It
 sends nothing and holds nothing of the learner.
 
-The texts below are PROVISIONAL drafts: their wording is the owner's (SAF-Q11), with a child-safety adviser.
+The texts below are PROVISIONAL drafts: their wording is the owner's (SAF-Q11), with a learner-safety adviser.
 """
 
 from __future__ import annotations

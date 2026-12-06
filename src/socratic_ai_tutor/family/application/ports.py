@@ -15,13 +15,13 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from socratic_ai_tutor.family.contracts import Entitlement, Tx
-from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
 from socratic_ai_tutor.family.domain.household import Household, LearnerProfile
+from socratic_ai_tutor.family.domain.learner_gate import Consent, LearnerGate
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 
-class UnknownChild(Exception):
-    """A gate was asked for a child that has no gate row: a defect of the caller, never a state of the world."""
+class UnknownLearner(Exception):
+    """A gate was asked for a learner that has no gate row: a defect of the caller, never a state of the world."""
 
 
 class UnitOfWork(Tx, Protocol):
@@ -46,31 +46,31 @@ class Database(Protocol):
         """A new transaction. Waiting for a row lock longer than `lock_timeout_s` raises `LockTimeout` (None: for ever).
 
         It runs as `role` (the application's, `socratic_ai_tutor_app`, when None; `identity.py` names the others) in `scope`: what the
-        database lets it see and change is that child's rows, or that guardian's household (FAM-D18). A transaction with no
-        scope sees no child's row. The scope is the transaction's and never a row's or a payload's."""
+        database lets it see and change is that learner's rows, or that guardian's household (FAM-D18). A transaction with no
+        scope sees no learner's row. The scope is the transaction's and never a row's or a payload's."""
 
 
 class GateRows(Protocol):
-    """The `child_gate` table with PostgreSQL's row-lock semantics (A2): a read `FOR SHARE` waits for a writer and reads the
+    """The `learner_gate` table with PostgreSQL's row-lock semantics (A2): a read `FOR SHARE` waits for a writer and reads the
     committed row after it; a read `FOR UPDATE` waits for every other reader and writer; locks last until the transaction
     ends; a row is written only by the transaction that holds it `FOR UPDATE`."""
 
-    def create(self, tx: Tx, gate: ChildGate) -> bool:
-        """Inserts the gate of a new child; False (and nothing written) when the child already has one."""
+    def create(self, tx: Tx, gate: LearnerGate) -> bool:
+        """Inserts the gate of a new learner; False (and nothing written) when the learner already has one."""
 
-    def read_shared(self, tx: Tx, child_id: str) -> ChildGate | None: ...
+    def read_shared(self, tx: Tx, learner_id: str) -> LearnerGate | None: ...
 
-    def read_exclusive(self, tx: Tx, child_id: str) -> ChildGate | None: ...
+    def read_exclusive(self, tx: Tx, learner_id: str) -> LearnerGate | None: ...
 
-    def write(self, tx: Tx, gate: ChildGate) -> None: ...
+    def write(self, tx: Tx, gate: LearnerGate) -> None: ...
 
-    def child_ids(self, tx: Tx) -> tuple[str, ...]:
-        """Every child that has a gate (committed rows), in a stable order, without locking them."""
+    def learner_ids(self, tx: Tx) -> tuple[str, ...]:
+        """Every learner that has a gate (committed rows), in a stable order, without locking them."""
 
-    def peek(self, tx: Tx, child_id: str) -> ChildGate | None:
+    def peek(self, tx: Tx, learner_id: str) -> LearnerGate | None:
         """The committed row without a lock: for scans and audits, never for a decision."""
 
-    def consent_of(self, tx: Tx, child_id: str) -> Consent | None:
+    def consent_of(self, tx: Tx, learner_id: str) -> Consent | None:
         """Only the consent status, without a lock and without the ledger and the log: what the notifier may read of a gate."""
 
 
@@ -97,17 +97,17 @@ class HouseholdRows(Protocol):
 
     def of_guardian(self, tx: Tx, guardian_id: str) -> Household | None: ...
 
-    def of_child(self, tx: Tx, child_id: str) -> Household | None: ...
+    def of_learner(self, tx: Tx, learner_id: str) -> Household | None: ...
 
-    def has_child(self, tx: Tx, child_id: str) -> bool:
-        """Whether a profile exists for the child: all that a child's own scope can ask (it sees no household)."""
+    def has_learner(self, tx: Tx, learner_id: str) -> bool:
+        """Whether a profile exists for the learner: all that a learner's own scope can ask (it sees no household)."""
 
-    def profile_of(self, tx: Tx, child_id: str) -> LearnerProfile | None:
+    def profile_of(self, tx: Tx, learner_id: str) -> LearnerProfile | None:
         """The learner's own profile (their band, jurisdiction, time zone and, for an adult, their contact), which the learner's
         scope reads: it is the row that `LearnerProfiles` and the learner's local day come from (FAM-D37)."""
 
-    def remove_child(self, tx: Tx, child_id: str) -> bool:
-        """Deletes the child's profile (the purge, in the child's scope); False when there was none."""
+    def remove_learner(self, tx: Tx, learner_id: str) -> bool:
+        """Deletes the learner's profile (the purge, in the learner's scope); False when there was none."""
 
 
 @dataclass(frozen=True)
@@ -116,7 +116,7 @@ class ConsentRecord:
     party is the account holder that acted: `party_kind` is `guardian` (and `party_id` the guardian's id) or `self` (and `party_id`
     the learner's own id)."""
 
-    child_id: str
+    learner_id: str
     epoch: int
     kind: str  # granted, updated, revoked or deleted
     party_kind: str
@@ -132,7 +132,7 @@ class ConsentRecord:
 class ConsentRecords(Protocol):
     def append(self, tx: Tx, record: ConsentRecord) -> None: ...
 
-    def of_child(self, tx: Tx, child_id: str) -> tuple[ConsentRecord, ...]: ...
+    def of_learner(self, tx: Tx, learner_id: str) -> tuple[ConsentRecord, ...]: ...
 
 
 # --- people and services outside -----------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ class ConsentRecords(Protocol):
 @dataclass(frozen=True)
 class VerificationRequest:
     guardian_id: str
-    child_id: str
+    learner_id: str
     evidence_ref: str  # the form the guardian signed (a signed consent form, for example)
     scopes: frozenset[str]
 
@@ -189,21 +189,21 @@ class NoticeCatalog(Protocol):
 
 class LessonCloser(Protocol):
     """`001-tutoring`'s `EndSession(ConsentRevoked)`: it ends the lesson and, in its close co-transaction, releases the
-    lease through `ChildGate.release`. Idempotent; raises when it cannot (the outbox then redelivers)."""
+    lease through `LearnerGate.release`. Idempotent; raises when it cannot (the outbox then redelivers)."""
 
-    def end_session(self, child_id: str, session_id: str, reason: str) -> None: ...
+    def end_session(self, learner_id: str, session_id: str, reason: str) -> None: ...
 
 
 class GuardianNotifier(Protocol):
     """Asks a learner's account holder (a minor's guardians, an adult themselves) for something in their portal; nothing here
     contacts anyone (AGENTS.md): the channel (SAF-Q4) is a port the owner connects."""
 
-    def ask_to_reconsent(self, child_id: str, missing: frozenset[str]) -> None: ...
+    def ask_to_reconsent(self, learner_id: str, missing: frozenset[str]) -> None: ...
 
 
 @dataclass(frozen=True)
 class PurgeJob:
-    child_id: str
+    learner_id: str
     requested_at: datetime
     due_at: datetime
     done: tuple[tuple[str, datetime], ...] = ()  # (schema, when) of the purges that have finished
@@ -213,21 +213,21 @@ class PurgeJob:
 class PurgeJobs(Protocol):
     def put(self, tx: Tx, job: PurgeJob) -> None: ...
 
-    def get(self, tx: Tx, child_id: str) -> PurgeJob | None: ...
+    def get(self, tx: Tx, learner_id: str) -> PurgeJob | None: ...
 
     def all(self, tx: Tx) -> tuple[PurgeJob, ...]:
-        """Every child's job: read by the purge's own role, across children."""
+        """Every learner's job: read by the purge's own role, across learners."""
 
 
 class EntitlementRows(Protocol):
     def put(self, tx: Tx, entitlement: Entitlement) -> None: ...
 
-    def get(self, tx: Tx, child_id: str) -> Entitlement | None: ...
+    def get(self, tx: Tx, learner_id: str) -> Entitlement | None: ...
 
 
 @dataclass(frozen=True)
 class ReconsentRequest:
-    child_id: str
+    learner_id: str
     missing: frozenset[str]  # the registry entries the guardian has not yet accepted
     asked_at: datetime
 
@@ -235,6 +235,6 @@ class ReconsentRequest:
 class ReconsentRequests(Protocol):
     def put(self, tx: Tx, request: ReconsentRequest) -> None: ...
 
-    def delete(self, tx: Tx, child_id: str) -> None: ...
+    def delete(self, tx: Tx, learner_id: str) -> None: ...
 
-    def get(self, tx: Tx, child_id: str) -> ReconsentRequest | None: ...
+    def get(self, tx: Tx, learner_id: str) -> ReconsentRequest | None: ...

@@ -14,7 +14,7 @@ from socratic_ai_tutor.curriculum.contracts import PublishedInquiry
 from socratic_ai_tutor.curriculum.contracts.fakes import FakeCurriculum, synthetic_inquiry
 from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.safety.contracts import Audience as SafetyAudience
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.adapters.memory import MemoryTx
@@ -289,7 +289,7 @@ def test_a_start_asks_progress_for_the_view_and_the_due_reviews_of_the_learner_o
     rig = Rig()
     assert isinstance(rig.start(), Started)
     assert {learner for _, learner, _ in rig.progress.asked} == {rig.learner}
-    assert LearnerScope(ChildId(rig.learner)) == rig.scope
+    assert LearnerScope(LearnerId(rig.learner)) == rig.scope
 
 
 # --- attach ---------------------------------------------------------------------------------------------------------------------
@@ -433,8 +433,8 @@ def test_the_closer_raises_when_a_lesson_could_not_be_ended_and_not_when_it_is_o
     rig = Rig()
     rig.lesson()
     service = rig.service
-    service.end = lambda *args: CommitResult(refusal=GateRefusal("unknown-child"))  # type: ignore[method-assign]
-    with pytest.raises(RuntimeError, match="unknown-child"):
+    service.end = lambda *args: CommitResult(refusal=GateRefusal("unknown-learner"))  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="unknown-learner"):
         service.end_session(rig.learner, rig.session, "ConsentRevoked")
     service.end = lambda *args: CommitResult(rejection=Rejection("stale_epoch", "x"))  # type: ignore[method-assign]
     with pytest.raises(RuntimeError, match="stale_epoch"):

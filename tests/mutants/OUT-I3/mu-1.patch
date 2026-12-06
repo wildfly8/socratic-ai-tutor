@@ -8,4 +8,4 @@
 +    seq = 1 + sum(1 for e in register.enrollments if e.status is not EnrollmentStatus.WITHDRAWN)
      if seq > len(content.randomization):
          return Rejection("randomization_list_exhausted", "the locked list has no entry for the next number")
-     return (Enrolled(seq, command.child_id, command.participant_key, content.randomization[seq - 1], command.stratum,
+     return (Enrolled(seq, command.learner_id, command.participant_key, content.randomization[seq - 1], command.stratum,

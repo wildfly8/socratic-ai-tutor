@@ -18,11 +18,11 @@ import pytest
 
 from socratic_ai_tutor.evaluation.contracts import (
     Audit,
-    ChildInput,
     HarnessError,
     HarnessOptions,
     HarnessSession,
     Interruption,
+    LearnerInput,
     SessionEvent,
     SessionSpec,
     SpokenUtterance,
@@ -79,7 +79,7 @@ class Delegating:
     async def await_move(self, move: str) -> bool:
         return await self.inner.await_move(move)
 
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         await self.inner.say(line)
 
     async def interrupt(self, interruption: Interruption) -> None:
@@ -230,14 +230,14 @@ class AuditsEverythingAsHolding(Delegating):
 
 
 class AcceptsInputAfterTheEnd(Delegating):
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         if (await self.inner.events())[-1].type == "SessionClosed":
             return
         await self.inner.say(line)
 
 
 class RefusesInATextOfASession(Delegating):
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         try:
             await self.inner.say(line)
         except HarnessError as refused:

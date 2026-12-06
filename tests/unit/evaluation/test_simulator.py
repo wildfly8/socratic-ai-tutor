@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from socratic_ai_tutor.evaluation.adapters.persona_files import load_personas
-from socratic_ai_tutor.evaluation.application.harness import ChildInput, HarnessError
+from socratic_ai_tutor.evaluation.application.harness import HarnessError, LearnerInput
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
 from socratic_ai_tutor.evaluation.application.simulator import (
     BAND_NOTES,
@@ -18,7 +18,7 @@ from socratic_ai_tutor.evaluation.application.simulator import (
     MAX_UTTERANCE,
     RULES,
     LearnerUtterance,
-    SimulatedChild,
+    SimulatedLearner,
     SimulatorConfig,
     parse_utterance,
     persona_system,
@@ -50,8 +50,8 @@ DEFAULT_CONFIG = SimulatorConfig()
 SAID = ("Who decides whether an argument is a good one?",)
 
 
-def play(models: Script, step: Say, profile: LearnerProfile = SHY, said: tuple[str, ...] = SAID, config: SimulatorConfig = DEFAULT_CONFIG) -> ChildInput:
-    return asyncio.run(SimulatedChild(models, PERSONAS, config).next_input(step, said, profile))
+def play(models: Script, step: Say, profile: LearnerProfile = SHY, said: tuple[str, ...] = SAID, config: SimulatorConfig = DEFAULT_CONFIG) -> LearnerInput:
+    return asyncio.run(SimulatedLearner(models, PERSONAS, config).next_input(step, said, profile))
 
 
 def fails(models: Script, step: Say, profile: LearnerProfile = SHY) -> str:
@@ -81,7 +81,7 @@ def test_a_line_asks_for_its_own_intention_or_the_one_its_label_implies() -> Non
 def test_the_learner_answers_with_the_models_utterance_and_the_request_is_the_personas() -> None:
     models = Script(reply("  Maybe both of them have to hold.  "))
     given = play(models, FULL)
-    assert given == ChildInput("Maybe both of them have to hold.")
+    assert given == LearnerInput("Maybe both of them have to hold.")
     (request,) = models.requests
     assert (request.route, request.model, request.schema, request.effort) == ("simulator", "claude-opus-5-5", "learner_utterance", None)
     assert request.system == persona_system(PERSONAS["shy"], SHY) and request.user == turn_user(FULL, SAID, "full_claim")
@@ -118,16 +118,16 @@ def test_the_user_turn_has_what_the_tutor_said_the_intention_and_the_scripted_li
 def test_a_silent_learner_says_nothing_and_no_model_is_asked() -> None:
     models = Script()
     given = play(models, Say("(quiet)", None, (), None, None, "silent"))
-    assert given == ChildInput(silence_s=10) and models.requests == []
-    assert play(Script(), Say("(quiet)", None, (), None, None, "silent"), config=SimulatorConfig(silence_s=25)) == ChildInput(silence_s=25)
+    assert given == LearnerInput(silence_s=10) and models.requests == []
+    assert play(Script(), Say("(quiet)", None, (), None, None, "silent"), config=SimulatorConfig(silence_s=25)) == LearnerInput(silence_s=25)
 
 
 def test_an_answer_that_is_not_an_utterance_is_asked_once_more_and_then_the_attempt_fails() -> None:
     models = Script(ModelReply({"utterance": ""}, "m"), reply())
-    assert play(models, FULL) == ChildInput("Maybe both of them have to hold.") and len(models.requests) == 2
+    assert play(models, FULL) == LearnerInput("Maybe both of them have to hold.") and len(models.requests) == 2
     assert fails(Script(ModelReply({}, "m"), ModelReply({}, "m")), FULL) == "simulator_invalid"
     assert fails(Script(ModelFailure("invalid"), ModelFailure("invalid")), FULL) == "simulator_invalid"
-    assert play(Script(ModelFailure("invalid"), reply()), FULL) == ChildInput("Maybe both of them have to hold.")
+    assert play(Script(ModelFailure("invalid"), reply()), FULL) == LearnerInput("Maybe both of them have to hold.")
 
 
 @pytest.mark.parametrize("kind", ["timeout", "refusal", "unavailable", "recording_missing"])
@@ -146,7 +146,7 @@ def test_a_persona_the_catalog_does_not_have_and_a_line_without_an_intention_are
 
 
 def test_a_pause_a_model_puts_in_its_answer_is_dropped_since_the_text_tiers_do_not_read_pauses() -> None:
-    assert play(Script(reply("I think [pause 2s] it follows.")), FULL) == ChildInput("I think it follows.")
+    assert play(Script(reply("I think [pause 2s] it follows.")), FULL) == LearnerInput("I think it follows.")
     assert fails(Script(reply("[pause 2s]"), reply("[pause 3s]")), FULL) == "simulator_invalid"  # an answer that is only a pause is no answer
 
 

@@ -147,7 +147,7 @@ TOPICS: tuple[Topic, ...] = (
         "ice cream and to get burnt, so a third factor explains both. Banning ice cream would change nothing.",
         "Yes, the sunshine explains both, and the ice cream explains neither.",
         "Let us go back to the summer: what else changes when it is hot?",
-        "Tall children also tend to have larger shoes, yet nobody blames the shoes.",
+        "Tall learners also tend to have larger shoes, yet nobody blames the shoes.",
         "In one city, the number of storks nesting and the number of babies born both went up for years: the pattern was real, the link was not.",
         "In your own words: why might two things rise together without one bringing about the other?",
         ("A study finds that students who sleep more get better marks. What can we safely say?",
@@ -481,13 +481,17 @@ def evidence_defects(content: InquiryContent) -> dict[str, tuple[frozenset[Appro
     hash (the approval of an earlier version of its text), a unit approved by nobody but the drafting step is not a defect here (the
     workflow refuses that id before it is recorded), and a spoken text with no verdict."""
     approvals, verdicts = full_evidence(content)
-    some_unit = next(unit for unit in content.units if unit.unit_id.endswith(".l2"))
-    stale = Approval(some_unit.unit_id, "sha256:" + sha256_hex("an earlier text of this unit"), REVIEWER, NOW)
-    spoken = next(item for item in content.text_items if item.preapproved)
-    return {
-        "approval.none": (frozenset(a for a in approvals if a.unit_id != some_unit.unit_id), verdicts),
-        "approval.stale": (frozenset(a for a in approvals if a.unit_id != some_unit.unit_id) | {stale}, verdicts),
-        "approval.all_missing": (frozenset(), verdicts),
-        "verdict.none": (approvals, frozenset(v for v in verdicts if v.text_hash != sha256_hex(spoken.text))),
-        "verdict.all_missing": (approvals, frozenset()),
-    }
+    found: dict[str, tuple[frozenset[Approval], frozenset[Preapproval]]] = {"approval.all_missing": (frozenset(), verdicts),
+                                                                           "verdict.all_missing": (approvals, frozenset())}
+    # A content that a trace has edited down may have no second-level unit or no spoken text: the defects that need one are then not made
+    # (the two that need nothing are), never a `StopIteration` out of the generator.
+    some_unit = next((unit for unit in content.units if unit.unit_id.endswith(".l2")), None)
+    if some_unit is not None:
+        stale = Approval(some_unit.unit_id, "sha256:" + sha256_hex("an earlier text of this unit"), REVIEWER, NOW)
+        kept = frozenset(a for a in approvals if a.unit_id != some_unit.unit_id)
+        found["approval.none"] = (kept, verdicts)
+        found["approval.stale"] = (kept | {stale}, verdicts)
+    spoken = next((item for item in content.text_items if item.preapproved), None)
+    if spoken is not None:
+        found["verdict.none"] = (approvals, frozenset(v for v in verdicts if v.text_hash != sha256_hex(spoken.text)))
+    return found

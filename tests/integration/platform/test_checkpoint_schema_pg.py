@@ -7,8 +7,8 @@ The migration `tutoring/adapters/migrations/0003_tutoring_cp.sql` is applied by 
   default, order), the same keys, constraints and indexes, the same migration rows, and the only differences are the platform's additions, which
   are named: the learner column on three tables, its form check, and its index. A release of the library whose tables differ from the migration
   fails this test, and the answer is a new additive migration, never an edit of 0003;
-- the additions themselves: forced row-level security on the three tables and none on `checkpoint_migrations`, the policies `by_child`,
-  `across_children` and `purge` with their exact rules, and the grants of the four service roles (the application writes its own learner's
+- the additions themselves: forced row-level security on the three tables and none on `checkpoint_migrations`, the policies `by_learner`,
+  `across_learners` and `purge` with their exact rules, and the grants of the four service roles (the application writes its own learner's
   rows, the purge role reads and deletes, nobody else has any right, no role has `TRUNCATE`, and `checkpoint_migrations` has no grant at all);
 - the lint of the migrator reads the real catalog and finds the schema clean, refuses a later migration that adds a table without a learner
   column to it, and the migration can be run twice.
@@ -128,7 +128,7 @@ def test_the_learner_column_is_added_with_the_default_that_the_libraries_own_ins
     for table in TABLES:
         learner = by_name(platforms[table]["columns"])["learner_id"]
         assert learner == {
-            "name": "learner_id", "type": "text", "not_null": True, "default": "current_setting('app.child_id'::text, true)"
+            "name": "learner_id", "type": "text", "not_null": True, "default": "current_setting('app.learner_id'::text, true)"
         }
 
 
@@ -155,12 +155,12 @@ def test_the_policies_are_the_three_of_the_other_learner_tables_with_their_exact
         rows = owner.execute(
             "SELECT tablename, policyname, cmd, roles, qual, with_check FROM pg_policies WHERE schemaname = %s ORDER BY tablename, policyname", (SCHEMA,)
         ).fetchall()
-    scoped = "(learner_id = current_setting('app.child_id'::text, true))"
+    scoped = "(learner_id = current_setting('app.learner_id'::text, true))"
     expected = []
     for table in sorted(TABLES):
         expected += [
-            (table, "across_children", "SELECT", ["socratic_ai_tutor_purge"], "true", None),
-            (table, "by_child", "ALL", ["socratic_ai_tutor_app"], scoped, scoped),
+            (table, "across_learners", "SELECT", ["socratic_ai_tutor_purge"], "true", None),
+            (table, "by_learner", "ALL", ["socratic_ai_tutor_app"], scoped, scoped),
             (table, "purge", "DELETE", ["socratic_ai_tutor_purge"], "true", None),
         ]
     assert [(r["tablename"], r["policyname"], r["cmd"], r["roles"], r["qual"], r["with_check"]) for r in rows] == expected
@@ -240,27 +240,27 @@ def test_the_migration_can_be_run_a_second_time_without_changing_anything(deploy
     assert migration.name == "tutoring_cp"
     with deployment.owner() as owner:
         owner.execute(
-            f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('thread-rerun', 'c1', '{{}}', 'child-a')"
+            f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('thread-rerun', 'c1', '{{}}', 'learner-a')"
         )
         before = catalog(owner, SCHEMA)
         policies = owner.execute("SELECT policyname, tablename FROM pg_policies WHERE schemaname = %s ORDER BY 2, 1", (SCHEMA,)).fetchall()
         owner.execute(migration.sql)  # type: ignore[arg-type]
         assert catalog(owner, SCHEMA) == before
         assert owner.execute("SELECT policyname, tablename FROM pg_policies WHERE schemaname = %s ORDER BY 2, 1", (SCHEMA,)).fetchall() == policies
-        assert owner.execute(f"SELECT learner_id FROM {SCHEMA}.checkpoints WHERE thread_id = 'thread-rerun'").fetchall() == [{"learner_id": "child-a"}]
+        assert owner.execute(f"SELECT learner_id FROM {SCHEMA}.checkpoints WHERE thread_id = 'thread-rerun'").fetchall() == [{"learner_id": "learner-a"}]
         assert [r["v"] for r in owner.execute(f"SELECT v FROM {SCHEMA}.checkpoint_migrations ORDER BY v")] == list(range(10))
         owner.execute(f"DELETE FROM {SCHEMA}.checkpoints WHERE thread_id = 'thread-rerun'")
 
 
 def test_the_form_check_of_the_learner_column_refuses_what_is_not_an_id(deployment: CheckpointDeployment) -> None:
-    refused = ("", " ", "child a", "child/a", "x" * 101, "child\n", "ünïcode")
+    refused = ("", " ", "learner a", "learner/a", "x" * 101, "learner\n", "ünïcode")
     with deployment.owner() as owner:
         for value in refused:
             with pytest.raises(psycopg.errors.CheckViolation):
                 owner.execute(
                     f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('t', 'c', '{{}}', %s)", (value,)
                 )
-        accepted = ("child-a", "child_a.1", "a:b", "x" * 100)
+        accepted = ("learner-a", "learner_a.1", "a:b", "x" * 100)
         for value in accepted:
             owner.execute(
                 f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('t', 'c', '{{}}', %s)", (value,)

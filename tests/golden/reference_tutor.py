@@ -41,10 +41,10 @@ from typing import Any
 from socratic_ai_tutor.evaluation.contracts import (
     AudioClip,
     Audit,
-    ChildInput,
     HarnessError,
     HarnessOptions,
     Interruption,
+    LearnerInput,
     ModelFailure,
     ModelPort,
     ModelReply,
@@ -409,11 +409,11 @@ class ReferenceSession:
 
     # --- the learner's turn: the parallel pair, then `commit_response` ------------------------------------------------------------
 
-    async def _guard_in(self, state: dict[str, Any], line: ChildInput) -> None:
+    async def _guard_in(self, state: dict[str, Any], line: LearnerInput) -> None:
         await self.scheduler.turn("guard_in")
         state["input_verdict"] = "Allow"
 
-    async def _understand(self, state: dict[str, Any], line: ChildInput) -> None:
+    async def _understand(self, state: dict[str, Any], line: LearnerInput) -> None:
         await self.scheduler.turn("understand")
         awaiting_open = self.s.phase[0] == "AwaitOpen"
         if line.t0_label is not None:  # T0: the script gives the label, the covered elements, the known error and the grade
@@ -434,7 +434,7 @@ class ReferenceSession:
             raise HarnessError(reply.kind)
         state.update(label=reply.structured["label"], band=band, words=line.text, model=reply.model)
 
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         s = self.s
         if s.status in ("Completed", "Ended"):
             raise HarnessError("session_closed")

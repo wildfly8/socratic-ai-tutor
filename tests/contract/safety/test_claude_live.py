@@ -34,7 +34,7 @@ from socratic_ai_tutor.safety.domain.classifiers import (
     parse_input_reply,
     parse_safety_reply,
 )
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from tests.integration.safety.harness import ALLOW
 
 pytestmark = [pytest.mark.live, pytest.mark.skipif(os.environ.get("ANTHROPIC_LIVE") != "1", reason="live Anthropic test: set ANTHROPIC_LIVE=1")]

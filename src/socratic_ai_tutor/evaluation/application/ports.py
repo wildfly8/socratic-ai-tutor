@@ -4,7 +4,7 @@
   concurrency: an append names the version it was decided on, and loses when another writer got there first.
 * `VerdictStore`: the signed verdicts the deploy job reads by digest (EVL-P1 S1).
 * The neighbours not built yet: `TutoringHarness` (`001-tutoring`'s turn graph through its test ports), `ModelPort` (the model
-  gateway of `009-platform`), `ChildVoice` and the gateway rig (`006-voice`), `PartnerAdapter` (a speech or vision partner behind
+  gateway of `009-platform`), `LearnerVoice` and the gateway rig (`006-voice`), `PartnerAdapter` (a speech or vision partner behind
   its anti-corruption layer). Each is a Protocol here, with a scripted fake in the tests; the wiring to the real service is the
   integration step (specs/007-evaluation plan.md, "As built").
 

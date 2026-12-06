@@ -315,7 +315,7 @@ def test_an_invalid_tutoring_message_cannot_be_built(build) -> None:
 
 json_values = st.recursive(
     st.none() | st.booleans() | st.integers(-(2**40), 2**40) | st.floats(allow_nan=False, allow_infinity=False) | st.text(max_size=12),
-    lambda children: st.lists(children, max_size=4) | st.dictionaries(st.text(max_size=8), children, max_size=5),
+    lambda learners: st.lists(learners, max_size=4) | st.dictionaries(st.text(max_size=8), learners, max_size=5),
     max_leaves=12,
 )
 shaped_objects = st.dictionaries(

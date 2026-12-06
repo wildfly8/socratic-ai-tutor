@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/outcomes/application/window_job.py
 +++ b/src/socratic_ai_tutor/outcomes/application/window_job.py
 @@ -79,7 +79,7 @@
-             for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
+             for session_id in lessons_to_end(await self._lessons.sessions(tx, learner_id, now), taught):
                  if await self._control.end_session(session_id) is EndResult.ENDED:
                      ended.append(session_id)
--            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught)
+-            remaining = lessons_to_end(await self._lessons.sessions(tx, learner_id, now), taught)
 +            remaining: tuple[str, ...] = ()
              # the time is read again: the sessions were ended after `now` was read
-             outcome = E.decide(register, E.OpenDelayWindow(child_id, remaining, self._clock.now()), protocol)
+             outcome = E.decide(register, E.OpenDelayWindow(learner_id, remaining, self._clock.now()), protocol)
              if isinstance(outcome, Rejection):

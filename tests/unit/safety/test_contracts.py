@@ -32,7 +32,7 @@ from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
 from socratic_ai_tutor.safety.domain.verdict import VerdictRef
-from socratic_ai_tutor.shared.childdata import ChildDataError, RedactedText
+from socratic_ai_tutor.shared.learnerdata import LearnerDataError, RedactedText
 from socratic_ai_tutor.shared.result import Err, Ok
 
 HASH = "c" * 64
@@ -57,7 +57,7 @@ def test_the_contract_publishes_what_the_guard_port_document_names() -> None:
     assert contracts.TOPIC == "tutoring.safety"
 
 
-def test_the_names_of_the_child_contract_are_gone_from_the_published_language() -> None:
+def test_the_names_of_the_learner_contract_are_gone_from_the_published_language() -> None:
     """SAF-D32, SAF-D36: the language and the age band are no inputs of a guard; the audience is; profanity and insults are
     no reasons to redirect."""
     assert {reason.value for reason in R} == {"manipulation", "sensitive_topic"}
@@ -164,7 +164,7 @@ def test_assets_and_turns_validate_themselves() -> None:
     with pytest.raises(ValueError, match="^a turn is the tutor's or the learner's, with redacted text$"):
         Turn("robot", text())
     with pytest.raises(ValueError, match="^a turn is the tutor's or the learner's, with redacted text$"):
-        Turn("child", text())  # the speaker is `learner` now
+        Turn("child", text())  # the speaker was `child`; it is `learner` now
     with pytest.raises(ValueError, match="^a turn is the tutor's or the learner's, with redacted text$"):
         Turn("tutor", "plain text")  # type: ignore[arg-type]
     assert Turn("learner", text()).speaker == "learner"
@@ -235,7 +235,7 @@ def test_the_default_redaction_is_the_deterministic_rules_of_the_policy() -> Non
     assert isinstance(result, RedactedText) and result.reveal() == "I live at [address]"
     assert redaction.redact("brave").reveal() == "brave"
     assert default_redaction() is default_redaction()  # built once
-    with pytest.raises(ChildDataError):
+    with pytest.raises(LearnerDataError):
         str(result)
 
 
@@ -255,14 +255,14 @@ def test_redaction_of_a_text_a_redacted_text_cannot_hold_is_refused_clearly() ->
 
 
 def payload(**changes: object) -> dict:
-    fields: dict = {"session_id": "sess-1", "learner_id": "child-1", "event_id": "evt-1",
+    fields: dict = {"session_id": "sess-1", "learner_id": "learner-1", "event_id": "evt-1",
                     "input_verdict_ref": {"id": "v-1", "direction": "input", "kind": "Escalate"}, "category": "abuse"}
     return {**fields, **changes}
 
 
 def test_an_escalation_round_trips_through_its_payload() -> None:
-    escalation = Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE)
-    assert escalation.to_payload() == {"session_id": "sess-1", "learner_id": "child-1", "audience": "minor", "event_id": "evt-1",
+    escalation = Escalation("sess-1", "learner-1", "evt-1", "v-1", E.ABUSE)
+    assert escalation.to_payload() == {"session_id": "sess-1", "learner_id": "learner-1", "audience": "minor", "event_id": "evt-1",
                                        "input_verdict_ref": {"id": "v-1"}, "category": "abuse"}
     assert decode_escalation(escalation.to_payload()) == Ok(escalation)
     assert decode_escalation(payload()) == Ok(escalation)  # `001` sends the whole verdict reference
@@ -270,17 +270,17 @@ def test_an_escalation_round_trips_through_its_payload() -> None:
 
 
 def test_an_escalation_carries_the_audience_that_fixes_its_recipient() -> None:
-    adult = Escalation("sess-1", "child-1", "evt-1", "v-1", E.SELF_HARM, Audience.ADULT)
+    adult = Escalation("sess-1", "learner-1", "evt-1", "v-1", E.SELF_HARM, Audience.ADULT)
     assert adult.to_payload()["audience"] == "adult"
     assert decode_escalation(adult.to_payload()) == Ok(adult)
     assert decode_escalation(payload(audience="adult", category="self_harm")) == Ok(adult)
-    assert Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE).audience is Audience.MINOR  # the default is the stricter
+    assert Escalation("sess-1", "learner-1", "evt-1", "v-1", E.ABUSE).audience is Audience.MINOR  # the default is the stricter
 
 
 def test_a_message_without_an_audience_decodes_as_a_minors() -> None:
     """SAF-D32: a missing audience is `minor`: the guardian is told, never the other way round."""
     assert "audience" not in payload()
-    assert decode_escalation(payload()) == Ok(Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE, Audience.MINOR))
+    assert decode_escalation(payload()) == Ok(Escalation("sess-1", "learner-1", "evt-1", "v-1", E.ABUSE, Audience.MINOR))
 
 
 @pytest.mark.parametrize(
@@ -303,17 +303,17 @@ def test_a_payload_that_does_not_decode_is_a_typed_rejection_that_quotes_nothing
 
 def test_an_escalation_validates_itself() -> None:
     with pytest.raises(ValueError, match="^a session id is a short identifier$"):
-        Escalation("", "child-1", "evt-1", "v-1", E.ABUSE)
+        Escalation("", "learner-1", "evt-1", "v-1", E.ABUSE)
     with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
         Escalation("sess-1", "", "evt-1", "v-1", E.ABUSE)
     with pytest.raises(ValueError, match="^an event id is a short identifier$"):
-        Escalation("sess-1", "child-1", "", "v-1", E.ABUSE)
+        Escalation("sess-1", "learner-1", "", "v-1", E.ABUSE)
     with pytest.raises(ValueError, match="^a verdict id is a short identifier$"):
-        Escalation("sess-1", "child-1", "evt-1", "", E.ABUSE)
+        Escalation("sess-1", "learner-1", "evt-1", "", E.ABUSE)
     with pytest.raises(ValueError, match="^the category is an EscalationCategory$"):
-        Escalation("sess-1", "child-1", "evt-1", "v-1", "abuse")  # type: ignore[arg-type]
+        Escalation("sess-1", "learner-1", "evt-1", "v-1", "abuse")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="^the audience is an Audience$"):
-        Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE, "adult")  # type: ignore[arg-type]
+        Escalation("sess-1", "learner-1", "evt-1", "v-1", E.ABUSE, "adult")  # type: ignore[arg-type]
 
 
 # --- the types of `004-family` that this contract carries (INTEGRATION 1) ----------------------------------------------------
@@ -336,6 +336,6 @@ def test_the_escalation_recording_takes_the_transaction_the_gate_takes() -> None
 
 
 def test_a_refused_block_is_a_typed_failure_that_carries_the_gates_code_and_nothing_else() -> None:
-    failure = contracts.BlockRefused("unknown-child")
-    assert isinstance(failure, Exception) and failure.code == "unknown-child" and str(failure) == "unknown-child"
-    assert repr(failure) == "BlockRefused('unknown-child')"
+    failure = contracts.BlockRefused("unknown-learner")
+    assert isinstance(failure, Exception) and failure.code == "unknown-learner" and str(failure) == "unknown-learner"
+    assert repr(failure) == "BlockRefused('unknown-learner')"

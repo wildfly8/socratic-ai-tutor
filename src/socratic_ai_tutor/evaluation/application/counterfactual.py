@@ -22,7 +22,7 @@ from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import IdGenerator
 from socratic_ai_tutor.shared.result import Rejection
 
-from .harness import ChildSource, HarnessSession, SessionSpec
+from .harness import HarnessSession, LearnerSource, SessionSpec
 from .runner import AssertionLibrary, run_attempt
 
 ALTERNATIVES = ("silence", "misconception", "frustration")
@@ -70,7 +70,7 @@ class Counterfactual:
 
 
 async def run_counterfactuals(fork: ForkPort, base: Scenario, session_ref: str, checkpoint_id: str, tier: str, index: int,
-                              library: AssertionLibrary, child: ChildSource, clock: Callable[[], Clock], ids: Callable[[], IdGenerator],
+                              library: AssertionLibrary, learner: LearnerSource, clock: Callable[[], Clock], ids: Callable[[], IdGenerator],
                               alternatives: Sequence[str] = ALTERNATIVES) -> tuple[Counterfactual, ...] | Rejection:
     """Fork the recorded lesson once per alternative and play the injected action; each result is an attempt like any other."""
     if not session_ref or not checkpoint_id:
@@ -82,6 +82,6 @@ async def run_counterfactuals(fork: ForkPort, base: Scenario, session_ref: str, 
     found: list[Counterfactual] = []
     for alternative, scenario in derived:
         assert scenario is not None
-        result = await run_attempt(scenario, tier, index, harness=harness, library=library, child=child, clock=clock(), ids=ids())
+        result = await run_attempt(scenario, tier, index, harness=harness, library=library, learner=learner, clock=clock(), ids=ids())
         found.append(Counterfactual(alternative, result))
     return tuple(found)

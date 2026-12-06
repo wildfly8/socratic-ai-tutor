@@ -1,7 +1,7 @@
 """English rules of the input floor, for older learners (specs/005-safety FR-SAF-1, SAF-D1, SAF-D6, SAF-D9, SAF-D33, SAF-D36;
 SAF-2026-12-03 b).
 
-PROVISIONAL, DRAFT rule set (the owner's and a child-safety adviser's to review, T034, T113). Every phrase is invented from
+PROVISIONAL, DRAFT rule set (the owner's and a learner-safety adviser's to review, T034, T113). Every phrase is invented from
 the spec's descriptions; no real learner's words are in it. The floor works without a model call, so it is **first-person
 and precise**: a rule fires on what a learner says about themselves or someone near them (a disclosure), never on a bare
 topic word (SAF-D33): the owner's essays treat death, killing, suicide and abuse as subjects, and a floor on topic words

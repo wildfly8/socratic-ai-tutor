@@ -2,7 +2,7 @@
 
 Two levels. `ScriptedModel` and `ScriptedSyncModel` stand in for a `ModelPort` and a `SyncModelPort`: they answer each route with a scripted
 reply or failure (or a function of the request) and keep every request they were given, so that a test can look at what a context asked
-(the isolation sweep reads these prompts for another child's canaries, PLT-P2). `ScriptedTransport` stands one level lower: it is a
+(the isolation sweep reads these prompts for another learner's canaries, PLT-P2). `ScriptedTransport` stands one level lower: it is a
 transport that answers with Messages API bodies, so that a test can run the real `Gateway` (routes, permit, request building, typed
 failures) without a network. `message_body` builds a documented-shape answer.
 """

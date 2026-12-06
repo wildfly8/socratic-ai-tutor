@@ -7,7 +7,7 @@ was not revoked. The turn graph's `speak` node can therefore say nothing that wa
 a crash left in its checkpoint (the counterexample to induction of TUT-P1). The voice gateway checks the hash again before it
 synthesizes (S-P1.2); an utterance converts to the gateway's `speak` message with `to_message`.
 
-Its `repr` never shows the text: a tutor line may greet the child by name.
+Its `repr` never shows the text: a tutor line may greet the learner by name.
 """
 
 from __future__ import annotations

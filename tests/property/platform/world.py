@@ -35,7 +35,7 @@ from hypothesis import strategies as st
 
 from socratic_ai_tutor.platform.domain.rls import PolicyFacts, TableFacts, errors_of, lint_tables
 from socratic_ai_tutor.platform.domain.scoped import ScopedCache, ScopedRows, ScopedValue, require_scope
-from socratic_ai_tutor.shared.ids import ChildId, GuardianId
+from socratic_ai_tutor.shared.ids import GuardianId, LearnerId
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.property.platform.oracles import foreign, foreign_to_guardian, text_of
 from tests.property.platform.strategies import SHAPES, canary
@@ -55,14 +55,14 @@ ROW_KEYS = ("k1", "k2", "k3")
 TRANSCRIPT_SLOTS = 3
 CURRICULUM_EXAMPLE = "Example from the curriculum: the cat sat on the mat."
 
-LEARNER_COLUMNS = ("child_id", "learner_id", "guardian_id")  # the columns the lint reads, under the physical names they still have (T103)
+LEARNER_COLUMNS = ("learner_id", "guardian_id")  # the columns the lint reads (`rls.SCOPE_COLUMNS`), under their physical names
 CROSS_LEARNER_ROLES = {"socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"}
 ALL_ROLES = ("socratic_ai_tutor_app", "socratic_ai_tutor_purge", "socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer")
 COMMANDS = ("all", "select", "insert", "update", "delete")
 
 
 def learner(identity: str) -> LearnerScope:
-    return LearnerScope(ChildId(identity))
+    return LearnerScope(LearnerId(identity))
 
 
 @dataclass(frozen=True)
@@ -192,7 +192,7 @@ class World:
 
     def guardian_scope(self, guardian: str) -> GuardianScope:
         """Resolved at each request from the links recorded (A10), never kept across requests."""
-        return GuardianScope(GuardianId(guardian), frozenset(ChildId(identity) for identity in self._guardian_links(guardian, self.accounts)))
+        return GuardianScope(GuardianId(guardian), frozenset(LearnerId(identity) for identity in self._guardian_links(guardian, self.accounts)))
 
     # -- values --------------------------------------------------------------------------------------------------------------
 
@@ -249,7 +249,7 @@ class World:
             return
         value = self.fresh(self.event_store[device])
         try:
-            self.rows.put(scope, kind, key, value, {"child_id": named})
+            self.rows.put(scope, kind, key, value, {"learner_id": named})
         except ScopeError:
             self.refusals += 1
             return
@@ -301,7 +301,7 @@ class World:
             return
         lines = [str(item.value)[:80] for item in values]
         text = CURRICULUM_EXAMPLE + "\n" + "\n".join(lines)
-        self.prompts.append(Prompt(identity, scope.child_id, text, frozenset(item.scope.child_id for item in values)))
+        self.prompts.append(Prompt(identity, scope.learner_id, text, frozenset(item.scope.learner_id for item in values)))
         utterance = "Tutor: " + "; ".join(lines)  # a model is untrusted: the worst it does is to repeat what it was given
         self.utterances.append((identity, utterance))
         self._turns += 1
@@ -373,7 +373,7 @@ class World:
             for kind in KINDS:
                 if self.rows.read(self.scope_for(identity), kind) != sorted(expected.get((identity, kind), [])):
                     return False
-        return self.rows.owners() == {self.scope_for(identity).child_id for identity, _kind, _key in self.ref_rows}
+        return self.rows.owners() == {self.scope_for(identity).learner_id for identity, _kind, _key in self.ref_rows}
 
     def s2(self) -> bool:
         return all(table_is_locked(table) for table in self.tables if has_learner_column(table))

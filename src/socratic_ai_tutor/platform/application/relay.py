@@ -7,7 +7,7 @@ topic has delivered or been given up on, finishes the row. All of it is one tran
 nothing and the row is delivered again: that is the at-least-once guarantee, and idempotency is the handlers' (`contracts.outbox`).
 
 A failed handler is tried again after an exponentially growing delay (`domain.outbox.decide`) and after `max_attempts` it is a dead
-letter. What is kept and counted about a failure is a code and a number: a handler's exception message may hold a child's words, so
+letter. What is kept and counted about a failure is a code and a number: a handler's exception message may hold a learner's words, so
 it is never read. Nothing here ends the loop: a store that is away is waited for, a handler that hangs is cut off by its timeout.
 """
 

@@ -2,8 +2,8 @@
 -- (specs/009-platform FR-PLT-10, FR-PLT-12; PLT-D8, PLT-D13).
 --
 -- Run by the migrator, as the schema owner, before every other context's migrations. The migrator's own history is
--- public.schema_migrations, which it creates before it reads it. None of these tables names a child: the relay moves rows of every
--- child and keeps only their keys, handler names and failure codes, never a payload; the registry names processors, never people.
+-- public.schema_migrations, which it creates before it reads it. None of these tables names a learner: the relay moves rows of every
+-- learner and keeps only their keys, handler names and failure codes, never a payload; the registry names processors, never people.
 
 -- Where each (outbox row, handler) pair stands. A row of a context's outbox is delivered when every handler of its topic is
 -- `delivered` or `dead` (the relay then sets the row's own done column). `pending` rows wait for `next_attempt_at`.

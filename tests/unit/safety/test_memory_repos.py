@@ -34,7 +34,7 @@ def verdict(verdict_id: str, text: str = "a", direction: Direction = Direction.O
 
 
 def opened(incident_id: str = "inc-1", source: str = "evt-1", kind: RecipientKind = RecipientKind.GUARDIAN):
-    return decide(None, Open(incident_id, source, "child-1", "sess-1", "v-1", E.ABUSE, kind, T0))[0]
+    return decide(None, Open(incident_id, source, "learner-1", "sess-1", "v-1", E.ABUSE, kind, T0))[0]
 
 
 # --- verdicts ----------------------------------------------------------------------------------------------------------

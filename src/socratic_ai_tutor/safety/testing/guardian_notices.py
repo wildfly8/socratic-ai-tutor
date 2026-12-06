@@ -27,9 +27,9 @@ from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from socratic_ai_tutor.family.contracts import NoticeContacts, NoticeRecipient
-from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
+from socratic_ai_tutor.shared.ids import LearnerId, SequentialIds
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 
 from ..adapters.memory import InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
 from ..application.incidents import IncidentConsumer, IncidentService
@@ -53,7 +53,7 @@ class SyntheticGuardian:
     """`NoticeContacts` (`004`'s contract): every learner has one guardian, reachable by email at an invented contact. An adult's
     incident never asks it (SAF-D35)."""
 
-    def contacts_for(self, child_id: ChildId) -> tuple[NoticeRecipient, ...]:
+    def contacts_for(self, learner_id: LearnerId) -> tuple[NoticeRecipient, ...]:
         return (NoticeRecipient("synthetic-guardian", Channel.EMAIL.value, GuardianContact("synthetic-guardian@example.test")),)
 
 

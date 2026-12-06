@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.application.stop_floor import MAX_WORDS, PROVISIONAL_PHRASES, PhraseStopFloor
 
 FLOOR = PhraseStopFloor()

@@ -1,5 +1,5 @@
 """The world the application's tests run in (specs/001-tutoring plan.md, "As built"): the real committer and nodes over the in-memory
-store, the learner gate of `FakeChildGate` and the scripted neighbours and models, for one session of one synthetic learner.
+store, the learner gate of `FakeLearnerGate` and the scripted neighbours and models, for one session of one synthetic learner.
 
 `TutoringWorld(plan)` wires what `TurnPorts` asks for and keeps every fake by name (`world.guard`, `world.realizer`, `world.speech`, ...)
 so that a test can script it and look at what it was asked. `start()` starts the session the way the service does (the gate's grant, then
@@ -17,7 +17,7 @@ from socratic_ai_tutor.curriculum.contracts import InquiryRef as PublishedRef
 from socratic_ai_tutor.curriculum.contracts import Material, Phase, PublishedInquiry
 from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
+from socratic_ai_tutor.shared.ids import LearnerId, SequentialIds
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.adapters.memory import MemoryStore
 from socratic_ai_tutor.tutoring.application import ids
@@ -37,8 +37,8 @@ from .doubles import (
     ScriptedRealizer,
 )
 from .neighbour_fakes import (
-    FakeChildGate,
     FakeEscalationRecording,
+    FakeLearnerGate,
     FakePermits,
     FakeProfiles,
     FakeRevoked,
@@ -83,10 +83,10 @@ class TutoringWorld:
         event_prefix: str = "event",
     ) -> None:
         self.plan, self.session_id, self.learner_id = plan, session_id, learner_id
-        self.scope = LearnerScope(ChildId(learner_id))
+        self.scope = LearnerScope(LearnerId(learner_id))
         self.clock = clock or ManualClock()
         self.store: Any = store if store is not None else MemoryStore()
-        self.gate: Any = gate if gate is not None else FakeChildGate()
+        self.gate: Any = gate if gate is not None else FakeLearnerGate()
         self.escalations = escalations if escalations is not None else FakeEscalationRecording(self.gate)
         self.committer = SessionCommitter(self.store, self.gate, self.escalations, SequentialIds(event_prefix))
         self.guard = ScriptedGuard()

@@ -102,8 +102,8 @@ def test_a_routes_configuration_hash_is_the_sha256_of_its_fields_in_sorted_compa
         connect_timeout_s=1.0, fallbacks=True,
     )
     content = (
-        '{"adapter":"anthropic_messages/1","api_version":"2026-10-21","host":"api.anthropic.com","route":{"cache":true,"child_data":true,'
-        '"connect_timeout_s":1.0,"effort":"low","entry_hash":"' + "ab" * 32 + '","fallbacks":true,"inference_geo":"us","max_tokens":300,'
+        '{"adapter":"anthropic_messages/1","api_version":"2026-10-21","host":"api.anthropic.com","route":{"cache":true,'
+        '"connect_timeout_s":1.0,"effort":"low","entry_hash":"' + "ab" * 32 + '","fallbacks":true,"inference_geo":"us","learner_data":true,"max_tokens":300,'
         '"model":"claude-opus-5-5","name":"tutoring.realize","purpose":"lesson","structured":false,"thinking_off":false,"timeout_s":3.0}}'
     )
     assert ADAPTER_VERSION == "anthropic_messages/1"
@@ -118,7 +118,7 @@ def test_every_field_of_a_route_changes_its_hash() -> None:
     changed = [
         {"name": "tutoring.other"}, {"model": "claude-haiku-5-5"}, {"entry_hash": "cd" * 32}, {"effort": "high"},
         {"thinking_off": True, "model": "claude-haiku-5-5"}, {"max_tokens": 2048}, {"timeout_s": 5.0}, {"connect_timeout_s": 1.5},
-        {"structured": True}, {"cache": False}, {"fallbacks": True}, {"child_data": False}, {"purpose": "safety-notice"},
+        {"structured": True}, {"cache": False}, {"fallbacks": True}, {"learner_data": False}, {"purpose": "safety-notice"},
     ]
     hashes = {Route(**{**base, **change}).config_hash(host=HOST, api_version=VERSION) for change in changed}
     assert len(hashes) == len(changed) and reference not in hashes
@@ -182,10 +182,10 @@ def test_the_request_on_the_wire_for_a_structured_haiku_route_has_a_format_a_dis
         max_tokens=64, timeout_s=1.5, connect_timeout_s=0.5, cache=False,
     )
     schema = {"type": "object", "properties": {"label": {"type": "string"}}, "required": ["label"]}
-    request = ModelRequest("safety.classify", (PromptBlock("Classify.", cache=True),), "What the child said", schema=schema)
+    request = ModelRequest("safety.classify", (PromptBlock("Classify.", cache=True),), "What the learner said", schema=schema)
     wire = build_wire(route, request)
     assert wire.body.decode("utf-8") == (
-        '{"inference_geo":"us","max_tokens":64,"messages":[{"content":"What the child said","role":"user"}],"model":"claude-haiku-5-5",'
+        '{"inference_geo":"us","max_tokens":64,"messages":[{"content":"What the learner said","role":"user"}],"model":"claude-haiku-5-5",'
         '"output_config":{"effort":"medium","format":{"schema":{"properties":{"label":{"type":"string"}},"required":["label"],"type":"object"},'
         '"type":"json_schema"}},"system":[{"text":"Classify.","type":"text"}],"thinking":{"type":"disabled"}}'
     )  # the route does not cache: the block's marker is ignored

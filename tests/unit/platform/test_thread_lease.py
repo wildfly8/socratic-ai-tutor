@@ -18,12 +18,12 @@ import pytest
 from socratic_ai_tutor.platform.application.scope import RlsNotEnforced
 from socratic_ai_tutor.platform.application.thread_lease import LeaseStartupFailed, PooledThreadLeases
 from socratic_ai_tutor.platform.domain.thread_schema import APPLICATION_ROLE, ROLE_FACTS_SQL, SCOPE_SQL
-from socratic_ai_tutor.shared.ids import ChildId, GuardianId
+from socratic_ai_tutor.shared.ids import GuardianId, LearnerId
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 pytestmark = pytest.mark.invariant("PLT-P2", "unit")  # S6 and A12: the lease, the thread schema, the lint and the scan of `setup()` are evidence of the invariant
 
-A, B = LearnerScope(ChildId("child-a")), LearnerScope(ChildId("child-b"))
+A, B = LearnerScope(LearnerId("learner-a")), LearnerScope(LearnerId("learner-b"))
 GOOD_FACTS = {"rolsuper": False, "rolbypassrls": False, "application_role": True, "search_path": "tutoring_cp"}
 
 
@@ -132,11 +132,11 @@ def test_a_lease_borrows_a_connection_opens_a_transaction_sets_the_learners_scop
     leases, _, log = build()
     with leases.lease(A) as connection:
         log.append(("body",))
-        assert connection.visible_scope() == "child-a"
+        assert connection.visible_scope() == "learner-a"
     assert log == [
         ("c1", "borrow"),
         ("c1", "begin"),
-        ("c1", "execute", "SELECT set_config(%s, %s, true)", ("app.child_id", "child-a")),
+        ("c1", "execute", "SELECT set_config(%s, %s, true)", ("app.learner_id", "learner-a")),
         ("body",),
         ("c1", "commit"),
         ("c1", "release"),
@@ -150,11 +150,11 @@ def test_the_connection_handed_over_is_the_sources_own_so_that_the_library_can_t
         assert connection is first
 
 
-def test_the_scope_is_the_leases_learner_whoever_the_caller_is_and_it_is_the_childs_setting() -> None:
+def test_the_scope_is_the_leases_learner_whoever_the_caller_is_and_it_is_the_learners_setting() -> None:
     leases, _, log = build()
     with leases.lease(B):
         pass
-    assert [entry[3] for entry in log if entry[1:2] == ("execute",)] == [("app.child_id", "child-b")]
+    assert [entry[3] for entry in log if entry[1:2] == ("execute",)] == [("app.learner_id", "learner-b")]
 
 
 def test_nothing_is_visible_outside_a_lease_and_a_connection_that_serves_two_learners_in_turn_carries_nothing_of_the_first() -> None:
@@ -162,16 +162,16 @@ def test_nothing_is_visible_outside_a_lease_and_a_connection_that_serves_two_lea
     connection = source.free[0]
     assert connection.visible_scope() is None
     with leases.lease(A) as inside:
-        assert inside.visible_scope() == "child-a"
+        assert inside.visible_scope() == "learner-a"
     assert connection.visible_scope() is None and connection.local is None
     with leases.lease(B) as inside:
-        assert inside is connection and inside.visible_scope() == "child-b"
+        assert inside is connection and inside.visible_scope() == "learner-b"
     assert connection.visible_scope() is None and connection.local is None
 
 
 def test_a_lease_for_a_guardian_or_anything_but_a_learner_is_refused_before_a_connection_is_borrowed() -> None:
     leases, source, log = build()
-    for scope in (GuardianScope(GuardianId("guardian-a"), frozenset({ChildId("child-a")})), "child-a", None):
+    for scope in (GuardianScope(GuardianId("guardian-a"), frozenset({LearnerId("learner-a")})), "learner-a", None):
         with pytest.raises(ScopeError, match="^a lease is held under a LearnerScope$"), leases.lease(scope):  # type: ignore[arg-type]
             pass
     assert log == [] and len(source.free) == 1
@@ -203,7 +203,7 @@ def test_a_connection_whose_transaction_did_not_end_is_closed_and_replaced_never
     assert broken.closed and ("c1", "close") in log and log[-1] == ("c1", "discard")
     assert [c.name for c in source.free] == ["c2"] and not source.free[0].closed  # the pool made a fresh one
     with leases.lease(B) as fresh:
-        assert fresh.name == "c2" and fresh.visible_scope() == "child-b"
+        assert fresh.name == "c2" and fresh.visible_scope() == "learner-b"
 
 
 def test_a_connection_that_ends_idle_is_not_closed() -> None:
@@ -224,7 +224,7 @@ def test_the_caller_that_leaves_the_transaction_open_in_its_own_way_gets_the_con
 def test_two_leases_at_once_borrow_two_connections_each_with_its_own_learner() -> None:
     leases, _, _ = build(count=2)
     with leases.lease(A) as first, leases.lease(B) as second:
-        assert first is not second and (first.visible_scope(), second.visible_scope()) == ("child-a", "child-b")
+        assert first is not second and (first.visible_scope(), second.visible_scope()) == ("learner-a", "learner-b")
 
 
 def test_leases_in_turn_for_many_learners_never_show_a_learner_the_one_before() -> None:
@@ -233,8 +233,8 @@ def test_leases_in_turn_for_many_learners_never_show_a_learner_the_one_before() 
     for scope in (A, B, A, B, B):
         with leases.lease(scope) as connection:
             seen.append(connection.visible_scope())
-    assert seen == ["child-a", "child-b", "child-a", "child-b", "child-b"]
-    assert [e[3] for e in log if e[1:2] == ("execute",)] == [("app.child_id", s) for s in ("child-a", "child-b", "child-a", "child-b", "child-b")]
+    assert seen == ["learner-a", "learner-b", "learner-a", "learner-b", "learner-b"]
+    assert [e[3] for e in log if e[1:2] == ("execute",)] == [("app.learner_id", s) for s in ("learner-a", "learner-b", "learner-a", "learner-b", "learner-b")]
 
 
 # --- construction, the startup check and closing ----------------------------------------------------------------------------

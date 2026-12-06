@@ -103,7 +103,7 @@ class LeakSpec:
     """How one word can appear in a text (contracts/curriculum-api.md).
 
     `lexeme` is always a form of the word; `variants` add its inflections ("braver", "bravest"); `allow_patterns` are
-    phrases in which a match does not count ("kind of"); `transliterations` are the Hangul forms Korean children know
+    phrases in which a match does not count ("kind of"); `transliterations` are the Hangul forms Korean learners know
     ("브레이브", "바나나"), each one Korean word. `spelled` is derived from the lexeme.
     """
 

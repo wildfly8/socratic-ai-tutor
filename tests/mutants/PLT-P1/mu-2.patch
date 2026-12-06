@@ -1,7 +1,7 @@
---- a/src/socratic_ai_tutor/shared/childdata.py
-+++ b/src/socratic_ai_tutor/shared/childdata.py
+--- a/src/socratic_ai_tutor/shared/learnerdata.py
++++ b/src/socratic_ai_tutor/shared/learnerdata.py
 @@ -42,7 +42,7 @@
-         raise ChildDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
+         raise LearnerDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
  
      def __repr__(self) -> str:
 -        return f"<{type(self).__name__} {self._size()}>"

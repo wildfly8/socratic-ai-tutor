@@ -17,7 +17,7 @@ from hypothesis import strategies as st
 from socratic_ai_tutor.progress.application import templates
 from socratic_ai_tutor.progress.application.templates import UnknownAudience, render_text
 from socratic_ai_tutor.progress.contracts import DatedConcept, ReportPeriodView, ReportView
-from socratic_ai_tutor.shared.childdata import ChildDataError, Nickname
+from socratic_ai_tutor.shared.learnerdata import LearnerDataError, Nickname
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "progress"
 JAN18, JAN19, JAN24 = date(2027, 1, 18), date(2027, 1, 19), date(2027, 1, 24)
@@ -188,7 +188,7 @@ def test_an_unknown_audience_is_refused(audience: object) -> None:
 
 def test_the_name_is_revealed_only_to_the_text_and_never_formatted_by_accident() -> None:
     assert render_text(VIEW, "guardian", LABELS, Nickname("Jun")).startswith("Jun's progress")
-    with pytest.raises(ChildDataError):
+    with pytest.raises(LearnerDataError):
         f"{MINA}"  # the nickname refuses to become text except through reveal()
 
 

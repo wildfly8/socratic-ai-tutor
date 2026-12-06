@@ -10,7 +10,7 @@ import pytest
 
 from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 from socratic_ai_tutor.family.application.enrolment import CLOSED
-from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.family.domain.learner_gate import SetSafetyBlock
 from tests.fixtures.family.world import SHOWN
 from tests.unit.family.portal_support import (
     ORIGIN,
@@ -38,7 +38,7 @@ def anonymous(rig: PortalRig) -> Browser:
 def nothing_stored(rig: PortalRig) -> bool:
     """No gate, no household and no id was ever drawn: a refusal left no trace."""
     with rig.world.db.begin(0) as tx:
-        no_gate = rig.world.gate_rows.child_ids(tx) == ()
+        no_gate = rig.world.gate_rows.learner_ids(tx) == ()
     return no_gate and rig.world.ids.new() == "id-1"
 
 
@@ -94,13 +94,13 @@ def test_a_guardians_persona_does_not_sign_a_learner_in_and_the_other_way_round(
 
 def test_a_minor_signs_in_with_the_invitation_of_their_guardian_once() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    child = guardian.child_ids[0]
-    code = guardian.post(f"/api/learners/{child}/invitation").json()["invitation"]
+    guardian = rig.guardian(learners=1)
+    learner = guardian.learner_ids[0]
+    code = guardian.post(f"/api/learners/{learner}/invitation").json()["invitation"]
     assert code["expires_in_s"] == 15 * 60 and len(code["code"]) == 8
     other = anonymous(rig)
     assert other.client.post("/api/self/session/invitation", json={"code": "WRONGCOD"}, headers={"Origin": ORIGIN}).status_code == 401
-    minor = rig.minor(guardian, child)
+    minor = rig.minor(guardian, learner)
     assert minor.get("/api/me").json()["role"] == "minor"
     again = anonymous(rig).client.post("/api/self/session/invitation", json={"code": code["code"]}, headers={"Origin": ORIGIN})
     assert again.status_code == 401  # a code works once
@@ -117,14 +117,14 @@ def test_signing_out_ends_the_session_of_either_kind() -> None:
 
 def test_who_am_i_says_the_role_and_the_options_of_that_role() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=2), rig.adult()
+    guardian, adult = rig.guardian(learners=2), rig.adult()
     mine = guardian.get("/api/me").json()
-    assert mine["role"] == "guardian" and mine["learner_ids"] == guardian.child_ids and mine["csrf_token"] == guardian.csrf
+    assert mine["role"] == "guardian" and mine["learner_ids"] == guardian.learner_ids and mine["csrf_token"] == guardian.csrf
     assert mine["options"]["limit_minutes"] == {"min": 10, "max": 60, "default": 20, "step": 5}
     assert mine["options"]["scopes"] == ["audio", "core", "research"] and mine["options"]["purge_days"] == 7
     assert mine["options"]["ai_notice_version"] == rig.texts.current_version()
     theirs = adult.get("/api/me").json()
-    assert theirs["role"] == "adult" and theirs["learner_id"] == adult.child_id
+    assert theirs["role"] == "adult" and theirs["learner_id"] == adult.learner_id
     assert theirs["options"]["limit_minutes"] == {"min": 10, "max": 240, "default": 60, "step": 5}
     minor = rig.minor(guardian)
     assert minor.get("/api/me").json()["role"] == "minor" and "limit_minutes" not in minor.get("/api/me").json()["options"]
@@ -132,10 +132,10 @@ def test_who_am_i_says_the_role_and_the_options_of_that_role() -> None:
 
 def test_no_session_is_no_answer_for_every_route_that_needs_one() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    child = guardian.child_ids[0]
+    guardian = rig.guardian(learners=1)
+    learner = guardian.learner_ids[0]
     nobody = anonymous(rig)
-    for path in ("/api/me", "/api/learners", f"/api/learners/{child}", f"/api/learners/{child}/consent", f"/api/learners/{child}/progress",
+    for path in ("/api/me", "/api/learners", f"/api/learners/{learner}", f"/api/learners/{learner}/consent", f"/api/learners/{learner}/progress",
                  "/api/self", "/api/self/consent", "/api/self/progress"):
         response = nobody.get(path)
         assert response.status_code == 401 and response.json() == {"error": "unauthenticated"}, path
@@ -170,8 +170,8 @@ def test_a_guardian_enrols_with_the_first_minor_and_is_signed_in() -> None:
     response = browser.client.post("/api/enrol/household", json=HOUSEHOLD_BODY, headers={"Origin": ORIGIN})
     assert response.status_code == 201 and has_a_session(browser) and response.json()["role"] == "guardian"
     browser.csrf = response.json()["csrf_token"]
-    (child,) = response.json()["learner_ids"]
-    learner = browser.get(f"/api/learners/{child}").json()
+    (learner_id,) = response.json()["learner_ids"]
+    learner = browser.get(f"/api/learners/{learner_id}").json()
     assert learner["profile"] == {"nickname": "Wren", "band": "minor", "jurisdiction": "GB", "time_zone": "Europe/London"}  # no contact
 
 
@@ -239,8 +239,8 @@ def test_enrolment_asks_for_the_origin_but_not_for_a_csrf_token() -> None:
 
 def test_a_guardian_lists_reads_adds_and_changes_their_minors() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    (first,) = guardian.child_ids
+    guardian = rig.guardian(learners=1)
+    (first,) = guardian.learner_ids
     listed = guardian.get("/api/learners").json()["learners"]
     assert [item["learner_id"] for item in listed] == [first] and listed[0]["profile"]["band"] == "minor"
     added = guardian.post("/api/learners", {"age_band": "minor", "jurisdiction": "US", "time_zone": "Asia/Tokyo", "nickname": "Pip"})
@@ -262,7 +262,7 @@ def test_a_guardian_lists_reads_adds_and_changes_their_minors() -> None:
 ])
 def test_a_guardian_cannot_add_what_enrolment_refuses(body: dict[str, Any], status: int, detail: str) -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=0)
+    guardian = rig.guardian(learners=0)
     response = guardian.post("/api/learners", body)
     assert response.status_code == status and response.json()["detail"] == detail
     assert guardian.get("/api/learners").json() == {"learners": []}
@@ -270,14 +270,14 @@ def test_a_guardian_cannot_add_what_enrolment_refuses(body: dict[str, Any], stat
 
 def test_a_guardian_changes_nothing_that_is_fixed_and_nothing_at_all_is_not_a_change() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    (child,) = guardian.child_ids
+    guardian = rig.guardian(learners=1)
+    (learner,) = guardian.learner_ids
     for body in ({"band": "adult"}, {"jurisdiction": "GB"}, {"interests": ["music"]}, {"channel": "sms", "contact": "x@y.example"}):
-        assert guardian.patch(f"/api/learners/{child}", body).status_code == 422  # the band and the jurisdiction are fixed (FAM-D36)
-    assert guardian.patch(f"/api/learners/{child}", {}).json() == {"error": "invalid_request", "detail": "nothing_to_change"}
-    assert guardian.patch(f"/api/learners/{child}", {"time_zone": "Mars/Olympus"}).json()["detail"] == "time_zone_invalid"
-    assert guardian.patch(f"/api/learners/{child}", {"nickname": "a@b.example"}).json()["detail"] == "nickname_invalid"
-    assert guardian.get(f"/api/learners/{child}").json()["profile"]["band"] == "minor"
+        assert guardian.patch(f"/api/learners/{learner}", body).status_code == 422  # the band and the jurisdiction are fixed (FAM-D36)
+    assert guardian.patch(f"/api/learners/{learner}", {}).json() == {"error": "invalid_request", "detail": "nothing_to_change"}
+    assert guardian.patch(f"/api/learners/{learner}", {"time_zone": "Mars/Olympus"}).json()["detail"] == "time_zone_invalid"
+    assert guardian.patch(f"/api/learners/{learner}", {"nickname": "a@b.example"}).json()["detail"] == "nickname_invalid"
+    assert guardian.get(f"/api/learners/{learner}").json()["profile"]["band"] == "minor"
 
 
 # --- a learner's own screen --------------------------------------------------------------------------------------------------------
@@ -298,9 +298,9 @@ def test_an_adult_reads_and_changes_their_own_profile_and_contact() -> None:
 
 def test_a_minors_own_screen_shows_their_nickname_and_nothing_that_is_the_guardians() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
+    guardian = rig.guardian(learners=1)
     minor = rig.minor(guardian)
-    assert minor.get("/api/self").json() == {"learner_id": minor.child_id, "role": "minor",
+    assert minor.get("/api/self").json() == {"learner_id": minor.learner_id, "role": "minor",
                                              "profile": {"nickname": "learner0", "band": "minor"}}
     assert minor.get("/api/self/progress").status_code == 200  # their progress is theirs to read
     assert minor.get("/api/texts").json()["texts"]["ai_notice"]  # and the AI notice
@@ -319,11 +319,11 @@ def test_a_minors_own_screen_shows_their_nickname_and_nothing_that_is_the_guardi
 ])
 def test_a_minors_own_scope_is_read_only_whatever_it_is_asked_to_do(method: str, path: str, body: Any) -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
+    guardian = rig.guardian(learners=1)
     minor = rig.minor(guardian)
     response = getattr(minor, method)(path, *([] if body is None else [body]))
     assert response.status_code == 403 and response.json() == {"error": "refused", "detail": "not_allowed"}
-    assert guardian.get(f"/api/learners/{guardian.child_ids[0]}").json()["consent"]["status"] == "none"
+    assert guardian.get(f"/api/learners/{guardian.learner_ids[0]}").json()["consent"]["status"] == "none"
 
 
 # --- the account holder's consent --------------------------------------------------------------------------------------------------
@@ -331,9 +331,9 @@ def test_a_minors_own_scope_is_read_only_whatever_it_is_asked_to_do(method: str,
 
 def test_a_guardian_reads_the_offer_and_grants_updates_and_withdraws_consent() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    (child,) = guardian.child_ids
-    prefix = f"/api/learners/{child}"
+    guardian = rig.guardian(learners=1)
+    (learner,) = guardian.learner_ids
+    prefix = f"/api/learners/{learner}"
     offer = guardian.get(f"{prefix}/consent").json()
     assert offer["consent"]["status"] == "none" and offer["offer"]["ai_notice_version"] == rig.texts.current_version()
     shown = offer["offer"]["processors"]
@@ -344,22 +344,22 @@ def test_a_guardian_reads_the_offer_and_grants_updates_and_withdraws_consent() -
     assert guardian.get(f"{prefix}/consent").json()["consent"]["scopes"] == ["core"]
     assert guardian.put(f"{prefix}/consent", consent_body(guardian, prefix, ("core", "audio"))).json()["consent"]["scopes"] == ["audio", "core"]
     assert guardian.delete(f"{prefix}/consent").json()["consent"]["status"] == "revoked"
-    records = rig.world.records(child)
+    records = rig.world.records(learner)
     assert [r.kind for r in records] == ["granted", "updated", "revoked"] and {r.party_kind for r in records} == {"guardian"}
 
 
 def test_a_consent_that_was_not_asked_for_properly_is_refused_with_a_plain_state() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    (child,) = guardian.child_ids
-    prefix = f"/api/learners/{child}"
+    guardian = rig.guardian(learners=1)
+    (learner,) = guardian.learner_ids
+    prefix = f"/api/learners/{learner}"
     assert guardian.post(f"{prefix}/consent", consent_body(guardian, prefix, ai_notice_version="ai-notice-old")).json()["detail"] == "notice_changed"
     assert guardian.post(f"{prefix}/consent", consent_body(guardian, prefix, ("core", "research"), research_assent=False)).json()["detail"] == (
         "research_assent_required")
     refused = guardian.post(f"{prefix}/consent", consent_body(guardian, prefix, ("core", "vision")))
     assert refused.status_code == 422 and refused.json()["detail"] == "scope_not_offered"
     assert guardian.post(f"{prefix}/consent", consent_body(guardian, prefix, evidence="")).json()["detail"] == "not_verified"
-    assert rig.world.records(child) == ()
+    assert rig.world.records(learner) == ()
 
 
 def test_an_adults_own_consent_is_recorded_against_their_authenticated_session_and_not_against_what_the_client_says() -> None:
@@ -368,9 +368,9 @@ def test_an_adults_own_consent_is_recorded_against_their_authenticated_session_a
     body = consent_body(adult, "/api/self", ("core", "research"), evidence="forged-evidence-ref", research_assent=False)
     granted = adult.post("/api/self/consent", body)
     assert granted.status_code == 201, granted.text  # an adult's research consent is their own: no separate assent is asked for
-    (record,) = rig.world.records(adult.child_id)
-    assert record.party_kind == "self" and record.party_id == adult.child_id and record.scopes == frozenset({"core", "research"})
-    assert rig.world.gate(adult.child_id).vpc_ref.startswith("vpc-self-") and "forged" not in rig.world.gate(adult.child_id).vpc_ref
+    (record,) = rig.world.records(adult.learner_id)
+    assert record.party_kind == "self" and record.party_id == adult.learner_id and record.scopes == frozenset({"core", "research"})
+    assert rig.world.gate(adult.learner_id).vpc_ref.startswith("vpc-self-") and "forged" not in rig.world.gate(adult.learner_id).vpc_ref
 
 
 def test_an_adults_consent_needs_a_live_session_and_a_signed_out_cookie_does_not_consent() -> None:
@@ -382,15 +382,15 @@ def test_an_adults_consent_needs_a_live_session_and_a_signed_out_cookie_does_not
     for name, value in stale.items():
         adult.client.cookies.set(name, value, path="/")  # the cookies of a session that was signed out are replayed
     assert adult.post("/api/self/consent", body).status_code == 401
-    assert rig.world.records(adult.child_id) == ()
+    assert rig.world.records(adult.learner_id) == ()
 
 
 def test_an_adult_withdraws_their_own_consent_and_a_guardian_cannot_consent_for_an_adult() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
+    guardian, adult = rig.guardian(learners=1), rig.adult()
     assert adult.post("/api/self/consent", consent_body(adult, "/api/self")).status_code == 201
     assert adult.delete("/api/self/consent").json()["consent"]["status"] == "revoked"
-    assert guardian.post(f"/api/learners/{adult.child_id}/consent", {"scopes": ["core"], "accepted_disclosure": [], "ai_notice_version": "v"}
+    assert guardian.post(f"/api/learners/{adult.learner_id}/consent", {"scopes": ["core"], "accepted_disclosure": [], "ai_notice_version": "v"}
                          ).status_code == 404  # the adult is nobody's learner but their own
 
 
@@ -399,37 +399,37 @@ def test_an_adult_withdraws_their_own_consent_and_a_guardian_cannot_consent_for_
 
 def test_the_limit_is_set_within_the_bounds_of_the_learners_band() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
-    (child,) = guardian.child_ids
-    assert guardian.put(f"/api/learners/{child}/limit", {"minutes": 30}).json()["limit"]["minutes"] == 30
+    guardian, adult = rig.guardian(learners=1), rig.adult()
+    (learner,) = guardian.learner_ids
+    assert guardian.put(f"/api/learners/{learner}/limit", {"minutes": 30}).json()["limit"]["minutes"] == 30
     assert adult.put("/api/self/limit", {"minutes": 90}).json()["limit"]["minutes"] == 90  # an adult's bounds are wider than a minor's
-    for who, path, minutes in ((guardian, f"/api/learners/{child}/limit", 61), (guardian, f"/api/learners/{child}/limit", 9),
+    for who, path, minutes in ((guardian, f"/api/learners/{learner}/limit", 61), (guardian, f"/api/learners/{learner}/limit", 9),
                                (adult, "/api/self/limit", 241), (adult, "/api/self/limit", 0)):
         refused = who.put(path, {"minutes": minutes})
         assert refused.status_code == 422 and refused.json() == {"error": "invalid_request", "detail": "limit_out_of_range"}
-    assert guardian.put(f"/api/learners/{child}/limit", {"minutes": "30"}).status_code == 422  # a "30" is not a number of minutes
-    assert guardian.get(f"/api/learners/{child}").json()["limit"]["minutes"] == 30
+    assert guardian.put(f"/api/learners/{learner}/limit", {"minutes": "30"}).status_code == 422  # a "30" is not a number of minutes
+    assert guardian.get(f"/api/learners/{learner}").json()["limit"]["minutes"] == 30
 
 
 def test_the_account_holder_acknowledges_a_safety_notice_and_a_cause_that_is_not_pending_is_a_plain_refusal() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
-    (child,) = guardian.child_ids
-    for learner in (child, adult.child_id):
-        rig.world.command(learner, SetSafetyBlock("event-1"))
-    assert guardian.get(f"/api/learners/{child}").json()["safety"] == {"pending": ["event-1"]}
-    assert guardian.post(f"/api/learners/{child}/safety/acknowledgement", {"cause": "event-2"}).json() == {
+    guardian, adult = rig.guardian(learners=1), rig.adult()
+    (learner,) = guardian.learner_ids
+    for blocked in (learner, adult.learner_id):
+        rig.world.command(blocked, SetSafetyBlock("event-1"))
+    assert guardian.get(f"/api/learners/{learner}").json()["safety"] == {"pending": ["event-1"]}
+    assert guardian.post(f"/api/learners/{learner}/safety/acknowledgement", {"cause": "event-2"}).json() == {
         "error": "refused", "detail": "no_such_notice"}
-    assert guardian.post(f"/api/learners/{child}/safety/acknowledgement", {"cause": "event-1"}).json() == {"safety": {"pending_count": 0}}
+    assert guardian.post(f"/api/learners/{learner}/safety/acknowledgement", {"cause": "event-1"}).json() == {"safety": {"pending_count": 0}}
     assert adult.post("/api/self/safety/acknowledgement", {"cause": "event-1"}).json() == {"safety": {"pending_count": 0}}
-    assert guardian.post(f"/api/learners/{child}/safety/acknowledgement", {"cause": "not a valid id!"}).status_code == 422
+    assert guardian.post(f"/api/learners/{learner}/safety/acknowledgement", {"cause": "not a valid id!"}).status_code == 422
 
 
 @pytest.mark.parametrize("who", ["guardian", "adult"])
 def test_a_deletion_is_asked_for_and_then_confirmed_by_typing_the_nickname(who: str) -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
-    browser, prefix, nickname = (guardian, f"/api/learners/{guardian.child_ids[0]}", "learner0") if who == "guardian" else (adult, "/api/self", "adult0")
+    guardian, adult = rig.guardian(learners=1), rig.adult()
+    browser, prefix, nickname = (guardian, f"/api/learners/{guardian.learner_ids[0]}", "learner0") if who == "guardian" else (adult, "/api/self", "adult0")
     challenge = browser.post(f"{prefix}/deletion").json()["deletion"]
     assert challenge["expires_in_s"] == 600 and challenge["purge_within_days"] == 7
     wrong = browser.post(f"{prefix}/deletion/confirm", {"challenge": challenge["challenge"], "typed": "someone else"})
@@ -447,8 +447,8 @@ def test_a_deletion_is_asked_for_and_then_confirmed_by_typing_the_nickname(who: 
 
 def test_a_deletion_challenge_belongs_to_the_person_and_the_learner_it_was_made_for() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=2)
-    first, second = guardian.child_ids
+    guardian = rig.guardian(learners=2)
+    first, second = guardian.learner_ids
     challenge = guardian.post(f"/api/learners/{first}/deletion").json()["deletion"]["challenge"]
     assert guardian.post(f"/api/learners/{second}/deletion/confirm", {"challenge": challenge, "typed": "learner1"}).status_code == 409
     assert guardian.get(f"/api/learners/{second}").json()["consent"]["status"] != "deleted"
@@ -456,19 +456,19 @@ def test_a_deletion_challenge_belongs_to_the_person_and_the_learner_it_was_made_
 
 def test_a_guardians_report_names_the_learner_and_an_adults_own_does_not() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
-    (child,) = guardian.child_ids
-    rig.progress.set(child, **week_of_progress())
-    rig.progress.set(adult.child_id, **week_of_progress())
-    report = guardian.get(f"/api/learners/{child}/progress").json()
+    guardian, adult = rig.guardian(learners=1), rig.adult()
+    (learner,) = guardian.learner_ids
+    rig.progress.set(learner, **week_of_progress())
+    rig.progress.set(adult.learner_id, **week_of_progress())
+    report = guardian.get(f"/api/learners/{learner}/progress").json()
     assert report["met"] == [{"concept": "bravery", "day": "2027-01-18"}, {"concept": "calm", "day": "2027-01-19"}]
     assert report["articulated"] == [{"concept": "bravery", "day": "2027-01-18"}] and report["understood"] == ["bravery"]
     assert (report["sessions_completed"], report["active_minutes"], report["complete"]) == (2, 21, True)
     assert "learner0" in report["text"]
     own = adult.get("/api/self/progress").json()
     assert own["met"] == report["met"] and "adult0" not in own["text"]
-    rig.world.command(child, SetSafetyBlock("event-1"))  # a report is not held back by a notice, but a deleted learner has none
-    assert guardian.delete(f"/api/learners/{child}/consent").status_code in (200, 409)
+    rig.world.command(learner, SetSafetyBlock("event-1"))  # a report is not held back by a notice, but a deleted learner has none
+    assert guardian.delete(f"/api/learners/{learner}/consent").status_code in (200, 409)
 
 
 def test_a_report_of_a_learner_whose_deletion_was_asked_for_is_not_made() -> None:
@@ -483,7 +483,7 @@ def test_a_concept_without_a_label_is_left_out_and_the_report_says_that_it_is_no
     rig = make_rig()
     adult = rig.adult()
     fields = week_of_progress()
-    rig.progress.set(adult.child_id, **{**fields, "understood": ("concept-unlabelled",)})
+    rig.progress.set(adult.learner_id, **{**fields, "understood": ("concept-unlabelled",)})
     report = adult.get("/api/self/progress").json()
     assert report["understood"] == [] and report["complete"] is False
     assert "concept-unlabelled" not in str(report)  # an opaque id is never shown to a reader
@@ -494,35 +494,35 @@ def test_a_concept_without_a_label_is_left_out_and_the_report_says_that_it_is_no
 
 def test_the_portal_has_no_route_that_starts_a_lesson() -> None:
     rig = make_rig()
-    guardian, adult = rig.guardian(children=1), rig.adult()
-    (child,) = guardian.child_ids
-    rig.granted(guardian, child)
-    assert guardian.post(f"/api/learners/{child}/lesson").status_code == 405
+    guardian, adult = rig.guardian(learners=1), rig.adult()
+    (learner,) = guardian.learner_ids
+    rig.granted(guardian, learner)
+    assert guardian.post(f"/api/learners/{learner}/lesson").status_code == 405
     assert adult.post("/api/self/lesson").status_code == 404 and adult.delete("/api/self/lesson").status_code == 404
     assert rig.tutoring.started == []
 
 
 def test_a_guardian_stops_a_minors_running_lesson_and_only_that() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1)
-    (child,) = guardian.child_ids
-    assert guardian.delete(f"/api/learners/{child}/lesson").json() == {"error": "refused", "detail": "no_lesson_running"}
-    rig.granted(guardian, child)
-    session = rig.tutoring.start(child)
-    assert isinstance(session, str) and guardian.get(f"/api/learners/{child}").json()["lesson"] == {"running": True}
-    assert guardian.delete(f"/api/learners/{child}/lesson").json() == {"lesson": {"running": False}}
-    assert rig.tutoring.closed == [(child, session, "GuardianStopped")]
-    assert guardian.get(f"/api/learners/{child}").json()["lesson"] == {"running": False}
+    guardian = rig.guardian(learners=1)
+    (learner,) = guardian.learner_ids
+    assert guardian.delete(f"/api/learners/{learner}/lesson").json() == {"error": "refused", "detail": "no_lesson_running"}
+    rig.granted(guardian, learner)
+    session = rig.tutoring.start(learner)
+    assert isinstance(session, str) and guardian.get(f"/api/learners/{learner}").json()["lesson"] == {"running": True}
+    assert guardian.delete(f"/api/learners/{learner}/lesson").json() == {"lesson": {"running": False}}
+    assert rig.tutoring.closed == [(learner, session, "GuardianStopped")]
+    assert guardian.get(f"/api/learners/{learner}").json()["lesson"] == {"running": False}
 
 
 def test_a_tutoring_service_that_is_down_is_a_503_and_never_an_escape() -> None:
     rig = make_rig()
-    guardian = rig.guardian(children=1, raise_server_exceptions=False)
-    (child,) = guardian.child_ids
-    rig.granted(guardian, child)
-    rig.tutoring.start(child)
+    guardian = rig.guardian(learners=1, raise_server_exceptions=False)
+    (learner,) = guardian.learner_ids
+    rig.granted(guardian, learner)
+    rig.tutoring.start(learner)
     rig.tutoring.fail = True
-    response = guardian.delete(f"/api/learners/{child}/lesson")
+    response = guardian.delete(f"/api/learners/{learner}/lesson")
     assert response.status_code == 503 and response.json() == {"error": "lessons_unavailable"}
 
 
@@ -531,9 +531,9 @@ def test_a_tutoring_service_that_is_down_is_a_503_and_never_an_escape() -> None:
 
 def test_a_guardian_invites_only_a_minor_of_their_own_household() -> None:
     rig = make_rig()
-    mine, theirs = rig.guardian("alpha", children=1), rig.guardian("beta", children=1)
+    mine, theirs = rig.guardian("alpha", learners=1), rig.guardian("beta", learners=1)
     adult = rig.adult()
-    assert mine.post(f"/api/learners/{theirs.child_ids[0]}/invitation").status_code == 404
-    assert mine.post(f"/api/learners/{adult.child_id}/invitation").status_code == 404
+    assert mine.post(f"/api/learners/{theirs.learner_ids[0]}/invitation").status_code == 404
+    assert mine.post(f"/api/learners/{adult.learner_id}/invitation").status_code == 404
     assert mine.post("/api/learners/unknown-learner/invitation").status_code == 404
-    assert mine.post(f"/api/learners/{mine.child_ids[0]}/invitation").status_code == 200
+    assert mine.post(f"/api/learners/{mine.learner_ids[0]}/invitation").status_code == 200

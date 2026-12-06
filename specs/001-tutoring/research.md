@@ -41,7 +41,7 @@ WebSocket audio for the MVP; WebRTC, or the open-source audio platform the owner
 
 ## R5. Recognizing adult speech → record the band, give the benefit of the doubt in the conversation only (TUT-D7)
 
-Recognition of adult speech is far more accurate than of young children's, but not perfect: accents, technical and philosophical vocabulary, noise, and the hesitations and self-corrections of someone thinking
+Recognition of adult speech is far more accurate than of young learners', but not perfect: accents, technical and philosophical vocabulary, noise, and the hesitations and self-corrections of someone thinking
 aloud all cause errors, and the errors cluster on the short phrases an inquiry's rubric looks for. Mitigations, in order: phrase biasing toward the question's rubric terms (`006-voice`); a recognizer confidence
 that the domain receives as a band, `High` or `Low`, never as a number it interprets; and the rule that decides what an uncertain transcript may do. A covering contribution heard with a low band, or hedged by
 the learner, is acknowledged (the cost of a false acknowledgement is small and the learner is told what the tutor understood) but graded `Doubtful` and recorded `Unverified`, never counted; a low-confidence
@@ -82,7 +82,7 @@ An agentic tutor (the model chooses its next action from tools such as scaffold 
 frustrated" would then be a tendency measured by golden scenarios, not a property of the code. With the envelope in the domain, the model decides only the wording, and the hard invariants are proved once and
 tested by property and mutation suites. Flexibility lives inside the envelope: the policy can grow (and later be learned) without touching the guarantees.
 
-## R10. Korean children learning English (EFL) → withdrawn 2026-12-03 b (TUT-D19)
+## R10. Korean learners learning English (EFL) → withdrawn 2026-12-03 b (TUT-D19)
 
 The research behind first-language support, Korean-transfer pronunciations, Hangul leak forms and a bilingual stop floor served the five-year-old Korean learners of the withdrawn design. The product is now an
 English tutor for older learners (`docs/socratic-pivot-2026-12-03.md`, decision 4), so none of it is carried forward; the text is in the repository history (commit `71239ce`). The label stays so that the

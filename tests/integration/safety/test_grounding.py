@@ -20,7 +20,7 @@ from socratic_ai_tutor.safety.application.ports import GatewayReply
 from socratic_ai_tutor.safety.contracts import ASSET_KINDS, Allow, ApprovedAsset, Block, GuardContext, Turn
 from socratic_ai_tutor.safety.domain.categories import Audience, VerdictKind
 from socratic_ai_tutor.safety.domain.policy import default_policy
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from tests.integration.safety.harness import ScriptedGateway, context, new_clock, new_ids
 
 FIXTURE = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "safety" / "grounding" / "essay.json").read_text(encoding="utf-8"))

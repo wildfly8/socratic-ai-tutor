@@ -8,4 +8,4 @@
 +    FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'session_facts', 'reports'] LOOP
          EXECUTE format('ALTER TABLE progress.%I ENABLE ROW LEVEL SECURITY', table_name);
          EXECUTE format('ALTER TABLE progress.%I FORCE ROW LEVEL SECURITY', table_name);
-         EXECUTE format('CREATE POLICY by_child ON progress.%I USING (learner_id = current_setting(''app.child_id'', true)) '
+         EXECUTE format('CREATE POLICY by_learner ON progress.%I USING (learner_id = current_setting(''app.learner_id'', true)) '

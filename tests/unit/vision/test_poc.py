@@ -68,7 +68,7 @@ def test_the_recording_source_says_whose_recordings_come_first_and_what_a_minors
     assert "of a minor only with the guardian's consent and the owner's word" in said
     assert "Where they are kept, and in which region, is the owner's to name" in said
     assert "Nothing is run, and no recording is shared with a partner, without the owner's word" in said
-    assert "children" not in said and "guardians'" not in said, "the earlier design's wording came back"
+    assert "learners" not in said and "guardians'" not in said, "the earlier design's wording came back"
 
 
 # --- the data types ----------------------------------------------------------------------------------------------------

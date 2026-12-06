@@ -142,7 +142,7 @@ def _threshold_met(kind: str, value: float | None, level: float | None, values: 
 def i3_conditions(run: EvaluationRun, now: datetime, calibrations: Sequence[Calibration], benchmarks: Sequence[CapabilityBenchmark],
                   policy: EligibilityPolicy) -> bool:
     """The conditions of EVL-I3's P, restated: hard assertions in every attempt of every cell, soft expectations, rubric floors
-    from counted scores, the safety signature, and a current validation of every child-path capability's deployed configuration."""
+    from counted scores, the safety signature, and a current validation of every learner-path capability's deployed configuration."""
     cells = restated_cells(run.suite)
     for cell in cells:
         if not any(c == cell for c, _ in run.attempts):

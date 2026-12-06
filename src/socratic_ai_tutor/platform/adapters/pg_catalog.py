@@ -1,12 +1,12 @@
 """What the PostgreSQL catalog says about tables, for the row-level security lint, and the canary sweep of a release
 (specs/009-platform PLT-P2 S2, PLT-D12; GS-PRIV-02).
 
-`read_table_facts` is the lint's input. `sweep` is the canary harness's search: given canary strings that were written as one child's
-values, it looks for them in every table of the database and says where a child's canary appears in a row of another child, or in a
-table that names no child. A row is searched as text, and each `bytea` column of it as bytes too (the canary's UTF-8): the checkpoint
+`read_table_facts` is the lint's input. `sweep` is the canary harness's search: given canary strings that were written as one learner's
+values, it looks for them in every table of the database and says where a learner's canary appears in a row of another learner, or in a
+table that names no learner. A row is searched as text, and each `bytea` column of it as bytes too (the canary's UTF-8): the checkpoint
 tables keep a learner's words serialised in `bytea` (`tutoring_cp.checkpoint_blobs`, `checkpoint_writes`), which the row's text form shows
 only as hexadecimal. It needs a role that sees every row (a superuser or `BYPASSRLS`); it reports table names, column names
-and child ids (pseudonymous), never the canary or the row.
+and learner ids (pseudonymous), never the canary or the row.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from socratic_ai_tutor.platform.domain.rls import CHILD_COLUMNS, PolicyFacts, TableFacts, other_settings, policy_is_scoped
+from socratic_ai_tutor.platform.domain.rls import SCOPE_COLUMNS, PolicyFacts, TableFacts, other_settings, policy_is_scoped
 from socratic_ai_tutor.platform.domain.roles import RoleFacts
 
 __all__ = ["SweepFinding", "read_role_facts", "read_table_facts", "sweep"]
@@ -79,21 +79,18 @@ async def read_role_facts(connection: Any, names: Sequence[str]) -> list[RoleFac
 @dataclass(frozen=True)
 class SweepFinding:
     table: str
-    column: str | None  # the table's child column, or None when it has none
-    canary_owner: str  # the child the canary was written for
-    row_child: str | None  # the child the row belongs to, or None
+    column: str | None  # the table's learner column, or None when it has none
+    canary_owner: str  # the learner the canary was written for
+    row_learner: str | None  # the learner the row belongs to, or None
 
     @property
     def foreign(self) -> bool:
-        """A canary of one child in a row of another child, or in a table that names no child."""
-        return self.row_child != self.canary_owner
+        """A canary of one learner in a row of another learner, or in a table that names no learner."""
+        return self.row_learner != self.canary_owner
 
 
-def _child_column(columns: frozenset[str]) -> str | None:
-    for name in ("child_id", "learner_id"):
-        if name in columns:
-            return name
-    return None
+def _learner_column(columns: frozenset[str]) -> str | None:
+    return "learner_id" if "learner_id" in columns else None
 
 
 def _quoted(identifier: str) -> str:
@@ -101,16 +98,16 @@ def _quoted(identifier: str) -> str:
 
 
 async def sweep(connection: Any, canaries: Mapping[str, Sequence[str]]) -> list[SweepFinding]:
-    """Every row, of every table, that holds one of `canaries` (`child -> strings`), as findings: as text anywhere in the row, or, in a
-    `bytea` column, as the string's UTF-8 bytes. Whether a finding is a leak is `SweepFinding.foreign`: the canary of child X is expected
+    """Every row, of every table, that holds one of `canaries` (`learner -> strings`), as findings: as text anywhere in the row, or, in a
+    `bytea` column, as the string's UTF-8 bytes. Whether a finding is a leak is `SweepFinding.foreign`: the canary of learner X is expected
     in rows of X and nowhere else."""
     blobs: dict[tuple[str, str], list[str]] = {}
     for r in await connection.fetch(_BYTEA_COLUMNS):
         blobs.setdefault((r["schema_name"], r["table_name"]), []).append(r["column_name"])
     found: list[SweepFinding] = []
     for table in await read_table_facts(connection):
-        column = _child_column(table.columns)
-        select = f'"{column}"::text' if column and column in CHILD_COLUMNS else "NULL::text"
+        column = _learner_column(table.columns)
+        select = f'"{column}"::text' if column and column in SCOPE_COLUMNS else "NULL::text"
         bytea = blobs.get((table.schema, table.table), [])
         matches = " OR ".join(["t::text LIKE $1", *(f"position($2::bytea IN t.{_quoted(name)}) > 0" for name in bytea)])
         for owner, strings in canaries.items():
@@ -118,7 +115,7 @@ async def sweep(connection: Any, canaries: Mapping[str, Sequence[str]]) -> list[
                 pattern = "%" + canary.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
                 arguments = [pattern, canary.encode("utf-8")] if bytea else [pattern]
                 rows = await connection.fetch(
-                    f'SELECT DISTINCT {select} AS row_child FROM "{table.schema}"."{table.table}" t WHERE {matches}', *arguments
+                    f'SELECT DISTINCT {select} AS row_learner FROM "{table.schema}"."{table.table}" t WHERE {matches}', *arguments
                 )
-                found.extend(SweepFinding(table.name, column, owner, r["row_child"]) for r in rows)
+                found.extend(SweepFinding(table.name, column, owner, r["row_learner"]) for r in rows)
     return found

@@ -5,10 +5,10 @@ in rows keyed by a free-text thread id. The platform lets the saver run only ins
 `put_writes`, `list`, `delete_thread`), for one learner, on one connection. A lease is
 
 1. a connection from the source (a pool), refused for any scope that is not a `LearnerScope` (a guardian never leases a thread schema: a
-   guardian reads a child's progress through `progress`, not a child's graph state);
-2. one transaction around the operation, whose first statement is `set_config('app.child_id', <learner>, true)`: the setting lasts for that
-   transaction and no longer (A12), so a connection that serves two learners in turn carries nothing of the first into the second, and a
-   statement run on the connection outside a lease has no learner at all and sees and writes nothing (the policies compare with an empty
+   guardian reads a learner's progress through `progress`, not a learner's graph state);
+2. one transaction around the operation, whose first statement is `set_config('app.learner_id', <learner>, true)`: the setting lasts for
+   that transaction and no longer (A12), so a connection that serves two learners in turn carries nothing of the first into the second, and
+   a statement run on the connection outside a lease has no learner at all and sees and writes nothing (the policies compare with an empty
    setting);
 3. the connection handed to the caller, which is the source's own `psycopg.Connection`, because the library tests it with `isinstance`;
 4. the transaction's end: commit when the operation returned, rollback when it raised (the error reaches the caller unchanged);

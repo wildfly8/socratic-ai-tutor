@@ -514,7 +514,7 @@ def test_the_input_verdicts_of_a_deleted_learner_are_purged_by_reference() -> No
     guard = SafetyGuard(
         policy=POLICY, input_classifier=ScriptedClassifier(), safety_classifier=rig.safety,
         grounding_classifier=rig.grounding, verdicts=rig.verdicts, ids=new_ids("g"), clock=new_clock())
-    from socratic_ai_tutor.shared.childdata import Transcript
+    from socratic_ai_tutor.shared.learnerdata import Transcript
 
     mine = guard.check_input(Transcript("brave"), context()).ref
     theirs = guard.check_input(Transcript("my dad hit me"), context()).ref

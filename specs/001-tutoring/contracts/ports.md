@@ -55,7 +55,7 @@ class ProgressPort(Protocol):                  # progress.contracts (002); async
 class HeldOutPort(Protocol):                   # outcomes.contracts (008)
     def held_out(self, learner_id: LearnerId, tx: Tx | None = None) -> frozenset[ClaimRef]: ...  # empty unless enrolled (OUT-P1); read in the start transaction
 
-class LearnerGate(Protocol):                   # family.contracts (004), inside the caller's transaction (FAM-D3); `ChildGate` under its earlier name
+class LearnerGate(Protocol):                   # family.contracts (004), inside the caller's transaction (FAM-D3)
     def acquire_for_start(self, tx: Tx, learner_id: LearnerId, session_id: SessionId, reserve_s: int) -> GateGrant | GateRefusal: ...   # FOR UPDATE
         # GateGrant(session_id, day, budget_s, consent_epoch, token, band): `budget_s` is the session's time budget, `consent_epoch` is kept as `epochAtStart`,
         # `band` (`minor` or `adult`, planned) is the audience the start records and passes to the guards (FAM-D1, SAF-D32)
@@ -113,7 +113,7 @@ after every node, read back by thread, rewound by checkpoint id (the time travel
 and the checkpoint a resume accelerator, so the graph validates what it reads against `CommitResult.version` and discards what does not match (TUT-P2 S-P2.4); `CheckpointStore`, `PgCheckpoints` and `MemoryCheckpoints` of the withdrawn design's build are removed
 (T124, T126, T130, T163). The library is imported only by `application/graph.py`, `nodes.py`, `turn_state.py` and `parallel.py`, and `psycopg` only by `adapters/checkpointer.py` and the platform's connection factory (import contracts, T160).
 
-Every transaction that calls the learner gate's co-transactions is opened in the learner's scope (`app.child_id` until the mechanical rename), or the gate fails closed (`unknown-child`).
+Every transaction that calls the learner gate's co-transactions is opened in the learner's scope (`app.learner_id`), or the gate fails closed (`unknown-learner`).
 
 ## What `001` asks of each neighbour (for their amendments of 2026-12-03)
 

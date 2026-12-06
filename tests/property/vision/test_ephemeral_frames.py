@@ -251,4 +251,4 @@ def test_a_frame_holds_an_id_and_a_time_and_an_observation_holds_no_pixels() -> 
 
 @pytest.mark.invariant("VIS-I2", "unit")
 def test_the_gate_view_a_batch_reads_carries_no_frame() -> None:
-    assert {f.name for f in fields(GateView)} == {"gate_open", "consent_granted", "scopes", "consent_epoch", "lesson_epoch"}
+    assert {f.name for f in fields(GateView)} == {"gate_open", "consent_granted", "scopes", "consent_epoch", "session_epoch"}

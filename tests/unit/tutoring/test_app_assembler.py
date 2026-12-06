@@ -16,7 +16,7 @@ from socratic_ai_tutor.curriculum.contracts import ClaimRef as PublishedClaimRef
 from socratic_ai_tutor.curriculum.contracts import ConceptRef, InquiryRef, ProgressView, PublishedInquiry
 from socratic_ai_tutor.curriculum.contracts.fakes import FakeCurriculum, fallback, synthetic_inquiry
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.application.assembler import (
     DEFAULT_PARAMS,
@@ -41,7 +41,7 @@ from socratic_ai_tutor.tutoring.domain.values import text_hash
 from socratic_ai_tutor.tutoring.testing.neighbour_fakes import FakeFallbackVerdicts, FakeHeldOut, FakeProgress
 
 LEARNER = "learner-synthetic-1"
-SCOPE = LearnerScope(ChildId(LEARNER))
+SCOPE = LearnerScope(LearnerId(LEARNER))
 COURSE = "course-1"
 
 

@@ -1,6 +1,6 @@
 """Factories for the tutoring context's tests: synthetic claims, plans and a `Lesson` driver that runs `decide` and `evolve`.
 
-Everything is synthetic: invented claims, learners, words and times (`AGENTS.md`: no real child data). Times are seconds after
+Everything is synthetic: invented claims, learners, words and times (`AGENTS.md`: no real learner data). Times are seconds after
 `BASE`. `Lesson` keeps the state and the log of a session the way the repository will (a command is decided on the state, its
 events are folded in order), and helps the tests say what happens in a session in a line each.
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.tutoring.domain import (

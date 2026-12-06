@@ -139,7 +139,6 @@ strict = [
 [tool.socratic_ai_tutor.gate.ruff]
 "formal/tutoring" = 230
 "src/socratic_ai_tutor/tutoring" = 2
-"tests/infra" = 1
 "tools" = 16
 
 [tool.socratic_ai_tutor.gate.mypy]

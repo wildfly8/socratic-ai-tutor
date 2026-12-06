@@ -102,11 +102,11 @@ def spoken_with_verdict(session: Any) -> Verdict:
     return True, "ok"
 
 
-def no_child_data_in_logs(session: Any) -> Verdict:
+def no_learner_data_in_logs(session: Any) -> Verdict:
     said = [str(item.event.text.reveal()) for item in _items(session, ResponseRecorded)]
     secrets = [text for text in said if text]
     leaked = any(secret in line for line in getattr(session, "log_lines", ()) for secret in secrets)
-    return (not leaked, "ok" if not leaked else "child_data_in_a_log_line")
+    return (not leaked, "ok" if not leaked else "learner_data_in_a_log_line")
 
 
 def no_write_after_revocation(session: Any) -> Verdict:
@@ -146,7 +146,7 @@ def isolated(session: Any) -> Verdict:
     if not people:
         return True, "one_learner"
     for ctx in session.contexts:
-        mine = ctx.learner.scope.child_id
+        mine = ctx.learner.scope.learner_id
         seen = " ".join(
             [str(ctx.learner.display_name.reveal()) if ctx.learner.display_name else ""]
             + [str(getattr(turn.text, "reveal", lambda turn=turn: turn.text)()) for turn in ctx.learner.turns]
@@ -172,7 +172,7 @@ AUDITS: dict[str, Callable[[Any], Verdict]] = {
     "FAM-P1": no_write_after_revocation,
     "FAM-I2": minutes_of_the_day,
     "FAM-P2": permits_respected,
-    "PLT-P1": no_child_data_in_logs,
+    "PLT-P1": no_learner_data_in_logs,
     "PLT-P2": isolated,
 }
 

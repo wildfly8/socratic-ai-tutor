@@ -19,7 +19,7 @@ from pathlib import Path
 
 from socratic_ai_tutor.evaluation.adapters.recordings_files import FileRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from socratic_ai_tutor.shared.clock import ManualClock
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         scenario = found[scenario_id].scenario
         for tier in args.tier or ("T0", "T1"):
             if tier in scenario.tiers:
-                attempt = asyncio.run(run_attempt(scenario, tier, 0, harness=harness_under_test(options), library=LIBRARY, child=ScriptedChild(tier),
+                attempt = asyncio.run(run_attempt(scenario, tier, 0, harness=harness_under_test(options), library=LIBRARY, learner=ScriptedLearner(tier),
                                                   clock=ManualClock(), ids=SequentialIds("id")))
                 results[f"{scenario_id}@{tier}"] = attempt.to_data()
     print(json.dumps(results, sort_keys=True))

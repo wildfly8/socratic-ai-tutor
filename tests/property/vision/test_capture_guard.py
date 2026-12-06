@@ -123,7 +123,7 @@ class CaptureGuardTrace(RuleBasedStateMachine):
         elif change == "close the gate":
             self.world = replace(self.world, gate_open=False)
         elif change == "fence the connection":
-            self.world = replace(self.world, lesson_epoch=self.world.lesson_epoch + 1)
+            self.world = replace(self.world, session_epoch=self.world.session_epoch + 1)
         else:
             self.world = passing_view(self.conn_epoch)
 

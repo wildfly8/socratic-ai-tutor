@@ -4,7 +4,7 @@ the decision. Synthetic data only.
 
 Days are counted from the learner's own enrollment day (the schedule is relative): every learner here is enrolled at `at()`, on day 0, which is
 the day of the pre-test; `POST_DAY` is day 15, the immediate post-test and the first day of the delay window, and `DELAYED_DAY` is day 22, the
-earliest day of the delayed test. The code still says `child_id` where the learner's id is meant.
+earliest day of the delayed test. The code still says `learner_id` where the learner's id is meant.
 """
 
 from __future__ import annotations
@@ -31,9 +31,9 @@ from socratic_ai_tutor.outcomes.domain import enrollment as E
 from socratic_ai_tutor.outcomes.domain import protocol as P
 from socratic_ai_tutor.outcomes.domain.owner import OwnerAction, OwnerWord
 from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from tests.integration.outcomes.fakes import (
     FakeAssets,
     FakeCosts,

@@ -19,7 +19,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from tests.property.family.protocol import ProtocolWorld, check_p1, check_p1_liveness
 from tests.property.family.strategies import (
     SESSIONS,

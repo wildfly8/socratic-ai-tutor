@@ -13,8 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.ids import require_id
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 from .events import MoveMeta, ResponseMeta, require_count, require_utc
 from .plan import SessionPlan

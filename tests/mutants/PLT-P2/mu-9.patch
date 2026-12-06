@@ -7,5 +7,5 @@
 -    FOREACH table_name IN ARRAY ARRAY['checkpoints', 'checkpoint_blobs', 'checkpoint_writes'] LOOP
 +    FOREACH table_name IN ARRAY ARRAY['checkpoints', 'checkpoint_writes'] LOOP
          EXECUTE format('ALTER TABLE tutoring_cp.%I ADD COLUMN IF NOT EXISTS learner_id text NOT NULL '
-                        'DEFAULT current_setting(''app.child_id'', true) CHECK (learner_id ~ ''^[A-Za-z0-9_.:-]{1,100}$'')', table_name);
+                        'DEFAULT current_setting(''app.learner_id'', true) CHECK (learner_id ~ ''^[A-Za-z0-9_.:-]{1,100}$'')', table_name);
          EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON tutoring_cp.%I (learner_id)', table_name || '_by_learner', table_name);

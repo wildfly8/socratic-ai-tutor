@@ -12,7 +12,7 @@
  * how big each control was, what the browser sent, what it kept, what it refused) and writes it as JSON to the file named by `out`.
  * Progress goes to stderr.
  *
- * Nothing here is a real child or a real guardian: the households are the server's synthetic ones.
+ * Nothing here is a real learner or a real guardian: the households are the server's synthetic ones.
  */
 
 const fs = require('node:fs');
@@ -185,7 +185,7 @@ async function minorFlow(browser, code, learnerId) {
       own: await status('/api/self'),
     };
   }, learnerId);
-  await api('/_e2e/progress', { child_id: learnerId });
+  await api('/_e2e/progress', { learner_id: learnerId });
   await go(page, '#/me/progress');
   await page.waitForSelector('[data-testid=sessions]');
   rec.progress = { sessions: await text(page, '[data-testid=sessions]'), regions: await regions(page), back: await page.$$eval('main a[href]', (nodes) => nodes.map((node) => node.getAttribute('href'))) };
@@ -310,7 +310,7 @@ async function guardianFlow(browser, { persona, nickname }) {
 
   // --- a session that the learner started, which the guardian may stop ----------------------------------------------------------
   progress('guardian: stop a session');
-  await api('/_e2e/lesson-start', { child_id: learnerId });
+  await api('/_e2e/lesson-start', { learner_id: learnerId });
   await go(page, `#/learners/${learnerId}`);
   await page.waitForSelector('[data-testid=stop-session]');
   rec.session = { state: await text(page, '[data-testid=session-state]'), server: await api('/_e2e/state') };
@@ -324,7 +324,7 @@ async function guardianFlow(browser, { persona, nickname }) {
 
   // --- a safety notice that waits -----------------------------------------------------------------------------------------
   progress('guardian: safety');
-  await api('/_e2e/safety-block', { child_id: learnerId, cause: 'event-e2e-1' });
+  await api('/_e2e/safety-block', { learner_id: learnerId, cause: 'event-e2e-1' });
   await page.reload(); // the portal does not poll: a guardian who comes back to the page reads the learner again
   await page.waitForSelector('section.attention');
   rec.safety = { attention: await text(page, 'section.attention p') };
@@ -343,7 +343,7 @@ async function guardianFlow(browser, { persona, nickname }) {
 
   // --- the progress ---------------------------------------------------------------------------------------------------------
   progress('guardian: progress');
-  await api('/_e2e/progress', { child_id: learnerId });
+  await api('/_e2e/progress', { learner_id: learnerId });
   await go(page, `#/learners/${learnerId}/progress`);
   await page.waitForSelector('[data-testid=sessions]');
   rec.progress = { sessions: await text(page, '[data-testid=sessions]'), minutes: await text(page, '[data-testid=minutes]'), regions: await regions(page), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent) };
@@ -351,10 +351,10 @@ async function guardianFlow(browser, { persona, nickname }) {
 
   // --- a household that is not this one's ---------------------------------------------------------------------------------------
   progress('guardian: isolation');
-  await go(page, `#/learners/${args.canaryChild}`);
+  await go(page, `#/learners/${args.canaryLearner}`);
   await page.waitForSelector('[data-testid=load-failed]');
   rec.isolation = { text: await text(page, '[data-testid=load-failed]'), body: await body(page) };
-  await go(page, `#/learners/${args.canaryChild}/progress`);
+  await go(page, `#/learners/${args.canaryLearner}/progress`);
   await page.waitForSelector('[data-testid=load-failed]');
   rec.isolation.progress = await text(page, '[data-testid=load-failed]');
 
@@ -477,7 +477,7 @@ async function adultFlow(browser, { nickname }) {
   rec.limit.current = await text(page, '[data-testid=limit-current]');
 
   progress('adult: progress');
-  await api('/_e2e/progress', { child_id: me.learner_id });
+  await api('/_e2e/progress', { learner_id: me.learner_id });
   await go(page, '#/me/progress');
   await page.waitForSelector('[data-testid=sessions]');
   rec.progress = { sessions: await text(page, '[data-testid=sessions]'), regions: await regions(page), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent), back: await page.$$eval('main a[href]', (nodes) => nodes.map((node) => node.getAttribute('href'))) };

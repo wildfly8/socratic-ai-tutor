@@ -55,7 +55,7 @@ def test_an_incident_log_goes_through_jsonb_and_a_new_connection_and_folds_to_th
     service = IncidentService(repo)
     consumer = IncidentConsumer(incidents=repo, verdicts=InMemoryVerdicts(), ids=new_ids("inc"), clock=clock)
     review = ReviewService(service, clock)
-    consumer.handle(Escalation("sess-1", "child-1", "evt-1", "v-1", E.SELF_HARM).to_payload())
+    consumer.handle(Escalation("sess-1", "learner-1", "evt-1", "v-1", E.SELF_HARM).to_payload())
     service.execute("inc-1", MarkNotified(Channel.EMAIL, clock.now()))
     service.execute("inc-1", RecordAcknowledgement(clock.now() + timedelta(minutes=2), AckParty.GUARDIAN))
     clock.advance(3600)
@@ -68,13 +68,13 @@ def test_an_incident_log_goes_through_jsonb_and_a_new_connection_and_folds_to_th
     async def scenario() -> None:
         owner = await migrated(pg_database)
         try:
-            async with acting_as(owner, "socratic_ai_tutor_app", "child-1"):  # the writer: one row per event, in the child's scope
+            async with acting_as(owner, "socratic_ai_tutor_app", "learner-1"):  # the writer: one row per event, in the learner's scope
                 for seq, event in enumerate(repo.load("inc-1")):
                     type_ref, data = encode_event(event)
                     if seq == 0:
-                        await owner.execute(OPEN, "inc-1", "evt-1", "child-1", jsonb(data))
+                        await owner.execute(OPEN, "inc-1", "evt-1", "learner-1", jsonb(data))
                     else:
-                        await owner.execute(APPEND, "inc-1", seq, type_ref, jsonb(data), "child-1")
+                        await owner.execute(APPEND, "inc-1", seq, type_ref, jsonb(data), "learner-1")
             reader = await pg_database.connect()  # a restart: another connection, another process's view
             try:
                 async with acting_as(reader, "socratic_ai_tutor_reviewer"):
@@ -103,21 +103,21 @@ def test_two_writers_at_the_same_version_of_an_incident_never_both_win(pg_databa
         owner = await migrated(pg_database)
         first, second, watcher = await pg_database.connect(), await pg_database.connect(), await pg_database.connect()
         try:
-            async with acting_as(owner, "socratic_ai_tutor_app", "child-1"):
-                await owner.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
+            async with acting_as(owner, "socratic_ai_tutor_app", "learner-1"):
+                await owner.execute(OPEN, "inc-1", "evt-1", "learner-1", "{}")
 
             async def second_writer() -> str:
                 try:
-                    async with acting_as(second, "socratic_ai_tutor_app", "child-1"):
-                        await second.execute(APPEND, "inc-1", 1, "IncidentReviewed@v1", jsonb({"writer": "second"}), "child-1")
+                    async with acting_as(second, "socratic_ai_tutor_app", "learner-1"):
+                        await second.execute(APPEND, "inc-1", 1, "IncidentReviewed@v1", jsonb({"writer": "second"}), "learner-1")
                     return "won"
                 except asyncpg.UniqueViolationError:
                     return "lost"
 
             outcome = None
             try:
-                async with acting_as(first, "socratic_ai_tutor_app", "child-1"):
-                    await first.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", jsonb({"writer": "first"}), "child-1")
+                async with acting_as(first, "socratic_ai_tutor_app", "learner-1"):
+                    await first.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", jsonb({"writer": "first"}), "learner-1")
                     waiting = asyncio.create_task(second_writer())
                     await wait_until_blocked(watcher)  # the second writer read the same version and is stuck behind the first
                     assert not waiting.done()
@@ -157,8 +157,8 @@ def test_an_unsafe_response_delivered_to_many_consumers_at_once_opens_one_incide
         async def deliver(number: int, connection: asyncpg.Connection) -> str:
             await barrier.wait()
             try:
-                async with acting_as(connection, "socratic_ai_tutor_app", "child-1"):
-                    await connection.execute(OPEN, f"inc-{number}", "evt-1", "child-1", "{}")
+                async with acting_as(connection, "socratic_ai_tutor_app", "learner-1"):
+                    await connection.execute(OPEN, f"inc-{number}", "evt-1", "learner-1", "{}")
                 return "opened"
             except asyncpg.UniqueViolationError as lost:
                 return str(lost.constraint_name)
@@ -215,46 +215,46 @@ def test_many_notifiers_ensuring_and_claiming_one_notice_leave_one_row_and_one_c
 
 
 async def seed(owner: asyncpg.Connection) -> None:
-    """Two children's incidents, written by the superuser (who skips the policy): child-1 has two rows, child-2 one."""
-    await owner.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
-    await owner.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", "{}", "child-1")
-    await owner.execute(OPEN, "inc-2", "evt-2", "child-2", "{}")
+    """Two learners' incidents, written by the superuser (who skips the policy): learner-1 has two rows, learner-2 one."""
+    await owner.execute(OPEN, "inc-1", "evt-1", "learner-1", "{}")
+    await owner.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", "{}", "learner-1")
+    await owner.execute(OPEN, "inc-2", "evt-2", "learner-2", "{}")
 
 
-async def rows_seen(connection: asyncpg.Connection, child: str | None) -> list[tuple[str, int]]:
+async def rows_seen(connection: asyncpg.Connection, learner: str | None) -> list[tuple[str, int]]:
     async with connection.transaction():
-        if child is not None:
-            await connection.execute("SELECT set_config('app.child_id', $1, true)", child)
+        if learner is not None:
+            await connection.execute("SELECT set_config('app.learner_id', $1, true)", learner)
         return [(r["incident_id"], r["seq"]) for r in await connection.fetch(STORED)]
 
 
 @skip_in_mutation_runs
-def test_a_transaction_of_the_application_role_sees_and_writes_only_the_child_it_names(pg_database) -> None:
+def test_a_transaction_of_the_application_role_sees_and_writes_only_the_learner_it_names(pg_database) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
         app = await connect_as(pg_database, await login_role(owner, "socratic_ai_tutor_app"))
         try:
             await seed(owner)
             assert await rows_seen(app, None) == []  # no scope, no rows
-            assert await rows_seen(app, "child-1") == [("inc-1", 0), ("inc-1", 1)]
-            assert await rows_seen(app, "child-2") == [("inc-2", 0)]
-            assert await rows_seen(app, "child-3") == []
+            assert await rows_seen(app, "learner-1") == [("inc-1", 0), ("inc-1", 1)]
+            assert await rows_seen(app, "learner-2") == [("inc-2", 0)]
+            assert await rows_seen(app, "learner-3") == []
             assert await rows_seen(app, None) == []  # a scope ends with its transaction
             async with app.transaction():
-                await app.execute("SELECT set_config('app.child_id', 'child-1', true)")
+                await app.execute("SELECT set_config('app.learner_id', 'learner-1', true)")
                 assert await app.fetch("SELECT * FROM safety.incidents WHERE incident_id = 'inc-2'") == []  # knowing an id is no key
-                error = await refused(app, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "child-2")  # a row of another child
+                error = await refused(app, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "learner-2")  # a row of another learner
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
-                error = await refused(app, OPEN, "inc-3", "evt-3", "child-2", "{}")
+                error = await refused(app, OPEN, "inc-3", "evt-3", "learner-2", "{}")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
-                await app.execute(APPEND, "inc-1", 2, "AcknowledgementRecorded@v1", "{}", "child-1")  # its own rows are its to write
+                await app.execute(APPEND, "inc-1", 2, "AcknowledgementRecorded@v1", "{}", "learner-1")  # its own rows are its to write
                 for statement in ("UPDATE safety.incidents SET data = '{}'", "DELETE FROM safety.incidents"):
                     error = await refused(app, statement)
                     assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error), statement
             async with app.transaction():  # an unscoped transaction cannot write at all
-                error = await refused(app, APPEND, "inc-1", 3, "RecipientNotified@v1", "{}", "child-1")
+                error = await refused(app, APPEND, "inc-1", 3, "RecipientNotified@v1", "{}", "learner-1")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
-            assert await rows_seen(app, "child-1") == [("inc-1", 0), ("inc-1", 1), ("inc-1", 2)]
+            assert await rows_seen(app, "learner-1") == [("inc-1", 0), ("inc-1", 1), ("inc-1", 2)]
         finally:
             await app.close()
             await owner.close()
@@ -264,25 +264,25 @@ def test_a_transaction_of_the_application_role_sees_and_writes_only_the_child_it
 
 @skip_in_mutation_runs
 @pytest.mark.parametrize("role", ["socratic_ai_tutor_notifier", "socratic_ai_tutor_reviewer"])
-def test_the_notifier_and_the_reviewer_read_every_childs_incidents_but_write_only_in_one_childs_scope(pg_database, role: str) -> None:
+def test_the_notifier_and_the_reviewer_read_every_learners_incidents_but_write_only_in_one_learners_scope(pg_database, role: str) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
         worker = await connect_as(pg_database, await login_role(owner, role))
         try:
             await seed(owner)
-            # the reviewer's queue and the notifier's loop span children
+            # the reviewer's queue and the notifier's loop span learners
             assert await rows_seen(worker, None) == [("inc-1", 0), ("inc-1", 1), ("inc-2", 0)]
-            assert await rows_seen(worker, "child-2") == [("inc-1", 0), ("inc-1", 1), ("inc-2", 0)]
+            assert await rows_seen(worker, "learner-2") == [("inc-1", 0), ("inc-1", 1), ("inc-2", 0)]
             async with worker.transaction():
-                await worker.execute("SELECT set_config('app.child_id', 'child-1', true)")
-                error = await refused(worker, APPEND, "inc-2", 1, "RecipientNotified@v1", "{}", "child-2")  # not another child's event
+                await worker.execute("SELECT set_config('app.learner_id', 'learner-1', true)")
+                error = await refused(worker, APPEND, "inc-2", 1, "RecipientNotified@v1", "{}", "learner-2")  # not another learner's event
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
-                await worker.execute(APPEND, "inc-1", 2, "IncidentReviewed@v1", "{}", "child-1")
+                await worker.execute(APPEND, "inc-1", 2, "IncidentReviewed@v1", "{}", "learner-1")
                 for statement in ("UPDATE safety.incidents SET data = '{}'", "DELETE FROM safety.incidents"):
                     error = await refused(worker, statement)
                     assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error), statement
             async with worker.transaction():
-                error = await refused(worker, APPEND, "inc-1", 3, "RecipientNotified@v1", "{}", "child-1")  # a sweep is read-only
+                error = await refused(worker, APPEND, "inc-1", 3, "RecipientNotified@v1", "{}", "learner-1")  # a sweep is read-only
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
         finally:
             await worker.close()
@@ -292,7 +292,7 @@ def test_the_notifier_and_the_reviewer_read_every_childs_incidents_but_write_onl
 
 
 @skip_in_mutation_runs
-def test_the_purge_role_sees_and_deletes_across_children_and_writes_nothing(pg_database) -> None:
+def test_the_purge_role_sees_and_deletes_across_learners_and_writes_nothing(pg_database) -> None:
     async def scenario() -> None:
         owner = await migrated(pg_database)
         purge = await connect_as(pg_database, await login_role(owner, "socratic_ai_tutor_purge"))
@@ -300,13 +300,13 @@ def test_the_purge_role_sees_and_deletes_across_children_and_writes_nothing(pg_d
             await seed(owner)
             assert await rows_seen(purge, None) == [("inc-1", 0), ("inc-1", 1), ("inc-2", 0)]
             async with purge.transaction():
-                await purge.execute("SELECT set_config('app.child_id', 'child-1', true)")
+                await purge.execute("SELECT set_config('app.learner_id', 'learner-1', true)")
                 for statement in ("UPDATE safety.incidents SET data = '{}'",):
                     error = await refused(purge, statement)
                     assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)
-                error = await refused(purge, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "child-1")
+                error = await refused(purge, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "learner-1")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)
-                deleted = await purge.execute("DELETE FROM safety.incidents WHERE incident_id = 'inc-2'")  # another child's, by retention
+                deleted = await purge.execute("DELETE FROM safety.incidents WHERE incident_id = 'inc-2'")  # another learner's, by retention
                 assert deleted == "DELETE 1"
             assert await rows_seen(purge, None) == [("inc-1", 0), ("inc-1", 1)]
         finally:
@@ -327,16 +327,16 @@ def test_forced_row_level_security_binds_the_table_owner_and_a_role_without_a_po
         as_owner, as_outsider = await connect_as(pg_database, schema_owner), await connect_as(pg_database, outsider)
         try:
             await seed(owner)
-            assert await rows_seen(as_owner, None) == [] and await rows_seen(as_owner, "child-1") == []  # forced: the owner has no policy
+            assert await rows_seen(as_owner, None) == [] and await rows_seen(as_owner, "learner-1") == []  # forced: the owner has no policy
             await owner.execute("ALTER TABLE safety.incidents NO FORCE ROW LEVEL SECURITY")
             assert len(await rows_seen(as_owner, None)) == 3  # what an unforced table does, so the line above is a test of FORCE
             await owner.execute("ALTER TABLE safety.incidents FORCE ROW LEVEL SECURITY")
             assert await rows_seen(as_owner, None) == []
             # granted, but no policy names it
-            assert await rows_seen(as_outsider, None) == [] and await rows_seen(as_outsider, "child-1") == []
+            assert await rows_seen(as_outsider, None) == [] and await rows_seen(as_outsider, "learner-1") == []
             async with as_outsider.transaction():
-                await as_outsider.execute("SELECT set_config('app.child_id', 'child-1', true)")
-                error = await refused(as_outsider, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "child-1")
+                await as_outsider.execute("SELECT set_config('app.learner_id', 'learner-1', true)")
+                error = await refused(as_outsider, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", "learner-1")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "row-level security" in str(error)
         finally:
             await as_owner.close()

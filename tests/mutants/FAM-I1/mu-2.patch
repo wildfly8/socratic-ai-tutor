@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -562,7 +562,7 @@
  
  
- def _on_updated(gate: ChildGate, event: ConsentUpdated) -> ChildGate:
+ def _on_updated(gate: LearnerGate, event: ConsentUpdated) -> LearnerGate:
 -    return replace(gate, scopes=event.scopes, disclosure=event.disclosure, epoch=gate.epoch + 1)
 +    return replace(gate, scopes=event.scopes, disclosure=event.disclosure)
  
  
- def _on_revoked(gate: ChildGate, event: ConsentRevoked) -> ChildGate:
+ def _on_revoked(gate: LearnerGate, event: ConsentRevoked) -> LearnerGate:

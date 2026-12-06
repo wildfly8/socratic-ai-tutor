@@ -9,7 +9,7 @@ person has approved. A text with its resources is **one text** (SAF-D34): the te
 hash binds the numbers, and a changed number is a new text that a person approves (SAF-I1).
 
 No text is written by a model. The drafts below are PROVISIONAL (catalogue version `provisional-2026-12-03`): the wording and
-every resource are the owner's and a child-safety adviser's to write and verify (T109, SAF-Q12). **No resource is in the
+every resource are the owner's and a learner-safety adviser's to write and verify (T109, SAF-Q12). **No resource is in the
 default catalogue**, because none has been verified against its provider's own page: the drafts name no number and tell the
 learner to contact the local emergency services. **No safe response is approved yet, so none can be spoken.**
 """

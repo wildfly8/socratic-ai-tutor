@@ -7,8 +7,8 @@ import pytest
 
 from socratic_ai_tutor.platform.contracts import ScopedValue
 from socratic_ai_tutor.safety.contracts import Turn
-from socratic_ai_tutor.shared.childdata import ChildDataError, Nickname, RedactedText
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
+from socratic_ai_tutor.shared.learnerdata import LearnerDataError, Nickname, RedactedText
 from socratic_ai_tutor.shared.scope import LearnerScope, ScopeError
 from socratic_ai_tutor.tutoring.application.learner_context import (
     MAX_TURNS,
@@ -24,8 +24,8 @@ from socratic_ai_tutor.tutoring.testing.world import LEARNER_ID, TutoringWorld
 from tests.property.tutoring.factories import HEARD, SPOKEN, validity_plan, verdict
 from tests.property.tutoring.factories import at as moment
 
-SCOPE = LearnerScope(ChildId(LEARNER_ID))
-OTHER = LearnerScope(ChildId("learner-synthetic-2"))
+SCOPE = LearnerScope(LearnerId(LEARNER_ID))
+OTHER = LearnerScope(LearnerId("learner-synthetic-2"))
 WORDS = "A private thought of this learner."
 
 
@@ -90,13 +90,13 @@ def test_neither_the_representation_nor_the_text_of_a_context_or_its_facts_shows
     assert repr(built) == "LearnerContext(turns=1)"
     assert "Sam" not in repr(facts("Sam")) and repr(facts("Sam")) == "LearnerFacts(audience='adult', named=True)"
     assert repr(facts(None)) == "LearnerFacts(audience='adult', named=False)"
-    with pytest.raises(ChildDataError):
+    with pytest.raises(LearnerDataError):
         str(built.display_name)
-    with pytest.raises(ChildDataError):
+    with pytest.raises(LearnerDataError):
         f"{built.turns[0].text}"
 
 
-def test_the_facts_refuse_a_name_that_is_not_child_data_and_an_audience_that_is_not_one():
+def test_the_facts_refuse_a_name_that_is_not_learner_data_and_an_audience_that_is_not_one():
     with pytest.raises(ValueError):
         LearnerFacts("Sam", Audience.ADULT, None)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
@@ -157,7 +157,7 @@ def test_the_turns_are_what_the_tutor_said_and_what_the_learner_answered_in_orde
     assert [(t.speaker, t.text.reveal()) for t in found] == [("tutor", "What do you make of that?"), ("learner", WORDS), ("tutor", "Say more.")]
 
 
-def test_the_turns_are_the_last_ones_only_and_a_text_longer_than_child_data_may_be_is_cut_not_refused():
+def test_the_turns_are_the_last_ones_only_and_a_text_longer_than_learner_data_may_be_is_cut_not_refused():
     log = tuple(said(i, f"turn {i}") for i in range(2, 12))
     assert [t.text.reveal() for t in recent_turns(log, limit=3)] == ["turn 9", "turn 10", "turn 11"]
     assert len(recent_turns(log)) == MAX_TURNS

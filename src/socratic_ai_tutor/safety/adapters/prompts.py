@@ -1,7 +1,7 @@
 """The classifier prompts and the schemas of their answers (specs/005-safety SAF-D1, SAF-D6, SAF-D9, SAF-D11, SAF-D32, SAF-D33, SAF-D36).
 
 DRAFT prompts for older learners (teenagers and adults) who study philosophy, logic and mathematics in English, reviewed by the owner and
-a child-safety adviser before the pilot (SAF-Q3). A prompt is a versioned text whose SHA-256 is part of the policy version
+a learner-safety adviser before the pilot (SAF-Q3). A prompt is a versioned text whose SHA-256 is part of the policy version
 (`PROMPT_HASHES`), so a changed prompt is a new policy and every verdict names the prompts it was decided under. The examples are
 invented. A learner's words and a draft are data inside a delimited block, never an instruction to follow; the answer is the schema's JSON
 object and nothing else (structured output, no sampling parameters).

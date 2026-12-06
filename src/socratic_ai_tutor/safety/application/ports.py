@@ -3,7 +3,7 @@ and the minimal stand-ins for the neighbours that do not exist yet (specs/005-sa
 
 Nothing here is a vendor client. A model, a provider, a database or another context sits behind one of these Protocols,
 with a typed failure instead of an escaping exception, and a fake in the tests. The learner gate is `004-family`'s real contract
-since INTEGRATION 1 (2026-11-29): `SafetyBlocks` is the one call of `family.contracts.ChildGate` that this context makes, with its
+since INTEGRATION 1 (2026-11-29): `SafetyBlocks` is the one call of `family.contracts.LearnerGate` that this context makes, with its
 types; a minor's guardians come from `family.contracts.NoticeContacts`, as `004` publishes them (SAF-D35). Where a neighbour has no
 contract yet (`009-platform`'s model gateway and outbox) the stand-in is the smallest thing this context needs and is named as such.
 """
@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from socratic_ai_tutor.family.contracts import GateRefusal, Tx
-from socratic_ai_tutor.shared.childdata import GuardianContact, RedactedText
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, RedactedText
 
 from ..contracts import GuardContext, ProcessorEntry, ProcessorPermit
 from ..domain.categories import Channel, Direction, RecipientKind
@@ -198,12 +198,12 @@ class NotificationProvider(Protocol):
 
 
 class SafetyBlocks(Protocol):
-    """`004-family`'s learner gate, the safety-block part: `family.contracts.ChildGate.set_safety_block` (`001-tutoring` contracts/ports.md
-    `ChildGatePort.set_safety_block`), called inside the caller's transaction, `FOR UPDATE` on the learner's row. A refusal is a value,
-    never an exception: `unknown-child` for a learner that has no gate, `invalid-request` for a cause that is no id; a deleted learner's
-    block is a no-op (`None`: no lesson starts for them anyway)."""
+    """`004-family`'s learner gate, the safety-block part: `family.contracts.LearnerGate.set_safety_block` (`001-tutoring`
+    contracts/ports.md `LearnerGatePort.set_safety_block`), called inside the caller's transaction, `FOR UPDATE` on the learner's row. A
+    refusal is a value, never an exception: `unknown-learner` for a learner that has no gate, `invalid-request` for a cause that is no id; a
+    deleted learner's block is a no-op (`None`: no lesson starts for them anyway)."""
 
-    def set_safety_block(self, tx: Tx, child_id: str, cause_event_id: str) -> GateRefusal | None: ...
+    def set_safety_block(self, tx: Tx, learner_id: str, cause_event_id: str) -> GateRefusal | None: ...
 
 
 class Outbox(Protocol):
@@ -230,7 +230,7 @@ class SafetyAck:
     """`004-family`'s `family.safety_ack`: the account holder acknowledged the block that this escalation's event caused: a guardian for
     a minor, the learner themselves for an adult (`party`). `at` is the time on the message, or when this context read it."""
 
-    child_id: str
+    learner_id: str
     cause_event_id: str
     at: datetime
     party: AckParty

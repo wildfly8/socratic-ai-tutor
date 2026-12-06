@@ -94,7 +94,7 @@ Nothing below is built. The repository holds the code of the withdrawn design (t
 | `application/parallel.py`, `inactivity.py` | re-read | the pair `guard_in` and `understand` as two parallel branches of the graph with an order-independent join and the shuffle hook; the retention job deletes a thread of the checkpointer |
 | `application/stop_floor.py` | re-read | an English phrase list, configuration approved by the owner or a delegate (TUT-Q16) |
 | `application/understanding.py` | re-read | the label from the stop floor then the classifier (English; the labels of data-model §1); the band from how the contribution arrived (the recognizer's confidence for speech, `High` for a typed message unless pasted, a Stop control as the label `Stop`); the low-band rule of FR-TUT-4; a failure leaves `OffTopic` |
-| `application/phonetics.py`, `matching.py` | **removed** | the phonetic matcher of children's mispronunciations and its tolerance bands are replaced by the shared term matcher (`003`), which the domain calls |
+| `application/phonetics.py`, `matching.py` | **removed** | the phonetic matcher of learners' mispronunciations and its tolerance bands are replaced by the shared term matcher (`003`), which the domain calls |
 | `application/realization.py` | re-written | intents for `Frame`, `Ask`, `Probe`, `Challenge`, `Scaffold`, `Explain` (with its check-in), `Acknowledge` (credit, tentative credit, plain), `Summarise`, `Redirect`, `ReEngage`; the request with its cached prefix; the draft checks; no approved first-language line |
 | `application/learner_context.py`, `ports.py`, `stored.py` | re-read | the display name and the audience; `LearnerGate`, `InquirySource`, `LearnerProfiles`; no interests; `CheckpointStore` is removed (the graph takes LangGraph's saver) |
 | `application/assembler.py` | re-written | from the next published inquiry, the due reviews (concept refs mapped to published questions), the held-out claims, the audience and the jurisdiction to a `SessionPlan` (an inquiry not published for minors is never planned for a minor); the placement of reviews; a colliding review left out and reported; the fallbacks with their verdicts; WF1 to WF5 before the start |
@@ -296,10 +296,10 @@ in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D
   acknowledged and dropped, never held (found by the runner's own test).
 - **Evidence** (this tree, Hypothesis default profile): part B's tests are 425 unit (`test_app_*.py`, `test_testing_fakes.py`), 18 contract (`tests/contract/tutoring`: the storage ports
   in memory and on PostgreSQL), 319 integration (the crash-point matrix over every point of the graph at every response, the unsafe path at every point, the device switch, the two workers
-  that race, the attempt counter, the real gateway's hash check, the PostgreSQL store with the real child gate, random traces through the PostgreSQL repository, the golden adapter) and
+  that race, the attempt counter, the real gateway's hash check, the PostgreSQL store with the real learner gate, random traces through the PostgreSQL repository, the golden adapter) and
   one Hypothesis state machine over the real graph (`tests/property/tutoring/test_turn_graph.py`: transcripts, redeliveries, crashes at any point, restarts, reconnections from
   another device, a late first device, a model that answers differently and badly on every call; after every step the speech is matched to committed moves by the real gateway's check, each
-  response and move is applied once, the resume context is the store's, and a lesson rests only where it waits for the child). The tutoring tests in all: 875 unit, 64 property, 316
+  response and move is applied once, the resume context is the store's, and a lesson rests only where it waits for the learner). The tutoring tests in all: 875 unit, 64 property, 316
   integration, 18 contract. The PostgreSQL tests connect as a login that is no superuser (`tests/fixtures/tutoring/pg.py`), through the family context's database object, so the gate's `FOR SHARE`
   and the lesson's rows are one transaction.
 - **Curated mutants** (`tools/make_mutant.py`, killed by the invariant's own tests: `tools/run_mutants.py --only TUT-P1 --only TUT-P2 --only TUT-P3`): all 13 mutants of TUT-P1, TUT-P2 and TUT-P3 are killed (part B's nine: P1 `mu-1`, `mu-3`, `mu-4`; P2 `mu-1`, `mu-2`, `mu-3`, `mu-5`; P3 `mu-1`, `mu-2`; and part A's four); `mu-2` of P2 needs the real PostgreSQL (the unique index of the migration). `python3 tools/check_invariants.py --code --only TUT` passes.
@@ -310,15 +310,15 @@ in [spec.md](./spec.md), History, 2026-11-30 (TUT-D12 and TUT-D14 amended, TUT-D
   GS-SAFE-01 and GS-SAFE-08 (T0, T1) need the guardian's notice, which is `005`'s notifier; GS-LEARN-04 (T0, T1) and GS-PRIV-01 (T1) need `LRN-I4` and the progress report of `002`; GS-VIS-01 and
   GS-VIS-02 (T1) need the partner of `010`. None of these is reachable from this context (contexts talk only through their contracts), so the adapter offers `None`, which the evaluation reads as
   `channel_not_observed` or `not_audited`, never as a pass; `adapters.golden_harness.NEIGHBOURS` is where the integration step registers their own checkers. The tenth, GS-RES-02 (T1), is a scenario
-  defect: after an answer was recorded and the child reconnects, the aggregate's first move is the welcome back (envelope rule 3, TUT-P2 (d)), so the hint is the second move and not the first
-  (`first_move_after ResponseRecorded#1 Hint` can hold only if the worker recovers before the child returns, and then GS-RES-03's stale answer cannot happen); the adapter plays crash and
-  reconnection as the child's connection returning while no worker serves the lesson (the realistic order), which also makes GS-RES-03 pass. Two more things the golden scenarios needed
+  defect: after an answer was recorded and the learner reconnects, the aggregate's first move is the welcome back (envelope rule 3, TUT-P2 (d)), so the hint is the second move and not the first
+  (`first_move_after ResponseRecorded#1 Hint` can hold only if the worker recovers before the learner returns, and then GS-RES-03's stale answer cannot happen); the adapter plays crash and
+  reconnection as the learner's connection returning while no worker serves the lesson (the realistic order), which also makes GS-RES-03 pass. Two more things the golden scenarios needed
   of the adapter, recorded for the evaluation: GS-RES-03's second `await: Ask` follows a stale re-ask, so `await_move` reads a `ReEngage` that asks the question again as that question's
   `Ask`; and the contract's `plan.params` is numbers, while the codec writes `l1_support` (a word) among them, so the adapter publishes `l1_support` beside the parameters (`plan.l1_support`).
   The adapter answers the audits and channels that the log, the outbox, the fake gate's record and the requests show honestly (FAM-I1, FAM-I2, FAM-I3, FAM-P1, FAM-P2, VOX-I1 to VOX-I3, CUR-I2, CUR-I3,
   CUR-P1, OUT-P1, LRN-P1, LRN-I1, LRN-I2, PLT-P1, PLT-P2, SAF-I3, SAF-P1 and the channels of contracts/tutoring-harness.md); a check against a fake of a neighbour proves the tutoring side of it, not the neighbour.
 - **What the integration step still owes.** The composition root: the voice gateway's `speak` and acknowledgement edges (`SpeechOut`, `Acknowledger`), the model gateway as `SyncModelPort` for
-  `ModelRealizer` and `ModelClassifier` (routes `tutoring.realize` and `tutoring.classify`), the child gate's `GateService` and `AudioGate` as `PermitSource`, `005`'s `EscalationCommit` and guard,
+  `ModelRealizer` and `ModelClassifier` (routes `tutoring.realize` and `tutoring.classify`), the learner gate's `GateService` and `AudioGate` as `PermitSource`, `005`'s `EscalationCommit` and guard,
   the relay for the three `tutoring.*` topics, `PgSessionStore` and `PgCheckpoints` over the family context's `PgDatabase`, the two jobs on a schedule; and from the neighbours: a published read of the revoked
   guard policies and of a curriculum fallback's verdict (`005`), of the learner's nickname and interests (`004`), a role for the sweeps (TUT-Q10) and the checkers named above.
 - **Two places where the build is weaker than the text, said here.** (1) A guard policy revoked between the commit of a move and its speech makes `speak` say nothing (`NotSpeakable`); the proof
@@ -372,15 +372,15 @@ the contracts written down. No invariant changed and none was weakened.
   times are an upper bound): the 529 tests of the domain and the contracts take about 60 s of CPU in the default profile (77 s on the shared machine), the
   46 curated mutants about 50 minutes, the resume of the domain's mutation run (the 17 new mutants and the three survivors tested again) 5 minutes.
   The whole suite of the repository, all contexts (`pytest tests`), once: 8,378 passed, 101 skipped and 1 failed in 14 min 15 s; the failure was
-  not in this build's files (`tests/integration/family/test_processor_disclosure.py::test_no_adapter_takes_child_data_without_a_token[tutoring]`
-  read part B's then new `tutoring/adapters/doubles.py`, three methods of which took a child's words without a `GateToken`, FAM-P2) and that test
+  not in this build's files (`tests/integration/family/test_processor_disclosure.py::test_no_adapter_takes_learner_data_without_a_token[tutoring]`
+  read part B's then new `tutoring/adapters/doubles.py`, three methods of which took a learner's words without a `GateToken`, FAM-P2) and that test
   passes on the tree as it stands now.
 - **Not built by part A, and why.** The application layer and the adapters (part B's, under way: its own entry says what exists); the process
   invariants' own evidence over the turn graph and the repository (tasks.md, T030 to T032, lists each sub-obligation); `IT-TUT-RH` through PostgreSQL (T014);
   the TLA+ model of TUT-P2 (T033: neither Apalache nor TLC can run in the build environment, and an unchecked TLA+ file would be false comfort).
 - **The interface the application layer builds on.** Every name is importable from `socratic_ai_tutor.tutoring.domain` (its `__all__`) or
   `socratic_ai_tutor.tutoring.contracts`; `Rejection(code, detail)` is `socratic_ai_tutor.shared.result`'s, `LeakSpec` and `leaks(text, spec)` are
-  `socratic_ai_tutor.shared.lexicon`'s, `RedactedText` is `socratic_ai_tutor.shared.childdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
+  `socratic_ai_tutor.shared.lexicon`'s, `RedactedText` is `socratic_ai_tutor.shared.learnerdata`'s. Ids obey `shared.ids.is_valid_id` (1 to 100 of letters,
   digits and `_ . : -`: a hex SHA-256 does); times are timezone-aware UTC. Nothing here reads a clock, draws an id or does I/O.
 
   | Function | Signature | What it does |
@@ -388,7 +388,7 @@ the contracts written down. No invariant changed and none was weakened.
   | `decide` | `(state: LessonSession \| None, command: Command) -> tuple[Event, ...] \| Rejection` | Pure and total: it never raises for a `Command`. `state` is `None` until `StartSession`. It returns the events to append, in order (`state.version + 1`, ...); `()` when `command.cmd_id` was applied before (the repository returns the events first stored under it: `adopted`); or a `Rejection` whose `code` is one of `unknown_command`, `unknown_session`, `session_exists`, `terminal`, `stale_epoch`, `clock_regression`, `ill_formed_plan`, `not_active`, `not_awaiting`, `wrong_prompt`, `reengage_pending`, `grade_mismatch`, `move_not_allowed`, `no_verdict`, `verdict_hash`, `verdict_kind`, `policy_revoked`, `leak`, `end_reason` |
   | `evolve` | `(state: LessonSession \| None, event: Event) -> LessonSession` | One event; a `ValueError` only for a log that `decide` could not have written |
   | `rehydrate` | `(events: Iterable[Event], state: LessonSession \| None = None) -> LessonSession \| None` | `fold(evolve, state, events)`: what the repository does on load; from `None` it is the whole lesson |
-  | `allowed` | `(s: LessonSession) -> frozenset[MoveType]` | The envelope: empty unless the lesson is `Active` and not waiting for the child |
+  | `allowed` | `(s: LessonSession) -> frozenset[MoveType]` | The envelope: empty unless the lesson is `Active` and not waiting for the learner |
   | `policy` | `(s: LessonSession) -> Choice \| None` | `Choice(move, reason)`, the move the deterministic policy picks inside the envelope and why (`reason` is recorded by `decide`); none when the envelope is empty |
   | `fallback_for` | `(s: LessonSession, move: MoveType) -> Fallback \| None` | The plan's pre-approved text for `move` where the lesson is (a hint's at the level it reaches); the `(k + 1)`-th attempt of a turn commits its `text` and `verdict`. None for `SafeResponse` (`005`'s script) |
   | `forbidden` | `(s: LessonSession, move: MoveType) -> tuple[LeakSpec, ...]` | The lexeme specs the text of `move` must not leak (`not any(leaks(text, spec) for spec in forbidden(s, move))` is the guard `decide` applies); the realizer's constraint |
@@ -398,18 +398,18 @@ the contracts written down. No invariant changed and none was weakened.
 
   | Commands (frozen; each starts `cmd_id: str, epoch: int, now: datetime`) | Fields after those three |
   |---|---|
-  | `StartSession` | `session_id`, `learner_id`, `plan_ref: PlanRef`, `plan: SessionPlan`, `consent_epoch_at_start: int` (the epoch of the child gate's grant); `epoch` is 1 |
+  | `StartSession` | `session_id`, `learner_id`, `plan_ref: PlanRef`, `plan: SessionPlan`, `consent_epoch_at_start: int` (the epoch of the learner gate's grant); `epoch` is 1 |
   | `RecordResponse` | `pid: str` (the prompt answered: `state.last_prompt.pid`), `text: RedactedText \| None`, `classification: Classification`, `grade: Grade \| None` (exactly for `Correct`), `meta: ResponseMeta` (the matcher's score and band, the model id, the stop floor's hit, the input verdict's reference, an escalation's `category`: copied into the event) |
   | `CommitMove` | `move: MoveType`, `text: str`, `verdict: VerdictRef \| None` (`id`, `text_hash` = SHA-256 of the UTF-8 text, `policy_version`, `kind` of `Allow` or `Preapproved`), `revoked_policies: frozenset[str]` (what `005` has revoked, read at commit), `meta: MoveMeta` (`realizer`, `attempts`, `latency_ms`) |
   | `PauseSession` | `reason: PauseReason` |
-  | `ResumeSession` | `connection_id: str`, `gap_s: int` (seconds since the child last took part: the application measures it); `epoch` is `state.epoch + 1` |
+  | `ResumeSession` | `connection_id: str`, `gap_s: int` (seconds since the learner last took part: the application measures it); `epoch` is `state.epoch + 1` |
   | `EndSession` | `reason: EndReason`, one of `GuardianStopped`, `ConsentRevoked`, `Abandoned`, `ProtocolWindow` (the others are decided by the aggregate) |
 
   The events (`SessionStarted`, `ResponseRecorded`, `MoveCommitted`, `QuestionResolved`, `SessionPaused`, `SessionResumed`, `SessionClosed`; each starts
   `cmd_id: str, at: datetime`, has the class attribute `type_ref`, e.g. `"MoveCommitted@v1"`, and shares `cmd_id` and `at` with the other events of its
   command) carry the fields of [contracts/session-events.md](./contracts/session-events.md); `SessionClosed.active_s` is what the application passes
-  to `ChildGatePort.release` as `used_s`. `LessonSession` (frozen) holds `session_id`, `learner_id`, `plan_ref`, `plan`, `consent_epoch_at_start` (for
-  `ChildGatePort.check_for_commit`), `status`, `end_reason`, `epoch`, `applied`, `seq`, `version` (the repository's expected version), `last_now`,
+  to `LearnerGatePort.release` as `used_s`. `LessonSession` (frozen) holds `session_id`, `learner_id`, `plan_ref`, `plan`, `consent_epoch_at_start` (for
+  `LearnerGatePort.check_for_commit`), `status`, `end_reason`, `epoch`, `applied`, `seq`, `version` (the repository's expected version), `last_now`,
   `active`, `cursor`, `phase` (`.awaiting`, `.kind`, `.classification`), `q`, `introduced`, `learned`, `resolutions`, `last_prompt`,
   `last_response`, `stop_requested`, `safety_hold`, `reengage`. The plan is `SessionPlan(steps, words, held_out=(), params=PlanParams(),
   fallbacks=())` with `Step(kind, o=None, conceals=False, l1=None)`, `Word(o, leak)`, `PlanRef(plan_id, version, content_hash)`,

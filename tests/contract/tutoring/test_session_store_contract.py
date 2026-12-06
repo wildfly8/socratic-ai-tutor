@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.application.ports import StoreConflict
 from socratic_ai_tutor.tutoring.application.stored import NewEvent
@@ -24,8 +24,8 @@ from tests.fixtures.tutoring.stores import KINDS, Kit, open_kit
 from tests.property.tutoring.factories import SAYS, validity_plan
 
 OTHER = "learner-synthetic-2"
-ME = LearnerScope(ChildId(LEARNER_ID))
-THEM = LearnerScope(ChildId(OTHER))
+ME = LearnerScope(LearnerId(LEARNER_ID))
+THEM = LearnerScope(LearnerId(OTHER))
 
 
 @pytest.fixture(params=KINDS)
@@ -57,8 +57,8 @@ def commands(new: list[NewEvent]) -> list[list[NewEvent]]:
 def commit(kit: Kit, scope: LearnerScope, new: list[NewEvent], expected: int, *, plan: str = "logic-1:1", status: str = "Active",
            session: str = SESSION_ID) -> None:
     with kit.store.begin(scope) as t:
-        t.append(session, scope.child_id, expected, new)
-        t.set_index(session, scope.child_id, status, new[-1].event.at, plan)
+        t.append(session, scope.learner_id, expected, new)
+        t.set_index(session, scope.learner_id, status, new[-1].event.at, plan)
         t.add_outbox("tutoring.lifecycle", {"event_id": new[0].event_id, "session_id": session})
 
 

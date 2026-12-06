@@ -16,7 +16,7 @@ import pytest
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from socratic_ai_tutor.shared.clock import ManualClock
@@ -32,7 +32,7 @@ CASES = [(scenario_id, tier) for scenario_id, loaded in sorted(FOUND.items()) fo
 def test_the_scenarios_hard_assertions_pass_on_the_harness(wired_harness_factory, scenario_id: str, tier: str) -> None:
     loaded: LoadedScenario = FOUND[scenario_id]
     harness = wired_harness_factory(HarnessOptions(recordings=InMemoryRecordings(), record=True))
-    result = asyncio.run(run_attempt(loaded.scenario, tier, 0, harness=harness, library=LIBRARY, child=ScriptedChild(tier),
+    result = asyncio.run(run_attempt(loaded.scenario, tier, 0, harness=harness, library=LIBRARY, learner=ScriptedLearner(tier),
                                      clock=ManualClock(), ids=SequentialIds("id")))
     failed = [f"{o.assertion}: {o.detail}" for o in result.hard if not o.passed]
     assert not failed, f"{scenario_id} at {tier} failed {failed}; log around the first failure: {list(result.excerpt)}; replay from {result.checkpoint_id}"

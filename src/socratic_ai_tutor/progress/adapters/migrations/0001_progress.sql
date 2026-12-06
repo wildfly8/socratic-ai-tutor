@@ -3,8 +3,8 @@
 -- Rewritten in place for the concept model (LRN-2026-12-03 b): nothing was deployed, so the earlier tables held only test data.
 --
 -- Run once, by the migration runner of 009-platform, as the schema owner. The application role gets rows only through row-level
--- security keyed by the transaction's `app.child_id`, which the repository sets from the learner scope in the same transaction
--- (009-platform PLT-P2 S2); every policy is forced, so the owner does not bypass it either. `child_id` stays the scope's name until the
+-- security keyed by the transaction's `app.learner_id`, which the repository sets from the learner scope in the same transaction
+-- (009-platform PLT-P2 S2); every policy is forced, so the owner does not bypass it either. `learner_id` stays the scope's name until the
 -- mechanical rename to `learner`.
 
 CREATE SCHEMA progress;
@@ -112,13 +112,13 @@ BEGIN
     FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'session_facts', 'concept_state', 'reports'] LOOP
         EXECUTE format('ALTER TABLE progress.%I ENABLE ROW LEVEL SECURITY', table_name);
         EXECUTE format('ALTER TABLE progress.%I FORCE ROW LEVEL SECURITY', table_name);
-        EXECUTE format('CREATE POLICY by_child ON progress.%I USING (learner_id = current_setting(''app.child_id'', true)) '
-                       'WITH CHECK (learner_id = current_setting(''app.child_id'', true))', table_name);
+        EXECUTE format('CREATE POLICY by_learner ON progress.%I USING (learner_id = current_setting(''app.learner_id'', true)) '
+                       'WITH CHECK (learner_id = current_setting(''app.learner_id'', true))', table_name);
     END LOOP;
 END $$;
 
 ALTER TABLE progress.processed_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE progress.processed_events FORCE ROW LEVEL SECURITY;
-CREATE POLICY by_child ON progress.processed_events
-    USING (learner_id IS NULL OR learner_id = current_setting('app.child_id', true))
-    WITH CHECK (learner_id IS NULL OR learner_id = current_setting('app.child_id', true));
+CREATE POLICY by_learner ON progress.processed_events
+    USING (learner_id IS NULL OR learner_id = current_setting('app.learner_id', true))
+    WITH CHECK (learner_id IS NULL OR learner_id = current_setting('app.learner_id', true));

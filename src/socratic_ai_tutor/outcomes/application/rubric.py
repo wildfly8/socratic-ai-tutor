@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from socratic_ai_tutor.outcomes.application.ports import RubricMatch
 from socratic_ai_tutor.outcomes.domain.assessment import Grade, Item
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import covers, normalize
 
 MIN_WORDS = 3  # an answer of fewer words cannot state a rubric element: it is read by a person

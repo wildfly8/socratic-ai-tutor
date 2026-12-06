@@ -16,7 +16,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Protocol
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 from ..domain.policy import GuardPolicy, default_policy
 from ..domain.redaction import redact

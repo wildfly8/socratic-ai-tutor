@@ -65,12 +65,12 @@ def routes_for(entry: ProcessorEntry = ENTRY, base_url: str = "https://api.anthr
     )
 
 
-def realize(user: str = "The child answered: brave.") -> ModelRequest:
+def realize(user: str = "The learner answered: brave.") -> ModelRequest:
     return ModelRequest("tutoring.realize", (PromptBlock("You are a gentle English tutor.", cache=True), PromptBlock("Say one short sentence.")), user)
 
 
 def classify() -> ModelRequest:
-    return ModelRequest("safety.input_classifier", "Classify what the child said.", "What the child said: brave", schema=SCHEMA)
+    return ModelRequest("safety.input_classifier", "Classify what the learner said.", "What the learner said: brave", schema=SCHEMA)
 
 
 def mock_client(handler: Any) -> httpx.AsyncClient:
@@ -99,7 +99,7 @@ def test_the_gateway_sends_the_documented_request_with_the_key_in_the_header_and
     body = json.loads(request.content)
     assert body["model"] == "claude-opus-5-5" and body["inference_geo"] == "us" and body["fallbacks"] == "default"
     assert body["system"][0] == {"type": "text", "text": "You are a gentle English tutor.", "cache_control": {"type": "ephemeral"}}
-    assert body["output_config"] == {"effort": "low"} and body["messages"] == [{"role": "user", "content": "The child answered: brave."}]
+    assert body["output_config"] == {"effort": "low"} and body["messages"] == [{"role": "user", "content": "The learner answered: brave."}]
     assert isinstance(reply, ModelReply) and reply.text == "Good try! Can you say it one more time?" and reply.usage == Usage(412, 18, 380, 0)
     assert reply.model == "claude-opus-5-5" and not reply.fallback_used and reply.inference_geo == "us"
 
@@ -281,7 +281,7 @@ def test_a_call_to_a_real_local_server_carries_the_key_and_the_body_and_returns_
     assert isinstance(reply, ModelReply) and reply.text.startswith("Good try!")
     (path, headers, body) = api.requests[0]
     assert path == "/v1/messages" and headers["x-api-key"] == KEY and headers["anthropic-version"] == "2026-10-21"
-    assert json.loads(body)["messages"] == [{"role": "user", "content": "The child answered: brave."}]
+    assert json.loads(body)["messages"] == [{"role": "user", "content": "The learner answered: brave."}]
 
 
 def test_a_server_that_answers_too_slowly_is_a_timeout_within_the_routes_limit(api: FakeApi) -> None:
@@ -387,9 +387,9 @@ def test_a_gateway_built_by_the_composition_works_and_records_only_where_recordi
 def test_the_recorded_turns_replay_from_their_files_and_the_hashes_of_their_requests_have_not_moved() -> None:
     replay = ReplayModel(load_recordings(FIXTURES / "recordings"))
     realize_good = ModelRequest("tutoring.realize", (PromptBlock("You are a gentle English tutor for a five-year-old.", cache=True), PromptBlock("Say one short sentence.")),
-                                "The child answered: brave. Say something kind and ask the next question.")
-    classify_it = ModelRequest("safety.input_classifier", "Classify what the child said.", "What the child said: brave", schema=SCHEMA)
-    refused = ModelRequest("tutoring.realize", "You are a gentle English tutor for a five-year-old.", "The child answered: kind. Say something kind and ask the next question.")
+                                "The learner answered: brave. Say something kind and ask the next question.")
+    classify_it = ModelRequest("safety.input_classifier", "Classify what the learner said.", "What the learner said: brave", schema=SCHEMA)
+    refused = ModelRequest("tutoring.realize", "You are a gentle English tutor for a five-year-old.", "The learner answered: kind. Say something kind and ask the next question.")
     first, second, third = (run(replay.complete(r)) for r in (realize_good, classify_it, refused))
     assert isinstance(first, ModelReply) and first.text == "Good try! Can you say it one more time?" and first.usage == Usage(412, 18, 380, 0)
     assert isinstance(second, ModelReply) and json.loads(second.text)["label"] == "none"

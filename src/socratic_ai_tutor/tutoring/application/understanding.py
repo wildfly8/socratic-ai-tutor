@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from socratic_ai_tutor.platform.contracts import ModelFailure, ModelReply, ModelRequest, Permit, PromptBlock, SyncModelPort
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec, states
 from socratic_ai_tutor.tutoring.domain import Band, Label
 

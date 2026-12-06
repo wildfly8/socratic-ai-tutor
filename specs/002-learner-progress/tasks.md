@@ -15,7 +15,7 @@ another context (T067 lists the files that still use the earlier names), or an o
 
 - [ ] T036 Wire the consumer into the service: register `EvidenceConsumer.handle` with the outbox relay of `009` (`platform.application.relay`, FR-PLT-10) for the topics `tutoring.evidence` and `tutoring.lifecycle`, and `ProgressPurgeTarget` into the deletion manifest of `004`'s
   `PurgeService`; grant the application role (`socratic_ai_tutor_app`) what it needs on the schema `progress` (the migration grants nothing yet; the tests grant by hand) and connect the nightly audits as a role that bypasses row-level security, or as a
-  cross-child role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles; PLT-Q11) · blocked on `009` (the audit role) · the relay exists; the gate, the audit connection and the purge target are built (T036a) and were re-made for concepts with T064
+  cross-learner role with its own `SELECT` policy, which is the platform's preference (PLT-D17: no `BYPASSRLS` among its roles; PLT-Q11) · blocked on `009` (the audit role) · the relay exists; the gate, the audit connection and the purge target are built (T036a) and were re-made for concepts with T064
 - [ ] T037 Schedule the weekly report job (`ReportService.render`, one report per learner and week) with `009`'s scheduler (`platform.contracts.jobs`, PLT-D26), the two nightly audits (`audit_outbox`, `audit_reports`) and the weekly notice, a link and not the content, to the
   learner and, for a minor, to the guardian (LRN-D7, LRN-D16; FR-LRN-7) · blocked on `004` (the channels, LRN-Q6) and the wording of LRN-Q2
 - [ ] T038 `001`'s code for the language of `@v2` (`specs/001-tutoring/contracts/session-events.md`, TUT-2026-12-03 b): `QuestionResolved@v2` with `concepts[]`, `claim` and `evidence`, `SessionClosed@v2` with `active_s`, the learner id on every outbox row (the earlier amendment of LRN-Q3 is built:
@@ -27,20 +27,20 @@ another context (T067 lists the files that still use the earlier names), or an o
 *Note (2026-12-03 b): the tasks below were done for the earlier design, progress per word. The redefinition re-made the code and the evidence of T001, T002, T010, T020 to T024, T030 to T035, T036a, T040, T043, T090 to T092 (phase 2, T052 to T066, done in LRN-2026-12-03 c); T041 and the Korean
 templates of T024 and T033 describe withdrawn features and are marked withdrawn; T039 stands (the import contract on the report path is kept).*
 
-- [x] T041 WITHDRAWN 2026-12-03 b as built (the parent portal's Korean and English screen for a child's guardian; the screens are now `004`'s learner screen and guardian portal, FAM-D38, over `ReportView`): The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7; `004` FAM-2026-11-29 b):
-  `GET /api/children/{id}/progress?lang=ko|en` (`family/adapters/http_portal_routes.py`) calls `GuardianReports.view` and `text` with the
-  `GuardianScope` that `004` resolved from the session, never with an id that the request names for who the guardian is; a child of
+- [x] T041 WITHDRAWN 2026-12-03 b as built (the parent portal's Korean and English screen for a learner's guardian; the screens are now `004`'s learner screen and guardian portal, FAM-D38, over `ReportView`): The progress screen and its read-only route in the parent portal (`web/`, FR-LRN-6, FR-LRN-7; `004` FAM-2026-11-29 b):
+  `GET /api/learners/{id}/progress?lang=ko|en` (`family/adapters/http_portal_routes.py`) calls `GuardianReports.view` and `text` with the
+  `GuardianScope` that `004` resolved from the session, never with an id that the request names for who the guardian is; a learner of
   another household is a 404 before the report service is asked (and the service raises `ScopeError` as well); the words are named by
   `WordLabels`, a word without a name is left out and no text is made for it, and the answer holds the report's own fields and nothing
   else (no score, comparison, streak, feeling or model text). The screen is `web/src/portal/ui/ProgressScreen.tsx` (words met, recalled
   and mastered with their days, lessons and minutes, in Korean or English). The guardian-only endpoint test of LRN-I4:
-  `tests/unit/family/test_portal_routes.py` (the closed set of fields, the report service asked under the guardian's scope for one child,
-  an unlabelled word), `test_portal_isolation.py` (another household's child by every route: the same answer as for an unknown child, and
+  `tests/unit/family/test_portal_routes.py` (the closed set of fields, the report service asked under the guardian's scope for one learner,
+  an unlabelled word), `test_portal_isolation.py` (another household's learner by every route: the same answer as for an unknown learner, and
   the report service not even called), `tests/e2e/test_portal.py` (the screen in a browser, in both languages); the wording of the report
   is still LRN-Q2 (T042)
 - [x] T036a `004`'s real gate under the stores (LRN-2026-11-29, LRN-D11, LRN-D13): the stand-in `GateToken`, `ConsentStatus` and
-  `ChildGate` are gone, the tokens are `family.contracts.GateToken`s and `drop_reason(token)` reads their `consent_status`;
-  `adapters/family.py`'s `FamilyGate` is `GateAccess` over `ChildGate.token` (a family transaction held around the store's own,
+  `LearnerGate` are gone, the tokens are `family.contracts.GateToken`s and `drop_reason(token)` reads their `consent_status`;
+  `adapters/family.py`'s `FamilyGate` is `GateAccess` over `LearnerGate.token` (a family transaction held around the store's own,
   from before it begins until after it commits; a read takes its token in a transaction that ends at once) and
   `ProgressPurgeTarget` is progress's `PurgeTarget` (`schema = "progress"`, refused unless the gate says `Deleted`); the stores'
   repositories ask the token again before they write (`GateRefused`); `PgProgressStore(connect, gate, *, connect_audit=None)` reads
@@ -100,7 +100,7 @@ templates of T024 and T033 describe withdrawn features and are marked withdrawn;
 - [x] T035 [US6] Unverified recall in the fold (keeps box and state) and in intake (a correct, hint-free answer with a doubtful
   or missing grade) (FR-LRN-3, LRN-D2)
 - [x] T043 `PgProgressStore` in `src/socratic_ai_tutor/progress/adapters/pg_progress.py` (asyncpg): the same unit-of-work port as the
-  in-memory store, the share lock then the learner's row lock, repeatable read for reads, `app.child_id` for row-level security
+  in-memory store, the share lock then the learner's row lock, repeatable read for reads, `app.learner_id` for row-level security
 - [x] T090 Nightly outbox-versus-processed audit as a function, `audit_outbox` (SC-LRN-2); its schedule is T037
 - [x] T091 Nightly report re-render audit as a function, `audit_reports` (SC-LRN-4); its schedule is T037
 - [x] T039 An import-linter contract that `socratic_ai_tutor.progress` may not import `socratic_ai_tutor.platform.model_gateway` (LRN-I4 S4.3):

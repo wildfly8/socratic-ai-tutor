@@ -13,7 +13,7 @@ startup check (`verify_startup`, FAM-P2 S5) passes and the classifiers do not al
 **options)`), so a
 route's entry hash is this entry's. `adapters/gateway.py` is the bridge to the gateway's synchronous port, with record and replay.
 
-Not built: the capability benchmark of these exact configurations (`007` EVL-I6), which gates any use on a child's path, and the live call
+Not built: the capability benchmark of these exact configurations (`007` EVL-I6), which gates any use on a learner's path, and the live call
 (`test_claude_live.py`, which needs the key and is skipped without it); the entry's content is the registry's to publish (`009` PLT-Q5): a
 change of any field of it is a different entry that a guardian's consent does not cover.
 """
@@ -26,7 +26,7 @@ from types import MappingProxyType
 from typing import Any
 
 from socratic_ai_tutor.family.contracts import LESSON
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 from ..application.ports import ClassifierReply, GatewayFailure, GatewayReply, ModelGateway, RawReply
 from ..contracts import GuardContext, ProcessorEntry, ProcessorPermit
@@ -46,7 +46,7 @@ CLAUDE_ENTRY = ProcessorEntry(
     legal_entity="Anthropic, PBC",
     region="us",
     endpoints=("api.anthropic.com",),
-    purpose="safety classification of what a child said and of what the tutor would say",
+    purpose="safety classification of what a learner said and of what the tutor would say",
     data_categories=("redacted transcript", "tutor draft", "approved teaching assets", "the lesson's last turns"),
 )
 
@@ -64,7 +64,7 @@ class RouteDeclaration:
 
     def options(self) -> dict[str, Any]:
         return {
-            "effort": "low", "thinking_off": True, "structured": True, "child_data": True, "purpose": self.purpose,
+            "effort": "low", "thinking_off": True, "structured": True, "learner_data": True, "purpose": self.purpose,
             "max_tokens": self.max_tokens, "timeout_s": self.timeout_s, "connect_timeout_s": self.connect_timeout_s,
         }
 

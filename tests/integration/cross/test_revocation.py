@@ -2,11 +2,11 @@
 specs/002-learner-progress LRN-P1; specs/005-safety SAF-P1; specs/006-voice VOX-I3, VOX-D20), on `004`'s real gate in memory and on
 PostgreSQL.
 
-The guardian revokes through the family context's own consent flow. Then, in each context that holds something of the child: the
+The guardian revokes through the family context's own consent flow. Then, in each context that holds something of the learner: the
 vision session is disarmed and a frame is refused (by the permit itself when a call is made before the next batch, and by the batch
 that closes the camera); the progress consumer drops every later delivery with the reason it records and leaves what it applied
 before (a revocation purges nothing: a deletion does); the safety block that an unsafe response set stays in place, so that no
-lesson starts; and the voice gateway sends the child's audio to no vendor and keeps none of it, the tutor's sentences included. A
+lesson starts; and the voice gateway sends the learner's audio to no vendor and keeps none of it, the tutor's sentences included. A
 revocation that arrives while writers of three contexts hold the gate waits for them."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import pytest
 
 from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.contracts import GateRefusal
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
 from socratic_ai_tutor.progress.application.intake import ConfiguredZone
 from socratic_ai_tutor.progress.application.ports import Handled
@@ -39,18 +39,18 @@ def test_a_revocation_disarms_the_camera_refuses_a_frame_drops_later_evidence_le
         before = await stack.deliver(independent("evt-1", 0), independent("evt-2", 2, session="sess-2"))
         assert [r.handled for r in before] == [Handled.APPLIED] * 2
         stack.unsafe_response("evt-9")
-        assert stack.family.gate(stack.child).blocks == frozenset({"evt-9"}) and [t for t, _ in stack.outbox.rows] == [TOPIC]
+        assert stack.family.gate(stack.learner).blocks == frozenset({"evt-9"}) and [t for t, _ in stack.outbox.rows] == [TOPIC]
         await stack.open_camera(frames=3)
         await stack.route.process_next()
         assert len(stack.sent) == 1 and stack.camera.sent == ["camera_on"] and len(stack.route.session.published) == 1
-        voice = await stack.voice().connect()  # the child talks: the audio reaches the vendor and is kept, the tutor answers
-        await voice.child_says()
+        voice = await stack.voice().connect()  # the learner talks: the audio reaches the vendor and is kept, the tutor answers
+        await voice.learner_says()
         await voice.tutor_says("Can you say brave?")
         assert (voice.vendor.heard, voice.vendor.spoke, len(stack.objects.keys())) == (1, 1, 1) and voice.socket.audio
         assert voice.delivered == 1 and voice.runner.recognition_failures == 0
 
         # the guardian revokes
-        assert stack.family.consent.revoke(stack.guardian, stack.child) == ConsentDone(stack.child, 2, "revoked")
+        assert stack.family.consent.revoke(stack.guardian, stack.learner) == ConsentDone(stack.learner, 2, "revoked")
 
         # vision: a frame that is held, or captured in the window before the next batch, is refused by the permit itself ...
         await stack.clock.advance(0.1)
@@ -71,28 +71,28 @@ def test_a_revocation_disarms_the_camera_refuses_a_frame_drops_later_evidence_le
         state = await stack.progress_of()
         assert sorted(event for event, _ in state.evidence) == ["evt-1", "evt-2"] and state.version == 2
         dropped = {r.event_id: (r.reason, r.learner_id) for r in await stack.store.processed_records() if r.handled is Handled.DROPPED}
-        assert dropped == {"evt-3": ("consent_revoked", None), "life-1": ("consent_revoked", None)}, "a drop wrote a row about the child"
+        assert dropped == {"evt-3": ("consent_revoked", None), "life-1": ("consent_revoked", None)}, "a drop wrote a row about the learner"
 
         # safety: the block is still on the gate and the row of the incident is still there; no lesson starts without consent
-        assert stack.family.gate(stack.child).blocks == frozenset({"evt-9"}) and len(stack.outbox.rows) == 1
-        with stack.family.begin(30, stack.child) as tx:
-            assert stack.family.gates.acquire_for_start(tx, stack.child, "sess-new", 720) == GateRefusal("consent-not-granted")
+        assert stack.family.gate(stack.learner).blocks == frozenset({"evt-9"}) and len(stack.outbox.rows) == 1
+        with stack.family.begin(30, stack.learner) as tx:
+            assert stack.family.gates.acquire_for_start(tx, stack.learner, "sess-new", 720) == GateRefusal("consent-not-granted")
 
-        # voice: the child's next answer reaches no vendor and is kept nowhere (the permit refuses, the audio store refuses), and neither
+        # voice: the learner's next answer reaches no vendor and is kept nowhere (the permit refuses, the audio store refuses), and neither
         # does the tutor's next sentence; the connection itself goes on, counting what it could not do
-        await voice.child_says()
-        assert voice.vendor.heard == 1, "the child's audio reached the vendor after the revocation"
+        await voice.learner_says()
+        assert voice.vendor.heard == 1, "the learner's audio reached the vendor after the revocation"
         assert (voice.runner.recognition_failures, voice.runner.audio_stopped) == (1, True)
-        assert stack.objects.keys() == [f"children/{stack.child}/audio/{voice.session}/conn-1/0"], "audio was kept after the revocation"
+        assert stack.objects.keys() == [f"learners/{stack.learner}/audio/{voice.session}/conn-1/0"], "audio was kept after the revocation"
         assert voice.delivered == 1, "a transcript was made of audio that the vendor never heard"
         await voice.tutor_says("Great!", event="e-2")
         assert voice.vendor.spoke == 1 and voice.runner.speech_failures == 1, "a sentence reached the vendor after the revocation"
 
         # the sibling, whose guardian did not revoke, is served as before in every context
-        assert (await stack.deliver(independent("evt-5", 0), child=stack.sibling))[0].handled is Handled.APPLIED
+        assert (await stack.deliver(independent("evt-5", 0), learner=stack.sibling))[0].handled is Handled.APPLIED
         assert stack.family.gate(stack.sibling).consent is Consent.GRANTED
         sibling = await stack.voice(stack.sibling).connect()
-        await sibling.child_says()
+        await sibling.learner_says()
         await sibling.tutor_says()
         assert (sibling.vendor.heard, sibling.vendor.spoke) == (1, 1) and len(stack.objects.keys()) == 2
         assert (sibling.runner.recognition_failures, sibling.runner.speech_failures, sibling.runner.audio_stopped) == (0, 0, False)
@@ -119,22 +119,22 @@ def test_a_revocation_waits_for_the_evidence_transaction_and_the_partner_and_ven
             await asyncio.sleep(0.01)  # the frame is with the partner, and the call holds its permit
         voice = await stack.voice().connect()
         voice.vendor.hold = asyncio.Event()
-        listening = asyncio.create_task(voice.child_says())
+        listening = asyncio.create_task(voice.learner_says())
         while not voice.vendor.in_call.is_set():
-            await asyncio.sleep(0.01)  # the child's answer is with the speech vendor, and that call holds its permit too
-        applying = asyncio.create_task(slow.handle(evidence_row(independent("evt-1", 0), learner=stack.child)))
+            await asyncio.sleep(0.01)  # the learner's answer is with the speech vendor, and that call holds its permit too
+        applying = asyncio.create_task(slow.handle(evidence_row(independent("evt-1", 0), learner=stack.learner)))
         await holding.wait()  # the consumer holds the gate row too
-        revoker = threading.Thread(target=lambda: outcome.append(stack.family.consent.revoke(stack.guardian, stack.child)), daemon=True)
+        revoker = threading.Thread(target=lambda: outcome.append(stack.family.consent.revoke(stack.guardian, stack.learner)), daemon=True)
         revoker.start()
         await asyncio.sleep(0.3)
-        assert outcome == [] and stack.family.gate(stack.child).consent is Consent.GRANTED, "the revocation did not wait for the writers"
+        assert outcome == [] and stack.family.gate(stack.learner).consent is Consent.GRANTED, "the revocation did not wait for the writers"
         stack.hold[0].set()
         voice.vendor.hold.set()
         await calling
         await listening
         result = await applying
         revoker.join(60)
-        assert result.handled is Handled.APPLIED and outcome == [ConsentDone(stack.child, 2, "revoked")]
+        assert result.handled is Handled.APPLIED and outcome == [ConsentDone(stack.learner, 2, "revoked")]
         assert len(stack.sent) == 1 and len(stack.route.session.published) == 1  # the call that was in flight ended under its consent
         assert voice.vendor.heard == 1 and voice.delivered == 1 and voice.runner.recognition_failures == 0
         assert sorted(event for event, _ in (await stack.progress_of()).evidence) == ["evt-1"]  # and so did the transaction
@@ -144,7 +144,7 @@ def test_a_revocation_waits_for_the_evidence_transaction_and_the_partner_and_ven
         await stack.route.process_next()  # the second frame was held before the revocation: its permit says revoked
         assert len(stack.sent) == 1 and stack.route.partner_failures == 1
         voice.vendor.hold = None
-        await voice.child_says()  # and the next answer of the child reaches no vendor
+        await voice.learner_says()  # and the next answer of the learner reaches no vendor
         assert voice.vendor.heard == 1 and voice.runner.recognition_failures == 1
 
     stack.run(scenario())

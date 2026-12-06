@@ -61,7 +61,7 @@ SECRET_LIBRARIES = frozenset({"getpass", "keyring", "dotenv"})
 ENVIRONMENT = frozenset({"environ", "environb", "getenv", "getenvb"})
 CREDENTIAL_NAME = re.compile(r"[A-Z][A-Z0-9_]{3,}")
 CREDENTIAL_WORD = re.compile(r"KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL|DSN|DATABASE_URL|AUTH")
-LEARNER_DATA_MODULES = (f"{PACKAGE}.shared.childdata", f"{PACKAGE}.shared.learnerdata")
+LEARNER_DATA_MODULES = (f"{PACKAGE}.shared.learnerdata",)
 
 
 # --- reading source -----------------------------------------------------------------------------------------------------------------

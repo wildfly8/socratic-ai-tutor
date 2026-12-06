@@ -2,7 +2,7 @@
 
 It has the semantics of `InMemoryProgressStore`, with the database's own locks doing the work the proofs assume (A1 to A5):
 
-- a write transaction holds `004`'s learner gate row `FOR SHARE` (`GateAccess.share`: `family.contracts.ChildGate.token`, read by the
+- a write transaction holds `004`'s learner gate row `FOR SHARE` (`GateAccess.share`: `family.contracts.LearnerGate.token`, read by the
   family storage on a transaction of its own, since INTEGRATION 1) from before this store's transaction begins until after it has
   committed (FAM-P1: a revocation or deletion, which takes the exclusive lock, either commits before it or waits for it), and then
   locks the learner's row FOR UPDATE, so that two transactions of one learner never interleave (A4). This store's connection holds
@@ -17,7 +17,7 @@ It has the semantics of `InMemoryProgressStore`, with the database's own locks d
 - the primary keys `(learner_id, event_id, concept_id)` and `(learner_id, event_id)`, the unique `(learner_id, seq)` and
   `processed_events.event_id` of the migration are what make the set semantics of LRN-I1 and LRN-P1 hold even if a bug in the code
   did not, and the table constraints of `concept_state` state LRN-I2's and LRN-I3's P of what is cached;
-- `app.child_id` is set from the learner scope in the transaction, so row-level security shows it only that learner (PLT-P2). The
+- `app.learner_id` is set from the learner scope in the transaction, so row-level security shows it only that learner (PLT-P2). The
   nightly audits read every learner and every `processed_events` row through `connect_audit`, a role that bypasses row-level
   security (T036); the application's own connection does not.
 
@@ -126,7 +126,7 @@ class _Transaction:
         self._require_writable()
         if progress.learner_id != self._learner_id:
             raise ValueError("this transaction belongs to another learner")
-        self.token.require(child_id=self._learner_id, scope=CORE_SCOPE)  # A3: the repository asks the token before it writes
+        self.token.require(learner_id=self._learner_id, scope=CORE_SCOPE)  # A3: the repository asks the token before it writes
         self._staged = progress
 
     async def record_processed(self, record: ProcessedRecord) -> None:
@@ -144,7 +144,7 @@ class _Transaction:
         """Write what the transaction staged; the database transaction around it commits them together or not at all."""
         c, learner = self._connection, self._learner_id
         if self._staged is not None:  # A3, again at the moment of writing: the hold of the gate may have lapsed since `save`
-            self.token.require(child_id=learner, scope=CORE_SCOPE)
+            self.token.require(learner_id=learner, scope=CORE_SCOPE)
         if self._purged:
             await c.execute("DELETE FROM progress.learner WHERE learner_id = $1", learner)  # cascades to every table
             await c.execute("DELETE FROM progress.processed_events WHERE learner_id = $1", learner)
@@ -214,7 +214,7 @@ class PgProgressStore:
         connection = await self._connect()
         try:
             async with connection.transaction(isolation="repeatable_read" if read_only else "read_committed", readonly=read_only):
-                await connection.execute("SELECT set_config('app.child_id', $1, true)", learner_id)
+                await connection.execute("SELECT set_config('app.learner_id', $1, true)", learner_id)
                 if not read_only and drop_reason(token) is None:  # nothing about a learner is written once consent has ended
                     await connection.execute("INSERT INTO progress.learner (learner_id) VALUES ($1) ON CONFLICT DO NOTHING", learner_id)
                     await connection.fetchval("SELECT version FROM progress.learner WHERE learner_id = $1 FOR UPDATE", learner_id)

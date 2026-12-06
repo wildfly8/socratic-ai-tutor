@@ -38,7 +38,7 @@ class OfferStatus(Enum):
 
 @dataclass(frozen=True)
 class Offer:
-    child_id: str
+    learner_id: str
     terms_ref: str  # the owner-approved terms and wording, by reference
     made_at: datetime
     closes_at: datetime
@@ -54,13 +54,13 @@ def _is_utc(value: object) -> bool:
 
 @dataclass(frozen=True)
 class RecordOffer:
-    child_id: str
+    learner_id: str
     terms_ref: str
     made_at: datetime
     word: OwnerWord | None
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         require_id(self.terms_ref, "the reference of the offer's terms")
         if not _is_utc(self.made_at):
             raise ValueError("a command is made at a UTC time")
@@ -102,7 +102,7 @@ Command = RecordOffer | ImportAcceptance | ImportDecline | Expire
 
 @dataclass(frozen=True)
 class OfferRecorded:
-    child_id: str
+    learner_id: str
     terms_ref: str
     made_at: datetime
     closes_at: datetime
@@ -143,7 +143,7 @@ def decide(state: Offer | None, command: Command) -> tuple[Event, ...] | Rejecti
         if state is not None:
             same = (state.terms_ref, state.made_at) == (command.terms_ref, command.made_at)
             return () if same else Rejection("offer_exists", "one offer per learner")
-        return (OfferRecorded(command.child_id, command.terms_ref, command.made_at, command.made_at + OFFER_WINDOW, reference),)
+        return (OfferRecorded(command.learner_id, command.terms_ref, command.made_at, command.made_at + OFFER_WINDOW, reference),)
     if isinstance(command, (ImportAcceptance, ImportDecline)) and reference_for(command.word, OwnerAction.IMPORT_ACCEPTANCE) is None:
         return Rejection("owner_word_required", "importing what the billing recorded runs only on the owner's word")
     if state is None:
@@ -179,7 +179,7 @@ def evolve(state: Offer | None, event: Event) -> Offer:
     if isinstance(event, OfferRecorded):
         if state is not None:
             raise OfferLogError()
-        return Offer(event.child_id, event.terms_ref, event.made_at, event.closes_at, event.owner_ref)
+        return Offer(event.learner_id, event.terms_ref, event.made_at, event.closes_at, event.owner_ref)
     if state is None or state.status is not OfferStatus.OPEN:
         raise OfferLogError()
     if isinstance(event, AcceptanceImported):

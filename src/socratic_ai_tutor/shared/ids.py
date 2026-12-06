@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable
 from typing import NewType, Protocol
 
-ChildId = NewType("ChildId", str)
+LearnerId = NewType("LearnerId", str)
 GuardianId = NewType("GuardianId", str)
 HouseholdId = NewType("HouseholdId", str)
 SessionId = NewType("SessionId", str)

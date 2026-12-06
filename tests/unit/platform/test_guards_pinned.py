@@ -78,7 +78,7 @@ def test_thinking_goes_off_at_high_and_below_and_a_model_without_fallbacks_canno
 
 
 def request(**changes: Any) -> ModelRequest:
-    fields: dict[str, Any] = {"route": "tutoring.realize", "system": "You are a gentle tutor.", "user": "The child said: brave."}
+    fields: dict[str, Any] = {"route": "tutoring.realize", "system": "You are a gentle tutor.", "user": "The learner said: brave."}
     return ModelRequest(**{**fields, **changes})
 
 

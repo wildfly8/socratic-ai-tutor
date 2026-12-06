@@ -284,7 +284,7 @@ def test_a_notification_command_is_made_at_a_utc_time_and_a_failure_reason_is_a_
 
 
 def test_a_raise_to_the_severity_it_already_has_is_not_an_event_a_log_may_hold() -> None:
-    opened = decide(None, Open("inc-1", "evt-1", "child-1", "sess-1", "v-1", EscalationCategory.ABUSE, RecipientKind.GUARDIAN, T0))[0]
+    opened = decide(None, Open("inc-1", "evt-1", "learner-1", "sess-1", "v-1", EscalationCategory.ABUSE, RecipientKind.GUARDIAN, T0))[0]
     with pytest.raises(IncidentLogError):
         fold([opened, SeverityRaised(opened.severity, T0)])  # `decide` answers such a command with no event at all
     assert fold([opened, SeverityRaised(Severity.CRITICAL, T0)]).severity is Severity.CRITICAL

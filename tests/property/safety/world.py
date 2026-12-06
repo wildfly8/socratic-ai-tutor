@@ -31,7 +31,7 @@ from socratic_ai_tutor.safety.domain.incident import AckParty
 from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
 from socratic_ai_tutor.safety.domain.text import sha256_hex
 from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
-from socratic_ai_tutor.shared.childdata import Transcript
+from socratic_ai_tutor.shared.learnerdata import Transcript
 from tests.integration.safety.harness import (
     Database,
     FakeContacts,
@@ -278,7 +278,7 @@ class EscalationWorld:
     def ack_payload(self, event: str) -> dict[str, str]:
         """`family.safety_ack` as `004` publishes it: the learner, the party that acknowledged and its kind, and the cause."""
         learner, party = self.committed[event], self.party_of(self.committed[event])
-        return {"child_id": learner, "party_id": GUARDIAN_ID if party is AckParty.GUARDIAN else learner,
+        return {"learner_id": learner, "party_id": GUARDIAN_ID if party is AckParty.GUARDIAN else learner,
                 "cause_event_id": event, "party_kind": party.value}
 
     def acknowledge(self, number: int) -> None:

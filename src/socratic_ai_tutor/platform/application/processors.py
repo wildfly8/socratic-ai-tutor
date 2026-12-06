@@ -6,7 +6,7 @@ shown and accept: immutable, content-addressed entries (`family.contracts.Proces
 reviewed migrations. This module is its in-memory form, loaded at startup (`adapters.pg_registry`), and the startup check. An adapter
 declares the entry it is configured for and what it will actually call (`ProcessorDeclaration`); `ensure_startup` stops the process
 (`StartupCheckFailed`) if a declared entry is not in the registry, is retired, or does not match the endpoints and the region the adapter
-is configured with: a partner that moves its processing, or a configuration that was changed, can never send a child's data to a
+is configured with: a partner that moves its processing, or a configuration that was changed, can never send a learner's data to a
 place no guardian was shown.
 
 The semantics of the entries are `004-family`'s (their types and `entry_hash` are imported from its contracts, not copied).

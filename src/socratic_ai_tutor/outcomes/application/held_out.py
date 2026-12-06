@@ -32,7 +32,7 @@ class HeldOutService:
 
     async def held_out_in(self, tx: OutcomesTransaction, learner_id: str) -> frozenset[ClaimRef]:
         """The held-out set as seen in the caller's transaction, with the learner's lock taken shared (the caller commits or rolls back)."""
-        await tx.lock_child(learner_id, exclusive=False)
+        await tx.lock_learner(learner_id, exclusive=False)
         protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
         return held_out_refs(protocol, await tx.enrollment_of(learner_id))
 

@@ -13,13 +13,13 @@ describe('rmsOfPcm16', () => {
   });
 });
 
-describe('VoiceDetector: the child’s voice heard on the tablet, used to tell a barge-in from the end of the tutor’s sentence', () => {
+describe('VoiceDetector: the learner’s voice heard on the tablet, used to tell a barge-in from the end of the tutor’s sentence', () => {
   it('hears nothing in silence and in a quiet room', () => {
     const detector = new VoiceDetector();
     for (let i = 0; i < 100; i++) expect(detector.push(frame(0)).voice).toBe(false);
     for (let i = 0; i < 100; i++) expect(detector.push(frame(DEFAULT_VOICE.threshold - 50)).voice).toBe(false);
   });
-  it('needs a stretch of loud audio before it says voice, so a click is not a child', () => {
+  it('needs a stretch of loud audio before it says voice, so a click is not a learner', () => {
     const detector = new VoiceDetector({ threshold: 500, minMs: 100, hangoverMs: 300 });
     const heard = Array.from({ length: 6 }, () => detector.push(frame(2000)).voice);
     expect(heard).toEqual([false, false, false, false, true, true]); // 5 frames of 20 ms reach 100 ms

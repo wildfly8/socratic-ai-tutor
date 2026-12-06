@@ -96,7 +96,7 @@ class Pin:
 
 @dataclass(frozen=True)
 class CapabilityRequirement:
-    """A partner capability on the build's child path, and the configuration the build deploys (EVL-I3 S4)."""
+    """A partner capability on the build's learner path, and the configuration the build deploys (EVL-I3 S4)."""
 
     capability: str
     vendor: str

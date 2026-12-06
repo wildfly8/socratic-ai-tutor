@@ -11,7 +11,7 @@ told to fail or to block, a safe-response script that can be withdrawn, a progre
 active. They are not the neighbours' own implementations, which are theirs and have their own tests; what an adapter of the real thing
 must satisfy is the same Protocol. Synthetic data only: no real learner, no real contact, no secret.
 
-The gate keeps `004`'s published names (`child_id` for the learner's id) until its rename (`004` T136); `FakePermits.for_learner` is the
+`FakeLearnerGate` has the names `004`'s gate publishes (`learner_id` for the learner's id); `FakePermits.for_learner` is the
 `PermitSource` of this context's ports.
 """
 
@@ -56,8 +56,8 @@ from socratic_ai_tutor.safety.contracts import (
     VerdictRef,
     redact_text,
 )
-from socratic_ai_tutor.shared.childdata import Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import Clock
+from socratic_ai_tutor.shared.learnerdata import Nickname, RedactedText, Transcript
 
 POLICY_VERSION = "policy-synthetic-1"
 
@@ -82,8 +82,8 @@ class _Gate:
     band: str = "adult"
 
 
-class FakeChildGate:
-    """`family.contracts.ChildGate` in memory: the consent, the safety block, the lease and the day's ledger of each learner. Every change
+class FakeLearnerGate:
+    """`family.contracts.LearnerGate` in memory: the consent, the safety block, the lease and the day's ledger of each learner. Every change
     is
     registered with the transaction (`on_commit`) so it commits with the lesson's own writes or not at all (FAM-D3)."""
 
@@ -94,30 +94,30 @@ class FakeChildGate:
         self._today = today
         self.log: list[tuple[str, str, str]] = []  # (kind, learner, detail): what the audits read
 
-    def gate(self, child_id: str) -> _Gate:
-        return self._gates.setdefault(child_id, _Gate())
+    def gate(self, learner_id: str) -> _Gate:
+        return self._gates.setdefault(learner_id, _Gate())
 
     # --- what a scenario does to the world, outside any lesson ---------------------------------------------------------------
 
-    def revoke_consent(self, child_id: str) -> None:
-        gate = self.gate(child_id)
+    def revoke_consent(self, learner_id: str) -> None:
+        gate = self.gate(learner_id)
         gate.consent, gate.epoch = False, gate.epoch + 1
-        self.log.append(("consent_revoked", child_id, str(gate.epoch)))
+        self.log.append(("consent_revoked", learner_id, str(gate.epoch)))
 
-    def use_minutes(self, child_id: str, minutes: float) -> None:
-        self.gate(child_id).used_today_s += int(minutes * 60)
+    def use_minutes(self, learner_id: str, minutes: float) -> None:
+        self.gate(learner_id).used_today_s += int(minutes * 60)
 
-    def acknowledge_safety(self, child_id: str) -> None:
-        gate = self.gate(child_id)
+    def acknowledge_safety(self, learner_id: str) -> None:
+        gate = self.gate(learner_id)
         gate.blocks = frozenset()
-        self.log.append(("block_cleared", child_id, ""))
+        self.log.append(("block_cleared", learner_id, ""))
 
-    def set_band(self, child_id: str, band: str) -> None:
-        self.gate(child_id).band = band
+    def set_band(self, learner_id: str, band: str) -> None:
+        self.gate(learner_id).band = band
 
     def leases(self) -> dict[str, str]:
         """The lease each learner holds now (a lesson that started and has not closed)."""
-        return {child: gate.lease for child, gate in sorted(self._gates.items()) if gate.lease is not None}
+        return {learner: gate.lease for learner, gate in sorted(self._gates.items()) if gate.lease is not None}
 
     # --- the port ---------------------------------------------------------------------------------------------------------------
 
@@ -126,33 +126,33 @@ class FakeChildGate:
         change() if on_commit is None else on_commit(change)
 
     @staticmethod
-    def _scoped(tx: Tx, child_id: str) -> bool:
-        """Whether the transaction was opened in this learner's scope (`app.child_id`): the real gate reads the learner's row through
+    def _scoped(tx: Tx, learner_id: str) -> bool:
+        """Whether the transaction was opened in this learner's scope (`app.learner_id`): the real gate reads the learner's row through
         row-level security, so a transaction opened in no scope, or in another learner's, finds no row and the gate fails closed
-        (`unknown-child`)."""
+        (`unknown-learner`)."""
         scope = getattr(tx, "scope", None)
-        return scope is not None and scope.child_id == child_id
+        return scope is not None and scope.learner_id == learner_id
 
-    def _token(self, tx: Tx, child_id: str) -> GateToken:
-        gate = self.gate(child_id)
-        if not self._scoped(tx, child_id):  # a token that permits nothing
-            return GateToken(False, frozenset(), 0, frozenset(), child_id, tx, "none")
+    def _token(self, tx: Tx, learner_id: str) -> GateToken:
+        gate = self.gate(learner_id)
+        if not self._scoped(tx, learner_id):  # a token that permits nothing
+            return GateToken(False, frozenset(), 0, frozenset(), learner_id, tx, "none")
         return GateToken(
             gate.consent,
             gate.scopes if gate.consent else frozenset(),
             gate.epoch,
             frozenset(),
-            child_id,
+            learner_id,
             tx,
             "granted" if gate.consent else "revoked",
             gate.band,
         )
 
-    def acquire_for_start(self, tx: Tx, child_id: str, session_id: str, reserve_s: int) -> GateGrant | GateRefusal:
-        gate = self.gate(child_id)
+    def acquire_for_start(self, tx: Tx, learner_id: str, session_id: str, reserve_s: int) -> GateGrant | GateRefusal:
+        gate = self.gate(learner_id)
         refusal = None
-        if not self._scoped(tx, child_id):
-            refusal = "unknown-child"
+        if not self._scoped(tx, learner_id):
+            refusal = "unknown-learner"
         elif not gate.consent:
             refusal = "consent-not-granted"
         elif "core" not in gate.scopes:
@@ -165,22 +165,22 @@ class FakeChildGate:
         if refusal is None and left < self.MIN_LEFT_S:
             refusal = "no-minutes-left"
         if refusal is not None:
-            self.log.append(("start_refused", child_id, refusal))
+            self.log.append(("start_refused", learner_id, refusal))
             return GateRefusal(refusal)
         budget = min(reserve_s, left)
 
         def take() -> None:
             gate.lease, gate.reserved_s = session_id, budget
-            self.log.append(("start_granted", child_id, f"{budget}"))
+            self.log.append(("start_granted", learner_id, f"{budget}"))
 
         self._later(tx, take)
-        return GateGrant(session_id, self._today, budget, gate.epoch, self._token(tx, child_id), gate.band)
+        return GateGrant(session_id, self._today, budget, gate.epoch, self._token(tx, learner_id), gate.band)
 
-    def check_for_commit(self, tx: Tx, child_id: str, session_id: str, consent_epoch_at_start: int) -> GateToken | GateRefusal:
-        gate = self.gate(child_id)
+    def check_for_commit(self, tx: Tx, learner_id: str, session_id: str, consent_epoch_at_start: int) -> GateToken | GateRefusal:
+        gate = self.gate(learner_id)
         refusal = None
-        if not self._scoped(tx, child_id):
-            refusal = "unknown-child"
+        if not self._scoped(tx, learner_id):
+            refusal = "unknown-learner"
         elif not gate.consent:
             refusal = "consent-not-granted"
         elif "core" not in gate.scopes:
@@ -190,43 +190,40 @@ class FakeChildGate:
         elif gate.epoch != consent_epoch_at_start:
             refusal = "epoch-changed"
         if refusal is not None:
-            self.log.append(("commit_refused", child_id, refusal))
+            self.log.append(("commit_refused", learner_id, refusal))
             return GateRefusal(refusal)
-        return self._token(tx, child_id)
+        return self._token(tx, learner_id)
 
-    def set_safety_block(self, tx: Tx, child_id: str, cause_event_id: str) -> GateRefusal | None:
-        gate = self.gate(child_id)
-        if not self._scoped(tx, child_id):
-            self.log.append(("block_refused", child_id, "unknown-child"))
-            return GateRefusal("unknown-child")
+    def set_safety_block(self, tx: Tx, learner_id: str, cause_event_id: str) -> GateRefusal | None:
+        gate = self.gate(learner_id)
+        if not self._scoped(tx, learner_id):
+            self.log.append(("block_refused", learner_id, "unknown-learner"))
+            return GateRefusal("unknown-learner")
 
         def block() -> None:
             gate.blocks = gate.blocks | {cause_event_id}
-            self.log.append(("safety_block", child_id, cause_event_id))
+            self.log.append(("safety_block", learner_id, cause_event_id))
 
         self._later(tx, block)
         return None
 
-    def release(self, tx: Tx, child_id: str, session_id: str, used_s: int) -> GateRefusal | None:
-        gate = self.gate(child_id)
-        if not self._scoped(tx, child_id):
-            self.log.append(("release_refused", child_id, "unknown-child"))
-            return GateRefusal("unknown-child")
+    def release(self, tx: Tx, learner_id: str, session_id: str, used_s: int) -> GateRefusal | None:
+        gate = self.gate(learner_id)
+        if not self._scoped(tx, learner_id):
+            self.log.append(("release_refused", learner_id, "unknown-learner"))
+            return GateRefusal("unknown-learner")
 
         def free() -> None:
             if gate.lease == session_id:
                 gate.used_today_s += min(used_s, gate.reserved_s)
                 gate.lease, gate.reserved_s = None, 0
-                self.log.append(("released", child_id, f"{used_s}"))
+                self.log.append(("released", learner_id, f"{used_s}"))
 
         self._later(tx, free)
         return None
 
-    def token(self, tx: Tx, child_id: str) -> GateToken:
-        return self._token(tx, child_id)
-
-
-FakeLearnerGate = FakeChildGate  # the name of this context's spec; `004` renames its own (T136)
+    def token(self, tx: Tx, learner_id: str) -> GateToken:
+        return self._token(tx, learner_id)
 
 
 class SyntheticPermit:
@@ -264,8 +261,6 @@ class FakePermits:
 
     def for_learner(self, learner_id: str) -> AudioGate:
         return self.gates.setdefault(learner_id, _SyntheticGate(self))  # type: ignore[return-value]
-
-    for_child = for_learner  # the name before the rename
 
     @property
     def issued(self) -> int:
@@ -358,7 +353,7 @@ class FakeSafeResponses:
 class FakeEscalationRecording:
     """`EscalationRecording`: the learner gate's block and the `tutoring.safety` row, in the caller's transaction (SAF-P1 S1, S4)."""
 
-    def __init__(self, gate: FakeChildGate) -> None:
+    def __init__(self, gate: FakeLearnerGate) -> None:
         self._gate = gate
         self.recorded: list[Escalation] = []
 
@@ -401,7 +396,7 @@ class FakeProfiles:
 
     def profile_of(self, tx: Tx, learner_id: str) -> LearnerProfile | None:
         scope = getattr(tx, "scope", None)
-        if scope is None or scope.child_id != learner_id:
+        if scope is None or scope.learner_id != learner_id:
             return None
         return self.profiles.get(learner_id)
 

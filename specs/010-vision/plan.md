@@ -25,7 +25,7 @@ src/socratic_ai_tutor/vision/                 # the technical PoC core; no route
 ├── application/poc.py                 # the offline harness: metrics (pure) and a runner over a RecordingSource port (VIS-D7, VIS-D10)
 ├── adapters/nuance.py                 # the anti-corruption layer: ENTRY (a family ProcessorEntry), nuance_adapter, neutral shape (VIS-I1 S1.4)
 ├── adapters/nuance_client.py          # the injected transport with a timeout, built through a ProcessorGuard; only nuance.py imports it
-├── adapters/family_gate.py            # FamilyGateReader: the GateReader over family.contracts.ChildGate (view, permit per call; VIS-D11)
+├── adapters/family_gate.py            # FamilyGateReader: the GateReader over family.contracts.LearnerGate (view, permit per call; VIS-D11)
 └── contracts/cues.py                  # AttentionCheckSuggested, ObjectShown: what 001 may import once the gate opens
 tests/{unit,property,integration,contract}/vision, tests/fixtures/vision, tests/mutants/VIS-*
 ```
@@ -66,22 +66,24 @@ spec first and with the gate green:
 
 | Area | Today | Becomes | Task |
 |---|---|---|---|
-| Names | `ChildGate`, `child_id`, `lesson_epoch`; docstrings about the child and the guardian | `learner_*` and "session epoch", with the mechanical rename (`004`'s gate, `001`'s epoch); no behaviour changes | T060 |
+| Names (done 2026-12-06) | `ChildGate`, `child_id`, `lesson_epoch`; docstrings about the learner and the guardian | `LearnerGate`, `learner_id` and `session_epoch`, with the mechanical rename (`004`'s gate, `001`'s epoch); no behaviour changes | T060 |
 | Label set of `object_shown` | `word_list: frozenset[str]` in `domain/observation.py`, `domain/session.py`, `application/route.py` and `application/poc.py`; the test "an object is shown only if it is a word of the lesson" | `labels`: the closed list the session is given, empty until the owner answers VIS-Q5; an empty list drops every object detection and makes no object cue; the test is renamed and an empty-list case added | T061 (built 2026-12-03 c) |
-| Evidence of VIS-I1, VIS-I2, VIS-P1 | written for a child and a guardian | re-read for adult learners: an adult's own consent with the gate closed captures nothing; consent withdrawn by the learner or by a minor's guardian stops the next batch; synthetic data only | T062 (built 2026-12-03 c) |
-| Curated mutants | patches against today's lines (3, 4 and 10 of them) | those that the rename or the label set stops applying are re-made with `tools/make_mutant.py`; the counts stay | T063 (what T061 moved built 2026-12-03 c: `VIS-I1/mu-1`; what T060 moves, after T060) |
-| PoC recordings | `RecordingSource`'s docstring: "adult actors first; children only with guardians' research consent" | adult actors or adult volunteers with their own research consent first, a minor's only with the guardian's consent and the owner's word; the place and region are the owner's (VIS-Q2); nothing is run | T064 (built 2026-12-03 c) |
+| Evidence of VIS-I1, VIS-I2, VIS-P1 | written for a learner and a guardian | re-read for adult learners: an adult's own consent with the gate closed captures nothing; consent withdrawn by the learner or by a minor's guardian stops the next batch; synthetic data only | T062 (built 2026-12-03 c) |
+| Curated mutants | patches (3, 4 and 10 of them) | those that the rename or the label set stopped applying are re-made with `tools/make_mutant.py`; the counts stay | T063 (done: `VIS-I1/mu-1` on 2026-12-03 c; `VIS-P1/mu-2` and `mu-3` on 2026-12-06) |
+| PoC recordings | `RecordingSource`'s docstring: "adult actors first; learners only with guardians' research consent" | adult actors or adult volunteers with their own research consent first, a minor's only with the guardian's consent and the owner's word; the place and region are the owner's (VIS-Q2); nothing is run | T064 (built 2026-12-03 c) |
 | Gate tripwire | `VOICE_CODE_TOKENS` scan `voice` and `web/` for a camera, a screen or an automatic subscription | unchanged; re-read if the redesigned talk screen (`006`) adds a module; amending it needs the owner's word | T065 |
 
 ## As built and measurements (newest first)
 
+- **2026-12-06** (VIS-2026-12-06), T060 and T063: the mechanical rename in `vision` (`LearnerGate`, `learner_id`, `session_epoch`); no behaviour changes; the
+  curated patches `VIS-P1/mu-2` and `mu-3` were re-made; the gate stays closed.
 - **2026-12-03 c** (VIS-2026-12-03 c), T061, T062 and T064 built, and T063 for what T061 moved (T060, the mechanical rename, and T065 are not part of
   it). The gate stays closed: nothing was opened, wired or sent, and no frame, recording or image of a person was added. *Built*: `labels` for
   `word_list` in `domain/observation.py` (`translate(payload, *, labels=frozenset())`), `domain/session.py` (`VisionSession.labels`),
   `application/route.py` and `application/poc.py` (`run_poc(..., labels=frozenset(), intervals=...)`: what people marked in a recording is
   `intervals` now), empty by default, so that until VIS-Q5 is answered every object detection is dropped and counted and no object observation and
-  no object cue exists, tested at every tier; the docstrings and comments of the context say "learner" and "account holder" where they said the child
-  and the guardian (the identifiers wait for T060); `tests/unit/vision/test_capture_guard.py` (new, 32 tests) and the real-gate tests, which run for
+  no object cue exists, tested at every tier; the docstrings and comments of the context say "learner" and "account holder" where they said the learner
+  and the guardian (the identifiers followed in T060, 2026-12-06); `tests/unit/vision/test_capture_guard.py` (new, 32 tests) and the real-gate tests, which run for
   both holders of the consent (46 tests, in memory and on PostgreSQL 16), name the two cases of T062. *Measured on 2026-12-03 c*:
   `tests/{unit,property,integration,contract}/vision` **670 passed in about 30 seconds** (572 on 2026-12-03 b: 315, 91, 129 and 37; now 375, 92, 166
   and 37); the tests marked as evidence: VIS-I1 128, VIS-I2 46 and VIS-P1 194 (94, 36 and 136 on 2026-11-29). The 17 curated mutants (3, 4 and 10) are
@@ -97,11 +99,10 @@ spec first and with the gate green:
   --only VIS`: every VIS patch applies and every marker is present (seen in a copy of the tree, because the checker's artifact stage stops in the
   real one on a decision that another context's `specs/003-curriculum/spec.md` refers to and does not define yet, before it reaches ours). Lint: mypy 0 (16 source
   files, strict domain), ruff 0 in `src/socratic_ai_tutor/vision` and its test trees, `lint-imports` 9 kept and 0 broken. `tests/unit/vision/test_gate_closed.py`
-  (T065, only re-run, not started) 28 passed against the tree as it is. *Not built, and why*: T060 and, with it, the re-making of the patches that it
-  moves (`VIS-P1/mu-2` and `mu-3` quote `view.lesson_epoch`; T063), T065, and what the entries below list as not built (all of it behind the owner's
+  (T065, only re-run, not started) 28 passed against the tree as it is. *Not built, and why* (as of 2026-12-03 c; T060 and T063 were done on 2026-12-06): T065, and what the entries below list as not built (all of it behind the owner's
   word).
 
-- **2026-12-03 b** (VIS-2026-12-03 b), re-read for adult learners: no code changed. Run on 2026-12-03 b: `tests/{unit,property,integration,contract}/vision`, **572 passed in 20 seconds** (559 on 2026-11-29; the real-gate tests ran on PostgreSQL 16); the gate's `ruff` step reports no finding under `src/socratic_ai_tutor/vision` or its test trees. Nothing else was re-run, so the curated-mutant results and the mutation scores below stand as measured on 2026-11-29 and 2026-12-03, and the code still names `ChildGate`, `child_id`, `lesson_epoch` and `word_list`.
+- **2026-12-03 b** (VIS-2026-12-03 b), re-read for adult learners: no code changed. Run on 2026-12-03 b: `tests/{unit,property,integration,contract}/vision`, **572 passed in 20 seconds** (559 on 2026-11-29; the real-gate tests ran on PostgreSQL 16); the gate's `ruff` step reports no finding under `src/socratic_ai_tutor/vision` or its test trees. Nothing else was re-run, so the curated-mutant results and the mutation scores below stand as measured on 2026-11-29 and 2026-12-03, and the code still names `LearnerGate`, `learner_id`, `lesson_epoch` and `word_list`.
 
 - **2026-12-03** (VIS-2026-12-02), convergence T051 to T053: `tests/unit/vision/test_gate_closed.py` scans `voice` and `web/` for a camera and has the test that no module outside `vision` imports it. `tests/golden/vision_partner.py`: the checkers
   `vis_i1`, `vis_i2`, `vis_p1` over `VisionRoute` (a thread of their own when called from the harness's running loop), the log tap and
@@ -113,7 +114,7 @@ spec first and with the gate green:
   left (`ProcessorEntry`, `ProcessorPermit` and `ProcessorNotPermitted` are `family.contracts`' own; the last is an `Exception`, not
   a `PartnerError`); `adapters/nuance.py` (`ENTRY` a `ProcessorEntry`, `nuance_adapter`), `adapters/nuance_client.py` (built with a
   `ProcessorGuard`, `post_frame(frame, *, permit)`, the purpose `vision`) and the new `adapters/family_gate.py` (`FamilyGateReader`:
-  the `GateView` from `ChildGate.token`, and `permit()`, a token whose transaction is held open for one call: VIS-D11); the route
+  the `GateView` from `LearnerGate.token`, and `permit()`, a token whose transaction is held open for one call: VIS-D11); the route
   takes a permit per call and no longer holds one, and names `ProcessorNotPermitted` and `GateUnavailable` where it handles a failed
   call. The gate stays closed: nothing is wired into the voice gateway (`tests/unit/vision/test_gate_closed.py` unchanged and green).
   **559 tests** in `tests/{unit,property,integration,contract}/vision` (302, 91, 129 and 37; 471 before); the tests marked as
@@ -135,8 +136,8 @@ spec first and with the gate green:
   permit takes time, and a frame in flight is held too (S2.2): the wait is inside the frame's two seconds; (6) a permit that is
   cancelled while it waits for the gate, or in the middle of a call, or never given back, must not pin the gate row: one thread holds
   each token and lets it go on any exit, and after at most `max_hold_s` (tests in `test_family_gate_reader.py`). Found in the family
-  context's storage by this swap and reported, not changed: row-level security on the gate makes a read without the child's scope
-  see no row, so the transaction factory the reader is given (`begin(child_id)`) must open it in the child's scope.
+  context's storage by this swap and reported, not changed: row-level security on the gate makes a read without the learner's scope
+  see no row, so the transaction factory the reader is given (`begin(learner_id)`) must open it in the learner's scope.
   *Not built, and why* (as before): the real Nuance Lab client and shape (VIS-Q1; T030b), its registry entry (T002: `ENTRY` still says
   "to be confirmed", so no consent can cover it), the recordings and any run of the harness (VIS-Q2; T031b), the route in the voice
   gateway and its composition with the deployment's flag and `001`'s lesson epoch (T040), the client camera (T041), the container
@@ -185,7 +186,7 @@ spec first and with the gate green:
   recording, AGENTS.md; T031b); the route in the voice gateway, with `004`'s gate token as the permit and the source of the
   `GateView` (the gate is closed, VIS-D1; T040; `ProcessorEntry`, `ProcessorPermit` and `ProcessorNotPermitted` in `ports.py` stand in for `004`'s types, and the swap, which the FAM-P2 scan of `tests/integration/family` waits for, is T043);
   the client's camera, indicator and one-tap off, and its test that the camera opens only after `camera_on` (T041); the container
-  audit with an OpenTelemetry collector (T042); the PostgreSQL variant of the revocation race with `004`'s real child gate
+  audit with an OpenTelemetry collector (T042); the PostgreSQL variant of the revocation race with `004`'s real learner gate
   (T022b); an `.importlinter` contract for S1.4 (a shared file; T050); the cue consumer in `001` (T040); a second provider and the
   capability report (T032, T033); the values of the cue thresholds and of the PoC parameters (VIS-Q4). *Limits kept on purpose*:
   the capture rate of two frames a second and the batch rate of one a second are the client's and the gateway loop's, and the

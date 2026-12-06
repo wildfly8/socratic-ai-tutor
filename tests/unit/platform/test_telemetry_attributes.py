@@ -37,9 +37,9 @@ from socratic_ai_tutor.platform.domain.telemetry import (
     wire_form,
     wire_key,
 )
-from socratic_ai_tutor.shared.childdata import Frame as ChildFrame
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator
+from socratic_ai_tutor.shared.learnerdata import Frame as LearnerFrame
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
 from tests.property.platform.oracles import leaked
 from tests.property.platform.strategies import PASSAGES, SHAPES, canary
 
@@ -181,8 +181,8 @@ def test_the_ids_of_the_kernel_are_ids() -> None:
 @pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize(
     "bad",
-    ["apple", "brave", "I live at 12 Oak Street", "010-1234-5678", "01012345678", "123", "c-", "-1", "Child-1", "child-1 ", " child-1", "child 1",
-     "яблоко", "яблоко-1", "苹果-1", "", "x" * 101, "child-1\n", "CHILD-1", "child--1", "a-b", "child-1a", None, 5, 1.5, b"child-1", ("child-1",)],
+    ["apple", "brave", "I live at 12 Oak Street", "010-1234-5678", "01012345678", "123", "c-", "-1", "Learner-1", "learner-1 ", " learner-1", "learner 1",
+     "яблоко", "яблоко-1", "苹果-1", "", "x" * 101, "learner-1\n", "LEARNER-1", "learner--1", "a-b", "learner-1a", None, 5, 1.5, b"learner-1", ("learner-1",)],
 )
 def test_a_word_a_phone_number_or_any_text_is_not_an_id(bad: object) -> None:
     assert not is_id(bad)
@@ -302,7 +302,7 @@ def test_at_most_twenty_four_attributes_fit() -> None:
 @pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize(
     "value",
-    [Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), ChildFrame(CANARY.encode())],
+    [Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), LearnerFrame(CANARY.encode())],
 )
 @pytest.mark.parametrize("key", sorted(KEYS))
 def test_learner_data_is_refused_under_every_key_and_the_message_never_quotes_it(key: str, value: object) -> None:

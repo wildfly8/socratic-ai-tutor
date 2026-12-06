@@ -21,7 +21,7 @@ from typing import cast
 
 from socratic_ai_tutor.platform.contracts import ScopedValue, require_scope
 from socratic_ai_tutor.safety.contracts import Turn
-from socratic_ai_tutor.shared.childdata import Nickname, RedactedText
+from socratic_ai_tutor.shared.learnerdata import Nickname, RedactedText
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.domain import Audience, MoveCommitted, ResponseRecorded, SessionPlan
 
@@ -43,7 +43,7 @@ class LearnerFacts:
 
     def __post_init__(self) -> None:
         if self.display_name is not None and not isinstance(self.display_name, Nickname):
-            raise ValueError("a display name is child data")
+            raise ValueError("a display name is learner data")
         if not isinstance(self.audience, Audience):
             raise ValueError("an audience is minor or adult")
 
@@ -60,7 +60,7 @@ def read_display_name(store: SessionStore, profiles: LearnerProfiles, scope: Lea
     """The learner's display name, read in a short transaction of the learner's scope (`LearnerProfiles.profile_of`): none for a learner
     the profile does not know or that gave none. It writes nothing, so the transaction is rolled back."""
     with store.begin(scope) as t:
-        profile = profiles.profile_of(t.tx, scope.child_id)
+        profile = profiles.profile_of(t.tx, scope.learner_id)
         t.rollback()
     return ScopedValue(scope, None if profile is None else profile.nickname)
 

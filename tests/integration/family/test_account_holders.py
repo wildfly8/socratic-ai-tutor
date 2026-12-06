@@ -11,14 +11,14 @@ from socratic_ai_tutor.family.application.reconsent import ReconsentRequest
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal, RegistryRow
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from tests.fixtures.family.world import SPEECH, SPEECH_MOVED
 
 CORE = frozenset({"core"})
 
 
 def start(world, learner: str, session: str) -> object:
-    with world.begin(child_id=learner) as tx:
+    with world.begin(learner_id=learner) as tx:
         return world.gates.acquire_for_start(tx, learner, session, 720)
 
 
@@ -27,13 +27,13 @@ def test_an_adult_consents_for_themself_in_a_session_and_may_then_start_and_a_mi
     world = make_world()
     me = world.adult()
     guardian, (minor,) = world.family()
-    assert world.consent.grant(me, me.child_id, world.request(evidence=world.self_verifier.open_session(me.child_id))) == ConsentDone(me.child_id, 1, "granted")
+    assert world.consent.grant(me, me.learner_id, world.request(evidence=world.self_verifier.open_session(me.learner_id))) == ConsentDone(me.learner_id, 1, "granted")
     assert world.consent.grant(guardian, minor, world.request()) == ConsentDone(minor, 1, "granted")
-    adult_gate, minor_gate = world.gate(me.child_id), world.gate(minor)
+    adult_gate, minor_gate = world.gate(me.learner_id), world.gate(minor)
     assert (adult_gate.band, adult_gate.basis) == (AgeBand.ADULT, PartyKind.SELF)
     assert (minor_gate.band, minor_gate.basis) == (AgeBand.MINOR, PartyKind.GUARDIAN)
-    assert [r.party_kind for r in world.records(me.child_id)] == ["self"] and [r.party_kind for r in world.records(minor)] == ["guardian"]
-    assert isinstance(start(world, me.child_id, "session-synthetic-1"), GateGrant)
+    assert [r.party_kind for r in world.records(me.learner_id)] == ["self"] and [r.party_kind for r in world.records(minor)] == ["guardian"]
+    assert isinstance(start(world, me.learner_id, "session-synthetic-1"), GateGrant)
     assert isinstance(start(world, minor, "session-synthetic-2"), GateGrant)
 
 
@@ -42,26 +42,26 @@ def test_no_one_gives_the_consent_of_the_other_kind_of_account_and_a_session_of_
     world = make_world()
     me, someone = world.adult(), world.adult()
     guardian, (minor,) = world.family()
-    assert world.consent.grant(guardian, me.child_id, world.request()).code == "not-your-child"  # a guardian has no claim on an adult
-    assert world.consent.grant(me, minor, world.request(evidence=world.self_verifier.open_session(me.child_id))).code == "not-your-child"
-    assert world.consent.grant(me, me.child_id, world.request(evidence=world.self_verifier.open_session(someone.child_id))) == Refused("not-verified", "unknown-session")
-    assert [world.gate(learner).consent for learner in (me.child_id, someone.child_id, minor)] == [Consent.NONE] * 3
-    assert isinstance(start(world, me.child_id, "session-synthetic-1"), GateRefusal)
+    assert world.consent.grant(guardian, me.learner_id, world.request()).code == "not-your-learner"  # a guardian has no claim on an adult
+    assert world.consent.grant(me, minor, world.request(evidence=world.self_verifier.open_session(me.learner_id))).code == "not-your-learner"
+    assert world.consent.grant(me, me.learner_id, world.request(evidence=world.self_verifier.open_session(someone.learner_id))) == Refused("not-verified", "unknown-session")
+    assert [world.gate(learner).consent for learner in (me.learner_id, someone.learner_id, minor)] == [Consent.NONE] * 3
+    assert isinstance(start(world, me.learner_id, "session-synthetic-1"), GateRefusal)
 
 
 @pytest.mark.invariant("FAM-I3", "integration")
 def test_an_adult_acknowledges_their_own_safety_block_and_the_next_start_is_allowed(make_world) -> None:
     world = make_world()
     me = world.adult()
-    world.consent.grant(me, me.child_id, world.request(evidence=world.self_verifier.open_session(me.child_id)))
-    with world.begin(child_id=me.child_id) as tx:
-        assert isinstance(world.gates.acquire_for_start(tx, me.child_id, "session-synthetic-1", 720), GateGrant)
-        assert world.gates.set_safety_block(tx, me.child_id, "event-synthetic-1") is None
-    with world.begin(child_id=me.child_id) as tx:
-        assert world.gates.release(tx, me.child_id, "session-synthetic-1", 60) is None
-    assert start(world, me.child_id, "session-synthetic-2") == GateRefusal("safety-block")
-    assert world.safety_ack.acknowledge(me, me.child_id, "event-synthetic-1").blocks_left == 0
-    assert isinstance(start(world, me.child_id, "session-synthetic-2"), GateGrant)
+    world.consent.grant(me, me.learner_id, world.request(evidence=world.self_verifier.open_session(me.learner_id)))
+    with world.begin(learner_id=me.learner_id) as tx:
+        assert isinstance(world.gates.acquire_for_start(tx, me.learner_id, "session-synthetic-1", 720), GateGrant)
+        assert world.gates.set_safety_block(tx, me.learner_id, "event-synthetic-1") is None
+    with world.begin(learner_id=me.learner_id) as tx:
+        assert world.gates.release(tx, me.learner_id, "session-synthetic-1", 60) is None
+    assert start(world, me.learner_id, "session-synthetic-2") == GateRefusal("safety-block")
+    assert world.safety_ack.acknowledge(me, me.learner_id, "event-synthetic-1").blocks_left == 0
+    assert isinstance(start(world, me.learner_id, "session-synthetic-2"), GateGrant)
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -69,15 +69,15 @@ def test_a_changed_registry_asks_each_account_holder_and_each_answers_in_their_o
     world = make_world()
     me = world.adult()
     guardian, (minor,) = world.family()
-    world.consent.grant(me, me.child_id, world.request(evidence=world.self_verifier.open_session(me.child_id)))
+    world.consent.grant(me, me.learner_id, world.request(evidence=world.self_verifier.open_session(me.learner_id)))
     world.consent.grant(guardian, minor, world.request())
     world.registry.register(RegistryRow(SPEECH_MOVED, CORE))
     world.registry.retire(SPEECH.hash)
-    asked = {request.child_id: request for request in world.reconsent.scan()}
-    assert set(asked) == {me.child_id, minor} and all(isinstance(request, ReconsentRequest) for request in asked.values())
+    asked = {request.learner_id: request for request in world.reconsent.scan()}
+    assert set(asked) == {me.learner_id, minor} and all(isinstance(request, ReconsentRequest) for request in asked.values())
     answer = world.request(disclosure=world.consent.offer(CORE).required)
-    assert world.consent.update(guardian, me.child_id, answer).code == "not-your-child"
-    assert world.consent.update(me, minor, answer).code == "not-your-child"
-    assert world.consent.update(me, me.child_id, answer).kind == "updated"
+    assert world.consent.update(guardian, me.learner_id, answer).code == "not-your-learner"
+    assert world.consent.update(me, minor, answer).code == "not-your-learner"
+    assert world.consent.update(me, me.learner_id, answer).kind == "updated"
     assert world.consent.update(guardian, minor, answer).kind == "updated"
     assert world.reconsent.scan() == ()

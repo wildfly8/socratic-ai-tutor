@@ -69,7 +69,7 @@ def test_an_offer_is_rebuilt_from_its_record_with_the_learner_it_was_made_to() -
     assert offer == O.Offer(WHO, "terms-1", made, closes, "owner-msg-5", O.OfferStatus.OPEN, None, None)
     accepted = O.fold([O.OfferRecorded(WHO, "terms-1", made, closes, "owner-msg-5"), O.AcceptanceImported("billing-1", at(days=30))])
     assert accepted is not None
-    assert (accepted.child_id, accepted.status, accepted.resolved_at, accepted.billing_ref) == (WHO, O.OfferStatus.ACCEPTED, at(days=30), "billing-1")
+    assert (accepted.learner_id, accepted.status, accepted.resolved_at, accepted.billing_ref) == (WHO, O.OfferStatus.ACCEPTED, at(days=30), "billing-1")
 
 
 # --- the protocol -----------------------------------------------------------------------------------------------------------------

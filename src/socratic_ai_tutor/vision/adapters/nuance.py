@@ -14,7 +14,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from socratic_ai_tutor.family.contracts import GateToken, ProcessorEntry, ProcessorGuard
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 
 from ..application.ports import PartnerContractViolation
 from .nuance_client import NuanceClient, Send

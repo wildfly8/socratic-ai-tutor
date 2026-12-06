@@ -2,7 +2,7 @@
 009 PLT-D15).
 
 The processor and gate types are `004-family`'s (`family.contracts`; INTEGRATION 1, 2026-11-29): `ProcessorEntry` is what a guardian is
-shown and accepts, `GateToken` is the learner gate's token (`ChildGate` in code until the rename), bound to the transaction that read it,
+shown and accepts, `GateToken` is the learner gate's token (`LearnerGate` in code until the rename), bound to the transaction that read it,
 `ProcessorPermit` is what an outbound adapter asks before it sends (the token satisfies it as it is) and `AudioGate` is the gate of one
 learner that opens a transaction of its own. The stand-ins that this module carried until then are gone; the names stay importable from
 here. Every adapter is built for one entry and asks its permit through a `ProcessorGuard` before any byte leaves the service (004

@@ -1,6 +1,6 @@
 """Transactions under a scope, and the check that row-level security applies to the connection (specs/009-platform PLT-P2 S2, A3).
 
-`scoped_transaction` opens a transaction and sets the child (or guardian) setting that the table policies read, with
+`scoped_transaction` opens a transaction and sets the learner (or guardian) setting that the table policies read, with
 `set_config(..., true)`, which lasts for exactly that transaction (A3): a connection from a pool carries nothing of the previous
 request into the next. `assert_rls_enforced` is the startup check that the application's role is neither a superuser nor
 `BYPASSRLS`, because either bypasses row-level security whatever the tables say, forced or not.

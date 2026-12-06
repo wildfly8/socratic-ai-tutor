@@ -1,7 +1,7 @@
 -- platform 0004: the runs of scheduled jobs (specs/009-platform FR-PLT-15, T052; PLT-D26).
 --
 -- One row per (job, slot): the slot is the instant the job was due in, which every process works out the same way (`domain/schedule.py`),
--- and the primary key is how the processes agree that one of them runs it. The row names no child and holds no payload: a job's name, the
+-- and the primary key is how the processes agree that one of them runs it. The row names no learner and holds no payload: a job's name, the
 -- time, the count of attempts and a code (a type's name, never a message).
 --
 --   running   begun, not finished: past its lease (the job's timeout and a minute) another process takes it over as its next attempt

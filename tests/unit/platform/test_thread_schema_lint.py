@@ -16,8 +16,8 @@ import pytest
 from socratic_ai_tutor.platform.application.migrator import MigrationRefused, migrate
 from socratic_ai_tutor.platform.domain.migrations import MigrationFile
 from socratic_ai_tutor.platform.domain.rls import (
-    CHILD_COLUMNS,
     LEARNER_COLUMNS,
+    SCOPE_COLUMNS,
     THREAD_SCHEMAS,
     Finding,
     PolicyFacts,
@@ -31,7 +31,7 @@ from tests.unit.platform.doubles import MemoryMigrationStore
 pytestmark = pytest.mark.invariant("PLT-P2", "unit")  # S6 and A12: the lease, the thread schema, the lint and the scan of `setup()` are evidence of the invariant
 
 APP = frozenset({"socratic_ai_tutor_app"})
-SCOPED = (PolicyFacts("by_child", "all", APP, True),)
+SCOPED = (PolicyFacts("by_learner", "all", APP, True),)
 
 
 def table(schema: str, name: str, *columns: str, locked: bool = True) -> TableFacts:
@@ -49,12 +49,12 @@ def test_the_registry_holds_the_checkpoint_schema_and_its_one_exemption() -> Non
         THREAD_SCHEMAS["elsewhere"] = frozenset()  # type: ignore[index]
 
 
-def test_the_learner_columns_are_the_child_columns_without_the_guardians() -> None:
-    assert LEARNER_COLUMNS == CHILD_COLUMNS - {"guardian_id"} == {"child_id", "learner_id"}
+def test_the_learner_columns_are_the_scope_columns_without_the_guardians() -> None:
+    assert LEARNER_COLUMNS == SCOPE_COLUMNS - {"guardian_id"} == {"learner_id"}
 
 
 def test_a_table_has_a_learner_column_when_it_names_one_of_them() -> None:
-    assert has_learner_column(table("s", "t", "child_id"))
+    assert has_learner_column(table("s", "t", "learner_id"))
     assert has_learner_column(table("s", "t", "learner_id", "x"))
     assert not has_learner_column(table("s", "t", "guardian_id"))
     assert not has_learner_column(table("s", "t", "thread_id", "note"))
@@ -80,7 +80,7 @@ def test_the_exemption_is_a_table_of_that_schema_by_its_name_and_no_other() -> N
     )
 
 
-@pytest.mark.parametrize("column", ["child_id", "learner_id"])
+@pytest.mark.parametrize("column", sorted(LEARNER_COLUMNS))
 def test_a_protected_table_of_a_thread_schema_with_a_learner_column_passes(column: str) -> None:
     assert lint_tables([table("tutoring_cp", "checkpoints", "thread_id", column, "checkpoint")]) == ()
 

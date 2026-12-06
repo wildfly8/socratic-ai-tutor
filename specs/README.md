@@ -9,7 +9,7 @@ context it changes, cross-linked. A new spec is created only for a **new bounded
 English, by voice with text as a fallback, teaching from the owner's own essays. The design source of the redefinition is
 [docs/socratic-redefinition-brief.md](../docs/socratic-redefinition-brief.md), with the owner's decisions in
 [docs/socratic-pivot-2026-12-03.md](../docs/socratic-pivot-2026-12-03.md); each context's spec is amended to it by its own dated
-entry. The earlier design for a young child is withdrawn and stays in the contexts' Histories.
+entry. The earlier design for a young learner is withdrawn and stays in the contexts' Histories.
 
 ## The contexts
 
@@ -18,7 +18,7 @@ entry. The earlier design for a young child is withdrawn and stays in the contex
 | [001-tutoring](001-tutoring/spec.md) | TUT | core | The inquiry session: the `LessonSession` aggregate (move envelope and policy, scaffold ladder, honest explanation, concealment of claims and terms, stop, budget, safety stop, resume context), session assembly from a published inquiry, understanding of the learner's contributions (labels by a model, the evidence grade by the domain), realization of a move's words, the LangGraph turn graph, checkpointing and resume |
 | [002-learner-progress](002-learner-progress/spec.md) | LRN | supporting | Understanding evidence over time, per concept: independent articulations and their confidence, "understood" only after independent articulation in two sessions on two different days, the spaced review schedule, due reviews, the learner's progress view and weekly report (the guardian of a minor receives it too) |
 | [003-curriculum](003-curriculum/spec.md) | CUR | supporting | The owner's content as inquiries and courses: concepts, claims (rubric elements, concealed terms), questions with scaffold ladders and honest explanations, misconceptions, fallback texts; provenance and the `in-house` licence; the read-only knowledge-base importer (the anti-corruption layer to the owner's essays) and its drafting step; review by a person and publication; retrieval; the semantics of `shared.lexicon` |
-| [004-family](004-family/spec.md) | FAM | supporting | The learner's account and consent: an adult's own consent, a minor's verified guardian consent (no child under 13) and its scopes, the guardian of a minor, the disclosure of processors, the AI notice, limits (the learner's own, or the guardian's for a minor), the learner gate (consent, safety block, lease, daily ledger), entitlement, deletion, the guardian portal for minors and the learner's settings screen |
+| [004-family](004-family/spec.md) | FAM | supporting | The learner's account and consent: an adult's own consent, a minor's verified guardian consent (no learner under 13) and its scopes, the guardian of a minor, the disclosure of processors, the AI notice, limits (the learner's own, or the guardian's for a minor), the learner gate (consent, safety block, lease, daily ledger), entitlement, deletion, the guardian portal for minors and the learner's settings screen |
 | [005-safety](005-safety/spec.md) | SAF | supporting | Input and output guards in English for adults and minors, the grounding check, verdicts, pre-approval, the safe response for crisis disclosures with resources the owner approves, incidents, notices to the guardian of a minor |
 | [006-voice](006-voice/spec.md) | VOX | generic | One learner per connection: the voice gateway (voice activity detection, English speech recognition and synthesis behind ports, turn-taking, barge-in), the audio platform adapter (an open-source or free-tier platform that the owner chooses; a port with fakes until then), the talk screen (calm, for adults), audio retention |
 | [007-evaluation](007-evaluation/spec.md) | EVL | supporting | Capability benchmarks of provider configurations; layers 1 and 2 for Socratic sessions: golden scenarios at tiers T0–T3 (a learner who guesses, a stuck learner, an over-confident learner, a misconception, a frustrated learner, an off-topic learner, a learner who asks for the answer, a stop request, a safety disclosure, a crash and resume), the learner simulator for adults, the rubric (question quality, no premature answer, honesty, accuracy against the source essay, safety), calibrated LLM judges, review by people, the release verdict |
@@ -101,9 +101,9 @@ mutants keep their ids (they are re-made with the code). Each context's `invaria
 | CUR-I2 | 003-curriculum | aggregate | `Inquiry` | Published means complete, leak-free (no concealed term in a pre-explanation text), readable, `in-house` licensed, approved by a person |
 | CUR-I3 | 003-curriculum | aggregate | `Inquiry` | Published content never changes |
 | CUR-P1 | 003-curriculum | process | publication, index, retrieval | Retrieval confined to approved teaching material of the pinned version, and none that states the answer before the explanation |
-| FAM-I1 | 004-family | aggregate | `ChildGate` (the learner gate) | Consent lifecycle and epoch: an adult's own consent, a minor's through a verified guardian |
-| FAM-I2 | 004-family | aggregate | `ChildGate` (the learner gate) | Daily minutes ledger within the day's limit (the learner's own, or the guardian's for a minor) |
-| FAM-I3 | 004-family | aggregate | `ChildGate` (the learner gate) | Start gate, one lease, safety blocks cleared only by the account holder's acknowledgement (the adult learner, or the guardian of a minor) |
+| FAM-I1 | 004-family | aggregate | `LearnerGate` (the learner gate) | Consent lifecycle and epoch: an adult's own consent, a minor's through a verified guardian |
+| FAM-I2 | 004-family | aggregate | `LearnerGate` (the learner gate) | Daily minutes ledger within the day's limit (the learner's own, or the guardian's for a minor) |
+| FAM-I3 | 004-family | aggregate | `LearnerGate` (the learner gate) | Start gate, one lease, safety blocks cleared only by the account holder's acknowledgement (the adult learner, or the guardian of a minor) |
 | FAM-P1 | 004-family | process | learner gate, every learner-data writer | Nothing written after revocation or deletion |
 | FAM-P2 | 004-family | process | learner gate, processor registry, outbound adapters | A learner's data reaches only the processors, countries and purposes the learner (or a minor's guardian) accepted |
 | SAF-I1 | 005-safety | aggregate | verdict store | Verdicts immutable, bound to their text; pre-approval needs a person |
@@ -143,7 +143,7 @@ amendment of that context (and of each context that uses it).
 | `shared.ids`, `shared.clock`, `shared.events` (envelope), `shared.result` | `009-platform` | all |
 | `shared.lexicon` (`TermSpec`, `states`, `covers`, `normalize`: term matching, re-read for an inquiry's concealed terms: a term as a whole-word form, a variant or spelled out, with allow-patterns; the transliteration rule of the earlier design is withdrawn) | `003-curriculum` | `001`, `003`, `008` |
 | `shared.scope` (`LearnerScope`, `GuardianScope`) | `009-platform` (PLT-P2) with `004-family` (guardianship) | every context with learner data |
-| `shared.childdata` (`Transcript`, `RedactedText`, `Nickname`, `GuardianContact`, `Frame`; `Interests` is withdrawn by `004`; a jurisdiction, a time zone and an adult learner's own contact are personal data too; the module and its `Child*` names stay until the mechanical rename) | `009-platform` (PLT-P1) with `004-family` (what is personal data) and `010-vision` (frames, observations) | all |
+| `shared.learnerdata` (`Transcript`, `RedactedText`, `Nickname`, `GuardianContact`, `Frame`; `Interests` is withdrawn by `004`; a jurisdiction, a time zone and an adult learner's own contact are personal data too; the module and its `Learner*` names, formerly `child*`, renamed 2026-12-06) | `009-platform` (PLT-P1) with `004-family` (what is personal data) and `010-vision` (frames, observations) | all |
 
 ## How to change a context
 
@@ -171,7 +171,7 @@ amendment of that context (and of each context that uses it).
   mutants are patches `tests/mutants/<ID>/mu-n.patch`.
 - In a Relations table the Relation cell says what **this** context is to the one in the first column; the other context
   holds the mirror row, and the two agree.
-- The prose says *learner*. Code identifiers that still say `child` (`ChildId`, `ChildGate`, `shared.childdata`, the
-  `child_*` tables and columns) are renamed in a later mechanical change; the specs keep the current identifier where they
-  cite the code.
+- The prose says *learner*, and since the mechanical rename of 2026-12-06 (`004` T136, `005` T107, `009` T103, `010` T060) so do the code
+  identifiers (`LearnerId`, `LearnerGate`, `shared.learnerdata`, the `learner_*` tables and columns), which were `child_*`; the
+  specs cite the code's identifier where they cite the code.
 - Dates are `YYYY-MM-DD`; times are Pacific.

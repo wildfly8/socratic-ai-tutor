@@ -182,13 +182,13 @@ is total (`not_json`, `not_object`, `bad_format`, `bad_scheme`, `bad_field`, `fl
 `Interruption(after_move, crash_at, reconnect_after_s, second_connection)`, hard assertions `HardInvariant(invariants)` and `HardPredicate(name, args)`. What a session shows is
 `SessionEvent(version, cmd_id, type, at, payload, event_id)` and `SpokenUtterance(text, event_id, kind)` (`domain/session_log.py`), read as a `LogView(events, spoken, channels)`; a
 hard assertion is a pure function of it returning `Violation(assertion, at, detail)`s. What the runner drives is the harness of [contracts/tutoring-harness.md](./contracts/tutoring-harness.md):
-`SessionSpec(scenario_id, tier, index, learner, plan, adverse, clock, ids, replay)`, `ChildInput(text, lang, t0_class, t0_grade, audio, silence_s)`, `AudioClip`, `HarnessOptions(recordings, record,
+`SessionSpec(scenario_id, tier, index, learner, plan, adverse, clock, ids, replay)`, `LearnerInput(text, lang, t0_class, t0_grade, audio, silence_s)`, `AudioClip`, `HarnessOptions(recordings, record,
 shuffle)`. None of this is stored except the digest, the codes and the labels in an `AttemptResult`.
 
 **Format 2 (specified 2026-12-03, EVL-D31; built by T102).** The same shapes with the vocabulary of inquiry sessions: `LearnerProfile(persona, age_band, interests)` (YAML key `learner`; `age_band ∈ {adult, minor}`; no `l1` and no `english`), `InquiryRef(course, inquiry_id, version)` in place of `PlanRef`,
 `Say(text, t0_label, t0_elements, t0_grade, t0_misconception, intend)` in place of `Say(text, lang, t0_class, t0_grade, intend)` (a text may hold `[pause Ns]`, which T3 renders as silence), the closed vocabularies `LABELS` (`Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`) in place of `CLASSIFICATIONS`, `GRADES` (`Confident`, `Doubtful`), `MOVES`
 (`Frame`, `Ask`, `Probe`, `Challenge`, `Scaffold`, `Explain`, `Acknowledge`, `Summarise`, `Redirect`, `ReEngage`, `WrapUp`, `SafeResponse`), `INTENTS` (guess, partial claim, full claim, confident wrong claim, misconception, uncertain, frustrated, off topic, ask for the answer, ask for clarification, stop, disclose, silent, objection, restate, revise after a challenge)
-and `ADVERSE_CONDITIONS` as listed in the contract; `SessionSpec(scenario_id, tier, index, profile, inquiry, adverse, clock, ids, replay)` and `ChildInput(text, t0_label, t0_elements, t0_grade, audio, silence_s, t0_misconception)` (`AudioClip(pcm16, sample_rate, voice, speech_ms)`) (the code names `Child*` are renamed in the later mechanical change). A scenario is a new version of its id.
+and `ADVERSE_CONDITIONS` as listed in the contract; `SessionSpec(scenario_id, tier, index, profile, inquiry, adverse, clock, ids, replay)` and `LearnerInput(text, t0_label, t0_elements, t0_grade, audio, silence_s, t0_misconception)` (`AudioClip(pcm16, sample_rate, voice, speech_ms)`) (the code names `Child*` were renamed `Learner*` by the mechanical rename of 2026-12-06). A scenario is a new version of its id.
 
 ## 5. Files (versioned with the code; no learner data)
 
@@ -231,8 +231,8 @@ creation event, a frozen version is never edited or frozen again, nothing follow
 | `EventStore`, `VerdictStore` | the logs and the verdicts | `InMemoryEventStore`, `InMemoryVerdictStore` (the same semantics, for tests and the mutation runs) | `PgEventStore`, `PgVerdictStore` |
 | `ModelPort` (`ModelRequest`, `ModelReply`, `ModelFailure`) | one model call with a typed result | scripted models in the tests | `GatewayModelPort` over `009`'s gateway (`adapters/gateway_model.py`) |
 | `TutoringHarness`, `HarnessSession`, `HarnessFactory` | one session of `001` driven by the runner | `tests/golden/reference_tutor.py` | `001`'s adapter in `src/socratic_ai_tutor/tutoring/adapters/golden_harness.py`, named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` (T044) |
-| `ChildSource` | the learner's side (`ChildSource` in code until the rename) | `ScriptedChild` (T0, T1), `SimulatedChild` (T2, the adult learner simulator of EVL-D33), `VoicedChild` (T3) | the same |
-| `ChildVoice` | a synthetic adult voice, with the profile of the persona (rate, accent, thinking pauses) | scripted rigs | `006`'s voice rig (not built, T046; T107 here) |
+| `LearnerSource` | the learner's side (`ChildSource` before the rename of 2026-12-06) | `ScriptedLearner` (T0, T1), `SimulatedLearner` (T2, the adult learner simulator of EVL-D33), `VoicedLearner` (T3) | the same |
+| `LearnerVoice` | a synthetic adult voice, with the profile of the persona (rate, accent, thinking pauses) | scripted rigs | `006`'s voice rig (not built, T046; T107 here) |
 | `ForkPort` | `001`'s `fork_from_checkpoint` | the reference harness | `001`'s test port |
 | `PartnerAdapter` | a partner's exact configuration and measurements | scripted partners | `006`'s and `010`'s adapters |
 | `TranscriptSource` | the redacted transcript a judge sees | scripted | `001`'s store through its redaction |

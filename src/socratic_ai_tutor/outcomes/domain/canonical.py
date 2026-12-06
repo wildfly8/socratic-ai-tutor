@@ -6,7 +6,7 @@
   the canonical form of its members, a mapping is an object (its keys are text);
 - an integer, a boolean, a text and null are themselves, a `Fraction` is its text (`"7/10"`, `"2"`), a date is ISO 8601 and a
   time is ISO 8601 in UTC (a time without a zone, or in another zone, is refused);
-- a float is refused (the pilot's numbers are exact: integers and fractions), and so is anything else, child data included.
+- a float is refused (the pilot's numbers are exact: integers and fractions), and so is anything else, learner data included.
 
 The same content gives the same hash on every machine and in every process, which is what the protocol's lock and the snapshot's
 content address stand on.

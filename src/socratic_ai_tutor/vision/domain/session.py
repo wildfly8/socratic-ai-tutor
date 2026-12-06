@@ -33,7 +33,7 @@ class GateView:
     consent_granted: bool
     scopes: frozenset[str]
     consent_epoch: int
-    lesson_epoch: int
+    session_epoch: int
 
 
 @dataclass(frozen=True)
@@ -84,7 +84,7 @@ def capture_guard(view: GateView, conn_epoch: int) -> bool:
         view.gate_open
         and view.consent_granted
         and VISION_SCOPE in view.scopes
-        and conn_epoch == view.lesson_epoch
+        and conn_epoch == view.session_epoch
     )
 
 

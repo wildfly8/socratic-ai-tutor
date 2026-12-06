@@ -43,7 +43,7 @@ owner's word only (AGENTS.md).
 
 ## Done
 
-- [x] T022b VIS-P1 against `004`'s real child gate (VIS-2026-11-29): `tests/integration/vision/test_capture_guard_real_gate.py` runs
+- [x] T022b VIS-P1 against `004`'s real learner gate (VIS-2026-11-29): `tests/integration/vision/test_capture_guard_real_gate.py` runs
   the route with the real `GateReader` (T043), the real Nuance adapter over a fake transport and the guardian's own consent flow, on the
   in-memory reference and on a throwaway PostgreSQL 16: a revocation, a scope removal and a deletion stop the camera at the next batch
   and no frame leaves after it; a call made before the batch is refused by the permit itself; a revocation that arrives during a call
@@ -56,7 +56,7 @@ owner's word only (AGENTS.md).
   when the configuration is not the entry's); `adapters/nuance_client.py` is built with a `ProcessorGuard` and `post_frame(frame, *,
   permit)` asks the token for the purpose `vision` before any byte leaves (a consent with `core` and the partner's disclosure but no
   `vision` scope sends nothing: tested explicitly, because `GateToken.permits` defaults to the purpose `lesson`);
-  `adapters/family_gate.py`'s `FamilyGateReader` builds the `GateView` from `ChildGate.token` and gives each partner call a token whose
+  `adapters/family_gate.py`'s `FamilyGateReader` builds the `GateView` from `LearnerGate.token` and gives each partner call a token whose
   transaction is held open for the call (`GateReader.permit()`, VIS-D11: T043's "`read()` returns both" cannot work, because a token is
   bound to its transaction and permits nothing after it ends); `PermitAll` is a real unbound `GateToken`. The scan of
   `tests/integration/family/test_processor_disclosure.py` is clean and its `PENDING` is empty. Tests: `tests/contract/vision/
@@ -121,9 +121,9 @@ these boxes stay unticked.*
 these tasks opens it, sends a recording or a frame to a partner, or admits an age band (the owner's word, AGENTS.md). Every task is spec first and in
 the same commit as its code and tests. Tasks marked `(owner)` are the owner's words and are not work for an agent.*
 
-- [ ] T060 MEDIUM The mechanical rename in `vision`: `ChildGate`, `child_id`, `lesson_epoch` and the docstrings that speak of the child and the
-  guardian follow `004`'s and `001`'s rename (`learner_*`, "session epoch"); no behaviour changes; the curated-mutant patches that stop applying are
-  re-made (T063) (VIS-P1, VIS-I2)
+- [x] T060 MEDIUM **Done (2026-12-06)**: The mechanical rename in `vision`: `ChildGate` is `LearnerGate`, `child_id` is `learner_id`, `lesson_epoch` is
+  `session_epoch` and the docstrings that speak of the learner and the guardian follow `004`'s and `001`'s rename; no behaviour changes; the
+  curated-mutant patches that stopped applying were re-made (T063) (VIS-P1, VIS-I2)
 - [x] T061 MEDIUM The label set of `object_shown`: rename `word_list` to `labels` in `domain/observation.py`, `domain/session.py`,
   `application/route.py` and `application/poc.py` and say in the docstrings that it is the closed list the session is given, empty until the owner
   answers VIS-Q5; a test that an empty list drops every object detection and makes no object cue; rename the test of the lesson's words in
@@ -152,12 +152,11 @@ the same commit as its code and tests. Tasks marked `(owner)` are the owner's wo
   mutants (3, 4 and 10) are all killed (the run's figures and what it left out are in plan.md, "As built", 2026-12-03 c), and `--code --only VIS` finds
   every VIS patch applying and every marker present (it stops today on a decision that another context's `specs/003-curriculum/spec.md` refers to
   and does not define yet, before it reaches ours). The gate is not opened by any of it.
-- [ ] T063 MEDIUM Re-make the curated-mutant patches whose lines the rename (T060) or the label set (T061) moves, with `tools/make_mutant.py`
+- [x] T063 MEDIUM Re-make the curated-mutant patches whose lines the rename (T060) or the label set (T061) moves, with `tools/make_mutant.py`
   (`python3 tools/check_invariants.py --code --only VIS` says which; likely `VIS-P1/mu-2` and `mu-8`): the counts stay 3, 4 and 10, and each is killed
   by its own invariant's tests (VIS-I1, VIS-I2, VIS-P1)
-  *Partly done 2026-12-03 c (VIS-2026-12-03 c), and open until T060*: only what T061 moved is re-made: `VIS-I1/mu-1` (its context line was the
-  comment of `OBJECT_SHOWN`), with `tools/make_mutant.py`, the same defect; the other 16 still apply and are killed. What T060 moves is re-made after
-  it, when `--code --only VIS` says which (likely `VIS-P1/mu-2` and `mu-3`, which quote `view.lesson_epoch`). The counts are 3, 4 and 10.
+  *Done (2026-12-06)*: `VIS-I1/mu-1` was re-made on 2026-12-03 c (what T061 moved); `VIS-P1/mu-2` and `mu-3`, which quoted `view.lesson_epoch`, now quote
+  `view.session_epoch` (T060); every curated patch of the context applies and is killed. The counts are 3, 4 and 10.
 - [x] T064 LOW The PoC's recordings: the docstring of `RecordingSource` and the manifest say adult actors or adult volunteers with their own research
   consent first, and a minor's only with the guardian's consent and the owner's word; where they are kept and in which region is the owner's (VIS-D7,
   VIS-Q2); nothing is run (FR-VIS-5, FR-VIS-8)

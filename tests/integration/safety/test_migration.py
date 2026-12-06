@@ -89,20 +89,20 @@ def test_the_migration_creates_the_four_tables_of_the_spec_in_the_schema_safety_
     assert not re.search(r"rolname", SQL)  # no role is looked for or made here: the platform's migrator has made them
 
 
-def test_no_child_text_is_a_column_of_any_table() -> None:
+def test_no_learner_text_is_a_column_of_any_table() -> None:
     columns = re.findall(r"^\s{4}(\w+)\s+(?:text|jsonb|integer|boolean|timestamptz)\b", SQL, re.M)
     assert not {"text", "transcript", "words", "utterance", "audio"} & set(columns)
 
 
-def test_every_table_with_a_child_column_forces_row_level_security_and_has_a_policy() -> None:
-    """The migration lint of PLT-D12, for this schema: a table with a `child_id` column and no forced policy is refused."""
-    with_child = [name for name, body in table_bodies().items() if re.search(r"^\s{4}child_id\s", body, re.M)]
-    assert with_child == ["safety.incidents"]
-    for name in with_child:
+def test_every_table_with_a_learner_column_forces_row_level_security_and_has_a_policy() -> None:
+    """The migration lint of PLT-D12, for this schema: a table with a `learner_id` column and no forced policy is refused."""
+    with_learner = [name for name, body in table_bodies().items() if re.search(r"^\s{4}learner_id\s", body, re.M)]
+    assert with_learner == ["safety.incidents"]
+    for name in with_learner:
         assert f"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY;" in SQL
         assert f"ALTER TABLE {name} FORCE ROW LEVEL SECURITY;" in SQL
         assert re.search(rf"CREATE POLICY \w+ ON {re.escape(name)} ", SQL)
-    assert "child_id = current_setting('app.child_id', true)" in SQL  # the scope of `progress` and of PLT-P2 S2
+    assert "learner_id = current_setting('app.learner_id', true)" in SQL  # the scope of `progress` and of PLT-P2 S2
 
 
 # --- the schema in a real database ---------------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ def test_the_migration_applies_twice_creates_the_tables_and_grants_to_the_platfo
                              "incidents": (True, True)}
             policies = {(r["policyname"], r["cmd"]) for r in await connection.fetch(
                 "SELECT policyname, cmd FROM pg_policies WHERE schemaname = 'safety' AND tablename = 'incidents'")}
-            assert policies == {("by_child", "ALL"), ("across_children", "SELECT"), ("purge", "DELETE")}
+            assert policies == {("by_learner", "ALL"), ("across_learners", "SELECT"), ("purge", "DELETE")}
         finally:
             await connection.close()
 
@@ -157,7 +157,7 @@ def test_the_application_role_cannot_update_or_delete_a_verdict_and_nobody_can_u
             # not even a superuser or the owner updates one (the trigger), so no grant that is added later can open it
             error = await refused(connection, "UPDATE safety.verdicts SET kind = 'Block' WHERE id = 'v-1'")
             assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "append-only" in str(error)
-            async with acting_as(connection, "socratic_ai_tutor_purge"):  # the purge role deletes (a deleted child's input verdicts) and only that
+            async with acting_as(connection, "socratic_ai_tutor_purge"):  # the purge role deletes (a deleted learner's input verdicts) and only that
                 error = await refused(connection, "UPDATE safety.verdicts SET kind = 'Block' WHERE id = 'v-1'")
                 assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error)
                 error = await refused(connection, VERDICT, "v-2", "output", "Allow", None)
@@ -194,7 +194,7 @@ def test_a_verdict_row_is_one_the_domain_can_make_and_a_preapproval_is_a_row_onl
             for args, expected in [
                     (("v-y", "not-a-hash", "pol-0123456789abcdef", "minor"), asyncpg.CheckViolationError),  # a SHA-256, never the text
                     (("v-z", "a" * 64, "pol-ffffffffffffffff", "minor"), asyncpg.ForeignKeyViolationError),  # to the policy that decided it
-                    (("v-w", "a" * 64, "pol-0123456789abcdef", "child"), asyncpg.CheckViolationError),  # the audience is minor or adult
+                    (("v-w", "a" * 64, "pol-0123456789abcdef", "learner"), asyncpg.CheckViolationError),  # the audience is minor or adult
                     (("v-w", "a" * 64, "pol-0123456789abcdef", "fr"), asyncpg.CheckViolationError),
                     (("v-w", "a" * 64, "pol-0123456789abcdef", None), asyncpg.NotNullViolationError)]:  # and is never left out (SAF-D32)
                 assert isinstance(await refused(connection, insert, *args), expected), args
@@ -221,26 +221,26 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            async with acting_as(connection, "socratic_ai_tutor_app", "child-1"):
-                await connection.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
-                await connection.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", "{}", "child-1")
+            async with acting_as(connection, "socratic_ai_tutor_app", "learner-1"):
+                await connection.execute(OPEN, "inc-1", "evt-1", "learner-1", "{}")
+                await connection.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", "{}", "learner-1")
                 # SAF-P1 S3: a second incident for the same unsafe response is refused by the table, not by the code
-                error = await refused(connection, OPEN, "inc-2", "evt-1", "child-1", "{}")
+                error = await refused(connection, OPEN, "inc-2", "evt-1", "learner-1", "{}")
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "incidents_one_per_source_event"
                 # a writer that read an old version loses: the primary key is the version
-                error = await refused(connection, APPEND, "inc-1", 1, "IncidentReviewed@v1", "{}", "child-1")
+                error = await refused(connection, APPEND, "inc-1", 1, "IncidentReviewed@v1", "{}", "learner-1")
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "incidents_pkey"
-                error = await refused(connection, OPEN, "inc-1", "evt-9", "child-1", "{}")
+                error = await refused(connection, OPEN, "inc-1", "evt-9", "learner-1", "{}")
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "incidents_pkey"
                 # the shape of the log: row 0 opens it and only row 0 does; only row 0 names the unsafe response
                 for statement, args in [
-                        (APPEND, ("inc-3", 0, "RecipientNotified@v1", "{}", "child-1")),  # a log that begins with another event
-                        (APPEND, ("inc-3", 1, "IncidentOpened@v1", "{}", "child-1")),  # an opening in the middle
-                        (APPEND, ("inc-3", -1, "RecipientNotified@v1", "{}", "child-1")),
-                        ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
-                         "VALUES ('inc-3', 1, 'RecipientNotified@v1', '{}', 'evt-3', 'child-1')", ()),  # a later row naming a cause
-                        ("INSERT INTO safety.incidents (incident_id, seq, type, data, child_id) "
-                         "VALUES ('inc-3', 0, 'IncidentOpened@v1', '{}', 'child-1')", ()),  # an opening without its cause
+                        (APPEND, ("inc-3", 0, "RecipientNotified@v1", "{}", "learner-1")),  # a log that begins with another event
+                        (APPEND, ("inc-3", 1, "IncidentOpened@v1", "{}", "learner-1")),  # an opening in the middle
+                        (APPEND, ("inc-3", -1, "RecipientNotified@v1", "{}", "learner-1")),
+                        ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, learner_id) "
+                         "VALUES ('inc-3', 1, 'RecipientNotified@v1', '{}', 'evt-3', 'learner-1')", ()),  # a later row naming a cause
+                        ("INSERT INTO safety.incidents (incident_id, seq, type, data, learner_id) "
+                         "VALUES ('inc-3', 0, 'IncidentOpened@v1', '{}', 'learner-1')", ()),  # an opening without its cause
                 ]:
                     assert isinstance(await refused(connection, statement, *args), asyncpg.CheckViolationError), (statement, args)
                 # SAF-I3 (c): the application never edits or deletes an incident
@@ -250,10 +250,10 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
             error = await refused(connection, "UPDATE safety.incidents SET data = '{\"x\": 1}'")  # and nobody else does either
             assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "append-only" in str(error)
             error = await refused(connection, "INSERT INTO safety.incidents (incident_id, seq, type, data) "
-                                  "VALUES ('inc-1', 2, 'RecipientNotified@v1', '{}')")  # no row without its child
+                                  "VALUES ('inc-1', 2, 'RecipientNotified@v1', '{}')")  # no row without its learner
             assert isinstance(error, asyncpg.NotNullViolationError)
-            for child in ("has space", "", "x" * 101):  # a child id is the short identifier of every context (a superuser skips the policy)
-                error = await refused(connection, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", child)
+            for learner in ("has space", "", "x" * 101):  # a learner id is the short identifier of every context (a superuser skips the policy)
+                error = await refused(connection, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", learner)
                 assert isinstance(error, asyncpg.CheckViolationError)
             assert await connection.fetchval("SELECT count(*) FROM safety.incidents") == 2
         finally:
@@ -268,13 +268,13 @@ def test_only_the_purge_role_removes_an_incident_and_it_can_do_nothing_else(pg_d
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            for child in ("child-1", "child-2"):
-                async with acting_as(connection, "socratic_ai_tutor_app", child):
-                    await connection.execute(OPEN, f"inc-{child[-1]}", f"evt-{child[-1]}", child, "{}")
-            async with acting_as(connection, "socratic_ai_tutor_purge"):  # no scope: the retention schedule works across children
+            for learner in ("learner-1", "learner-2"):
+                async with acting_as(connection, "socratic_ai_tutor_app", learner):
+                    await connection.execute(OPEN, f"inc-{learner[-1]}", f"evt-{learner[-1]}", learner, "{}")
+            async with acting_as(connection, "socratic_ai_tutor_purge"):  # no scope: the retention schedule works across learners
                 assert await connection.fetchval("SELECT count(*) FROM safety.incidents") == 2
-                for statement in ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
-                                  "VALUES ('inc-9', 0, 'IncidentOpened@v1', '{}', 'evt-9', 'child-1')",
+                for statement in ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, learner_id) "
+                                  "VALUES ('inc-9', 0, 'IncidentOpened@v1', '{}', 'evt-9', 'learner-1')",
                                   "UPDATE safety.incidents SET data = '{}'"):
                     error = await refused(connection, statement)
                     assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "permission denied" in str(error), statement

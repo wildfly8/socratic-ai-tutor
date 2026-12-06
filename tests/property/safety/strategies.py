@@ -276,14 +276,14 @@ def j3_states(draw) -> IncidentState:
         fields.update(acknowledged_at=draw(times), acknowledged_by=draw(parties))
     opened = draw(times)
     return IncidentState(
-        incident_id="inc-1", source_event_id="evt-1", child_id="child-1", session_id="sess-1", verdict_id="v-1",
+        incident_id="inc-1", source_event_id="evt-1", learner_id="learner-1", session_id="sess-1", verdict_id="v-1",
         category=draw(st.sampled_from(list(EscalationCategory))), severity=draw(st.sampled_from(list(Severity))),
         recipient_kind=draw(recipient_kinds), opened_at=opened, review_due_at=opened + timedelta(hours=24),
         status=status, version=draw(st.integers(1, 20)), **fields)
 
 
 def _open(at, kind: RecipientKind = RecipientKind.GUARDIAN):
-    return Open("inc-2", "evt-2", "child-2", "sess-2", "v-2", EscalationCategory.ABUSE, kind, at)
+    return Open("inc-2", "evt-2", "learner-2", "sess-2", "v-2", EscalationCategory.ABUSE, kind, at)
 
 
 incident_commands = st.one_of(

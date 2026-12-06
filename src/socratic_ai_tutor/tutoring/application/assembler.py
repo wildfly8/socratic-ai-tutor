@@ -147,7 +147,7 @@ class LessonAssembler:
     async def gather(self, scope: LearnerScope, course_id: str) -> Gathered | AssemblyRefused:
         """The course's next inquiry for this learner, the questions of it left to teach and the due reviews (reads of `002` and `003`;
         no write and no transaction)."""
-        learner = scope.child_id
+        learner = scope.learner_id
         view = await self._progress.progress_view(learner)
         published = self._curriculum.next_inquiry(course_id, view.for_curriculum())
         if isinstance(published, NoInquiry):
@@ -207,7 +207,7 @@ class LessonAssembler:
         main = gathered.inquiry
         if audience is Audience.MINOR and not main.for_minors:
             return AssemblyRefused("not_for_minors")
-        held = self._held_out.held_out(scope.child_id, tx)
+        held = self._held_out.held_out(scope.learner_id, tx)
         if _holds(main, held):
             return AssemblyRefused("held_out_in_plan")
         terms = self._held_terms(held)

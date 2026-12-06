@@ -49,7 +49,7 @@ NOT_ARMED = Refused("camera_on", "the capture guard has not passed")
 
 def consenting(band: str, scopes: frozenset[str] = CORE_AND_VISION, epoch: int = 1) -> GateToken:
     """The token of a learner whose account holder (the learner, or the guardian of a minor) consented to `scopes`."""
-    return GateToken(consent_granted=True, scopes=scopes, consent_epoch=epoch, child_id=LEARNER, consent_status="granted", band=band)
+    return GateToken(consent_granted=True, scopes=scopes, consent_epoch=epoch, learner_id=LEARNER, consent_status="granted", band=band)
 
 
 def withdrawn(band: str, how: str) -> GateToken:
@@ -57,24 +57,24 @@ def withdrawn(band: str, how: str) -> GateToken:
     if how == "vision-removed":
         return consenting(band, frozenset({"core"}), epoch=2)
     status = "revoked" if how == "revoked" else "deleted"
-    return GateToken(consent_granted=False, scopes=frozenset(), consent_epoch=2, child_id=LEARNER, consent_status=status, band=band)
+    return GateToken(consent_granted=False, scopes=frozenset(), consent_epoch=2, learner_id=LEARNER, consent_status=status, band=band)
 
 
 class Gate:
-    """`ChildGate.token` for one learner: the token it hands out is whatever the test says the gate holds now."""
+    """`LearnerGate.token` for one learner: the token it hands out is whatever the test says the gate holds now."""
 
     def __init__(self, token: GateToken) -> None:
         self.token_now = token
 
-    def token(self, tx: Any, child_id: str) -> GateToken:
-        assert child_id == LEARNER
+    def token(self, tx: Any, learner_id: str) -> GateToken:
+        assert learner_id == LEARNER
         return self.token_now
 
 
-def view_of(gate: Gate, *, gate_open: bool = True, lesson_epoch: int = 1) -> GateView:
+def view_of(gate: Gate, *, gate_open: bool = True, session_epoch: int = 1) -> GateView:
     """The view a batch reads: the gate's token, the deployment's flag and the connection's epoch, through the real reader."""
     reader = FamilyGateReader(gate, lambda who: nullcontext(object()), LEARNER,  # type: ignore[arg-type]
-                              gate_open=lambda: gate_open, lesson_epoch=lambda: lesson_epoch)
+                              gate_open=lambda: gate_open, session_epoch=lambda: session_epoch)
     return asyncio.run(reader.read())
 
 
@@ -86,7 +86,7 @@ def test_a_learners_own_vision_consent_with_the_gate_closed_captures_nothing(ban
     """The learner consented to `vision` (an adult for themselves, a guardian for a minor) and the owner has not opened the gate."""
     gate = Gate(consenting(band))
     closed = view_of(gate, gate_open=False)
-    assert closed == GateView(gate_open=False, consent_granted=True, scopes=CORE_AND_VISION, consent_epoch=1, lesson_epoch=1)
+    assert closed == GateView(gate_open=False, consent_granted=True, scopes=CORE_AND_VISION, consent_epoch=1, session_epoch=1)
     session, log = VisionSession(1).batch(closed, 1.0)
     for second in (1.1, 1.2, 2.0, 5.0):  # the client keeps asking for the camera, frames keep arriving and being offered
         session, effects = session.camera_on()

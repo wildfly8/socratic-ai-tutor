@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import RedactedText, Transcript
 from socratic_ai_tutor.tutoring.domain import (
     COMMANDS,
     EVENT_TYPES,

@@ -17,7 +17,7 @@ from socratic_ai_tutor.safety.domain.categories import Audience
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.classifiers import FailureKind
 from socratic_ai_tutor.safety.domain.policy import default_policy
-from socratic_ai_tutor.shared.childdata import Transcript
+from socratic_ai_tutor.shared.learnerdata import Transcript
 from tests.integration.safety.harness import DenyAll, ScriptedGateway, context, gateway_failure, new_clock, new_ids
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "safety"

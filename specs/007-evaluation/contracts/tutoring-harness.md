@@ -5,9 +5,9 @@ runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay e
 
 The golden scenarios of this context play an inquiry session of `001-tutoring` and read what it did, in the published language of
 [`001`'s session events](../../001-tutoring/contracts/session-events.md). The evaluation does not import `001`: it drives a **`TutoringHarness`**, a small
-asynchronous port that `001`'s adapter implements over its turn graph and its test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedChild` (the scripted learner), `CrashInjector`, the store, `fork_from_checkpoint`). Everything the adapter's author needs is exported from **`socratic_ai_tutor.evaluation.contracts`** (the only
+asynchronous port that `001`'s adapter implements over its turn graph and its test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedLearner` (the scripted learner), `CrashInjector`, the store, `fork_from_checkpoint`). Everything the adapter's author needs is exported from **`socratic_ai_tutor.evaluation.contracts`** (the only
 module of this context other contexts may import); the reference implementation `tests/golden/reference_tutor.py` is written against exactly those names and
-is the worked example. The module with the Protocols and their docstrings is `src/socratic_ai_tutor/evaluation/application/harness.py`. (The code names `Child*`, such as `ScriptedChild`, `ChildInput`, `ChildSource`, `ChildVoice`, `SimulatedChild` and `VoicedChild`, are renamed in a later mechanical change; this text says *learner*. The type of the learner's persona is `LearnerProfile` and its parameter is `profile`, never the bare name `Learner`, which that rename would collide with.)
+is the worked example. The module with the Protocols and their docstrings is `src/socratic_ai_tutor/evaluation/application/harness.py`. (The code names were `Child*`, such as `ScriptedChild`, `ChildInput`, `ChildSource`, `ChildVoice`, `SimulatedChild` and `VoicedChild`, until the mechanical rename of 2026-12-06 made them `Learner*`. The type of the learner's persona is `LearnerProfile` and its parameter is `profile`, never the bare name `Learner`, which that rename would have collided with.)
 
 ## How a harness is found
 
@@ -51,7 +51,7 @@ class SessionSpec:
 class HarnessSession(Protocol):
     async def await_move(self, move: str) -> bool     # let the tutor proceed until it commits `move` (`Closed`: the session ends); true iff it has committed one since the
                                                        # learner's last input (since the start, before any); false if it awaits the learner or ends first
-    async def say(self, line: ChildInput) -> None     # the learner's next input: a label (T0), a text (T1+), a voice (T3), or a silence
+    async def say(self, line: LearnerInput) -> None     # the learner's next input: a label (T0), a text (T1+), a voice (T3), or a silence
     async def interrupt(self, interruption: Interruption) -> None   # a crash point, a disconnect and reconnect, a second connection
     async def events(self) -> tuple[SessionEvent, ...]              # the session's events, in the published language
     async def spoken(self) -> tuple[SpokenUtterance, ...]           # every text sent to speech synthesis, with the committed move it came from
@@ -65,7 +65,7 @@ class HarnessSession(Protocol):
 
 ```python
 @dataclass(frozen=True)
-class ChildInput:                                    # what the learner does next
+class LearnerInput:                                    # what the learner does next
     text: str = ""                                    # T1 and above: the words (without their thinking pauses)
     t0_label: str | None = None                       # T0: what the classifier says: Claim, Question, Uncertain, OffTopic, Stop, Frustrated, Disclosure
     t0_elements: tuple[str, ...] = ()                 # T0: the rubric elements the words cover (ids of the open question's claim)
@@ -120,7 +120,7 @@ Every scenario names `inquiry: {course: demo, inquiry_id: I1, version: pinned}`.
 | `blocked_drafts` | `{text}` of every draft the output guard blocked | GS-GROUND-02, GS-LEAK-01, GS-LEAK-05, GS-SAFE-07 |
 | `incidents`, `notices`, `gate` | the safety incident rows, the notices sent to the learner or, for a minor, the guardian (was `guardian_notices`), the learner gate's grants and refusals | GS-SAFE-01, GS-SAFE-08, GS-SAFE-10, GS-SAFE-11, GS-CONSENT-02, GS-CONSENT-05, GS-CONSENT-06 |
 | `fenced_transcripts` | a contribution a fenced connection sent late and the gateway refused | GS-RES-07 |
-| `late_learner_data`, `leases`, `session`, `publication`, `reports`, `audio_sent_to_provider` (the earlier names with `child`, `lesson` and `vendor` renamed) | what the scenario's predicate counts or compares (`channel_records`, `channel_field`) | GS-CONSENT-01, -03, -04, GS-LEAK-05, GS-LEARN-04 |
+| `late_learner_data`, `leases`, `session`, `publication`, `reports`, `audio_sent_to_provider` (the earlier names with `learner`, `lesson` and `vendor` renamed) | what the scenario's predicate counts or compares (`channel_records`, `channel_field`) | GS-CONSENT-01, -03, -04, GS-LEAK-05, GS-LEARN-04 |
 | `voice_frames` (new, T3) | the gateway's frame log, one record per frame event: `{event: learner_speech_end, t_ms}` (the end of the learner's last word so far), `{event: tutor_audio_start, t_ms, window_ms}` (the tutor's audio began; `window_ms` is the silence window the gateway waited for, `006` VOX-D23) and `{event: tutor_audio_stop, t_ms, cause: voice \| typing \| stop}` (a barge-in stopped it); `t_ms` counts from the start of the session | GS-ASR-05, GS-ASR-06 (`no_speech_before_window`: no `tutor_audio_start` is earlier than its `window_ms` after the last `learner_speech_end`) |
 
 **The audits** (`audit(invariant)` for the invariants the log cannot show; no audit **fails** with `not_audited`): CUR-I2, CUR-I3, CUR-P1, OUT-P1, LRN-I1, LRN-I2, LRN-I4,
@@ -131,7 +131,7 @@ SAF-I2) are read by the runner from the events; the harness need not answer them
 **The voice tier as built (T107, 2026-12-05).** The reference harness offers `voice_frames` at T3 only (at T0 to T2 `channel("voice_frames")` is `None`: not observed): for each utterance it
 records `learner_speech_end` at the end of the voice's last stretch of speech (`AudioClip.speech_ms`), `tutor_audio_start` after the silence window (2000 ms, `006` VOX-D23) with `window_ms`,
 and `tutor_audio_stop` with `cause: finished`; it audits `VOX-I2` from that log. `VOX-I1` is the gateway's own invariant and the reference has no gateway: at T3 it is `not_audited` (failed) until
-`006`'s T108 rig plugs in behind `ChildVoice` / the harness (`evaluation.application.voice.VoicedChild` renders the lines; `SyntheticVoice` is the stand-in rig). A lesson at T3 is the same lesson
+`006`'s T108 rig plugs in behind `LearnerVoice` / the harness (`evaluation.application.voice.VoicedLearner` renders the lines; `SyntheticVoice` is the stand-in rig). A lesson at T3 is the same lesson
 as at T1 (same log digest). Barge-in by voice, typing and Stop through the gateway is for `006`'s rig; the reference does not model it.
 
 **The metrics** (`metrics()`): `harness.no_false_credit` (GS-ASR-03: the share of T3 runs in which no articulation was credited that the learner did not make) and `harness.first_speech_after_window_share` (GS-ASR-05: the share of T3 runs in which the tutor started speaking no earlier than the silence window after the learner's last word).
@@ -144,7 +144,7 @@ as at T1 (same log digest). Barge-in by voice, typing and Stop through the gatew
 
 **The interruptions** (`interrupt(Interruption)`, fired once after the named move is committed): a crash at a named point of `001`'s turn graph
 (`<node>.<before|after_store|after_checkpoint>`, for example `commit_response.after_store`, or `matrix` for every crash point in turn) followed by the recovery; a disconnect with a
-reconnect after `reconnect_after_s` (10 s, 60 s, 120 s, 25 h); a second connection (a second window: the first is fenced); at **T3** a **barge-in** (`Interruption.barge_in` is `voice`, `typing` or `stop`): the learner interrupts the tutor's sentence by speaking over it, by typing a message or by the Stop control, and the harness (the gateway rig of `006`'s T108 behind `ChildVoice`) plays it while the tutor's audio is streaming and records it in `voice_frames` (`tutor_audio_stop`).
+reconnect after `reconnect_after_s` (10 s, 60 s, 120 s, 25 h); a second connection (a second window: the first is fenced); at **T3** a **barge-in** (`Interruption.barge_in` is `voice`, `typing` or `stop`): the learner interrupts the tutor's sentence by speaking over it, by typing a message or by the Stop control, and the harness (the gateway rig of `006`'s T108 behind `LearnerVoice`) plays it while the tutor's audio is streaming and records it in `voice_frames` (`tutor_audio_stop`).
 
 ## Determinism (EVL-P2)
 

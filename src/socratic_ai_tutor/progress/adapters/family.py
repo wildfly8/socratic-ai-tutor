@@ -1,18 +1,18 @@
 """The progress context's adapters to `004-family`'s published contracts (specs/002-learner-progress T036; specs/004-family
 contracts/gate-port.md, "Replacing the stand-ins").
 
-`FamilyGate` is `GateAccess` over `family.contracts.ChildGate`: the token every write takes is read by `ChildGate.token(tx, child_id)`
+`FamilyGate` is `GateAccess` over `family.contracts.LearnerGate`: the token every write takes is read by `LearnerGate.token(tx, learner_id)`
 (`FOR SHARE`) in a transaction of the gate's own, and that transaction stays open, holding the gate row shared, for the whole
 block of a write transaction, so that a revocation or a deletion (which take the row exclusively) either commits before it or waits
 for it (FAM-P1). The share lock is held from before the store's own transaction begins until after it has committed: the store's
 connection is another one (the schema `progress` is its own, and its role needs no privilege on `family`). The family calls are
 synchronous (the gate's co-transactions run in the caller's transaction, FAM-D3) and the stores are not: each runs in a thread, so
 that a lock that has to be waited for never stops the event loop. `begin(learner_id)` gives a transaction as a context manager that
-yields a `Tx`, in the child's scope where the platform's unit of work names one (the family storage's `Database.begin`, with the lock
-timeout the composition root chooses): the gate row of a child is read under that child's scope (PLT-P2 A3).
+yields a `Tx`, in the learner's scope where the platform's unit of work names one (the family storage's `Database.begin`, with the lock
+timeout the composition root chooses): the gate row of a learner is read under that learner's scope (PLT-P2 A3).
 
 `ProgressPurgeTarget` is progress's entry in the deletion manifest of `family.application.purge.PurgeService` (FAM-D10): its
-`purge(child_id)` runs `EvidenceConsumer.handle_deletion`, which purges only when the gate says `Deleted` (S4), and raises when it did
+`purge(learner_id)` runs `EvidenceConsumer.handle_deletion`, which purges only when the gate says `Deleted` (S4), and raises when it did
 not, so that the job keeps the schema as not yet done and retries it instead of recording a purge that did not happen.
 """
 
@@ -25,18 +25,18 @@ from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import AbstractContextManager, asynccontextmanager
 from typing import Any, TypeVar
 
-from socratic_ai_tutor.family.contracts import ChildGate, GateToken, Tx
+from socratic_ai_tutor.family.contracts import GateToken, LearnerGate, Tx
 from socratic_ai_tutor.progress.application.consumer import DeletionResult, EvidenceConsumer
 
 T = TypeVar("T")
 
 
 class PurgeRefused(Exception):
-    """The purge did not happen: the gate does not say `Deleted`, or the child id is no id. The message is a fixed word."""
+    """The purge did not happen: the gate does not say `Deleted`, or the learner id is no id. The message is a fixed word."""
 
 
 class FamilyGate:
-    def __init__(self, gate: ChildGate, begin: Callable[[str], AbstractContextManager[Tx]], *, max_hold_s: float = 60.0) -> None:
+    def __init__(self, gate: LearnerGate, begin: Callable[[str], AbstractContextManager[Tx]], *, max_hold_s: float = 60.0) -> None:
         if not max_hold_s > 0:
             raise ValueError("the longest hold of the gate is positive")
         self._gate, self._begin, self._max_hold_s = gate, begin, max_hold_s
@@ -87,14 +87,14 @@ def _run(coroutine: Coroutine[Any, Any, T]) -> T:
 
 
 class ProgressPurgeTarget:
-    """`family.contracts.PurgeTarget` for the schema `progress`: idempotent, and refused unless the gate says the child is `Deleted`."""
+    """`family.contracts.PurgeTarget` for the schema `progress`: idempotent, and refused unless the gate says the learner is `Deleted`."""
 
     schema = "progress"
 
     def __init__(self, consumer: EvidenceConsumer) -> None:
         self._consumer = consumer
 
-    def purge(self, child_id: str) -> None:
-        result = _run(self._consumer.handle_deletion(child_id))
+    def purge(self, learner_id: str) -> None:
+        result = _run(self._consumer.handle_deletion(learner_id))
         if result is not DeletionResult.PURGED:
             raise PurgeRefused(result.value)

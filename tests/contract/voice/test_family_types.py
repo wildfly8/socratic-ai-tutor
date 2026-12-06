@@ -36,7 +36,7 @@ def test_the_permit_a_vendor_adapter_is_given_is_the_family_protocol_and_the_gat
 def test_a_token_built_the_way_voices_test_gate_builds_it_is_a_token_that_has_nothing_to_expire() -> None:
     token = GateToken(True, frozenset({"audio"}), 7)  # `FakeGate.transaction` of `tests/fakes_voice.py`: consent, scopes, epoch
     assert (token.consent_granted, token.scopes, token.consent_epoch) == (True, frozenset({"audio"}), 7)
-    assert token.bound is False and token.current is True and token.child_id is None
+    assert token.bound is False and token.current is True and token.learner_id is None
 
 
 def test_voices_failures_are_its_own_and_the_refusals_of_the_gate_and_of_the_consent_are_speech_errors() -> None:

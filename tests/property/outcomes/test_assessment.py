@@ -24,7 +24,7 @@ from socratic_ai_tutor.shared.lexicon import states
 from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import (
-    CHILD,
+    LEARNER,
     answer_for,
     assessment_commands,
     assessment_sessions,
@@ -75,11 +75,11 @@ def step(session: A.AssessmentSession, command) -> A.AssessmentSession:
 @pytest.mark.invariant("OUT-I2", "pt-init")
 @given(item_lists(), st.sampled_from(list(A.AssessmentKind)))
 def test_a_session_that_has_begun_satisfies_j2(items, kind) -> None:
-    session, outcome = apply(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+    session, outcome = apply(None, A.Begin("assessment-synthetic-1", LEARNER, kind, items, at()))
     assert session is not None and oracles.j2(session)
     assert session.status is A.Status.RUNNING and session.phase is A.Phase.PROMPT_DUE and session.cursor == 0
     assert session.moves == () and session.responses == () and session.items == items and session.last_at == at()
-    assert outcome == (A.Begun("assessment-synthetic-1", CHILD, kind, items, at()),)
+    assert outcome == (A.Begun("assessment-synthetic-1", LEARNER, kind, items, at()),)
 
 
 @pytest.mark.invariant("OUT-I2", "pt-init")
@@ -91,10 +91,10 @@ def test_a_stem_that_states_a_concealed_term_of_its_claim_is_never_begun(items, 
     term = items[index].concealed[0].forms[0]
     stem = data.draw(st.sampled_from([f"Is it about {term}?", f"What is {term.upper()}?", f"Tell me about the {term}."]))
     leaking = (*items[:index], dataclasses.replace(items[index], prompt=stem), *items[index + 1:])
-    outcome = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, leaking, at()))
+    outcome = A.decide(None, A.Begin("assessment-synthetic-1", LEARNER, kind, leaking, at()))
     assert isinstance(outcome, Rejection) and outcome.code == "stem_leaks"
     assert any(states(item.prompt, spec) for item in leaking for spec in item.concealed)
-    begun = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+    begun = A.decide(None, A.Begin("assessment-synthetic-1", LEARNER, kind, items, at()))
     assert not isinstance(begun, Rejection)
     assert any(states(option.text, spec) for item in items for option in item.options for spec in item.concealed) or not any(
         item.options for item in items)  # the options state the claim and are not checked
@@ -111,7 +111,7 @@ def test_a_malformed_question_is_never_begun(items, kind, flaw) -> None:
         "no_rubric": dataclasses.replace(first, format=A.Format.EXPLAIN, options=(), rubric=()),
         "empty_stem": dataclasses.replace(first, prompt="  "),
     }[flaw]
-    outcome = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, (broken, *items[1:]), at()))
+    outcome = A.decide(None, A.Begin("assessment-synthetic-1", LEARNER, kind, (broken, *items[1:]), at()))
     assert isinstance(outcome, Rejection) and outcome.code == "item_malformed"
     assert not oracles.well_formed(broken)
 
@@ -147,7 +147,7 @@ def test_the_acknowledgement_after_an_item_is_the_same_whatever_the_answer(items
     heard = set()
     index = data.draw(st.integers(0, len(items) - 1))
     for response_kind in ("answered", "wrong", "partial", "doubtful", "refused", "none"):
-        session, _ = apply(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+        session, _ = apply(None, A.Begin("assessment-synthetic-1", LEARNER, kind, items, at()))
         exposure = Exposure(()) if kind is A.AssessmentKind.DELAYED else None
         clock = at(days=21)
         for i in range(index + 1):
@@ -164,7 +164,7 @@ def test_the_acknowledgement_after_an_item_is_the_same_whatever_the_answer(items
 @pytest.mark.invariant("OUT-I2", "pt-step")
 @given(item_lists(min_size=2), st.sampled_from([A.AssessmentKind.PRE, A.AssessmentKind.POST]))
 def test_the_session_ends_only_when_every_item_has_a_response(items, kind) -> None:
-    session, _ = apply(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+    session, _ = apply(None, A.Begin("assessment-synthetic-1", LEARNER, kind, items, at()))
     clock = at(days=21)
     for i, item in enumerate(items):
         refused = A.decide(session, A.End(clock))
@@ -214,7 +214,7 @@ class AssessmentTrace(RuleBasedStateMachine):
     @rule(items=item_lists(min_size=1, max_size=5), kind=st.sampled_from([A.AssessmentKind.PRE, A.AssessmentKind.POST]))
     def begin(self, items, kind) -> None:
         if self.session is None:
-            self._both(A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+            self._both(A.Begin("assessment-synthetic-1", LEARNER, kind, items, at()))
 
     @rule(data=st.data())
     def a_command(self, data) -> None:

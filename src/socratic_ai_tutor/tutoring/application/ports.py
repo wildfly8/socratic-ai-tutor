@@ -3,9 +3,8 @@ has a timeout and a typed failure).
 
 The neighbours' own ports are imported from their `contracts` and used under their own names: `Guard`, `SafeResponseSource`,
 `RevokedPolicies` and `FallbackVerdicts` of `005-safety`, `CurriculumPort` of `003-curriculum`, `ProgressPort` of `002`, `HeldOutPort` of
-`008`, `LearnerProfiles` of `004-family`, which also publishes the learner gate (`LearnerGate` here, `ChildGate` there until the mechanical
-rename, T136 of `004`) and `AudioGate`. This module holds what only this context asks for, each a small Protocol with a fake in
-`tutoring/testing`:
+`008`, `LearnerProfiles` of `004-family`, which also publishes the learner gate (`LearnerGate`) and `AudioGate`. This module holds what only
+this context asks for, each a small Protocol with a fake in `tutoring/testing`:
 
 * the event store as the committer uses it (`SessionStore`, `StoreTx`), with the rows' guarantees (A1, A2: append-only, an expected
   version, a unique `(session_id, cmd_id)`), and the session index the jobs read;
@@ -27,7 +26,7 @@ from typing import Any, Protocol
 
 from socratic_ai_tutor.curriculum.contracts import InquiryRef as PublishedRef
 from socratic_ai_tutor.curriculum.contracts import Material, Phase, PublishedInquiry
-from socratic_ai_tutor.family.contracts import AudioGate, ChildGate, GateRefusal, LearnerProfiles, Tx
+from socratic_ai_tutor.family.contracts import AudioGate, GateRefusal, LearnerGate, LearnerProfiles, Tx
 from socratic_ai_tutor.safety.contracts import FallbackVerdicts, RevokedPolicies
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import LearnerScope
@@ -35,11 +34,6 @@ from socratic_ai_tutor.tutoring.domain import LessonSession
 
 from .speakable import SpeakableUtterance
 from .stored import NewEvent, StoredEvent
-
-LearnerGate = ChildGate
-"""`004-family`'s learner gate under the name this context's spec uses (contracts/ports.md): `acquire_for_start`, `check_for_commit`,
-`set_safety_block`, `release` and `token`, always inside the caller's transaction. The identifiers it takes are still named `child_id`
-there; they are the learner's id (`004` T136 renames them)."""
 
 
 class StoreConflict(Exception):
@@ -164,7 +158,6 @@ __all__ = [
     "Acknowledger",
     "AudioGate",
     "CheckpointThreads",
-    "ChildGate",
     "CommitResult",
     "FallbackVerdicts",
     "GateRefusal",

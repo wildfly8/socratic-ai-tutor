@@ -1,4 +1,4 @@
-"""The shared kernel: ids, clock, events, results, scopes and child data."""
+"""The shared kernel: ids, clock, events, results, scopes and learner data."""
 
 from __future__ import annotations
 
@@ -11,18 +11,18 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import (
-    ChildDataError,
+from socratic_ai_tutor.shared.clock import ManualClock, SystemClock
+from socratic_ai_tutor.shared.events import EventEnvelope
+from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, is_valid_id, require_id
+from socratic_ai_tutor.shared.learnerdata import (
     Frame,
     GuardianContact,
     Interests,
+    LearnerDataError,
     Nickname,
     RedactedText,
     Transcript,
 )
-from socratic_ai_tutor.shared.clock import ManualClock, SystemClock
-from socratic_ai_tutor.shared.events import EventEnvelope
-from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, is_valid_id, require_id
 from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
@@ -40,8 +40,8 @@ def test_valid_ids(good: str) -> None:
 @pytest.mark.parametrize("bad", ["", "x" * 101, "has space", "ünï", "a/b", None, 5, b"a"])
 def test_invalid_ids(bad: object) -> None:
     assert not is_valid_id(bad)
-    with pytest.raises(ValueError, match="^a child id is a short identifier$"):
-        require_id(bad, "a child id")
+    with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
+        require_id(bad, "a learner id")
 
 
 def test_uuid7_has_the_version_and_variant_bits_and_the_time() -> None:
@@ -143,7 +143,7 @@ def test_results_and_rejections() -> None:
 # --- scopes ----------------------------------------------------------------------------------------------------------
 
 
-def test_a_guardian_scope_narrows_only_to_their_own_children() -> None:
+def test_a_guardian_scope_narrows_only_to_their_own_learners() -> None:
     scope = GuardianScope("g-1", frozenset({"c-1", "c-2"}))
     assert scope.covers("c-1") and not scope.covers("c-9")
     assert scope.learner("c-2") == LearnerScope("c-2")
@@ -153,10 +153,10 @@ def test_a_guardian_scope_narrows_only_to_their_own_children() -> None:
         GuardianScope("g-1", {"c-1"})  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         LearnerScope("has space")
-    assert GuardianScope("g-1", frozenset()).child_ids == frozenset()
+    assert GuardianScope("g-1", frozenset()).learner_ids == frozenset()
 
 
-# --- child data ------------------------------------------------------------------------------------------------------
+# --- learner data ------------------------------------------------------------------------------------------------------
 
 WORDS = "xylophone"
 
@@ -165,9 +165,9 @@ WORDS = "xylophone"
     "value",
     [Transcript(WORDS), RedactedText(WORDS), Nickname(WORDS), GuardianContact(WORDS), Interests((WORDS, "robots")), Frame(WORDS.encode())],
 )
-def test_child_data_never_becomes_text_by_accident(value) -> None:
+def test_learner_data_never_becomes_text_by_accident(value) -> None:
     for make_text in (str, lambda v: f"{v}", lambda v: "%s" % v, lambda v: "{}".format(v), lambda v: format(v, ">10")):  # noqa: UP031, UP032
-        with pytest.raises(ChildDataError):
+        with pytest.raises(LearnerDataError):
             make_text(value)
     assert WORDS not in repr(value) and type(value).__name__ in repr(value)
     with pytest.raises(TypeError):
@@ -193,7 +193,7 @@ def test_reveal_returns_the_value_and_equality_is_by_type_and_value() -> None:
      lambda: Nickname("x" * 41), lambda: GuardianContact("x" * 255), lambda: Interests(["a"]), lambda: Interests(("",)),
      lambda: Interests(tuple("abcdefghijklmnopqrstu")), lambda: Frame(b""), lambda: Frame("text")],
 )
-def test_invalid_child_data_cannot_be_built(build) -> None:
+def test_invalid_learner_data_cannot_be_built(build) -> None:
     with pytest.raises(ValueError):
         build()
     Nickname("x" * 40), GuardianContact("x" * 254), Transcript("x" * 2000), Interests(tuple("abcdefghijklmnopqrst"))

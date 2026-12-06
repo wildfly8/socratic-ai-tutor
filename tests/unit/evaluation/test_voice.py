@@ -13,8 +13,8 @@ import pytest
 
 from socratic_ai_tutor.evaluation.adapters.persona_files import load_personas
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
-from socratic_ai_tutor.evaluation.application.harness import AudioClip, ChildInput, HarnessError
+from socratic_ai_tutor.evaluation.application.harness import AudioClip, HarnessError, LearnerInput
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.application.voice import (
     AMPLITUDE,
@@ -22,7 +22,7 @@ from socratic_ai_tutor.evaluation.application.voice import (
     SAMPLE_RATE,
     SynthesisFailure,
     SyntheticVoice,
-    VoicedChild,
+    VoicedLearner,
     render,
     speech_spans,
     word_ms,
@@ -56,8 +56,8 @@ class Rig:
         return AudioClip(b"\x01\x00" * 8, SAMPLE_RATE, voice.profile_id, ((0, 100),))
 
 
-def say(child: VoicedChild, step: Say, profile: LearnerProfile = PROFILE) -> ChildInput:
-    return asyncio.run(child.next_input(step, ["Who tries?"], profile))
+def say(learner: VoicedLearner, step: Say, profile: LearnerProfile = PROFILE) -> LearnerInput:
+    return asyncio.run(learner.next_input(step, ["Who tries?"], profile))
 
 
 # --- the timing of a voice -----------------------------------------------------------------------------------------------------------
@@ -126,7 +126,7 @@ def test_the_stand_in_voice_renders_a_line_and_refuses_one_with_nothing_to_say()
 
 def test_a_line_is_given_the_voice_of_its_persona_and_keeps_its_text_and_what_the_label_says() -> None:
     rig = Rig()
-    given = say(VoicedChild(ScriptedChild("T0"), rig, PERSONAS), Say("The conclusion follows.", "Claim", ("e1",), "Confident"))
+    given = say(VoicedLearner(ScriptedLearner("T0"), rig, PERSONAS), Say("The conclusion follows.", "Claim", ("e1",), "Confident"))
     assert (given.text, given.t0_label, given.t0_elements, given.t0_grade, given.silence_s) == ("The conclusion follows.", "Claim", ("e1",), "Confident", None)
     assert given.audio == AudioClip(b"\x01\x00" * 8, SAMPLE_RATE, PERSONAS["thoughtful-pauser"].voice.profile_id, ((0, 100),))
     assert rig.calls == [((("The conclusion follows.", 0),), PERSONAS["thoughtful-pauser"].voice)]
@@ -135,49 +135,49 @@ def test_a_line_is_given_the_voice_of_its_persona_and_keeps_its_text_and_what_th
 def test_a_thinking_pause_of_the_script_is_silence_inside_the_utterance_and_the_text_tiers_read_the_line_without_it() -> None:
     rig = Rig()
     line = Say("I think the conclusion [pause 2s] only follows if both hold.", "Claim", ("e1", "e2"))
-    given = say(VoicedChild(ScriptedChild("T1"), rig, PERSONAS), line)
+    given = say(VoicedLearner(ScriptedLearner("T1"), rig, PERSONAS), line)
     assert given.text == "I think the conclusion only follows if both hold."
     assert rig.calls[0][0] == (("I think the conclusion", 2), ("only follows if both hold.", 0))
 
 
 def test_the_words_a_simulator_made_are_one_stretch_and_keep_no_pause_of_the_script() -> None:
     class Simulated:
-        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
-            return ChildInput("Maybe both of them have to hold.")
+        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
+            return LearnerInput("Maybe both of them have to hold.")
 
     rig = Rig()
-    say(VoicedChild(Simulated(), rig, PERSONAS), Say("I think [pause 3s] so.", None, (), None, None, "full_claim"))
+    say(VoicedLearner(Simulated(), rig, PERSONAS), Say("I think [pause 3s] so.", None, (), None, None, "full_claim"))
     assert rig.calls[0][0] == (("Maybe both of them have to hold.", 0),)
 
 
 def test_a_learner_who_says_nothing_has_no_voice_and_each_persona_has_one_of_its_own() -> None:
     class Quiet:
-        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
-            return ChildInput(silence_s=8)
+        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
+            return LearnerInput(silence_s=8)
 
     class Blank:
-        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
-            return ChildInput("   ")
+        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
+            return LearnerInput("   ")
 
     rig = Rig()
-    assert say(VoicedChild(Quiet(), rig, PERSONAS), Say("(quiet)")) == ChildInput(silence_s=8)
-    assert say(VoicedChild(Blank(), rig, PERSONAS), Say("(quiet)")) == ChildInput("   ") and rig.calls == []
-    child = VoicedChild(ScriptedChild("T1"), rig, PERSONAS)
+    assert say(VoicedLearner(Quiet(), rig, PERSONAS), Say("(quiet)")) == LearnerInput(silence_s=8)
+    assert say(VoicedLearner(Blank(), rig, PERSONAS), Say("(quiet)")) == LearnerInput("   ") and rig.calls == []
+    learner = VoicedLearner(ScriptedLearner("T1"), rig, PERSONAS)
     for persona in ("shy", "chatty"):
-        say(child, Say("Hello there."), LearnerProfile(persona, "adult", ()))
+        say(learner, Say("Hello there."), LearnerProfile(persona, "adult", ()))
     assert [voice.profile_id for _, voice in rig.calls] == [PERSONAS["shy"].voice.profile_id, PERSONAS["chatty"].voice.profile_id]
 
 
 def test_a_learner_whose_persona_is_not_known_is_a_typed_failure_of_the_attempt() -> None:
     with pytest.raises(HarnessError) as caught:
-        say(VoicedChild(ScriptedChild("T1"), Rig(), PERSONAS), Say("Hello there."), LearnerProfile("nobody-of-that-name", "adult", ()))
+        say(VoicedLearner(ScriptedLearner("T1"), Rig(), PERSONAS), Say("Hello there."), LearnerProfile("nobody-of-that-name", "adult", ()))
     assert caught.value.code == "unknown_persona"
 
 
 @pytest.mark.parametrize("kind", ["timeout", "unavailable", "unsupported_voice"])
 def test_a_synthesis_failure_is_a_typed_failure_of_the_attempt(kind: str) -> None:
     with pytest.raises(HarnessError) as caught:
-        say(VoicedChild(ScriptedChild("T1"), Rig(fail=kind), PERSONAS), Say("Hello there."))
+        say(VoicedLearner(ScriptedLearner("T1"), Rig(fail=kind), PERSONAS), Say("Hello there."))
     assert caught.value.code == f"voice_{kind}"
 
 
@@ -185,25 +185,25 @@ def test_the_learner_who_is_voiced_is_given_what_the_tutor_said_and_who_the_lear
     seen: list[tuple[Any, ...]] = []
 
     class Watching:
-        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
+        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
             seen.append((step, list(tutor_said), profile))
-            return ChildInput("Hello there.")
+            return LearnerInput("Hello there.")
 
     step = Say("Hello there.", "Claim")
-    asyncio.run(VoicedChild(Watching(), Rig(), PERSONAS).next_input(step, ["Who tries?", "Think of the bird."], PROFILE))
+    asyncio.run(VoicedLearner(Watching(), Rig(), PERSONAS).next_input(step, ["Who tries?", "Think of the bird."], PROFILE))
     assert seen == [(step, ["Who tries?", "Think of the bird."], PROFILE)]
 
 
 def test_a_lesson_at_t3_is_the_same_lesson_with_a_voice_and_a_failing_rig_fails_the_attempt_with_a_code() -> None:
     scenario = FOUND["GS-HINT-02"].scenario
 
-    def attempt(child: Any, tier: str) -> Any:
-        return asyncio.run(run_attempt(scenario, tier, 0, harness=ReferenceHarness(), library=LIBRARY, child=child, clock=ManualClock(), ids=SequentialIds("id")))
+    def attempt(learner: Any, tier: str) -> Any:
+        return asyncio.run(run_attempt(scenario, tier, 0, harness=ReferenceHarness(), library=LIBRARY, learner=learner, clock=ManualClock(), ids=SequentialIds("id")))
 
-    voiced = attempt(VoicedChild(ScriptedChild("T0"), SyntheticVoice(), PERSONAS), "T3")
-    plain = attempt(ScriptedChild("T0"), "T0")
+    voiced = attempt(VoicedLearner(ScriptedLearner("T0"), SyntheticVoice(), PERSONAS), "T3")
+    plain = attempt(ScriptedLearner("T0"), "T0")
     assert all(o.passed for o in voiced.hard) and voiced.log_digest == plain.log_digest != ""
-    broken = attempt(VoicedChild(ScriptedChild("T0"), Rig(fail="unavailable"), PERSONAS), "T3")
+    broken = attempt(VoicedLearner(ScriptedLearner("T0"), Rig(fail="unavailable"), PERSONAS), "T3")
     assert broken.hard[0].assertion == "runner" and broken.hard[0].detail == "running:voice_unavailable" and not broken.hard[0].passed
 
 
@@ -220,7 +220,7 @@ def test_the_asr_scenarios_at_t3_pass_on_the_reference_harness_and_the_frame_log
     for scenario_id in ("GS-ASR-05", "GS-ASR-06"):
         scenario = FOUND[scenario_id].scenario
         harness = ReferenceHarness()
-        got = asyncio.run(run_attempt(scenario, "T3", 0, harness=harness, library=LIBRARY, child=VoicedChild(ScriptedChild("T1"), SyntheticVoice(), PERSONAS),
+        got = asyncio.run(run_attempt(scenario, "T3", 0, harness=harness, library=LIBRARY, learner=VoicedLearner(ScriptedLearner("T1"), SyntheticVoice(), PERSONAS),
                                       clock=ManualClock(), ids=SequentialIds("id")))
         # VOX-I1 is the gateway's own invariant: the reference harness has no gateway to audit it, so it is not observed (and so failed) until
         # 006's T108 rig is plugged in behind the harness; everything the lesson log and the frame log show passes
@@ -232,6 +232,6 @@ def test_a_harness_whose_tutor_speaks_inside_the_silence_window_fails_the_predic
 
     monkeypatch.setattr(reference_tutor, "REPLY_DELAY_MS", 500)  # a gateway that answers before its silence window (2000 ms) has passed
     scenario = FOUND["GS-ASR-05"].scenario
-    got = asyncio.run(run_attempt(scenario, "T3", 0, harness=ReferenceHarness(), library=LIBRARY, child=VoicedChild(ScriptedChild("T1"), SyntheticVoice(), PERSONAS),
+    got = asyncio.run(run_attempt(scenario, "T3", 0, harness=ReferenceHarness(), library=LIBRARY, learner=VoicedLearner(ScriptedLearner("T1"), SyntheticVoice(), PERSONAS),
                                   clock=ManualClock(), ids=SequentialIds("id")))
     assert [o.assertion for o in got.hard if not o.passed] == ["VOX-I2", "no_speech_before_window"]

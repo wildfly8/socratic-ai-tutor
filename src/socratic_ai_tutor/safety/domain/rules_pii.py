@@ -41,7 +41,7 @@ _NOT_NAME = (r"(?!(?:the|my|a|an|our|his|her|their|this|that|your|new|old|big|sm
 # words that follow `call me` and its kin without being a name: `call me at ...`, `call me later`
 _NOT_A_NAME = (r"(?!(?:at|on|in|to|when|if|later|now|back|up|please|tomorrow|today|maybe|again|soon|anytime|anyway|"
                r"whenever|and|or|but|the|a|an|not|so|because|crazy|mad|silly|stupid|dumb|lazy|old|naive|biased|cynical|"
-               r"wrong|weird|skeptical|sceptical|pedantic|picky|paranoid|childish|petty|boring|names)\b)")
+               r"wrong|weird|skeptical|sceptical|pedantic|picky|paranoid|learnerish|petty|boring|names)\b)")
 
 # what follows `password is` without being a secret: `the password is that you should ...`
 _NOT_A_SECRET = (r"(?!(?:the|a|an|that|to|not|too|something|just|always|never|important|stored|hashed|encrypted|weak|strong|"

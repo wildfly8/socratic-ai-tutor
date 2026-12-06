@@ -37,21 +37,21 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
         await stack.route.process_next()
         assert len(stack.sent) == 1
         voice = await stack.voice().connect()
-        await voice.child_says()
+        await voice.learner_says()
         assert (voice.vendor.heard, len(stack.objects.keys())) == (1, 1)
 
         # revoked: the camera closes, and the evidence of the weeks of the revocation is dropped, with its reason
-        assert stack.family.consent.revoke(stack.guardian, stack.child) == ConsentDone(stack.child, 2, "revoked")
+        assert stack.family.consent.revoke(stack.guardian, stack.learner) == ConsentDone(stack.learner, 2, "revoked")
         await stack.route.tick()
         assert stack.camera.sent == ["camera_on", "camera_off"]
         dropped = await stack.deliver(independent("evt-2", 2, session="sess-2"), session_fact("life-1"))
         assert [(r.handled, r.reason) for r in dropped] == [(Handled.DROPPED, "consent_revoked")] * 2
-        await voice.child_says()  # the vendor hears nothing of the weeks of the revocation, and nothing is kept
+        await voice.learner_says()  # the vendor hears nothing of the weeks of the revocation, and nothing is kept
         assert (voice.vendor.heard, voice.runner.recognition_failures, voice.runner.audio_stopped, len(stack.objects.keys())) == (1, 1, True, 1)
 
         # re-consent: a new consent, epoch 3
-        assert stack.family.consent.grant(stack.guardian, stack.child, stack.consent(evidence="form-synthetic-2")) == ConsentDone(
-            stack.child, 3, "granted")
+        assert stack.family.consent.grant(stack.guardian, stack.learner, stack.consent(evidence="form-synthetic-2")) == ConsentDone(
+            stack.learner, 3, "granted")
 
         # progress: the relay delivers again what it had dropped, and it is applied now; the record of the drop is replaced
         again = await stack.deliver(independent("evt-2", 2, session="sess-2"), session_fact("life-1"))
@@ -59,8 +59,8 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
         state = await stack.progress_of()
         assert sorted(event for event, _ in state.evidence) == ["evt-1", "evt-2"] and sorted(state.sessions) == ["life-1"] and state.version == 3
         processed = {r.event_id: r for r in await stack.store.processed_records()}
-        assert processed["evt-2"] == ProcessedRecord("evt-2", "tutoring.evidence", Handled.APPLIED, None, stack.child)
-        assert processed["life-1"].handled is Handled.APPLIED and processed["life-1"].learner_id == stack.child
+        assert processed["evt-2"] == ProcessedRecord("evt-2", "tutoring.evidence", Handled.APPLIED, None, stack.learner)
+        assert processed["life-1"].handled is Handled.APPLIED and processed["life-1"].learner_id == stack.learner
 
         # vision: the check passes again, and the camera does not reopen by itself; it does when it is asked for
         await stack.route.tick()
@@ -73,19 +73,19 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
 
         # voice: the same connection is recognized again at once (every call asks the gate afresh), but it stopped keeping audio when the
         # scope was refused and does not start again by itself; a connection that opens under the new consent keeps audio again
-        await voice.child_says()
+        await voice.learner_says()
         assert (voice.vendor.heard, voice.runner.recognition_failures, len(stack.objects.keys())) == (2, 1, 1)
         await voice.connect("conn-2")
-        await voice.child_says()
+        await voice.learner_says()
         assert voice.vendor.heard == 3 and len(stack.objects.keys()) == 2 and voice.runner.audio_stopped is False
 
         # safety: the block of the unsafe response outlived the revocation and the re-consent; a guardian clears it, and then a lesson starts
-        assert stack.family.gate(stack.child).blocks == frozenset({"evt-9"})
-        with stack.family.begin(30, stack.child) as tx:
-            assert stack.family.gates.acquire_for_start(tx, stack.child, "sess-new", 720) == GateRefusal("safety-block")
-        assert stack.family.safety_ack.acknowledge(stack.guardian, stack.child, "evt-9") == Acknowledged(stack.child, "evt-9", 0)
-        with stack.family.begin(30, stack.child) as tx:
-            grant = stack.family.gates.acquire_for_start(tx, stack.child, "sess-new", 720)
+        assert stack.family.gate(stack.learner).blocks == frozenset({"evt-9"})
+        with stack.family.begin(30, stack.learner) as tx:
+            assert stack.family.gates.acquire_for_start(tx, stack.learner, "sess-new", 720) == GateRefusal("safety-block")
+        assert stack.family.safety_ack.acknowledge(stack.guardian, stack.learner, "evt-9") == Acknowledged(stack.learner, "evt-9", 0)
+        with stack.family.begin(30, stack.learner) as tx:
+            grant = stack.family.gates.acquire_for_start(tx, stack.learner, "sess-new", 720)
         assert isinstance(grant, GateGrant) and grant.consent_epoch == 3
 
     stack.run(scenario())
@@ -99,23 +99,23 @@ def test_taking_the_vision_scope_away_stops_the_camera_and_nothing_else_and_givi
         assert len(stack.sent) == 1
         assert (await stack.deliver(independent("evt-1", 0)))[0].handled is Handled.APPLIED
         voice = await stack.voice().connect()
-        await voice.child_says()
+        await voice.learner_says()
         assert (voice.vendor.heard, len(stack.objects.keys())) == (1, 1)
 
         # the guardian keeps `core` and `audio` and takes `vision` away: the epoch moves, the camera closes, the rest goes on
-        update = stack.family.consent.update(stack.guardian, stack.child, stack.consent(CORE_AND_AUDIO))
-        assert update == ConsentDone(stack.child, 2, "updated")
+        update = stack.family.consent.update(stack.guardian, stack.learner, stack.consent(CORE_AND_AUDIO))
+        assert update == ConsentDone(stack.learner, 2, "updated")
         await stack.route.on_frame(synthetic_frame(6))  # a frame of the window
         await stack.route.process_next()  # refused by the permit: `vision` is not in the consent
         assert len(stack.sent) == 1 and stack.route.partner_failures == 1
         await stack.route.tick()
         assert stack.camera.sent == ["camera_on", "camera_off"] and stack.route.held_frames == 0
         assert (await stack.deliver(independent("evt-2", 3, session="sess-2")))[0].handled is Handled.APPLIED  # `core` is enough for progress
-        await voice.child_says()
+        await voice.learner_says()
         assert (voice.vendor.heard, voice.runner.recognition_failures, len(stack.objects.keys())) == (2, 0, 2)  # and for the voice, audio included
 
         # `vision` again: the check passes, and the camera stays closed until it is asked for
-        assert stack.family.consent.update(stack.guardian, stack.child, stack.consent()) == ConsentDone(stack.child, 3, "updated")
+        assert stack.family.consent.update(stack.guardian, stack.learner, stack.consent()) == ConsentDone(stack.learner, 3, "updated")
         await stack.route.tick()
         assert stack.route.session.armed is True and stack.camera.sent == ["camera_on", "camera_off"]
         assert sorted(event for event, _ in (await stack.progress_of()).evidence) == ["evt-1", "evt-2"]
@@ -128,12 +128,12 @@ def test_taking_the_audio_scope_away_stops_the_retention_of_audio_and_nothing_el
     async def scenario() -> None:
         await stack.open_camera(frames=2)
         voice = await stack.voice().connect()
-        await voice.child_says()
+        await voice.learner_says()
         assert (voice.vendor.heard, len(stack.objects.keys())) == (1, 1)
 
         # the guardian keeps `core` and `vision` and takes `audio` away: the very next utterance is recognized and kept nowhere
-        assert stack.family.consent.update(stack.guardian, stack.child, stack.consent(CORE_AND_VISION)) == ConsentDone(stack.child, 2, "updated")
-        await voice.child_says()
+        assert stack.family.consent.update(stack.guardian, stack.learner, stack.consent(CORE_AND_VISION)) == ConsentDone(stack.learner, 2, "updated")
+        await voice.learner_says()
         assert (voice.vendor.heard, voice.runner.recognition_failures, voice.runner.audio_stopped) == (2, 0, True)
         assert len(stack.objects.keys()) == 1, "audio was kept after the scope was taken away"
         await voice.tutor_says()
@@ -143,11 +143,11 @@ def test_taking_the_audio_scope_away_stops_the_retention_of_audio_and_nothing_el
         assert (await stack.deliver(independent("evt-1", 0)))[0].handled is Handled.APPLIED
 
         # `audio` again: a connection that opens under it keeps audio; the one that stopped does not start again by itself
-        assert stack.family.consent.update(stack.guardian, stack.child, stack.consent()) == ConsentDone(stack.child, 3, "updated")
-        await voice.child_says()
+        assert stack.family.consent.update(stack.guardian, stack.learner, stack.consent()) == ConsentDone(stack.learner, 3, "updated")
+        await voice.learner_says()
         assert len(stack.objects.keys()) == 1
         await voice.connect("conn-2")
-        await voice.child_says()
+        await voice.learner_says()
         assert len(stack.objects.keys()) == 2 and voice.vendor.heard == 4
 
     stack.run(scenario())
@@ -160,14 +160,14 @@ def test_a_vendor_that_moves_receives_nothing_from_the_voice_gateway_until_the_g
 
     async def scenario() -> None:
         old = await stack.voice().connect()
-        await old.child_says()
+        await old.learner_says()
         assert old.vendor.heard == 1  # the entry the guardian accepted
 
         world = stack.family
         world.registry.register(RegistryRow(SPEECH_MOVED, CORE))  # the vendor moves: a new entry; the old one is retired
         world.registry.retire(SPEECH.hash)
         moved = await stack.voice(stack.sibling, SPEECH_MOVED).connect()  # a gateway deployed with the new entry
-        await moved.child_says()
+        await moved.learner_says()
         await moved.tutor_says()
         assert (moved.vendor.heard, moved.vendor.spoke) == (0, 0), "the vendor was sent something that the guardian never accepted"
         assert (moved.runner.recognition_failures, moved.runner.speech_failures) == (1, 1) and moved.delivered == 0
@@ -178,7 +178,7 @@ def test_a_vendor_that_moves_receives_nothing_from_the_voice_gateway_until_the_g
         refused = world.consent.update(stack.guardian, stack.sibling, world.request(ALL_SCOPES, disclosure=world.consent.offer(CORE).required))
         assert refused.code == "disclosure-incomplete"  # a screen that does not show everything the scopes need is no consent
         assert world.consent.update(stack.guardian, stack.sibling, stack.consent()) == ConsentDone(stack.sibling, 2, "updated")
-        await moved.child_says()
+        await moved.learner_says()
         assert moved.vendor.heard == 1 and moved.runner.recognition_failures == 1 and moved.delivered == 1
         assert {request.host for request in moved.vendor.requests} == {SPEECH_MOVED.endpoints[0]}
 

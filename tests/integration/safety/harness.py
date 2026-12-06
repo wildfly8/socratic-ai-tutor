@@ -24,9 +24,9 @@ from socratic_ai_tutor.safety.contracts import GuardContext, ProcessorEntry
 from socratic_ai_tutor.safety.domain.categories import Channel
 from socratic_ai_tutor.safety.domain.classifiers import ClassifierFailure, FailureKind
 from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
-from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
+from socratic_ai_tutor.shared.ids import LearnerId, SequentialIds
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 
 START = datetime(2027, 1, 18, 17, 0, tzinfo=UTC)
 
@@ -191,10 +191,10 @@ class FakeContacts:
         self._default = tuple(default) if default is not None else (guardian_contact(),)
         self.asked: list[str] = []
 
-    def contacts_for(self, child_id: ChildId) -> tuple[NoticeRecipient, ...]:
-        self.asked.append(child_id)
+    def contacts_for(self, learner_id: LearnerId) -> tuple[NoticeRecipient, ...]:
+        self.asked.append(learner_id)
         if self._by_learner:
-            return self._by_learner.get(child_id, ())
+            return self._by_learner.get(learner_id, ())
         return self._default
 
 
@@ -315,36 +315,36 @@ class FakeGate:
         self.blocks: dict[str, list[str]] = {}
         self.leases: set[str] = set()
 
-    def set_safety_block(self, tx: Transaction, child_id: str, cause_event_id: str) -> None:
+    def set_safety_block(self, tx: Transaction, learner_id: str, cause_event_id: str) -> None:
         def write() -> None:
-            causes = self.blocks.setdefault(child_id, [])
+            causes = self.blocks.setdefault(learner_id, [])
             if cause_event_id not in causes:
                 causes.append(cause_event_id)
 
         tx.stage(write)
 
-    def acknowledge(self, tx: Transaction, child_id: str, cause_event_id: str) -> None:
+    def acknowledge(self, tx: Transaction, learner_id: str, cause_event_id: str) -> None:
         def write() -> None:
-            causes = self.blocks.get(child_id, [])
+            causes = self.blocks.get(learner_id, [])
             if cause_event_id in causes:
                 causes.remove(cause_event_id)
 
         tx.stage(write)
 
-    def acquire_for_start(self, tx: Transaction, child_id: str, session_id: str) -> StartResult:
+    def acquire_for_start(self, tx: Transaction, learner_id: str, session_id: str) -> StartResult:
         with self._database._lock:
-            if self.blocks.get(child_id):
+            if self.blocks.get(learner_id):
                 return StartResult(False, "safety_block")
-            if child_id in self.leases:
+            if learner_id in self.leases:
                 return StartResult(False, "lease")
-            self.leases.add(child_id)
+            self.leases.add(learner_id)
             return StartResult(True)
 
-    def release(self, child_id: str) -> None:
-        self.leases.discard(child_id)
+    def release(self, learner_id: str) -> None:
+        self.leases.discard(learner_id)
 
-    def causes(self, child_id: str) -> tuple[str, ...]:
-        return tuple(self.blocks.get(child_id, ()))
+    def causes(self, learner_id: str) -> tuple[str, ...]:
+        return tuple(self.blocks.get(learner_id, ()))
 
 
 class FakeOutbox:

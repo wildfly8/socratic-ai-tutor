@@ -1,10 +1,10 @@
-"""The contexts that are swapped by now (INTEGRATION 1), wired to one real child gate of `004-family`, for the scenarios that cross
+"""The contexts that are swapped by now (INTEGRATION 1), wired to one real learner gate of `004-family`, for the scenarios that cross
 them: the family context's gate, consent flow and purge job (in memory or on PostgreSQL), the progress consumer and its store, the
 vision route with its gate reader and the Nuance adapter over a fake transport, `005-safety`'s escalation commit, and the voice
 gateway (the real hub and endpointing, a recording stand-in for the speech vendor (an open decision, 006 VOX-Q17), `GatePermits` and the audio store over the
 family gate). What is not swapped stays out: `001-tutoring`, whose lesson is only a lease taken through the gate here. A guardian with
-consent for `core`, `audio` and `vision` and two children (the second is the sibling whose data must be left alone). Synthetic data
-only: invented ids, no frame, no recording, no network, no real child."""
+consent for `core`, `audio` and `vision` and two learners (the second is the sibling whose data must be left alone). Synthetic data
+only: invented ids, no frame, no recording, no network, no real learner."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from socratic_ai_tutor.vision.adapters.family_gate import FamilyGateReader
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
 from socratic_ai_tutor.vision.application.route import VisionRoute
 from socratic_ai_tutor.vision.domain.session import VisionSession
-from socratic_ai_tutor.voice.adapters.audio_store import AudioPurgeTarget, ChildObjectStore, audio_store_for
+from socratic_ai_tutor.voice.adapters.audio_store import AudioPurgeTarget, LearnerObjectStore, audio_store_for
 from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
 from socratic_ai_tutor.voice.adapters.family_gate import GatePermits
 from socratic_ai_tutor.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
@@ -67,8 +67,8 @@ class VendorCall:
 
 
 class Vendor:
-    """A stand-in for the speech vendor as the gateway would reach it, for one child's tablet: every call that arrives is recorded, and an
-    answer can be kept waiting (`hold`: a call in flight, with the child's audio already gone). The real vendor is an open decision (VOX-Q17)."""
+    """A stand-in for the speech vendor as the gateway would reach it, for one learner's tablet: every call that arrives is recorded, and an
+    answer can be kept waiting (`hold`: a call in flight, with the learner's audio already gone). The real vendor is an open decision (VOX-Q17)."""
 
     def __init__(self, host: str) -> None:
         self.host = host
@@ -84,7 +84,7 @@ class Vendor:
 
     @property
     def heard(self) -> int:
-        """How many utterances of the child reached the vendor."""
+        """How many utterances of the learner reached the vendor."""
         return sum(1 for request in self.requests if request.kind == "recognition")
 
     @property
@@ -129,15 +129,15 @@ class VendorSynthesizer:
 
 
 class Voice:
-    """The voice gateway of one child's tablet: the real hub, voice detection and endpointing, the stand-in vendor adapters, the real `GatePermits` and audio store over `004`'s gate for that child, and a loopback tutoring service. The audio store
+    """The voice gateway of one learner's tablet: the real hub, voice detection and endpointing, the stand-in vendor adapters, the real `GatePermits` and audio store over `004`'s gate for that learner, and a loopback tutoring service. The audio store
     is chosen at connect, from the gate, the way a composition root would (VOX-I3 S2)."""
 
-    def __init__(self, world: World, child: str, objects: InMemoryObjects, number: int, entry: ProcessorEntry | None = None) -> None:
-        self.world, self.child, self.session = world, child, f"session-{number}"
+    def __init__(self, world: World, learner: str, objects: InMemoryObjects, number: int, entry: ProcessorEntry | None = None) -> None:
+        self.world, self.learner, self.session = world, learner, f"session-{number}"
         self.token = f"tok-{number}"
         entry = entry or SPEECH_ENTRY
         self.vendor, self.tutoring = Vendor(entry.endpoints[0]), LoopbackTutoring()
-        self.gate = world.gates.audio_gate(child)
+        self.gate = world.gates.audio_gate(learner)
         numbers = itertools.count(1)
         self.hub = GatewayHub(
             verifier=TokenVerifier({self.token: self.session}),
@@ -146,7 +146,7 @@ class Voice:
             synthesizer=VendorSynthesizer(self.vendor, entry),
             permit_for=lambda session: GatePermits(self.gate),
             audio_for=lambda session, connection: audio_store_for(
-                self.gate, ChildObjectStore(objects, child), granted_at_connect=self.audio_granted_now()),
+                self.gate, LearnerObjectStore(objects, learner), granted_at_connect=self.audio_granted_now()),
             new_utterance_id=lambda: f"utt-{number}-{next(numbers)}",
             redact=lambda text: text,
             clock=time.monotonic,
@@ -173,8 +173,8 @@ class Voice:
         await self.connection.on_text(json.dumps({"type": "hello", "session_token": self.token, "connection_id": connection_id}))
         return self
 
-    async def child_says(self) -> None:
-        """The child speaks for 0.4 s and is then quiet for a little longer than the gateway's silence window (VOX-D23): the utterance ends,
+    async def learner_says(self) -> None:
+        """The learner speaks for 0.4 s and is then quiet for a little longer than the gateway's silence window (VOX-D23): the utterance ends,
         and the call to the vendor is made (or refused)."""
         assert self.connection is not None
         await push(self.connection, quiet(300))
@@ -210,7 +210,7 @@ class Stack:
     backend: str
     family: World
     guardian: GuardianScope
-    children: list[str]
+    learners: list[str]
     store: Any  # the progress store: in memory, or `PgProgressStore` as the application role
     consumer: EvidenceConsumer
     gate: FamilyGate
@@ -221,27 +221,27 @@ class Stack:
     sent: list[bytes]
     outbox: Staged
     escalation: EscalationCommit
-    objects: InMemoryObjects  # the object store of the audio, for every child
+    objects: InMemoryObjects  # the object store of the audio, for every learner
     audio_purge_target: AudioPurgeTarget
     voices: dict[str, Voice] = field(default_factory=dict)
-    lesson_epoch: list[int] = field(default_factory=lambda: [1])  # what `001` says the connection's lesson epoch is
+    session_epoch: list[int] = field(default_factory=lambda: [1])  # what `001` says the connection's lesson epoch is
     hold: list[asyncio.Event | None] = field(default_factory=lambda: [None])  # a transport that waits for it: a call in flight
     in_call: Any = None  # a threading.Event set when a frame is with the partner
     _close: Callable[[], None] = lambda: None
     _pg: PgWorld | None = None
 
     @property
-    def child(self) -> str:
-        return self.children[0]
+    def learner(self) -> str:
+        return self.learners[0]
 
     @property
     def sibling(self) -> str:
-        return self.children[1]
+        return self.learners[1]
 
-    def voice(self, child: str | None = None, entry: ProcessorEntry | None = None) -> Voice:
-        """The voice gateway of the child's tablet (the first child's by default), built on first use; `entry` is the registry entry
+    def voice(self, learner: str | None = None, entry: ProcessorEntry | None = None) -> Voice:
+        """The voice gateway of the learner's tablet (the first learner's by default), built on first use; `entry` is the registry entry
         the gateway is deployed with (the family fixture's speech entry unless a scenario says the vendor moved)."""
-        who = child or self.child
+        who = learner or self.learner
         if who not in self.voices:
             self.voices[who] = Voice(self.family, who, self.objects, len(self.voices) + 1, entry)
         return self.voices[who]
@@ -262,18 +262,18 @@ class Stack:
         """A consent request that shows the guardian everything the scopes need (the registry's `required`)."""
         return self.family.request(scopes, disclosure=self.family.consent.offer(scopes).required, evidence=evidence)
 
-    async def deliver(self, *records: Evidence | SessionFact, child: str | None = None) -> list[DeliveryResult]:
-        who = child or self.child
+    async def deliver(self, *records: Evidence | SessionFact, learner: str | None = None) -> list[DeliveryResult]:
+        who = learner or self.learner
         return [await self.consumer.handle(closed_row(r, learner=who) if isinstance(r, SessionFact) else evidence_row(r, learner=who))
                 for r in records]
 
-    async def progress_of(self, child: str | None = None) -> LearnerProgress:
-        async with self.store.begin(child or self.child, read_only=True) as tx:
+    async def progress_of(self, learner: str | None = None) -> LearnerProgress:
+        async with self.store.begin(learner or self.learner, read_only=True) as tx:
             return await tx.load()
 
-    def unsafe_response(self, event_id: str, child: str | None = None) -> None:
+    def unsafe_response(self, event_id: str, learner: str | None = None) -> None:
         """`001`'s commit of an unsafe response, as far as safety's part of it goes: the block and the row, in one transaction."""
-        who = child or self.child
+        who = learner or self.learner
         with self.family.begin(30, who) as tx:
             self.escalation.record(tx, Escalation(f"sess-{event_id}", who, event_id, f"v-{event_id}", E.ABUSE))
 
@@ -301,13 +301,13 @@ def build(backend: str, pg_database: Any = None) -> Stack:
         gate = FamilyGate(world.gates, lambda who: world.begin(30, who))
         store = InMemoryProgressStore(gate)
         consumer = EvidenceConsumer(store, ConfiguredZone(ZONE))
-    guardian, children = world.family(children=2)
-    for child in children:
-        done = world.consent.grant(guardian, child, world.request(ALL_SCOPES, disclosure=world.consent.offer(ALL_SCOPES).required))
-        assert done == ConsentDone(child, 1, "granted"), done
+    guardian, learners = world.family(learners=2)
+    for learner in learners:
+        done = world.consent.grant(guardian, learner, world.request(ALL_SCOPES, disclosure=world.consent.offer(ALL_SCOPES).required))
+        assert done == ConsentDone(learner, 1, "granted"), done
     clock, camera, sent, outbox = FakeClock(), FakeCamera(), [], Staged()
     objects = InMemoryObjects()
-    stack = Stack(backend, world, guardian, children, store, consumer, gate, ProgressPurgeTarget(consumer), None,  # type: ignore[arg-type]
+    stack = Stack(backend, world, guardian, learners, store, consumer, gate, ProgressPurgeTarget(consumer), None,  # type: ignore[arg-type]
                   clock, camera, sent, outbox, EscalationCommit(world.gates, outbox), objects,
                   AudioPurgeTarget(objects, world.gates.audio_gate))
     stack.in_call = threading.Event()
@@ -319,8 +319,8 @@ def build(backend: str, pg_database: Any = None) -> Stack:
             await stack.hold[0].wait()
         return ANSWER
 
-    reader = FamilyGateReader(world.gates, lambda who: world.begin(30, who), children[0], gate_open=lambda: True,
-                              lesson_epoch=lambda: stack.lesson_epoch[0])
+    reader = FamilyGateReader(world.gates, lambda who: world.begin(30, who), learners[0], gate_open=lambda: True,
+                              session_epoch=lambda: stack.session_epoch[0])
     numbers = itertools.count(1)
     stack.route = VisionRoute(VisionSession(1, LABELS), gate=reader, partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region),
                               camera=camera, clock=clock, new_frame_id=lambda: f"frame-{next(numbers)}")

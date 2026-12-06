@@ -3,7 +3,7 @@
 LangGraph's PostgreSQL saver runs its SQL on a connection it is given, with its table names unqualified. The platform opens that connection
 (`adapters/pg_scoped_connection.py`) as the application's role, with `search_path` set to the registered thread schema alone, and scopes it
 to one learner for one lease: a transaction around the library's operation whose first statement is
-`set_config('app.child_id', learner, true)`, which lasts for that transaction and no longer, so that a connection that serves two learners
+`set_config('app.learner_id', learner, true)`, which lasts for that transaction and no longer, so that a connection that serves two learners
 in turn carries nothing of the first into the second. What is decided here, without a database: which schema may be named, the options that
 open the connection, the statements, and what the startup check makes of the role. A superuser or a role with `BYPASSRLS` bypasses
 row-level security whatever the tables say, so a scope would filter nothing; a role that is not the application's matches no policy; a

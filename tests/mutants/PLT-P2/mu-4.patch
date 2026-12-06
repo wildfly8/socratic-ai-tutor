@@ -1,13 +1,13 @@
 --- a/src/socratic_ai_tutor/platform/domain/scoped.py
 +++ b/src/socratic_ai_tutor/platform/domain/scoped.py
 @@ -51,9 +51,7 @@
-     refused, whoever it names: the child of a write is the scope's (S1)."""
+     refused, whoever it names: the learner of a write is the scope's (S1)."""
      if not isinstance(scope, LearnerScope):
          raise ScopeError("a write is made under a LearnerScope")
--    if child_column in values:
--        raise ScopeError("a write names its child only through its scope")
--    return {**values, child_column: scope.child_id}
-+    return {child_column: scope.child_id, **values}
+-    if learner_column in values:
+-        raise ScopeError("a write names its learner only through its scope")
+-    return {**values, learner_column: scope.learner_id}
++    return {learner_column: scope.learner_id, **values}
  
  
  @dataclass(frozen=True)

@@ -8,12 +8,12 @@ from dataclasses import dataclass
 AUDIO_SCOPE = "audio"
 RETENTION_DAYS = 30
 SAMPLE_RATE = 16_000  # the tablet streams 16 kHz mono PCM (FR-VOX-1)
-MAX_UTTERANCE_SECONDS = 60  # a longer utterance is cut: children answer in seconds, and vendors cap request length
+MAX_UTTERANCE_SECONDS = 60  # a longer utterance is cut: learners answer in seconds, and vendors cap request length
 
 
 @dataclass(frozen=True)
 class AudioSegment:
-    """One utterance of the child's speech: 16 kHz, 16-bit mono PCM. Never logged, never put in telemetry."""
+    """One utterance of the learner's speech: 16 kHz, 16-bit mono PCM. Never logged, never put in telemetry."""
 
     session_id: str
     connection_id: str

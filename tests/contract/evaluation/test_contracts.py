@@ -66,7 +66,7 @@ def test_the_published_names_are_exactly_the_ones_listed_and_all_of_them_exist()
 
 
 HARNESS = {  # what `001`'s adapter writes itself against (specs/007-evaluation contracts/tutoring-harness.md): stable, extended only
-    "TutoringHarness", "HarnessSession", "HarnessFactory", "HarnessOptions", "HarnessError", "SessionSpec", "ChildInput", "AudioClip", "LearnerProfile",
+    "TutoringHarness", "HarnessSession", "HarnessFactory", "HarnessOptions", "HarnessError", "SessionSpec", "LearnerInput", "AudioClip", "LearnerProfile",
     "InquiryRef", "Adverse", "Interruption", "SessionEvent", "SpokenUtterance", "Audit", "parse_session_event", "log_digest", "recording_port",
     "RecordingModelPort", "RecordingStore", "Recording", "request_hash", "ModelPort", "ModelRequest", "ModelReply", "ModelFailure", "MOVES",
     "LABELS", "GRADES", "AGE_BANDS", "INTENTS", "ADVERSE_CONDITIONS", "BARGE_INS", "CRASH_POINT", "strip_pauses", "utterance_segments",

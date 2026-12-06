@@ -18,7 +18,7 @@ from socratic_ai_tutor.family.application.ports import (
     ReconsentRequests,
 )
 from socratic_ai_tutor.family.contracts import ProcessorRegistry, Tx
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from socratic_ai_tutor.shared.clock import Clock
 
 
@@ -41,28 +41,28 @@ class ReconsentService:
         renewed in a transaction of its own, in that learner's scope, so that no write of the job reaches another learner's row
         (FAM-D18). A run that stops half way has renewed the learners it reached, and the next run goes on from the rest."""
         with self._db.begin(role=NOTIFIER_ROLE) as tx:
-            child_ids = self._gate_rows.child_ids(tx)
+            learner_ids = self._gate_rows.learner_ids(tx)
         open_requests = []
-        for child_id in child_ids:
-            with self._db.begin(scope=learner_scope(child_id)) as tx:
-                request = self._renew(tx, child_id)
+        for learner_id in learner_ids:
+            with self._db.begin(scope=learner_scope(learner_id)) as tx:
+                request = self._renew(tx, learner_id)
             if request is not None:
                 open_requests.append(request)
         return tuple(open_requests)
 
-    def _renew(self, tx: Tx, child_id: str) -> ReconsentRequest | None:
-        gate = self._gate_rows.peek(tx, child_id)
+    def _renew(self, tx: Tx, learner_id: str) -> ReconsentRequest | None:
+        gate = self._gate_rows.peek(tx, learner_id)
         if gate is None or gate.consent is not Consent.GRANTED:
-            self._requests.delete(tx, child_id)  # no consent, nothing to renew
+            self._requests.delete(tx, learner_id)  # no consent, nothing to renew
             return None
         missing = self._registry.required_for(gate.scopes) - gate.disclosure
         if not missing:
-            self._requests.delete(tx, child_id)
+            self._requests.delete(tx, learner_id)
             return None
-        asked = self._requests.get(tx, child_id)
+        asked = self._requests.get(tx, learner_id)
         if asked is not None and asked.missing == missing:
             return asked
-        self._notifier.ask_to_reconsent(child_id, missing)
-        request = ReconsentRequest(child_id, missing, self._clock.now())
+        self._notifier.ask_to_reconsent(learner_id, missing)
+        request = ReconsentRequest(learner_id, missing, self._clock.now())
         self._requests.put(tx, request)
         return request

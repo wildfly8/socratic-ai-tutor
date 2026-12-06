@@ -5,7 +5,7 @@ The hand-written mutants of `test_postgres_rls.py` are the ones somebody thought
 statement after the marker `-- Row-level security, 1`
 
 - an `ALTER TABLE ... ENABLE` or `FORCE ROW LEVEL SECURITY` is dropped;
-- a policy is dropped, or its `USING` or its `WITH CHECK` is opened to `true`, or its scope is swapped (`app.child_id` for
+- a policy is dropped, or its `USING` or its `WITH CHECK` is opened to `true`, or its scope is swapped (`app.learner_id` for
   `app.guardian_id` and back), or its `TO` clause is lost, or `socratic_ai_tutor_app` joins it, or `FOR SELECT` becomes `FOR ALL`, or the guard
   against a setting that was reset (`NULLIF`) or the `missing_ok` of `current_setting` is taken out;
 - a `GRANT` or `REVOKE` is dropped, a privilege of a grant is removed, a privilege it lacks is added (`INSERT`, `UPDATE`, `DELETE`,
@@ -14,7 +14,7 @@ statement after the marker `-- Row-level security, 1`
 A mutant that no probe could notice is not generated: a policy whose `WITH CHECK` is its `USING` loses the `WITH CHECK` and nothing
 changes (PostgreSQL then checks new rows with `USING`); an expression that is already `true` is not opened; `socratic_ai_tutor_app` joins a
 policy it is already in only in name; the guard against a reset setting, and the `TO` clause, of the policies of `guardians` and
-`children` are redundant, because their sub-select reads `households` under that table's own policy, which has the guard and is for the
+`learners` are redundant, because their sub-select reads `households` under that table's own policy, which has the guard and is for the
 application's role alone (a role that the policy of `households` does not name sees no household through it, whoever else the policy
 of `guardians` names). Each of these is stated where the rule is applied, so that a reader can disagree with it.
 """
@@ -108,10 +108,10 @@ def _policy_mutants(code: str, subject: str, mutated) -> None:
         mutated("open WITH CHECK", subject, code[: check[0]] + "WITH CHECK (true)" + code[check[1]:])
     if using and check and " ".join(code[using[0]:using[1]].split())[len("USING"):] != " ".join(code[check[0]:check[1]].split())[len("WITH CHECK"):]:
         mutated("no WITH CHECK", subject, code[: check[0]].rstrip() + code[check[1]:])
-    if "app.child_id" in code:
-        mutated("child scope for guardian scope", subject, code.replace("app.child_id", "app.guardian_id"))
+    if "app.learner_id" in code:
+        mutated("learner scope for guardian scope", subject, code.replace("app.learner_id", "app.guardian_id"))
     if "app.guardian_id" in code:
-        mutated("guardian scope for child scope", subject, code.replace("app.guardian_id", "app.child_id"))
+        mutated("guardian scope for learner scope", subject, code.replace("app.guardian_id", "app.learner_id"))
     roles = re.search(r" TO ([a-z_]+(?:, [a-z_]+)*)", code)
     if roles:
         if "FROM family.households" not in code:  # the sub-select of the other two is made under the policy of `households`

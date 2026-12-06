@@ -30,7 +30,7 @@ src/socratic_ai_tutor/progress/
 ├── application/audit.py      # the nightly outbox and report audits (kept; SC-LRN-2, SC-LRN-4)
 ├── adapters/memory.py        # the in-memory store (re-made for concepts)
 ├── adapters/pg_progress.py   # PgProgressStore on asyncpg, with the audit connection (re-made for concepts)
-├── adapters/family.py        # FamilyGate (GateAccess over family.contracts.ChildGate), ProgressPurgeTarget (kept; names after the mechanical rename; LRN-D11, LRN-D13)
+├── adapters/family.py        # FamilyGate (GateAccess over family.contracts.LearnerGate), ProgressPurgeTarget (kept; LRN-D11, LRN-D13)
 ├── adapters/migrations/0001_progress.sql   # schema progress, rewritten for concepts (nothing was deployed); checked against PostgreSQL 16
 └── contracts/__init__.py     # ProgressPort, ProgressView (+ for_curriculum), ConceptProgress, ReportView, LearnerReports (re-made; contracts/progress-api.md)
 ```
@@ -70,7 +70,7 @@ The redefinition was **specification only** in LRN-2026-12-03 b (built in LRN-20
 (LRN-D14 to LRN-D16) comes before step 1.
 
 0. **Preconditions across contexts.** `001` publishes `QuestionResolved@v2` and `SessionClosed@v2` as specified (its code wave); `003` publishes `ConceptRef`, `ConceptLabels` and the `ProgressView` of `next_inquiry` (CUR-D37); `004` publishes the learner's declared time
-   zone to this consumer (LRN-Q4; until then one configured zone, UTC by default) and its report routes follow `ReportView` (FAM-D38). The mechanical rename (`child_*` to `learner_*`, `word_*` to `concept_*`) is a separate change after the behaviour.
+   zone to this consumer (LRN-Q4; until then one configured zone, UTC by default) and its report routes follow `ReportView` (FAM-D38). The mechanical rename (`child_*` to `learner_*`, `word_*` to `concept_*`) was a separate change after the behaviour (`child_*` to `learner_*` done 2026-12-06, 004 T136).
 1. **Evidence first** (T052): strategies and independent oracles for concepts (the oracles read LRN-I2's P and LRN-I4's P (a) to (d) from the evidence alone), contract tests of intake against rows written from `001`'s `@v2` language.
 2. **The domain** (T053): `evidence.py` (the four outcomes, the concept, the inquiry and the claim), `concept.py` (the fold, the confidence), `progress.py` (`ApplyEvidence` keyed by `(event, concept)`, `ApplySession`, the claims resolved), `report.py` (`ProgressReport`); `word.py` is deleted.
 3. **The five invariants' evidence** (T054 to T058): `pt-init`, `pt-step`, `pt-trace`, unit and integration tests re-made for concepts, with the 21 curated mutants re-made against the new code (ids and counts unchanged).
@@ -112,7 +112,7 @@ The redefinition was **specification only** in LRN-2026-12-03 b (built in LRN-20
   gate (`pyproject.toml`; the progress baseline records are deleted); `lint-imports` keeps 9 contracts, the one that keeps the model gateway out of this context (LRN-I4 S4.3) among them;
   `tools/check_invariants.py` passes in both modes (`--code --only LRN`; 53 invariants and 203 curated mutants in the repository).
   **Deviations from "As planned"**: the port of the learner's zone is `LearnerZones` in `ports.py` and its configured implementation `ConfiguredZone` is in `intake.py` (UTC until `004` publishes
-  the zone: LRN-Q4); `adapters/family.py` keeps its name and the `child_id` of `004`'s gate (everything new says `learner`); `ConceptRef` is `003`'s own class (`progress.ConceptRef` is
+  the zone: LRN-Q4); `adapters/family.py` keeps its name and the `learner_id` of `004`'s gate (everything new says `learner`); `ConceptRef` is `003`'s own class (`progress.ConceptRef` is
   `curriculum.ConceptRef`, checked by the conformity test), so this context defines no fallback type. *Found while building* (no invariant weakened; data-model.md and the contract say what the
   code does): the five items of the History entry of this date. *Not built*, as before: T036 (the registration with the relay and the deletion manifest, the grants and the audit role:
   PLT-Q11), T037 (the weekly job and its notice: LRN-Q6), T038 (`001`'s code for `@v2`), T042 and T051 (the owner's), T045 (the test over `001`'s real outbox rows); and T067, the files of
@@ -120,9 +120,9 @@ The redefinition was **specification only** in LRN-2026-12-03 b (built in LRN-20
   tested); the TLA+ model of the relay (a SHOULD).
 
 - **2026-11-29** (LRN-2026-11-29), `004`'s real gate and `003`'s types (INTEGRATION 1, T036a, T040): the stand-ins of
-  `application/ports.py` are gone (`GateToken`, `ConsentStatus`, `ChildGate`, `WordLabels`; `ItemRef` of `contracts`): the tokens are
+  `application/ports.py` are gone (`GateToken`, `ConsentStatus`, `LearnerGate`, `WordLabels`; `ItemRef` of `contracts`): the tokens are
   `family.contracts.GateToken`s, `drop_reason(token)` reads their `consent_status`, `GateAccess` (`share`, `read`) is the port of the
-  stores and `adapters/family.py` makes it of `ChildGate.token` (`FamilyGate`) and adds `ProgressPurgeTarget`; `PgProgressStore` is
+  stores and `adapters/family.py` makes it of `LearnerGate.token` (`FamilyGate`) and adds `ProgressPurgeTarget`; `PgProgressStore` is
   built with the gate and an optional audit connection, and both stores ask the token again before they write; `ReportService` takes
   `curriculum.contracts.WordLabels`; `progress.contracts.ProgressView.for_curriculum` is the conversion (LRN-D12). **545 tests** in
   `tests/{unit,property,integration,contract}/progress` (324, 60, 119 and 42; 483 before) and 16 in `tests/integration/cross`
@@ -135,11 +135,11 @@ The redefinition was **specification only** in LRN-2026-12-03 b (built in LRN-20
   `>=` for `>` in `apply_evidence`). *Defects found by the swap, fixed, each with a test*: see the History entry of the same date
   (a repository that wrote under any token, the read that the real gate does not have, the privilege that the first reading of T036
   needed, the audit that the application's connection cannot make, the two `ProgressView` types). Found in the family context's storage
-  by this swap and reported, not changed: with forced row-level security on the gate, a read without the child's scope sees no row (a
+  by this swap and reported, not changed: with forced row-level security on the gate, a read without the learner's scope sees no row (a
   token that permits nothing: fail closed), so the transaction factory that `FamilyGate` is given (`begin(learner_id)`) must open the
   family storage's transaction in the learner's scope. Not built: T036 (the registration with `009`'s relay and the grants and roles
   of the deployment: the progress migration grants nothing to `socratic_ai_tutor_app` yet, and the platform's registry has no audit role,
-  only cross-child roles with their own `SELECT` policy), T037, T038, T042, as before. T041 (the progress screen and its read-only
+  only cross-learner roles with their own `SELECT` policy), T037, T038, T042, as before. T041 (the progress screen and its read-only
   route) was built afterwards, in `004`'s parent portal (FAM-2026-11-29 b).
 
 - **2026-11-28** (LRN-2026-11-28), the first code: `progress/domain` (`evidence.py`, `word.py`, `progress.py`, `report.py`),

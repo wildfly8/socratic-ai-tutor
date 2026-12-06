@@ -15,7 +15,7 @@ import pytest
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from socratic_ai_tutor.shared.clock import ManualClock
@@ -60,7 +60,7 @@ def play(scenario_id: str, tier: str, options: HarnessOptions | None = None):  #
             0,
             harness=harness,
             library=LIBRARY,
-            child=ScriptedChild(tier),
+            learner=ScriptedLearner(tier),
             clock=ManualClock(),
             ids=SequentialIds("id"),
         )

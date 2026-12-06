@@ -16,7 +16,7 @@ from functools import cache
 
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import states
 from socratic_ai_tutor.tutoring.domain import (
     Audience,

@@ -108,7 +108,7 @@ class SessionCommitter:
 
     def run(self, t: StoreTx, scope: LearnerScope, session_id: str, command: Command) -> CommitResult:
         """The command inside an open transaction `t` of `scope` (the caller commits it, or `run` rolls it back when it wrote nothing)."""
-        learner = scope.child_id
+        learner = scope.learner_id
         stored = t.load(session_id)
         state = rehydrate(item.event for item in stored)
         decided = decide(state, command)

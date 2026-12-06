@@ -52,7 +52,7 @@ None open (T022 and T022b are done). The redefinition re-runs the evidence of VO
   visible; needs T040 to see what each browser does
 - [ ] T037 Before any learner's audio reaches a speech provider or the platform: its processor entry in the registry (`009` T015; the registry holds a generic placeholder row marked open until VOX-Q17 is decided) and the disclosure (`004` FAM-D11, on the owner's word), and the provider's data protection terms (VOX-Q17); the gate token in place of `ProcessorPermit` and the guard are done (T037a)
 - [ ] T047 The gateway's gate parts in the composition root (with T001, `009`): `permit_for(session)` is `GatePermits(GateService.audio_gate(learner
-  of the session))`, `audio_for(session, connection)` is `audio_store_for(gate, ChildObjectStore(objects, learner), granted_at_connect=
+  of the session))`, `audio_for(session, connection)` is `audio_store_for(gate, LearnerObjectStore(objects, learner), granted_at_connect=
   <the gate's answer at connect>)`, and `AudioPurgeTarget(objects, GateService.audio_gate)` is registered with `PurgeService`; the
   object store's real `put` and `delete_prefix` (`009`, VOX-Q10); `acquire_timeout_s`, `max_hold_s` and `release_wait_s` of `GatePermits` from configuration; the
   learner of a session comes from the API that minted the browser's credential (`001`, `004`; VOX-Q8). The tests of these parts run
@@ -76,10 +76,10 @@ None open (T022 and T022b are done). The redefinition re-runs the evidence of VO
 
 *The scenario labels [US1] to [US6] in the entries below are those of the earlier spec (US1 the learner talks, US2 a barge-in, US3 a flaky network, US4 a second window, US5 audio consent, US6 a noisy room); they are scenarios 1, 3, 4, 5, 6 and 9 of the spec of 2026-12-03.*
 
-- [x] T022b VOX-I3 against `004`'s real child gate (VOX-2026-11-29): `tests/integration/voice/test_audio_scope_real_gate.py` runs the audio
+- [x] T022b VOX-I3 against `004`'s real learner gate (VOX-2026-11-29): `tests/integration/voice/test_audio_scope_real_gate.py` runs the audio
   store over `GateService.audio_gate` in memory and on a throwaway PostgreSQL 16 with an object store that records what the gate said at
   each write: the write is made inside the gate's transaction (a change of consent that may not wait is refused for the lock), each write
-  gets its own token that has ended after it, a revocation, a deletion, a consent without the scope and a child without a gate refuse
+  gets its own token that has ended after it, a revocation, a deletion, a consent without the scope and a learner without a gate refuse
   every write, and threads writing while a revocation commits leave no write ordered after it; `VOX-I3/mu-3` (the write after the
   transaction) added and killed by these tests alone as well as by the fake-gate ones
 - [x] T037a The gate token in place of `ProcessorPermit` (VOX-2026-11-29, VOX-D20, FAM-P2 S3 to S5): `application/ports.py`'s stand-ins
@@ -90,10 +90,10 @@ None open (T022 and T022b are done). The redefinition re-runs the evidence of VO
   `SpeechError`s (`ProcessorNotPermitted`, `GateUnavailable`). Tests: `tests/contract/voice/test_family_types.py` (and, until 2026-12-03, the Azure contract tests),
   `tests/integration/voice/{test_family_gate_permits,test_runner_permits}.py` (in memory and on PostgreSQL), the speech-adapter scan of
   `tests/integration/family/test_processor_disclosure.py`, and the voice gateway in `tests/integration/cross`
-- [x] T048 The audio in the deletion manifest (VOX-2026-11-29, FR-VOX-12, VOX-D21, `004` FAM-D10): `ChildObjectStore` (every key under
-  `children/<child id>/`), `AudioPurgeTarget` (the schema `audio`: idempotent, refused unless the gate says `Deleted`) and the
+- [x] T048 The audio in the deletion manifest (VOX-2026-11-29, FR-VOX-12, VOX-D21, `004` FAM-D10): `LearnerObjectStore` (every key under
+  `learners/<learner id>/`), `AudioPurgeTarget` (the schema `audio`: idempotent, refused unless the gate says `Deleted`) and the
   `ObjectDeleter` port in `adapters/audio_store.py` and `application/ports.py`; tests `tests/integration/voice/test_audio_purge.py` (in
-  memory and on PostgreSQL) and the deletion scenario of `tests/integration/cross` (the child's audio is gone, the sibling's stays, nothing
+  memory and on PostgreSQL) and the deletion scenario of `tests/integration/cross` (the learner's audio is gone, the sibling's stays, nothing
   comes back)
 - [x] T010 `VoiceConnection` input generators and oracles in `tests/property/voice/strategies.py` and `oracles.py`:
   states satisfying J1 and J2 and nothing else (inductiveness, not replay), forged messages, stale stream ends (VOX-2026-11-28)
@@ -158,7 +158,7 @@ these boxes stay unticked.*
 
 ## Phase 8: The redefinition of 2026-12-03 (code wave)
 
-*VOX-2026-12-03 b: what the code, the client and the tests change for the Socratic AI Tutor, in the order of plan.md "As planned". Spec first and test first; nothing here runs before the owner has the answers that a task names. The mechanical rename (`child_*` to learner names, `tablet` to `client`) is a later change of its own and these tasks assume it.*
+*VOX-2026-12-03 b: what the code, the client and the tests change for the Socratic AI Tutor, in the order of plan.md "As planned". Spec first and test first; nothing here runs before the owner has the answers that a task names. The mechanical rename (`child_*` to learner names, done 2026-12-06; `tablet` to `client`) is a later change of its own and these tasks assume it.*
 
 - [x] T101 [P] Remove the earlier design from the voice code and the client: the Korean-transfer and distractor keyterms (the `keyterms` message carries the open question's concept names and rubric terms, VOX-D4), `languages_detected` and the language fields of `Recognition`, the second synthesis voice and its configuration, the Korean strings of `web/src/i18n/messages.ts` (one English catalog), the five-year-old comments, fixtures and tests; the architecture tests still pass (FR-VOX-3, FR-VOX-9, VOX-D3, VOX-D4; VOX-D12 and T093 withdrawn) (done 2026-12-05)
 - [x] T102 [US1] [US2] The endpointer for adult speech and thinking pauses: `end_silence_ms` as configuration (provisional default 2000 ms, bounds 800 to 6000 ms, VOX-D23), the start thresholds of VOX-D14, the 60-second cap, hold-to-talk; property tests in `tests/property/voice/` that a silence shorter than the window never ends an utterance, that a longer one ends it exactly once, that a change of window applies from the next utterance and that the tutor never speaks between the last word and the decision; the gateway's configuration; unit and integration tests with scripted audio that includes a three-second thinking pause (FR-VOX-2, VOX-D14, VOX-D23, SC-VOX-7); the owner's numbers wait for VOX-Q7 and VOX-Q18 (done 2026-12-05)

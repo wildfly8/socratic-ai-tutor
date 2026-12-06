@@ -14,9 +14,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TypeVar
 
-from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import IdGenerator
+from socratic_ai_tutor.shared.learnerdata import RedactedText, Transcript
 from socratic_ai_tutor.shared.result import Err
 
 from ..contracts import Allow, AllowRedacted, Block, Escalate, GuardContext, InputVerdict, OutputVerdict, Redirect, RevokedPolicies

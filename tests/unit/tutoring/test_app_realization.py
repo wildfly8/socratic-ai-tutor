@@ -27,8 +27,8 @@ from socratic_ai_tutor.curriculum.contracts import fallback as approved
 from socratic_ai_tutor.platform.adapters.fake_model import ScriptedSyncModel
 from socratic_ai_tutor.platform.contracts import FailureKind, ModelFailure, ModelReply, ScopedValue, Usage
 from socratic_ai_tutor.safety.contracts import ApprovedAsset, Turn
-from socratic_ai_tutor.shared.childdata import Nickname, RedactedText
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import Nickname, RedactedText
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.application.learner_context import LearnerContext, LearnerFacts
 from socratic_ai_tutor.tutoring.application.ports import StoredEvent

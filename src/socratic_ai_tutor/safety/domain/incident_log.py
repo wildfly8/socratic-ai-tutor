@@ -56,7 +56,7 @@ def encode_event(event: Event) -> tuple[str, dict[str, Any]]:
     """The stored type (`Name@v1`) and a JSON-safe payload."""
     if isinstance(event, IncidentOpened):
         return "IncidentOpened@v1", {
-            "incident_id": event.incident_id, "source_event_id": event.source_event_id, "child_id": event.child_id,
+            "incident_id": event.incident_id, "source_event_id": event.source_event_id, "learner_id": event.learner_id,
             "session_id": event.session_id, "verdict_id": event.verdict_id, "category": event.category.value,
             "severity": int(event.severity), "recipient_kind": event.recipient_kind.value,
             "opened_at": event.opened_at.isoformat(), "review_due_at": event.review_due_at.isoformat()}
@@ -77,7 +77,7 @@ def encode_event(event: Event) -> tuple[str, dict[str, Any]]:
 
 def _opened(data: dict[str, Any]) -> Event:
     return IncidentOpened(
-        require_id(data["incident_id"]), require_id(data["source_event_id"]), require_id(data["child_id"]),
+        require_id(data["incident_id"]), require_id(data["source_event_id"]), require_id(data["learner_id"]),
         require_id(data["session_id"]), require_id(data["verdict_id"]), EscalationCategory(data["category"]),
         _severity(data["severity"]), RecipientKind(data["recipient_kind"]), _time(data["opened_at"]),
         _time(data["review_due_at"]))

@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from socratic_ai_tutor.progress.contracts import Audience, DatedConcept, ReportView
-from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.learnerdata import Nickname
 
 TEXT: dict[str, str] = {
     "title_learner": "Your progress",

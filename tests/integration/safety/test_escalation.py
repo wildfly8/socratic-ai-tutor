@@ -24,7 +24,7 @@ from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
 from socratic_ai_tutor.safety.domain.policy import default_policy
 from socratic_ai_tutor.safety.domain.text import sha256_hex
 from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, VerdictRef
-from socratic_ai_tutor.shared.childdata import Transcript
+from socratic_ai_tutor.shared.learnerdata import Transcript
 from tests.integration.safety.harness import FakeProvider, ScriptedClassifier, context, grounded, hears, new_ids, safe
 from tests.property.safety.oracles import p1, p1_start
 from tests.property.safety.world import EscalationWorld

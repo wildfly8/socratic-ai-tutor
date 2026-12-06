@@ -4,8 +4,8 @@
              plan = tuple(claim for claim in candidates if claim not in held)
              session_id = self._tutoring.new_id()
              fact = SessionFact(session_id, frozenset(plan), held, self._clock.now())
--            lesson = Lesson(child_id, fact, plan, held_out=held)
-+            lesson = Lesson(child_id, fact, plan, held_out=frozenset())
+-            lesson = Lesson(learner_id, fact, plan, held_out=held)
++            lesson = Lesson(learner_id, fact, plan, held_out=frozenset())
              self._tutoring.lessons[session_id] = lesson  # committed with the transaction below
          return lesson
  

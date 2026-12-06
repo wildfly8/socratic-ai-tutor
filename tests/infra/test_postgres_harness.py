@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+
 def run(coroutine):
     return asyncio.run(coroutine)
 
@@ -13,17 +14,17 @@ def test_a_fresh_database_per_test_with_the_features_the_repositories_need(pg_da
         connection = await pg_database.connect()
         try:
             assert (await connection.fetchval("select version()")).startswith("PostgreSQL 16")
-            await connection.execute("create table child_rows (child_id text, note text)")
-            await connection.execute("alter table child_rows enable row level security; alter table child_rows force row level security")
-            await connection.execute("create role app_role login; grant all on child_rows to app_role")
-            await connection.execute("create policy by_child on child_rows using (child_id = current_setting('app.child_id', true))")
-            await connection.execute("insert into child_rows values ('c-1', 'a'), ('c-2', 'b')")
+            await connection.execute("create table learner_rows (learner_id text, note text)")
+            await connection.execute("alter table learner_rows enable row level security; alter table learner_rows force row level security")
+            await connection.execute("create role app_role login; grant all on learner_rows to app_role")
+            await connection.execute("create policy by_learner on learner_rows using (learner_id = current_setting('app.learner_id', true))")
+            await connection.execute("insert into learner_rows values ('c-1', 'a'), ('c-2', 'b')")
             app = await __import__("asyncpg").connect(host=pg_database.socket_dir, user="app_role", database=pg_database.name)
             try:
                 async with app.transaction():
-                    await app.execute("select set_config('app.child_id', 'c-1', true)")
-                    assert [r["note"] for r in await app.fetch("select note from child_rows")] == ["a"]  # row-level security holds
-                assert await app.fetch("select note from child_rows") == []  # and sees nothing without a scope
+                    await app.execute("select set_config('app.learner_id', 'c-1', true)")
+                    assert [r["note"] for r in await app.fetch("select note from learner_rows")] == ["a"]  # row-level security holds
+                assert await app.fetch("select note from learner_rows") == []  # and sees nothing without a scope
             finally:
                 await app.close()
             # SELECT ... FOR UPDATE SKIP LOCKED (the outbox relay) and advisory-free locking work

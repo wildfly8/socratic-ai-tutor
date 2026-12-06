@@ -10,11 +10,11 @@
 --   SAF-P1 S3   one incident per unsafe response (unique source_event_id); one notice per incident and channel (primary key).
 --   SAF-D32     a verdict records the audience it was judged for (`minor` or `adult`; none recorded reads as `minor`).
 --   SAF-D35     a notice records who it is for (`guardian` for a minor, `support` for an adult), fixed when the incident opened.
---   PLT-P2 S2   an incident's log holds a child's safety record: row-level security is enabled and forced on it, keyed by the
---               transaction's `app.child_id` exactly as in `progress` (SAF-D22). The roles that must read across children
+--   PLT-P2 S2   an incident's log holds a learner's safety record: row-level security is enabled and forced on it, keyed by the
+--               transaction's `app.learner_id` exactly as in `progress` (SAF-D22). The roles that must read across learners
 --               (the notifier, the reviewer, the purge) have their own SELECT policy and nothing else widens a scope.
---               `verdicts` and `notifications` name no child (a verdict is bound to a hash; a notice to an opaque incident
---               id), so they carry no child policy.
+--               `verdicts` and `notifications` name no learner (a verdict is bound to a hash; a notice to an opaque incident
+--               id), so they carry no learner policy.
 
 CREATE SCHEMA IF NOT EXISTS safety;
 
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS safety.verdicts (
 CREATE INDEX IF NOT EXISTS verdicts_by_text ON safety.verdicts (direction, text_hash, policy_version);
 
 -- An incident is its change log, one row per event (domain/incident_log.py: `Type@v1` and JSON). Row 0 opens it and names
--- the unsafe response (`source_event_id`, unique); every row names the child, because the row-level policy reads it. The
+-- the unsafe response (`source_event_id`, unique); every row names the learner, because the row-level policy reads it. The
 -- primary key makes a second writer at the same version lose (optimistic concurrency).
 CREATE TABLE IF NOT EXISTS safety.incidents (
     incident_id      text NOT NULL,
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS safety.incidents (
     type             text NOT NULL,
     data             jsonb NOT NULL,
     source_event_id  text,
-    child_id         text NOT NULL CHECK (child_id ~ '^[A-Za-z0-9_.:-]{1,100}$'),
+    learner_id         text NOT NULL CHECK (learner_id ~ '^[A-Za-z0-9_.:-]{1,100}$'),
     PRIMARY KEY (incident_id, seq),
     CHECK ((seq = 0) = (type = 'IncidentOpened@v1')),
     CHECK ((seq = 0) = (source_event_id IS NOT NULL))
@@ -91,18 +91,18 @@ DROP TRIGGER IF EXISTS incident_logs_are_immutable ON safety.incidents;
 CREATE TRIGGER incident_logs_are_immutable BEFORE UPDATE ON safety.incidents
     FOR EACH ROW EXECUTE FUNCTION safety.refuse_update();
 
--- Row-level security on the child-data table (PLT-P2 S2, SAF-D22): a transaction sees and writes only the rows of the child it
--- names with `SELECT set_config('app.child_id', $1, true)`; with no scope it sees nothing. Forced, so that the owner does
--- not bypass it either. The notifier and the reviewer act on incidents of every child, so they, and the purge, may also
--- SELECT across children; their writes are still scoped to one child, and only the purge deletes.
+-- Row-level security on the learner-data table (PLT-P2 S2, SAF-D22): a transaction sees and writes only the rows of the learner it
+-- names with `SELECT set_config('app.learner_id', $1, true)`; with no scope it sees nothing. Forced, so that the owner does
+-- not bypass it either. The notifier and the reviewer act on incidents of every learner, so they, and the purge, may also
+-- SELECT across learners; their writes are still scoped to one learner, and only the purge deletes.
 ALTER TABLE safety.incidents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE safety.incidents FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS by_child ON safety.incidents;
-CREATE POLICY by_child ON safety.incidents TO socratic_ai_tutor_app, socratic_ai_tutor_notifier, socratic_ai_tutor_reviewer
-    USING (child_id = current_setting('app.child_id', true))
-    WITH CHECK (child_id = current_setting('app.child_id', true));
-DROP POLICY IF EXISTS across_children ON safety.incidents;
-CREATE POLICY across_children ON safety.incidents FOR SELECT TO socratic_ai_tutor_notifier, socratic_ai_tutor_reviewer, socratic_ai_tutor_purge
+DROP POLICY IF EXISTS by_learner ON safety.incidents;
+CREATE POLICY by_learner ON safety.incidents TO socratic_ai_tutor_app, socratic_ai_tutor_notifier, socratic_ai_tutor_reviewer
+    USING (learner_id = current_setting('app.learner_id', true))
+    WITH CHECK (learner_id = current_setting('app.learner_id', true));
+DROP POLICY IF EXISTS across_learners ON safety.incidents;
+CREATE POLICY across_learners ON safety.incidents FOR SELECT TO socratic_ai_tutor_notifier, socratic_ai_tutor_reviewer, socratic_ai_tutor_purge
     USING (true);
 DROP POLICY IF EXISTS purge ON safety.incidents;
 CREATE POLICY purge ON safety.incidents FOR DELETE TO socratic_ai_tutor_purge

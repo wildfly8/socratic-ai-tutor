@@ -18,9 +18,9 @@ from datetime import datetime
 from enum import Enum
 
 from socratic_ai_tutor.family.contracts import NoticeContacts, Tx
-from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import Clock
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 
 from ..contracts import TOPIC, BlockRefused, Escalation
 from ..domain.categories import Channel, RecipientKind, is_urgent
@@ -113,7 +113,7 @@ class Notifier:
         if state is None or state.status is not IncidentStatus.OPEN:
             return NotifyResult(NotifyStep.SKIPPED, incident_id)
         kind = state.recipient_kind  # fixed when the incident opened, from the learner's band (SAF-D35)
-        contacts = self._contacts(kind, state.child_id)
+        contacts = self._contacts(kind, state.learner_id)
         if not contacts:
             return self._fail(incident_id, "no_contact")  # a recipient that cannot be found: the reviewer is told at once
         channel = select_channel(candidate for candidate, _ in contacts if candidate is not None)
@@ -143,12 +143,12 @@ class Notifier:
             return self._fail(incident_id, finished.failure)
         return NotifyResult(NotifyStep.RETRY, incident_id)
 
-    def _contacts(self, kind: RecipientKind, child_id: str) -> tuple[tuple[Channel | None, GuardianContact], ...]:
+    def _contacts(self, kind: RecipientKind, learner_id: str) -> tuple[tuple[Channel | None, GuardianContact], ...]:
         """Who is on record for this kind, and on which channel (none for a channel name this context cannot send on): a minor's
         guardians as `004` publishes them, or support's roster. The other kind is never asked (SAF-D35)."""
         if kind is RecipientKind.SUPPORT:
             return tuple((entry.channel, entry.contact) for entry in self._support.contacts())
-        return tuple((_channel(recipient.channel), recipient.contact) for recipient in self._guardians.contacts_for(ChildId(child_id)))
+        return tuple((_channel(recipient.channel), recipient.contact) for recipient in self._guardians.contacts_for(LearnerId(learner_id)))
 
     def _send(self, notice: OutboundNotice) -> AttemptOutcome:
         try:

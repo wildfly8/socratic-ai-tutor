@@ -16,11 +16,11 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     GrantConsent,
+    LearnerGate,
     PurgeGate,
     ReleaseLease,
     RequestDeletion,
@@ -30,10 +30,10 @@ from socratic_ai_tutor.family.domain.child_gate import (
 from tests.property.family.oracles import check_i3_step
 from tests.property.family.strategies import (
     CAUSES,
-    CHILD,
     DAYS,
     FOREIGN_GUARDIAN,
     HOLDER_PARTY,
+    LEARNER,
     OTHER_LEARNER,
     SESSIONS,
     WRONG_KIND_PARTY,
@@ -50,9 +50,9 @@ from tests.property.family.strategies import (
 
 
 @pytest.mark.invariant("FAM-I3", "pt-init")
-@given(st.sampled_from([CHILD, "child-synthetic-9"]), bands)
-def test_the_initial_state_has_no_lease_and_no_blocks(child_id: str, band: AgeBand) -> None:
-    gate = ChildGate.new(child_id, band)
+@given(st.sampled_from([LEARNER, "learner-synthetic-9"]), bands)
+def test_the_initial_state_has_no_lease_and_no_blocks(learner_id: str, band: AgeBand) -> None:
+    gate = LearnerGate.new(learner_id, band)
     assert gate.lease is None and gate.blocks == frozenset()
 
 
@@ -77,7 +77,7 @@ def test_a_start_that_fails_exactly_one_guard_is_refused_and_one_that_fails_none
 
 @pytest.mark.invariant("FAM-I3", "pt-step")
 @given(j3_gates() | startable_gates(), st.data())
-def test_a_burst_of_commands_preserves_the_start_gate(gate: ChildGate, data) -> None:
+def test_a_burst_of_commands_preserves_the_start_gate(gate: LearnerGate, data) -> None:
     for _ in range(data.draw(st.integers(1, 8))):
         command, old = data.draw(commands_for(gate)), gate
         gate, events, rejection = apply(gate, command)
@@ -86,7 +86,7 @@ def test_a_burst_of_commands_preserves_the_start_gate(gate: ChildGate, data) -> 
 
 @pytest.mark.invariant("FAM-I3", "pt-step")
 @given(j3_gates() | startable_gates(), st.sampled_from(SESSIONS))
-def test_a_second_start_is_refused_whoever_holds_the_lease(gate: ChildGate, session: str) -> None:
+def test_a_second_start_is_refused_whoever_holds_the_lease(gate: LearnerGate, session: str) -> None:
     first, _, _ = apply(gate, AcquireLease(session, 720, DAYS[0]))
     if first.lease is None:
         return  # the first start was refused: consent, a block or too few minutes
@@ -119,7 +119,7 @@ class StartGateTrace(RuleBasedStateMachine):
 
     def __init__(self) -> None:
         super().__init__()
-        self.gate = ChildGate.new(CHILD, self.BAND)
+        self.gate = LearnerGate.new(LEARNER, self.BAND)
         self.account_holder = HOLDER_PARTY[self.BAND]
         self.status = "none"
         self.lease_holder: str | None = None
@@ -174,7 +174,7 @@ class StartGateTrace(RuleBasedStateMachine):
         self._run(ReleaseLease(session, used))
 
     @rule(cause=st.sampled_from(CAUSES))
-    def the_child_says_something_unsafe(self, cause) -> None:
+    def the_learner_says_something_unsafe(self, cause) -> None:
         self._run(SetSafetyBlock(cause))
 
     @rule(cause=st.sampled_from(CAUSES))

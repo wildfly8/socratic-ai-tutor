@@ -271,7 +271,7 @@ class VerdictStore:
         )
 
     def purge(self, ids: Iterable[str]) -> tuple[VerdictStore, int]:
-        """Remove the input verdicts with these ids (a deleted child's, FAM-P1); an output verdict is never purged."""
+        """Remove the input verdicts with these ids (a deleted learner's, FAM-P1); an output verdict is never purged."""
         doomed = set(ids)
         kept = tuple(v for v in self.verdicts if not (v.direction is Direction.INPUT and v.id in doomed))
         return VerdictStore(kept), len(self.verdicts) - len(kept)

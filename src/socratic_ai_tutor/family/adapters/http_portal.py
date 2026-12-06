@@ -52,7 +52,7 @@ from socratic_ai_tutor.family.adapters.http_portal_services import PortalService
 from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
 from socratic_ai_tutor.family.application.consent import PILOT_SCOPES
 from socratic_ai_tutor.family.application.enrolment import CLOSED, EnrolmentPolicy, EnrolmentService
-from socratic_ai_tutor.family.domain.child_gate import CORE
+from socratic_ai_tutor.family.domain.learner_gate import CORE
 from socratic_ai_tutor.shared.clock import Clock, SystemClock
 
 ENV_VAR = "SOCRATIC_AI_TUTOR_ENV"  # the name only: the platform's variable, read the way its startup check reads it

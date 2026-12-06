@@ -1,5 +1,5 @@
 """VIS-P1 against `004-family`'s real learner gate (specs/010-vision T022b, T043, T062): the vision route with the `GateReader` over
-`ChildGate.token`, the real Nuance adapter over a fake transport, a fake client camera, and the account holder who consents, revokes
+`LearnerGate.token`, the real Nuance adapter over a fake transport, a fake client camera, and the account holder who consents, revokes
 and changes the scopes through the family context's own consent flow: a guardian for a minor, the learner themselves for an adult
 (FAM-D35, FAM-D36). Every scenario runs for both holders, on the in-memory reference and on a throwaway PostgreSQL 16 (`make_world`);
 T022 ran the same scenarios against a gate that was a fake read afresh at every batch.
@@ -24,7 +24,7 @@ import pytest
 from socratic_ai_tutor.family.application.consent import ConsentDone, ConsentPolicy, ConsentRequest
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import RegistryRow
-from socratic_ai_tutor.family.domain.child_gate import Consent, Party
+from socratic_ai_tutor.family.domain.learner_gate import Consent, Party
 from socratic_ai_tutor.vision.adapters.family_gate import FamilyGateReader
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
 from socratic_ai_tutor.vision.application.route import VisionRoute
@@ -54,7 +54,7 @@ class Wiring:
     clock: FakeClock
     camera: FakeCamera
     sent: list[bytes]
-    lesson_epoch: list[int] = field(default_factory=lambda: [1])  # what `001` says the connection's lesson epoch is: one cell
+    session_epoch: list[int] = field(default_factory=lambda: [1])  # what `001` says the connection's lesson epoch is: one cell
     flag: list[bool] = field(default_factory=lambda: [True])  # the deployment's gate, as `009`'s configuration says
     in_call: threading.Event = field(default_factory=threading.Event)
     hold: asyncio.Event | None = None  # a transport that does not answer until it is told to
@@ -77,7 +77,7 @@ def wire(make_world, kind: str, *, lock_timeout_s: float = 30.0, vision_gate_ope
     world = make_world(rows=rows, policy=ConsentPolicy(vision_gate_open=vision_gate_open))
     if kind == ADULT:
         holder: Party = world.adult()
-        learner = holder.child_id
+        learner = holder.learner_id
     else:
         holder, (learner,) = world.family()
     clock, camera, sent = FakeClock(), FakeCamera(), []
@@ -93,7 +93,7 @@ def wire(make_world, kind: str, *, lock_timeout_s: float = 30.0, vision_gate_ope
         return ANSWER
 
     reader = FamilyGateReader(world.gates, lambda who: world.begin(lock_timeout_s, who), learner,
-                              gate_open=lambda: wiring.flag[0], lesson_epoch=lambda: wiring.lesson_epoch[0])
+                              gate_open=lambda: wiring.flag[0], session_epoch=lambda: wiring.session_epoch[0])
     numbers = itertools.count(1)
     wiring.route = VisionRoute(
         VisionSession(1, LABELS), gate=reader, partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region),
@@ -302,7 +302,7 @@ def test_after_a_re_consent_the_camera_comes_back_only_when_it_is_asked_for(make
 
 
 @pytest.mark.invariant("VIS-P1", "integration")
-def test_the_deployments_gate_and_the_lesson_epoch_still_decide_whatever_the_consent_says(make_world, kind: str) -> None:
+def test_the_deployments_gate_and_the_session_epoch_still_decide_whatever_the_consent_says(make_world, kind: str) -> None:
     async def scenario() -> None:
         wiring = wire(make_world, kind)
         await stream(wiring, 1)
@@ -310,10 +310,10 @@ def test_the_deployments_gate_and_the_lesson_epoch_still_decide_whatever_the_con
         await wiring.route.tick()
         assert wiring.camera.sent == ["camera_on", "camera_off"] and wiring.route.session.armed is False
         wiring.flag[0] = True
-        wiring.lesson_epoch[0] = 2  # a newer connection holds the lesson: this one is fenced
+        wiring.session_epoch[0] = 2  # a newer connection holds the lesson: this one is fenced
         await wiring.route.tick()
         assert wiring.route.session.armed is False
-        wiring.lesson_epoch[0] = 1
+        wiring.session_epoch[0] = 1
         await wiring.route.tick()
         assert wiring.route.session.armed is True
 

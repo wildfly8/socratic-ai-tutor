@@ -1,11 +1,11 @@
 """The inactivity and abandonment job (specs/001-tutoring FR-TUT-10, FR-TUT-11, TUT-D17; T062) and the retention of
 the turn graph's checkpoint threads (TUT-D14; T063).
 
-A lesson does not stay open for ever. The job scans the session index, across children (a role that may read them all), and acts on each
-session through the service, in that child's own scope:
+A lesson does not stay open for ever. The job scans the session index, across learners (a role that may read them all), and acts on each
+session through the service, in that learner's own scope:
 
 * an `Active` lesson with no event for `pause_after_idle_s` is paused (`NoResponse`): the silence timer of a worker that died or went away
-  cannot leave the child's lease held by a lesson nobody is in; the pause's id is derived from the last event's time, so running the job
+  cannot leave the learner's lease held by a lesson nobody is in; the pause's id is derived from the last event's time, so running the job
   again is a no-op;
 * a `Paused` lesson that has been paused for `abandon_after_s` (seven days) is ended `Abandoned`; its progress stays in `002` (FR-TUT-10).
 
@@ -14,7 +14,7 @@ learner's scope that the index row names) of lessons that closed more than 24 ho
 event store does not keep (minimization, constitution I), and nothing needs it once the lesson is over (TUT-D14). Deleting the thread of
 a session that has none is a no-op, so the job may run again over the same sessions, and does so at every run: it keeps no mark of what it
 deleted (no column for one, T167 may add it if a deployment's volume asks). Both are functions of a clock and ports; neither reads a
-child's words.
+learner's words.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from socratic_ai_tutor.shared.clock import Clock
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.domain import EndReason, PauseReason
 
@@ -67,7 +67,7 @@ class InactivityJob:
 
 
 def _scope(row: IndexRow) -> LearnerScope:
-    return LearnerScope(ChildId(row.learner_id))
+    return LearnerScope(LearnerId(row.learner_id))
 
 
 def _tally(result: CommitResult, failed: list[str]) -> int:

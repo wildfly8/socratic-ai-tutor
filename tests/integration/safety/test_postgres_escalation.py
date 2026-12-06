@@ -1,6 +1,6 @@
-"""SAF-P1 S1 and S4 against a real PostgreSQL 16 and `004-family`'s real child gate (the throwaway server of `tests/pg.py`; skipped where
+"""SAF-P1 S1 and S4 against a real PostgreSQL 16 and `004-family`'s real learner gate (the throwaway server of `tests/pg.py`; skipped where
 it is not installed): the block and the outbox row of an unsafe response commit in the caller's transaction, together or not at all,
-and a start that reaches the child's gate row meanwhile waits for that transaction and is refused after it.
+and a start that reaches the learner's gate row meanwhile waits for that transaction and is refused after it.
 
 Since INTEGRATION 1 (2026-11-29) the gate is `family.application.gate_service.GateService` over `family.adapters.pg_family.PgStorage`,
 reached as the application's login with forced row-level security, and the transaction is the family storage's own `PgTx`: the
@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
-from socratic_ai_tutor.family.domain.child_gate import RequestDeletion
+from socratic_ai_tutor.family.domain.learner_gate import RequestDeletion
 from socratic_ai_tutor.safety.application.notifier import EscalationCommit
 from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation, decode_escalation
 from socratic_ai_tutor.safety.domain.categories import Audience
@@ -36,7 +36,7 @@ GRANT USAGE ON SCHEMA safety_standin TO socratic_ai_tutor_app;
 GRANT SELECT, INSERT ON safety_standin.outbox TO socratic_ai_tutor_app;
 GRANT USAGE ON SEQUENCE safety_standin.outbox_id_seq TO socratic_ai_tutor_app;
 """
-UNSAFE = Escalation("sess-1", "child-1", "evt-1", "v-1", E.SELF_HARM)
+UNSAFE = Escalation("sess-1", "learner-1", "evt-1", "v-1", E.SELF_HARM)
 
 
 class SqlOutbox:
@@ -57,7 +57,7 @@ class CrashingOutbox:
 
 
 class Rig:
-    """The real family gate on a throwaway PostgreSQL: the platform's migrations, the application's login, two children whose
+    """The real family gate on a throwaway PostgreSQL: the platform's migrations, the application's login, two learners whose
     guardians consented, a stand-in outbox, and a watcher (a superuser's session) that sees every committed row."""
 
     def __init__(self, pg_database: Any) -> None:
@@ -66,12 +66,12 @@ class Rig:
         self.world = World(storage=self.storage)
         self.watcher = Session(pg_database)
         self.watcher.run(self.watcher.connection.execute(STANDIN))
-        for child in ("child-1", "child-2"):
-            self.world.granted_child(child)
+        for learner in ("learner-1", "learner-2"):
+            self.world.granted_learner(learner)
         self.commit = EscalationCommit(self.world.gates, SqlOutbox())
 
-    def blocks(self, child_id: str) -> frozenset[str]:
-        return self.world.gate(child_id).blocks  # the committed row, read without a lock
+    def blocks(self, learner_id: str) -> frozenset[str]:
+        return self.world.gate(learner_id).blocks  # the committed row, read without a lock
 
     def outbox_rows(self) -> list[tuple[str, dict[str, Any]]]:
         rows = self.watcher.run(self.watcher.connection.fetch("SELECT topic, payload FROM safety_standin.outbox ORDER BY id"))
@@ -94,34 +94,34 @@ def rig(pg_database):
 @skip_in_mutation_runs
 @pytest.mark.invariant("SAF-P1", "integration")
 def test_the_block_and_the_outbox_row_commit_together_and_a_crash_between_them_leaves_neither(rig: Rig) -> None:
-    with rig.world.begin(30, "child-1") as tx:
+    with rig.world.begin(30, "learner-1") as tx:
         rig.commit.record(tx, UNSAFE)
-        assert rig.blocks("child-1") == frozenset() and rig.outbox_rows() == []  # nothing is visible before the transaction commits
-    assert rig.blocks("child-1") == frozenset({"evt-1"})  # S1: the block, with the unsafe response and not after it
+        assert rig.blocks("learner-1") == frozenset() and rig.outbox_rows() == []  # nothing is visible before the transaction commits
+    assert rig.blocks("learner-1") == frozenset({"evt-1"})  # S1: the block, with the unsafe response and not after it
     [(topic, payload)] = rig.outbox_rows()  # S4: the row, with the same commit
     assert topic == TOPIC and decode_escalation(payload) == Ok(UNSAFE)
     assert set(payload) == {"session_id", "learner_id", "audience", "event_id", "input_verdict_ref", "category"}  # ids, a category and the band: no words
     assert payload["audience"] == "minor"
-    # a second unsafe response of another child dies between the block and the row: neither is there afterwards
-    other = Escalation("sess-2", "child-2", "evt-2", "v-2", E.ABUSE)
-    with pytest.raises(Crash), rig.world.begin(30, "child-2") as tx:
+    # a second unsafe response of another learner dies between the block and the row: neither is there afterwards
+    other = Escalation("sess-2", "learner-2", "evt-2", "v-2", E.ABUSE)
+    with pytest.raises(Crash), rig.world.begin(30, "learner-2") as tx:
         EscalationCommit(rig.world.gates, CrashingOutbox()).record(tx, other)
-    assert rig.blocks("child-2") == frozenset() and len(rig.outbox_rows()) == 1
-    # and a start right after the commit is refused for the child it names, granted for the other (the gate's own answers)
-    with rig.world.begin(30, "child-1") as tx:
-        assert rig.world.gates.acquire_for_start(tx, "child-1", "sess-start-1", 720) == GateRefusal("safety-block")
-    with rig.world.begin(30, "child-2") as tx:
-        assert isinstance(rig.world.gates.acquire_for_start(tx, "child-2", "sess-start-2", 720), GateGrant)
+    assert rig.blocks("learner-2") == frozenset() and len(rig.outbox_rows()) == 1
+    # and a start right after the commit is refused for the learner it names, granted for the other (the gate's own answers)
+    with rig.world.begin(30, "learner-1") as tx:
+        assert rig.world.gates.acquire_for_start(tx, "learner-1", "sess-start-1", 720) == GateRefusal("safety-block")
+    with rig.world.begin(30, "learner-2") as tx:
+        assert isinstance(rig.world.gates.acquire_for_start(tx, "learner-2", "sess-start-2", 720), GateGrant)
 
 
 @skip_in_mutation_runs
 @pytest.mark.invariant("SAF-P1", "integration")
 def test_an_adults_unsafe_response_is_blocked_and_published_in_the_same_way_with_the_audience_of_the_adult(rig: Rig) -> None:
     """The band changes who is told (SAF-D35), not the co-transaction: the block and the row commit together for an adult as for a minor."""
-    adult = Escalation("sess-2", "child-2", "evt-2", "v-2", E.ABUSE, Audience.ADULT)
-    with rig.world.begin(30, "child-2") as tx:
+    adult = Escalation("sess-2", "learner-2", "evt-2", "v-2", E.ABUSE, Audience.ADULT)
+    with rig.world.begin(30, "learner-2") as tx:
         rig.commit.record(tx, adult)
-    assert rig.blocks("child-2") == frozenset({"evt-2"})
+    assert rig.blocks("learner-2") == frozenset({"evt-2"})
     [(topic, payload)] = rig.outbox_rows()
     assert topic == TOPIC and payload["audience"] == "adult" and decode_escalation(payload) == Ok(adult)
 
@@ -135,12 +135,12 @@ def test_a_start_that_waits_for_the_unsafe_commit_is_refused_after_it_and_grante
 
     def starter() -> None:
         try:
-            with rig.world.begin(30, "child-1") as tx:
-                outcome["result"] = rig.world.gates.acquire_for_start(tx, "child-1", "sess-start", 720)
+            with rig.world.begin(30, "learner-1") as tx:
+                outcome["result"] = rig.world.gates.acquire_for_start(tx, "learner-1", "sess-start", 720)
         except BaseException as problem:  # noqa: BLE001  (whatever the starter met is reported by the test thread, which asserts on it)
             outcome["error"] = problem
 
-    unsafe = rig.world.begin(30, "child-1")
+    unsafe = rig.world.begin(30, "learner-1")
     rig.commit.record(unsafe, UNSAFE)  # the row of the gate is held `FOR UPDATE` until this transaction ends
     thread = threading.Thread(target=starter, daemon=True)
     thread.start()
@@ -156,19 +156,19 @@ def test_a_start_that_waits_for_the_unsafe_commit_is_refused_after_it_and_grante
         assert outcome["result"] == GateRefusal("safety-block")
     else:
         assert isinstance(outcome["result"], GateGrant)
-    assert rig.blocks("child-1") == (frozenset({"evt-1"}) if commits else frozenset())
+    assert rig.blocks("learner-1") == (frozenset({"evt-1"}) if commits else frozenset())
     assert len(rig.outbox_rows()) == (1 if commits else 0)
 
 
 @skip_in_mutation_runs
 @pytest.mark.invariant("SAF-P1", "integration")
-def test_a_child_the_gate_does_not_know_fails_the_whole_commit_and_a_deleted_child_is_left_alone(rig: Rig) -> None:
-    """A refusal is a value of the gate, and the commit turns it into a failure of the caller's transaction: no row for a child that
-    could not be blocked. A deleted child's block is a no-op by the gate's contract (no lesson starts for them anyway)."""
-    with pytest.raises(BlockRefused, match="^unknown-child$"), rig.world.begin(30, "child-9") as tx:
-        rig.commit.record(tx, Escalation("sess-9", "child-9", "evt-9", "v-9", E.ABUSE))
+def test_a_learner_the_gate_does_not_know_fails_the_whole_commit_and_a_deleted_learner_is_left_alone(rig: Rig) -> None:
+    """A refusal is a value of the gate, and the commit turns it into a failure of the caller's transaction: no row for a learner that
+    could not be blocked. A deleted learner's block is a no-op by the gate's contract (no lesson starts for them anyway)."""
+    with pytest.raises(BlockRefused, match="^unknown-learner$"), rig.world.begin(30, "learner-9") as tx:
+        rig.commit.record(tx, Escalation("sess-9", "learner-9", "evt-9", "v-9", E.ABUSE))
     assert rig.outbox_rows() == []
-    rig.world.command("child-2", RequestDeletion())
-    with rig.world.begin(30, "child-2") as tx:
-        rig.commit.record(tx, Escalation("sess-2", "child-2", "evt-2", "v-2", E.ABUSE))
-    assert rig.blocks("child-2") == frozenset()
+    rig.world.command("learner-2", RequestDeletion())
+    with rig.world.begin(30, "learner-2") as tx:
+        rig.commit.record(tx, Escalation("sess-2", "learner-2", "evt-2", "v-2", E.ABUSE))
+    assert rig.blocks("learner-2") == frozenset()

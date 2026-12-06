@@ -8,7 +8,7 @@
  *
  *   detector  loads each of `paths` of a stand-in server and reports what the page kept. The test serves one page that keeps nothing and one that
  *             writes to every store there is, so that the measurement below is shown to see what it is meant to see.
- *   portal    one browser context, one page. The first account (a synthetic guardian whose household holds one child with a canary nickname) signs
+ *   portal    one browser context, one page. The first account (a synthetic guardian whose household holds one learner with a canary nickname) signs
  *             in, looks at its pages and signs out; the second account (an empty household) signs in on the same page, looks for what the first
  *             had, and signs out; then a fresh page of the same context is opened. At every step the driver records what the browser kept.
  *
@@ -32,13 +32,13 @@ const PORTAL = {
   persona: (name) => `[data-testid=persona-guardian-${name}]`,
   signedIn: '[data-testid=home]',
   signOut: '[data-testid=sign-out]',
-  childCard: (id) => `[data-testid=learner-${id}]`,
-  childPage: '[data-testid=consent-line]',
+  learnerCard: (id) => `[data-testid=learner-${id}]`,
+  learnerPage: '[data-testid=consent-line]',
   loadFailed: '[data-testid=load-failed]',
-  noChildren: '[data-testid=no-learners]',
-  childRoute: (id) => `#/learners/${id}`,
-  childApi: (id) => `/api/learners/${encodeURIComponent(id)}`,
-  childrenApi: '/api/learners',
+  noLearners: '[data-testid=no-learners]',
+  learnerRoute: (id) => `#/learners/${id}`,
+  learnerApi: (id) => `/api/learners/${encodeURIComponent(id)}`,
+  learnersApi: '/api/learners',
   meApi: '/api/me',
 };
 const SESSION_COOKIES = ['__Host-ark_portal_session', '__Host-ark_portal_csrf'];
@@ -143,20 +143,20 @@ async function signOut(page) {
   await page.waitForLoadState('networkidle');
 }
 
-/** Opens a child's page by its address, as a person pastes or follows one, and says what answered and what the page showed. */
+/** Opens a learner's page by its address, as a person pastes or follows one, and says what answered and what the page showed. */
 async function open(page, id) {
-  const answered = page.waitForResponse((response) => response.url().includes(PORTAL.childApi(id)), { timeout: 10000 }).catch(() => null);
+  const answered = page.waitForResponse((response) => response.url().includes(PORTAL.learnerApi(id)), { timeout: 10000 }).catch(() => null);
   await page.evaluate((route) => {
     location.hash = route;
-  }, PORTAL.childRoute(id));
+  }, PORTAL.learnerRoute(id));
   const response = await answered;
-  await page.waitForSelector(`${PORTAL.childPage}, ${PORTAL.loadFailed}`);
+  await page.waitForSelector(`${PORTAL.learnerPage}, ${PORTAL.loadFailed}`);
   await page.waitForLoadState('networkidle');
   return {
     status: response === null ? null : response.status(),
     hash: await hash(page),
     text: await body(page),
-    isChildPage: await page.isVisible(PORTAL.childPage),
+    isLearnerPage: await page.isVisible(PORTAL.learnerPage),
     loadFailed: await page.isVisible(PORTAL.loadFailed),
   };
 }
@@ -167,17 +167,17 @@ async function portal(browser) {
   const page = await context.newPage();
   watch(page, 'portal');
   const steps = report.steps;
-  const id = args.canaryChild;
+  const id = args.canaryLearner;
 
   progress('the first account signs in');
   await page.goto(`${args.base}/`);
   await signIn(page, args.first);
   const firstCookies = await values(context);
-  steps.firstHome = { text: await body(page), hasCard: await page.isVisible(PORTAL.childCard(id)), kept: await kept(page) };
-  steps.firstChild = await open(page, id);
-  steps.firstChild.kept = await kept(page);
+  steps.firstHome = { text: await body(page), hasCard: await page.isVisible(PORTAL.learnerCard(id)), kept: await kept(page) };
+  steps.firstLearner = await open(page, id);
+  steps.firstLearner.kept = await kept(page);
   report.cookies.first = await jar(context);
-  steps.firstApi = { me: await fetched(page, PORTAL.meApi), child: await fetched(page, PORTAL.childApi(id)) };
+  steps.firstApi = { me: await fetched(page, PORTAL.meApi), learner: await fetched(page, PORTAL.learnerApi(id)) };
 
   progress('the first account signs out');
   await signOut(page);
@@ -185,7 +185,7 @@ async function portal(browser) {
     text: await body(page),
     hash: await hash(page),
     kept: await kept(page),
-    api: { me: await fetched(page, PORTAL.meApi), child: await fetched(page, PORTAL.childApi(id)), children: await fetched(page, PORTAL.childrenApi) },
+    api: { me: await fetched(page, PORTAL.meApi), learner: await fetched(page, PORTAL.learnerApi(id)), learners: await fetched(page, PORTAL.learnersApi) },
   };
   report.cookies.afterSignOut = await jar(context);
   report.state = { afterFirst: await persisted(context) };
@@ -202,12 +202,12 @@ async function portal(browser) {
   });
   await signIn(page, args.second);
   const secondCookies = await values(context);
-  steps.secondHome = { text: await body(page), noChildren: await page.isVisible(PORTAL.noChildren), hasFirstCard: await page.isVisible(PORTAL.childCard(id)), kept: await kept(page) };
+  steps.secondHome = { text: await body(page), noLearners: await page.isVisible(PORTAL.noLearners), hasFirstCard: await page.isVisible(PORTAL.learnerCard(id)), kept: await kept(page) };
   report.cookies.second = await jar(context);
   report.cookiesChanged = Object.fromEntries(SESSION_COOKIES.map((name) => [name, firstCookies[name] !== undefined && secondCookies[name] !== undefined && firstCookies[name] !== secondCookies[name]]));
-  steps.secondOpensFirstChild = await open(page, id);
-  steps.secondOpensFirstChild.kept = await kept(page);
-  steps.secondApi = { me: await fetched(page, PORTAL.meApi), child: await fetched(page, PORTAL.childApi(id)), children: await fetched(page, PORTAL.childrenApi) };
+  steps.secondOpensFirstLearner = await open(page, id);
+  steps.secondOpensFirstLearner.kept = await kept(page);
+  steps.secondApi = { me: await fetched(page, PORTAL.meApi), learner: await fetched(page, PORTAL.learnerApi(id)), learners: await fetched(page, PORTAL.learnersApi) };
 
   progress('the second account signs out; a fresh page of the same context');
   await page.evaluate(() => {
@@ -220,7 +220,7 @@ async function portal(browser) {
   watch(fresh, 'fresh');
   await fresh.goto(`${args.base}/`);
   await fresh.waitForSelector(PORTAL.signIn);
-  steps.fresh = { text: await body(fresh), signedOut: await fresh.isVisible(PORTAL.signIn), kept: await kept(fresh), api: { children: await fetched(fresh, PORTAL.childrenApi), child: await fetched(fresh, PORTAL.childApi(id)) } };
+  steps.fresh = { text: await body(fresh), signedOut: await fresh.isVisible(PORTAL.signIn), kept: await kept(fresh), api: { learners: await fetched(fresh, PORTAL.learnersApi), learner: await fetched(fresh, PORTAL.learnerApi(id)) } };
   report.state.afterSecond = await persisted(context);
   await context.close();
 }

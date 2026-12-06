@@ -2,7 +2,7 @@
 
 `VisionSession` is ephemeral (VIS-I2): a frame is held in memory for at most two seconds and never written, logged or traced, and the only
 thing published is a taxonomy observation that is never stored here. So the context holds no rows and the manifest's entry is a *proof*,
-not a deletion: `VisionPurgeTarget.purge(child_id)` (schema `vision`) refuses unless the learner's gate says `Deleted`, closes every live
+not a deletion: `VisionPurgeTarget.purge(learner_id)` (schema `vision`) refuses unless the learner's gate says `Deleted`, closes every live
 route of the learner (the camera is told to stop, every held frame is forgotten, nothing arms the session again), and then checks what
 could still hold their data: no route holds a frame or a buffered capture, and every probe of a store that a deployment might attach in
 the context's name (`persisted`: a callable that counts what is held for a learner, none exist today) answers zero. If anything is held the
@@ -56,16 +56,16 @@ class VisionPurgeTarget:
 
     schema = SCHEMA
 
-    def __init__(self, gate: DeletionGate, routes_of: Callable[[str], Sequence[LiveRoute]] = lambda _child: (),
+    def __init__(self, gate: DeletionGate, routes_of: Callable[[str], Sequence[LiveRoute]] = lambda _learner: (),
                  persisted: Sequence[Callable[[str], int]] = ()) -> None:
         self._gate, self._routes_of, self._persisted = gate, routes_of, tuple(persisted)
 
-    def purge(self, child_id: str) -> None:
-        require_deleted(self._gate, child_id, valid=is_valid_id(child_id))
-        routes = tuple(self._routes_of(child_id))
+    def purge(self, learner_id: str) -> None:
+        require_deleted(self._gate, learner_id, valid=is_valid_id(learner_id))
+        routes = tuple(self._routes_of(learner_id))
         for route in routes:
             _run(route.close())
         if any(route.held_frames for route in routes):
             raise StillHeld("frames")
-        if any(held(child_id) for held in self._persisted):
+        if any(held(learner_id) for held in self._persisted):
             raise StillHeld("stored")

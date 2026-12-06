@@ -45,7 +45,7 @@ A `term_spec` is `{forms[], allow_patterns[]}`: `003-curriculum`'s published ter
 | `QuestionResolved` with `objective {item_id, version}`, `kind` (`Elicit` or `Check`), `outcome` `Correct(h, g)`, `Revealed` | `claim`, `concepts[]`, `review`, `outcome` `Articulated`, `Explained`, with `evidence` and `grade` |
 | steps `Narrate`, `AskOpen`, `Elicit`, `Check`, `Recap` with `o`, `objective`, `conceals`, `l1`; `objectives[]` with leak specs; `held_out_refs` of words | steps `Frame`, `Guide`, `Summarise`; `claims[]` with rubrics, concealed term specs and misconceptions; `held_out_refs` of claims |
 | `plan_ref`, `params` with `hint_levels` and `l1_support` | `sources[]`, `params` of numbers (the ladder has four fixed levels, TUT-D6) |
-| end reason `ChildStopped` | `LearnerStopped` |
+| end reason `LearnerStopped` | `LearnerStopped` |
 
 ## Outbox topics
 
@@ -70,4 +70,4 @@ carry the stored plan (the whole of §2 of the data model: the audience, the jur
 - Additive change: a new optional field in the same version. Anything else: a new version and an upcaster with its property test (O5); consumers accept both versions until the old one is gone from every stream.
 - `text` fields hold redacted text only (`005-safety`); no audio, no unredacted transcript, ever.
 - A learner's deletion (`004-family` FAM-P1) purges the streams; consumers purge their derived data on the `family.deletion` event.
-- Mapping: `learner_id` here is `004-family`'s learner id (the code names it `child_id` until the mechanical rename).
+- Mapping: `learner_id` here is `004-family`'s learner id (the code names it `learner_id`; renamed from `child_id` on 2026-12-06, 004 T136).

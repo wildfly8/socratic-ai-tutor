@@ -37,7 +37,7 @@ class FakeTx:
 
 
 def granted_token(learner_id: str = LEARNER, scopes: frozenset[str] = frozenset({CORE_SCOPE}), epoch: int = 1) -> GateToken:
-    """What the gate says of a child whose consent is active, as one transaction reads it (unbound: compare with `==`)."""
+    """What the gate says of a learner whose consent is active, as one transaction reads it (unbound: compare with `==`)."""
     return GateToken(True, scopes, epoch, frozenset(), learner_id, None, GRANTED)
 
 

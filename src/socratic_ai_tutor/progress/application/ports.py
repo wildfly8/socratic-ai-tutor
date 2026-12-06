@@ -22,14 +22,14 @@ from socratic_ai_tutor.family.contracts import GateToken
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 
 CORE_SCOPE = "core"
-DELETED = "deleted"  # `GateToken.consent_status` of a deleted child: absorbing (FAM-I1), and what a purge waits for (S4)
+DELETED = "deleted"  # `GateToken.consent_status` of a deleted learner: absorbing (FAM-I1), and what a purge waits for (S4)
 
 # why a token that is not granted lets nothing in, by `consent_status`; any other word, or none, is no consent (fail closed)
 _DROP_REASONS = {"none": "no_consent", "revoked": "consent_revoked", DELETED: "consent_deleted"}
 
 
 def drop_reason(token: GateToken) -> str | None:
-    """Why nothing about this child may be applied, or None when the consent is granted with the `core` scope."""
+    """Why nothing about this learner may be applied, or None when the consent is granted with the `core` scope."""
     if token.consent_granted:
         return None if CORE_SCOPE in token.scopes else "core_scope_missing"
     return _DROP_REASONS.get(token.consent_status, "no_consent")
@@ -47,7 +47,7 @@ class Handled(Enum):
 class ProcessedRecord:
     """A `processed_events` row (SC-LRN-2): the event, how it was handled, and why when it was dropped.
 
-    `learner_id` is none for a drop for lack of consent: nothing about a child is written after consent ends (FAM-P1)."""
+    `learner_id` is none for a drop for lack of consent: nothing about a learner is written after consent ends (FAM-P1)."""
 
     event_id: str
     topic: str
@@ -61,7 +61,7 @@ class ReadOnlyTransaction(Exception):
 
 
 class ProgressTransaction(Protocol):
-    """One database transaction on one learner's progress, with the child gate's share lock held (a write transaction).
+    """One database transaction on one learner's progress, with the learner gate's share lock held (a write transaction).
 
     Everything is committed together when the block ends normally and nothing is when it raises (A1, A2)."""
 
@@ -102,7 +102,7 @@ class LearnerZones(Protocol):
 
 
 class GateAccess(Protocol):
-    """`004-family`'s learner gate as the stores use it: `family.contracts.ChildGate.token` in a transaction of the gate's own,
+    """`004-family`'s learner gate as the stores use it: `family.contracts.LearnerGate.token` in a transaction of the gate's own,
     made asynchronous by `adapters/family.py`."""
 
     def share(self, learner_id: str) -> AbstractAsyncContextManager[GateToken]:

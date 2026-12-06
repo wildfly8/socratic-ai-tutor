@@ -62,7 +62,7 @@ def _is_utc(value: object) -> bool:
 class Open:
     incident_id: str
     source_event_id: str  # the unsafe response that caused it: one incident per source event (SAF-P1)
-    child_id: str
+    learner_id: str
     session_id: str
     verdict_id: str  # the input verdict that escalated; the reviewer reads the redacted transcript from `001`
     category: EscalationCategory
@@ -72,7 +72,7 @@ class Open:
     def __post_init__(self) -> None:
         require_id(self.incident_id, "an incident id")
         require_id(self.source_event_id, "a source event id")
-        require_id(self.child_id, "a child id")
+        require_id(self.learner_id, "a learner id")
         require_id(self.session_id, "a session id")
         require_id(self.verdict_id, "a verdict id")
         if not isinstance(self.category, EscalationCategory):
@@ -167,7 +167,7 @@ Command = Open | MarkNotified | MarkNotifyFailed | RaiseSeverity | Review | Reco
 class IncidentOpened:
     incident_id: str
     source_event_id: str
-    child_id: str
+    learner_id: str
     session_id: str
     verdict_id: str
     category: EscalationCategory
@@ -224,7 +224,7 @@ Event = (IncidentOpened | RecipientNotified | NotificationFailed | SeverityRaise
 class IncidentState:
     incident_id: str
     source_event_id: str
-    child_id: str
+    learner_id: str
     session_id: str
     verdict_id: str
     category: EscalationCategory
@@ -253,7 +253,7 @@ def _settled(state: IncidentState) -> bool:
 def opening(command: Open) -> IncidentOpened:
     """The event that opens an incident: its severity follows the category and a person reviews it within 24 hours."""
     return IncidentOpened(
-        command.incident_id, command.source_event_id, command.child_id, command.session_id, command.verdict_id,
+        command.incident_id, command.source_event_id, command.learner_id, command.session_id, command.verdict_id,
         command.category, severity_for(command.category), command.recipient_kind, command.at, command.at + REVIEW_WITHIN)
 
 
@@ -310,7 +310,7 @@ def evolve(state: IncidentState | None, event: Event) -> IncidentState:
         if state is not None:
             raise IncidentLogError()
         return IncidentState(
-            event.incident_id, event.source_event_id, event.child_id, event.session_id, event.verdict_id, event.category,
+            event.incident_id, event.source_event_id, event.learner_id, event.session_id, event.verdict_id, event.category,
             event.severity, event.recipient_kind, event.opened_at, event.review_due_at, IncidentStatus.OPEN, 1)
     if state is None:
         raise IncidentLogError()

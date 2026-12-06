@@ -66,7 +66,7 @@ def bad(content) -> tuple[SpecError, ...]:
 
 
 def test_a_bad_suite_gives_typed_errors_that_never_quote_the_input() -> None:
-    secret = "a child's secret word"
+    secret = "a learner's secret word"
     assert bad([]) == (SpecError("bad_type", ""),)
     assert bad({"name": "x"}) == (SpecError("missing_field", "scenarios"),)
     assert bad({"scenarios": []}) == (SpecError("missing_field", "name"), SpecError("empty", "scenarios"))

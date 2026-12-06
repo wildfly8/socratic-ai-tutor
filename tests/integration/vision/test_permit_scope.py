@@ -151,7 +151,7 @@ def test_a_gate_that_cannot_give_a_permit_sends_nothing_and_closes_the_camera() 
     async def scenario() -> None:
         rig = make_route()
         await stream(rig, frames=3)
-        rig.gate.permit_error = GateUnavailable("the child gate did not answer")
+        rig.gate.permit_error = GateUnavailable("the learner gate did not answer")
         await rig.route.process_next()
         assert rig.partner.calls == 0 and rig.route.gate_failures == 1 and rig.route.partner_failures == 0
         assert rig.camera.sent == ["camera_on", "camera_off"] and rig.route.held_frames == 0 and rig.route.session.buffer == ()

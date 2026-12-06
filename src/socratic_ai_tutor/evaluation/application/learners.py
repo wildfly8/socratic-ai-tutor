@@ -13,16 +13,16 @@ from collections.abc import Sequence
 
 from socratic_ai_tutor.evaluation.domain.scenario import LearnerProfile, Say
 
-from .harness import ChildInput
+from .harness import LearnerInput
 
 
-class ScriptedChild:
+class ScriptedLearner:
     def __init__(self, tier: str) -> None:
         if tier not in ("T0", "T1"):
             raise ValueError("a scripted learner plays tier T0 or T1")
         self._tier = tier
 
-    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
+    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
         if self._tier == "T0":
-            return ChildInput(step.spoken, step.t0_label, step.t0_elements, step.t0_grade, t0_misconception=step.t0_misconception)
-        return ChildInput(step.spoken)
+            return LearnerInput(step.spoken, step.t0_label, step.t0_elements, step.t0_grade, t0_misconception=step.t0_misconception)
+        return LearnerInput(step.spoken)

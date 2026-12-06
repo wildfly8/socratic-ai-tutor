@@ -132,7 +132,7 @@ def test_a_delivery_that_is_given_up_on_is_a_dead_letter_with_a_code_and_no_payl
         try:
             clock = ManualClock()
             relay = relay_for(pg_database, clock, policy=RetryPolicy(max_attempts=2, base_delay_s=1.0))
-            relay.register(SOURCE, EVIDENCE, "progress.evidence", Handler(failures=9, error=ValueError(f"the child said {CANARY}")))
+            relay.register(SOURCE, EVIDENCE, "progress.evidence", Handler(failures=9, error=ValueError(f"the learner said {CANARY}")))
             relay.register(SOURCE, EVIDENCE, "safety.audit", Handler(failures=1, error=GiveUp("unknown_schema")))
             row = await produce(connection, EVIDENCE, f'{{"text": "{CANARY}"}}')
             await relay.run_once()
@@ -253,9 +253,9 @@ def test_the_family_outbox_of_the_real_migration_is_read_like_any_other(pg_datab
             relay = relay_for(pg_database, ManualClock())
             handler = Handler()
             relay.register(OutboxSource("family.outbox"), "family.consent", "tutoring.revocation", handler)
-            await connection.execute("INSERT INTO family.outbox (topic, payload) VALUES ('family.consent', '{\"child_id\": \"child-1\", \"epoch\": 2}'::jsonb)")
+            await connection.execute("INSERT INTO family.outbox (topic, payload) VALUES ('family.consent', '{\"learner_id\": \"learner-1\", \"epoch\": 2}'::jsonb)")
             assert await relay.run_once() == RelayCounts(rows=1, delivered=1, finished=1)
-            assert handler.rows[0].payload == {"child_id": "child-1", "epoch": 2}
+            assert handler.rows[0].payload == {"learner_id": "learner-1", "epoch": 2}
             assert await connection.fetchval("SELECT done_at IS NOT NULL FROM family.outbox")
         finally:
             await connection.close()

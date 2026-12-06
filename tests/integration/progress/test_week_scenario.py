@@ -20,8 +20,8 @@ from socratic_ai_tutor.progress.contracts import DatedConcept, ReportPeriodView
 from socratic_ai_tutor.progress.domain.concept import Articulation, ConceptState, confidence
 from socratic_ai_tutor.progress.domain.evidence import Outcome
 from socratic_ai_tutor.progress.domain.report import ReportPeriod
-from socratic_ai_tutor.shared.childdata import Nickname
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.integration.progress.harness import FakeLabels, World, closed_row, event_row, evidence_row, run
 from tests.property.progress import oracles

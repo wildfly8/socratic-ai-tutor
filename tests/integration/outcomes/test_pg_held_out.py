@@ -18,7 +18,7 @@ from socratic_ai_tutor.family.adapters.pg_family import PgDatabase
 from socratic_ai_tutor.outcomes import contracts
 from socratic_ai_tutor.outcomes.adapters.pg_held_out import PgHeldOut
 from socratic_ai_tutor.outcomes.domain.enrollment import EnrollmentStatus
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.integration.outcomes.harness import World, person, run
 from tests.integration.outcomes.pilot import A_CLAIMS, B_CLAIMS, WINDOW_DAY, keys
@@ -86,7 +86,7 @@ def test_in_the_callers_transaction_the_learners_row_is_locked_shared_so_the_win
     world = run(prepare())
     database = worlds()
     port = PgHeldOut(database)
-    with database.begin(5.0, scope=LearnerScope(ChildId(person(1)))) as tx:
+    with database.begin(5.0, scope=LearnerScope(LearnerId(person(1)))) as tx:
         assert keys(port.held_out(person(1), tx)) == B_CLAIMS  # read in the lesson's transaction
         blocked: dict[str, Any] = {}
 
@@ -97,7 +97,7 @@ def test_in_the_callers_transaction_the_learners_row_is_locked_shared_so_the_win
                     async with connection.transaction():
                         await connection.execute("SET LOCAL lock_timeout = '300ms'")
                         try:
-                            await connection.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = $1 FOR UPDATE", person(1))
+                            await connection.fetchval("SELECT learner_id FROM outcomes.learner_lock WHERE learner_id = $1 FOR UPDATE", person(1))
                             blocked["got"] = True
                         except asyncpg.LockNotAvailableError:
                             blocked["got"] = False
@@ -127,7 +127,7 @@ def test_a_transaction_that_does_not_show_the_learner_is_refused_and_never_answe
     database = worlds(role)
     port = PgHeldOut(database)
     assert keys(port.held_out(person(1))) == B_CLAIMS  # a read of its own, in the learner's scope
-    with database.begin(5.0, scope=LearnerScope(ChildId(person(1)))) as tx:
+    with database.begin(5.0, scope=LearnerScope(LearnerId(person(1)))) as tx:
         assert keys(port.held_out(person(1), tx)) == B_CLAIMS
         with pytest.raises(asyncpg.InsufficientPrivilegeError):  # scoped to learner 1, learner 2 is refused: the lesson fails closed
             port.held_out(person(2), tx)

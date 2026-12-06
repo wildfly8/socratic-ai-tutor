@@ -4,9 +4,9 @@
 `MemoryStore` has the guarantees the proofs assume of the repository (A1, A2): rows are append-only and written only through
 `SessionCommitter`; a session's versions run 1..n without a gap and are checked at the version the writer read; `(session_id,
 cmd_id)` is unique; nothing follows `SessionClosed`; every payload is JSON text that went through the published codec, so what a
-reader gets back is what a database would give it. A transaction buffers its writes and applies them together at commit, so the child
+reader gets back is what a database would give it. A transaction buffers its writes and applies them together at commit, so the learner
 gate's co-transaction (the gate registers its own changes with `on_commit`) and the event, the index row and the outbox rows commit
-together or not at all. Reads are in the child's scope: a session of another child is invisible, as under row-level security.
+together or not at all. Reads are in the learner's scope: a session of another learner is invisible, as under row-level security.
 
 `MemoryIndex` is the session index the jobs scan (the turn graph's cursor is LangGraph's checkpointer,
 TUT-D39: no store of it here). Synthetic data only: nothing
@@ -57,7 +57,7 @@ def _stored(row: _Row) -> StoredEvent:
 
 
 class MemoryTx:
-    """One transaction. It is the child gate's `Tx` (`tx_id`, `is_open`) and the event store's `StoreTx`."""
+    """One transaction. It is the learner gate's `Tx` (`tx_id`, `is_open`) and the event store's `StoreTx`."""
 
     def __init__(self, store: MemoryStore, tx_id: str, scope: LearnerScope) -> None:
         self._store, self._tx_id, self._scope = store, tx_id, scope
@@ -104,8 +104,8 @@ class MemoryTx:
 
     def append(self, session_id: str, learner_id: str, expected_version: int, events: Sequence[NewEvent]) -> tuple[StoredEvent, ...]:
         self._require_open()
-        if learner_id != self._scope.child_id:
-            raise PermissionError("a row is written for the scope's child only")
+        if learner_id != self._scope.learner_id:
+            raise PermissionError("a row is written for the scope's learner only")
         existing = [*self._store._committed(self._scope, session_id), *self._rows.get(session_id, [])]
         if len(existing) != expected_version:
             raise StoreConflict("the stream moved")
@@ -195,8 +195,8 @@ class MemoryStore:
 
     def _committed(self, scope: LearnerScope, session_id: str) -> list[_Row]:
         with self._lock:
-            if self._owner.get(session_id, scope.child_id) != scope.child_id:
-                return []  # another child's session: invisible, as under forced row-level security
+            if self._owner.get(session_id, scope.learner_id) != scope.learner_id:
+                return []  # another learner's session: invisible, as under forced row-level security
             return list(self._rows.get(session_id, []))
 
     def _event_ids(self, extra: Mapping[str, list[_Row]] | None = None) -> set[str]:
@@ -217,7 +217,7 @@ class MemoryStore:
                 if committed_ids & {r.event_id for r in added}:
                     raise StoreConflict("the event id is already stored")
                 if self._owner.get(session_id, added[0].learner_id) != added[0].learner_id:
-                    raise StoreConflict("a session belongs to one child")
+                    raise StoreConflict("a session belongs to one learner")
             for session_id, added in tx._rows.items():
                 self._rows.setdefault(session_id, []).extend(added)
                 if added:
@@ -251,17 +251,17 @@ class MemoryStore:
         with self._lock:
             return tuple(sorted(self._rows))
 
-    def purge_child(self, child_id: str) -> int:
-        """The deletion manifest (T097): every row of the child's sessions, index rows and outbox rows; the other children's stay."""
+    def purge_learner(self, learner_id: str) -> int:
+        """The deletion manifest (T097): every row of the learner's sessions, index rows and outbox rows; the other learners' stay."""
         with self._lock:
-            gone = [sid for sid, owner in self._owner.items() if owner == child_id]
+            gone = [sid for sid, owner in self._owner.items() if owner == learner_id]
             count = sum(len(self._rows.pop(sid, [])) for sid in gone)
             for sid in gone:
                 self._owner.pop(sid, None)
-            index = [sid for sid, row in self._index.items() if row.learner_id == child_id]
+            index = [sid for sid, row in self._index.items() if row.learner_id == learner_id]
             for sid in index:
                 del self._index[sid]
-            outbox = [r for r in self.outbox if not payload_names(r.payload, child_id)]
+            outbox = [r for r in self.outbox if not payload_names(r.payload, learner_id)]
             count += len(index) + len(self.outbox) - len(outbox)
             self.outbox[:] = outbox
             return count

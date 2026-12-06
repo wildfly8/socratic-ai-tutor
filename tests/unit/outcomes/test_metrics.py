@@ -1,5 +1,5 @@
 """The outcome metrics as pure functions: each endpoint that the rule judges, on small rows whose answers are worked by hand, with their boundaries;
-the descriptive dashboard; and unit economics (SC-OUT-9, OUT-D13). The willingness-to-pay measures, the share of starts from a child's screen and
+the descriptive dashboard; and unit economics (SC-OUT-9, OUT-D13). The willingness-to-pay measures, the share of starts from a learner's screen and
 the price questions are withdrawn (OUT-D12, 2026-12-03). Synthetic rows only: a day is a number counted from the learner's own enrollment day."""
 
 from __future__ import annotations
@@ -141,8 +141,8 @@ def test_the_net_promoter_score_counts_nine_and_ten_as_promoters_and_zero_to_six
     assert score(10, 6) == F(0) and score(10, 10, 10, 6) == F(50) and score(9, 8, 7, 6, 5) == F(-20)
 
 
-def test_no_measure_reads_a_price_an_offer_or_a_screen_of_a_child() -> None:
-    for name in ("stated_price_acceptance", "willingness_to_pay", "child_initiated_share", "independent_use"):
+def test_no_measure_reads_a_price_an_offer_or_a_screen_of_a_learner() -> None:
+    for name in ("stated_price_acceptance", "willingness_to_pay", "learner_initiated_share", "independent_use"):
         assert not hasattr(M, name), name  # withdrawn with the earlier partner strategy (OUT-D12) and the guardian's help (OUT-D14)
     fields = {f.name for f in dataclasses.fields(SurveyRow)}
     assert fields == {"participant_key", "instrument_id", "satisfaction", "would_continue", "recommend", "outside_exposure"}  # no price among them

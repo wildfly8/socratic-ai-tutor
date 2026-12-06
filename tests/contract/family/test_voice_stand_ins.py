@@ -20,7 +20,7 @@ from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
 from socratic_ai_tutor.voice.application import ports as voice_ports
 from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
 from socratic_ai_tutor.voice.domain.audio import AudioSegment
-from tests.fixtures.family.world import CHILD, SPEECH, World
+from tests.fixtures.family.world import LEARNER, SPEECH, World
 
 
 def test_voices_ports_are_the_family_types_and_no_longer_stand_ins() -> None:
@@ -32,7 +32,7 @@ def test_the_family_token_keeps_the_three_fields_voices_test_gate_builds_it_with
     declared = fields(GateToken)
     assert [f.name for f in declared[:3]] == ["consent_granted", "scopes", "consent_epoch"]
     extras = declared[3:]
-    assert [f.name for f in extras] == ["disclosure", "child_id", "tx", "consent_status", "band"]  # `band`: FAM-2026-12-03 b, after the others
+    assert [f.name for f in extras] == ["disclosure", "learner_id", "tx", "consent_status", "band"]  # `band`: FAM-2026-12-03 b, after the others
     assert all(f.default is not MISSING or f.default_factory is not MISSING for f in extras)
     assert GateToken(True, frozenset({"audio"}), 7) == GateToken(consent_granted=True, scopes=frozenset({"audio"}), consent_epoch=7)
     hints = typing.get_type_hints(GateToken)
@@ -48,7 +48,7 @@ def test_a_token_built_the_way_voices_fake_gate_builds_it_works_as_a_permit() ->
 
 def test_the_family_gate_serves_voices_audio_store_unchanged() -> None:
     world = World()
-    world.granted_child(scopes=frozenset({"core", "audio"}))
+    world.granted_learner(scopes=frozenset({"core", "audio"}))
 
     class Objects:
         def __init__(self) -> None:
@@ -58,32 +58,32 @@ def test_the_family_gate_serves_voices_audio_store_unchanged() -> None:
             self.puts.append((key, expires_in_days))
 
     objects = Objects()
-    gate: AudioGate = world.gates.audio_gate(CHILD)
+    gate: AudioGate = world.gates.audio_gate(LEARNER)
     store = audio_store_for(gate, objects, granted_at_connect=True)  # type: ignore[arg-type]
     store.write(AudioSegment("session-synthetic-1", "conn-synthetic-1", 0, b"\x00\x00", 0.0))
     assert len(objects.puts) == 1 and objects.puts[0][1] == 30
 
 
 def test_the_audio_store_stops_writing_when_the_guardian_takes_the_scope_away_or_revokes() -> None:
-    from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
+    from socratic_ai_tutor.family.domain.learner_gate import RevokeConsent, UpdateConsent
 
     world = World()
-    world.granted_child(scopes=frozenset({"core", "audio"}))
+    world.granted_learner(scopes=frozenset({"core", "audio"}))
     puts: list = []
 
     class Objects:
         def put(self, key: str, data: bytes, *, expires_in_days: int) -> None:
             puts.append(key)
 
-    store = audio_store_for(world.gates.audio_gate(CHILD), Objects(), granted_at_connect=True)  # type: ignore[arg-type]
+    store = audio_store_for(world.gates.audio_gate(LEARNER), Objects(), granted_at_connect=True)  # type: ignore[arg-type]
     segment = AudioSegment("session-synthetic-1", "conn-synthetic-1", 0, b"\x00\x00", 0.0)
     store.write(segment)
-    world.command(CHILD, UpdateConsent(frozenset({"core"}), frozenset(), frozenset()))
+    world.command(LEARNER, UpdateConsent(frozenset({"core"}), frozenset(), frozenset()))
     with pytest.raises(AudioNotPermitted):
         store.write(segment)
-    world.command(CHILD, UpdateConsent(frozenset({"core", "audio"}), frozenset(), frozenset()))
+    world.command(LEARNER, UpdateConsent(frozenset({"core", "audio"}), frozenset(), frozenset()))
     store.write(segment)
-    world.command(CHILD, RevokeConsent())
+    world.command(LEARNER, RevokeConsent())
     with pytest.raises(AudioNotPermitted):
         store.write(segment)
     assert len(puts) == 2

@@ -3,9 +3,9 @@
 `001`'s turn graph is not wired here: the runner drives a `TutoringHarness`, which opens one inquiry session per attempt and lets the
 runner feed it the learner's side, wait for the tutor's moves, interrupt it, and read what it did in the published language (version 2 of
 `001`'s session events: moves, labels, the scaffold ladder, readings and evidence). The real implementation is a thin adapter over `001`'s
-test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedChild`, `CrashInjector`, `RecordingSpeechOut`, the store and `fork_from_checkpoint`,
-specs/001-tutoring contracts/turn-graph.md); a reference one lives in `tests/golden/reference_tutor.py` so that the runner and the
-predicates are exercised end to end now.
+test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedLearner`, `CrashInjector`, `RecordingSpeechOut`, the store and
+`fork_from_checkpoint`, specs/001-tutoring contracts/turn-graph.md); a reference one lives in `tests/golden/reference_tutor.py` so that the
+runner and the predicates are exercised end to end now.
 
 What the real adapter must provide, so that a scenario can pass (plan.md, "As built"):
 
@@ -60,7 +60,7 @@ class AudioClip:
 
 
 @dataclass(frozen=True)
-class ChildInput:
+class LearnerInput:
     """What the learner does next: a label and the rubric elements the words cover at T0, a text at T1 and above, a voice at T3, or a
     silence. At T0 the harness turns the label and the elements into words (an accepted form of each element) and the domain's term
     matcher reads exactly those elements (`001` TUT-D18, TUT-D32); `t0_grade` is `Confident` (the default) or `Doubtful`, which gives the
@@ -93,7 +93,7 @@ class HarnessSession(Protocol):
         """Let the tutor proceed until it commits a move of this type (`Closed`: the session ends) and say whether it has done so since the
         learner's last input (since the start, before any input); false if the session awaits the learner or ends first."""
 
-    async def say(self, line: ChildInput) -> None: ...
+    async def say(self, line: LearnerInput) -> None: ...
 
     async def interrupt(self, interruption: Interruption) -> None: ...
 
@@ -147,8 +147,8 @@ def recording_port(options: HarnessOptions, stand_in: ModelPort) -> ModelPort:
     return RecordingModelPort(options.recordings, stand_in if options.record else None)
 
 
-class ChildSource(Protocol):
+class LearnerSource(Protocol):
     """Where the learner's next line comes from: the script (T0, T1), the simulator (T2), a synthetic voice over either (T3)."""
 
-    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
+    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
         """The learner's input for a scripted `say` line, given what the tutor has said since the learner last spoke."""

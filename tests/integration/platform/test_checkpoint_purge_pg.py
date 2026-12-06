@@ -35,7 +35,7 @@ from socratic_ai_tutor.platform.adapters.pg_catalog import SweepFinding, sweep
 from socratic_ai_tutor.platform.adapters.pg_scoped_connection import ThreadConnection, open_thread_leases
 from socratic_ai_tutor.platform.application.thread_lease import PooledThreadLeases
 from socratic_ai_tutor.platform.domain.rls import LEARNER_COLUMNS, THREAD_SCHEMAS
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.adapters.thread_purge import THREAD_TABLES, PgThreadsPurger, ThreadsPurgeTarget
 from tests.integration.platform.checkpoint_pg import (
@@ -58,8 +58,8 @@ pytestmark = [
 ]
 
 PURGE_ROLE = "socratic_ai_tutor_purge"
-A, B, C = (LearnerScope(ChildId(name)) for name in ("child-a", "child-b", "child-c"))
-CANARIES = {"child-a": "ZQ1041 pewter harbour", "child-b": "ZQ1042 walnut compass", "child-c": "ZQ1043 saffron ladder"}
+A, B, C = (LearnerScope(LearnerId(name)) for name in ("learner-a", "learner-b", "learner-c"))
+CANARIES = {"learner-a": "ZQ1041 pewter harbour", "learner-b": "ZQ1042 walnut compass", "learner-c": "ZQ1043 saffron ladder"}
 
 
 @pytest.fixture(scope="module")
@@ -76,8 +76,8 @@ def emptied(deployment: CheckpointDeployment) -> CheckpointDeployment:
 class Gate:
     deleted: set[str] = field(default_factory=set)
 
-    def is_deleted(self, child_id: str) -> bool:
-        return child_id in self.deleted
+    def is_deleted(self, learner_id: str) -> bool:
+        return learner_id in self.deleted
 
 
 @contextmanager
@@ -102,7 +102,7 @@ def purge_database(d: CheckpointDeployment) -> Iterator[PgDatabase]:
 def populate(leases: PooledThreadLeases[ThreadConnection], learner: LearnerScope, thread_id: str) -> None:
     """One checkpoint with a list (a row of `checkpoint_blobs`), a string and one pending write (a row of `checkpoint_writes`), all the learner's
     own words."""
-    canary = CANARIES[learner.child_id]
+    canary = CANARIES[learner.learner_id]
     with leases.lease(learner) as connection:
         stored = save(connection, thread_id, words=[canary, "second"], note=canary)
         PostgresSaver(connection).put_writes(stored, [("words", [canary])], "task-1")
@@ -116,7 +116,7 @@ def three_learners(d: CheckpointDeployment) -> None:
         populate(leases, C, "thread-c1")
     with d.owner() as owner:
         assert counts(owner) == {"checkpoints": 4, "checkpoint_blobs": 4, "checkpoint_writes": 4}
-        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["child-a", "child-b", "child-c"] for t in TABLES}
+        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["learner-a", "learner-b", "learner-c"] for t in TABLES}
 
 
 def rows_of(d: CheckpointDeployment, *learners: str) -> dict[str, list[dict[str, Any]]]:
@@ -150,19 +150,19 @@ def swept(d: CheckpointDeployment, canaries: dict[str, list[str]]) -> list[Sweep
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_the_target_removes_a_deleted_learners_rows_from_the_three_tables_and_only_hers(emptied: CheckpointDeployment) -> None:
     three_learners(emptied)
-    survivors = rows_of(emptied, "child-b", "child-c")
+    survivors = rows_of(emptied, "learner-b", "learner-c")
     assert all(len(rows) == 2 for rows in survivors.values())
     with purge_database(emptied) as db:
-        target = ThreadsPurgeTarget(Gate({"child-a"}), PgThreadsPurger(db))
-        target.purge("child-a")
-        assert rows_of(emptied, "child-a") == {t: [] for t in TABLES}  # every table of hers
-        assert rows_of(emptied, "child-b", "child-c") == survivors  # every column of every row of the others, as it was
+        target = ThreadsPurgeTarget(Gate({"learner-a"}), PgThreadsPurger(db))
+        target.purge("learner-a")
+        assert rows_of(emptied, "learner-a") == {t: [] for t in TABLES}  # every table of hers
+        assert rows_of(emptied, "learner-b", "learner-c") == survivors  # every column of every row of the others, as it was
         with emptied.owner() as owner:
-            assert {t: learners_of(owner, t) for t in TABLES} == {t: ["child-b", "child-c"] for t in TABLES}
-        target.purge("child-a")  # the second call finds nothing and changes nothing
-        assert rows_of(emptied, "child-b", "child-c") == survivors
+            assert {t: learners_of(owner, t) for t in TABLES} == {t: ["learner-b", "learner-c"] for t in TABLES}
+        target.purge("learner-a")  # the second call finds nothing and changes nothing
+        assert rows_of(emptied, "learner-b", "learner-c") == survivors
     findings = swept(emptied, {name: [canary] for name, canary in CANARIES.items()})
-    assert {(f.canary_owner, f.row_child) for f in findings} == {("child-b", "child-b"), ("child-c", "child-c")}  # none of hers is left
+    assert {(f.canary_owner, f.row_learner) for f in findings} == {("learner-b", "learner-b"), ("learner-c", "learner-c")}  # none of hers is left
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -170,23 +170,23 @@ def test_the_purger_reports_how_many_rows_it_deleted_and_nothing_for_a_learner_w
     three_learners(emptied)
     with purge_database(emptied) as db:
         purger = PgThreadsPurger(db)
-        assert purger.purge_child("child-a") == 6  # two threads: a checkpoint, a blob and a write each
-        assert purger.purge_child("child-a") == 0
-        assert purger.purge_child("child-without-threads") == 0
-        assert purger.purge_child("child-b") == 3
+        assert purger.purge_learner("learner-a") == 6  # two threads: a checkpoint, a blob and a write each
+        assert purger.purge_learner("learner-a") == 0
+        assert purger.purge_learner("learner-without-threads") == 0
+        assert purger.purge_learner("learner-b") == 3
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_a_purge_on_any_other_word_than_deleted_deletes_nothing(emptied: CheckpointDeployment) -> None:
     three_learners(emptied)
-    before = rows_of(emptied, "child-a", "child-b", "child-c")
+    before = rows_of(emptied, "learner-a", "learner-b", "learner-c")
     with purge_database(emptied) as db:
-        target = ThreadsPurgeTarget(Gate({"child-b"}), PgThreadsPurger(db))  # the gate says that someone else was deleted
+        target = ThreadsPurgeTarget(Gate({"learner-b"}), PgThreadsPurger(db))  # the gate says that someone else was deleted
         with pytest.raises(PurgeRefused, match="^not_deleted$"):
-            target.purge("child-a")
+            target.purge("learner-a")
         with pytest.raises(PurgeRefused, match="^invalid$"):
-            target.purge("child a")
-    assert rows_of(emptied, "child-a", "child-b", "child-c") == before
+            target.purge("learner a")
+    assert rows_of(emptied, "learner-a", "learner-b", "learner-c") == before
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -194,32 +194,32 @@ def test_the_purge_is_one_transaction_a_table_that_refuses_the_third_statement_l
     emptied: CheckpointDeployment,
 ) -> None:
     three_learners(emptied)
-    before = rows_of(emptied, "child-a", "child-b", "child-c")
+    before = rows_of(emptied, "learner-a", "learner-b", "learner-c")
     with emptied.owner() as owner, purge_database(emptied) as db:
         owner.execute(f"REVOKE DELETE ON {SCHEMA}.checkpoints FROM {PURGE_ROLE}")  # `checkpoints` is the last table of the purger's list
         try:
             assert THREAD_TABLES[-1] == "checkpoints"
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
-                PgThreadsPurger(db).purge_child("child-a")
-            assert rows_of(emptied, "child-a", "child-b", "child-c") == before  # the two deletes that ran were rolled back with it
+                PgThreadsPurger(db).purge_learner("learner-a")
+            assert rows_of(emptied, "learner-a", "learner-b", "learner-c") == before  # the two deletes that ran were rolled back with it
         finally:
             owner.execute(f"GRANT DELETE ON {SCHEMA}.checkpoints TO {PURGE_ROLE}")
-        assert PgThreadsPurger(db).purge_child("child-a") == 6  # and with the right back, the purge goes through
+        assert PgThreadsPurger(db).purge_learner("learner-a") == 6  # and with the right back, the purge goes through
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_a_role_without_the_right_to_delete_the_threads_deletes_nothing_and_the_error_reaches_the_job(emptied: CheckpointDeployment) -> None:
     three_learners(emptied)
-    before = rows_of(emptied, "child-a", "child-b", "child-c")
+    before = rows_of(emptied, "learner-a", "learner-b", "learner-c")
     notifier = "socratic_ai_tutor_notifier"  # a role of the platform that has no right on this schema
     with emptied.owner() as owner, purge_database(emptied) as db:
         owner.execute(f'GRANT {notifier} TO "{emptied.purge_login}"')  # so that the login may take it, and the refusal is the table's
         try:
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
-                PgThreadsPurger(db, role=notifier).purge_child("child-a")
+                PgThreadsPurger(db, role=notifier).purge_learner("learner-a")
         finally:
             owner.execute(f'REVOKE {notifier} FROM "{emptied.purge_login}"')
-    assert rows_of(emptied, "child-a", "child-b", "child-c") == before
+    assert rows_of(emptied, "learner-a", "learner-b", "learner-c") == before
 
 
 # --- the policies behind it -----------------------------------------------------------------------------------------------------------
@@ -231,10 +231,10 @@ def test_the_purge_role_sees_every_learners_rows_and_deletes_them_but_can_change
     with emptied.as_login(emptied.purge_login) as connection:
         for table in TABLES:
             seen = connection.execute(f"SELECT DISTINCT learner_id FROM {SCHEMA}.{table} ORDER BY 1").fetchall()
-            assert [r["learner_id"] for r in seen] == ["child-a", "child-b", "child-c"]  # the policy `across_children`: no scope, every learner
+            assert [r["learner_id"] for r in seen] == ["learner-a", "learner-b", "learner-c"]  # the policy `across_learners`: no scope, every learner
         for statement in (
-            f"INSERT INTO {SCHEMA}.checkpoint_blobs (thread_id, channel, version, type, blob, learner_id) VALUES ('t', 'c', '1', 'bytes', NULL, 'child-x')",
-            f"UPDATE {SCHEMA}.checkpoints SET learner_id = 'child-x'",
+            f"INSERT INTO {SCHEMA}.checkpoint_blobs (thread_id, channel, version, type, blob, learner_id) VALUES ('t', 'c', '1', 'bytes', NULL, 'learner-x')",
+            f"UPDATE {SCHEMA}.checkpoints SET learner_id = 'learner-x'",
             f"UPDATE {SCHEMA}.checkpoint_writes SET blob = ''::bytea",
             f"TRUNCATE {SCHEMA}.checkpoint_blobs",
             f"SELECT * FROM {SCHEMA}.checkpoint_migrations",
@@ -244,11 +244,11 @@ def test_the_purge_role_sees_every_learners_rows_and_deletes_them_but_can_change
         ):
             with pytest.raises(errors.InsufficientPrivilege):
                 connection.execute(statement)  # type: ignore[arg-type]
-        deleted = {t: connection.execute(f"DELETE FROM {SCHEMA}.{t} WHERE learner_id = 'child-a'").rowcount for t in TABLES}
+        deleted = {t: connection.execute(f"DELETE FROM {SCHEMA}.{t} WHERE learner_id = 'learner-a'").rowcount for t in TABLES}
         assert deleted == {"checkpoints": 2, "checkpoint_blobs": 2, "checkpoint_writes": 2}
     with emptied.owner() as owner:
         assert counts(owner) == {"checkpoints": 2, "checkpoint_blobs": 2, "checkpoint_writes": 2}
-        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["child-b", "child-c"] for t in TABLES}
+        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["learner-b", "learner-c"] for t in TABLES}
 
 
 @pytest.mark.invariant("PLT-P2", "integration")
@@ -257,11 +257,11 @@ def test_the_application_role_deletes_only_its_own_learners_rows_whatever_the_st
     with leases_of(emptied) as leases:
         with leases.lease(B) as connection:
             for table in TABLES:
-                assert connection.execute(f"DELETE FROM {SCHEMA}.{table} WHERE learner_id = 'child-a'").rowcount == 0  # named, and not hers
-                assert connection.execute(f"DELETE FROM {SCHEMA}.{table} WHERE learner_id <> 'child-b'").rowcount == 0
+                assert connection.execute(f"DELETE FROM {SCHEMA}.{table} WHERE learner_id = 'learner-a'").rowcount == 0  # named, and not hers
+                assert connection.execute(f"DELETE FROM {SCHEMA}.{table} WHERE learner_id <> 'learner-b'").rowcount == 0
                 assert connection.execute(f"DELETE FROM {SCHEMA}.{table} WHERE learner_id IS NULL OR true = false").rowcount == 0
                 visible = connection.execute(f"SELECT DISTINCT learner_id FROM {SCHEMA}.{table}").fetchall()
-                assert [r["learner_id"] for r in visible] == ["child-b"]
+                assert [r["learner_id"] for r in visible] == ["learner-b"]
         with emptied.owner() as owner:
             assert counts(owner) == {"checkpoints": 4, "checkpoint_blobs": 4, "checkpoint_writes": 4}
         with leases.lease(B) as connection:
@@ -269,7 +269,7 @@ def test_the_application_role_deletes_only_its_own_learners_rows_whatever_the_st
                 assert connection.execute(f"DELETE FROM {SCHEMA}.{table}").rowcount == 1
     with emptied.owner() as owner:
         assert counts(owner) == {"checkpoints": 3, "checkpoint_blobs": 3, "checkpoint_writes": 3}
-        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["child-a", "child-c"] for t in TABLES}
+        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["learner-a", "learner-c"] for t in TABLES}
 
 
 @pytest.mark.invariant("PLT-P2", "integration")

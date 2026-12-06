@@ -94,14 +94,14 @@ def pg_storage(database: Any, *, member_of: tuple[str, ...] = (APP, PURGE, NOTIF
 
 
 @contextlib.asynccontextmanager
-async def acting(connection: asyncpg.Connection, role: str, *, child: str | None = None,
+async def acting(connection: asyncpg.Connection, role: str, *, learner: str | None = None,
                  guardian: str | None = None) -> AsyncIterator[asyncpg.Connection]:
-    """One transaction in which `connection` behaves as `role`, in the scope of `child` and `guardian` if they are named
+    """One transaction in which `connection` behaves as `role`, in the scope of `learner` and `guardian` if they are named
     (PLT-P2 A3: the scope is the transaction's, `set_config(..., true)`). The role and the scope end with the transaction."""
     async with connection.transaction():
         await connection.execute(f"SET LOCAL ROLE {role}")
-        if child is not None:
-            await connection.execute("SELECT set_config('app.child_id', $1, true)", child)
+        if learner is not None:
+            await connection.execute("SELECT set_config('app.learner_id', $1, true)", learner)
         if guardian is not None:
             await connection.execute("SELECT set_config('app.guardian_id', $1, true)", guardian)
         yield connection

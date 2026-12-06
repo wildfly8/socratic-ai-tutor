@@ -1,6 +1,6 @@
 """Live smoke test of the Anthropic Messages API through the platform's gateway (specs/009-platform FR-PLT-5, T012).
 
-Synthetic data only (constitution, Testing Requirements: never with child data). Skipped unless ANTHROPIC_LIVE=1. The key comes from
+Synthetic data only (constitution, Testing Requirements: never with learner data). Skipped unless ANTHROPIC_LIVE=1. The key comes from
 ANTHROPIC_API_KEY; in a cloud development session the session's proxy may inject the real key for api.anthropic.com, and the variable may
 then hold any placeholder. It makes two short calls on the routes the pilot uses, with `inference_geo: us`, and checks that each ends as
 a typed result and that the provider reports where inference ran.
@@ -28,8 +28,8 @@ SCHEMA = {"type": "object", "properties": {"word": {"type": "string"}}, "require
 
 def test_two_short_calls_end_as_typed_results_served_in_the_us() -> None:
     routes = Routes([
-        RouteSpec.of(ENTRY, "smoke.opus", "claude-opus-5-5", effort="low", fallbacks=True, child_data=False, max_tokens=200, timeout_s=30.0, connect_timeout_s=5.0),
-        RouteSpec.of(ENTRY, "smoke.haiku", "claude-haiku-5-5", effort="low", thinking_off=True, structured=True, child_data=False, max_tokens=100,
+        RouteSpec.of(ENTRY, "smoke.opus", "claude-opus-5-5", effort="low", fallbacks=True, learner_data=False, max_tokens=200, timeout_s=30.0, connect_timeout_s=5.0),
+        RouteSpec.of(ENTRY, "smoke.haiku", "claude-haiku-5-5", effort="low", thinking_off=True, structured=True, learner_data=False, max_tokens=100,
                      timeout_s=15.0, connect_timeout_s=5.0),
     ])
     transport = AnthropicAsyncTransport(key_from_environment())

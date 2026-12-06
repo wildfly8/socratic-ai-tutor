@@ -10,7 +10,7 @@ from typing import ClassVar
 
 import asyncpg
 
-from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
+from socratic_ai_tutor.family.domain.learner_gate import RequestDeletion, RevokeConsent
 from socratic_ai_tutor.progress.adapters.family import FamilyGate
 from socratic_ai_tutor.progress.adapters.pg_progress import PgProgressStore
 from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
@@ -88,7 +88,7 @@ class PgWorld:
             await admin.close()
         self.family = FamilyWorld(storage=self.storage, **self.family_options)
         for learner in (learners or (LEARNER,)) if grant else ():
-            self.family.granted_child(learner)
+            self.family.granted_learner(learner)
 
         async def connect() -> asyncpg.Connection:
             real = (await asyncpg.connect(host=self.database.socket_dir, user=self.role, database=self.database.name) if self.app_role

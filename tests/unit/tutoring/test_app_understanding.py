@@ -9,7 +9,7 @@ import pytest
 
 from socratic_ai_tutor.platform.adapters.fake_model import ScriptedSyncModel
 from socratic_ai_tutor.platform.contracts import FailureKind, ModelFailure, ModelReply, Usage
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.application.stop_floor import PhraseStopFloor
 from socratic_ai_tutor.tutoring.application.understanding import (
     CLASSIFIER_LABELS,

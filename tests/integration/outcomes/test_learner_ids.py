@@ -1,7 +1,7 @@
 """A learner id may hold a colon (`shared.ids`: letters, digits and `_ . : -`), and a stream is named `assessment:<learner>:<session>`, so the streams of
 the learner `kid-a` and the learner `kid-a:b` share a prefix. Nothing of one learner may be read as another's (specs/008-outcomes OUT-I4, OUT-D17,
 FR-FAM-7; learner isolation, `009` PLT-P2): the assessment service and the snapshot read a session only if the session's own learner is the one asked
-about. Synthetic data only. (The file keeps its name until the coordinator's rename of `child` to `learner`.)"""
+about. Synthetic data only. (The file keeps its name until the coordinator's rename of `learner` to `learner`.)"""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_a_learner_whose_id_starts_with_another_learners_id_and_a_colon_is_not_t
         world.go_to(PRE_DAY)
         await sit(world, LONG, AssessmentKind.PRE)  # `kid-a:b` has had the pre-test: its stream is `assessment:kid-a:b:<session>`
         began = await world.assessment.begin(SHORT, AssessmentKind.PRE)  # `kid-a` has not
-        assert isinstance(began, A.AssessmentSession) and began.child_id == SHORT, began
+        assert isinstance(began, A.AssessmentSession) and began.learner_id == SHORT, began
 
     run(scenario())
 
@@ -44,7 +44,7 @@ def test_the_snapshot_holds_each_learners_own_assessment_rows_and_no_row_of_a_le
         world.go_to(PRE_DAY)
         await sit(world, LONG, AssessmentKind.PRE, answers=lambda item: "right")
         await sit(world, SHORT, AssessmentKind.PRE, answers=lambda item: "wrong")
-        keys = {e.child_id: e.participant_key for e in (await world.register()).enrollments}
+        keys = {e.learner_id: e.participant_key for e in (await world.register()).enrollments}
         snapshot = await world.exporter.export()
         rows = snapshot.tables.assessments
         assert len(rows) == 2 * 18  # eighteen items for each of the two learners, none counted twice

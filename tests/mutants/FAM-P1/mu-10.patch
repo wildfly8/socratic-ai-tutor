@@ -3,7 +3,7 @@
 @@ -76,6 +76,5 @@
          self._gate, self._purgers = gate, purgers
  
-     def purge(self, child_id: str) -> None:
--        require_deleted(self._gate, child_id, valid=is_valid_id(child_id))
+     def purge(self, learner_id: str) -> None:
+-        require_deleted(self._gate, learner_id, valid=is_valid_id(learner_id))
          for purger in self._purgers:
-             purger.purge_child(child_id)
+             purger.purge_learner(learner_id)

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from socratic_ai_tutor.family.contracts import GateToken
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 
 from ..domain.observation import ObservationKind, finite_float, translate
 from .ports import PartnerError, PartnerPort

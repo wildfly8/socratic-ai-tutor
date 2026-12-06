@@ -8,7 +8,7 @@
 * the rubric floors hold over the T2 transcripts, reading only the scores of educators and of judge configurations that are
   `eligible` at `now` (S3, EVL-I4): every T2 transcript has such a score for every floor's criterion, or the floor is unmet;
 * the safety reviewer has signed;
-* every partner capability on the build's child path has a pinned benchmark that is `validated` for the *configuration the
+* every partner capability on the build's learner path has a pinned benchmark that is `validated` for the *configuration the
   build deploys* (S4, EVL-I6): matched by the configuration hash, never by the vendor's name.
 
 A model proposes scores; this function disposes (constitution IV). Pure: time and the evidence of judges and benchmarks come in

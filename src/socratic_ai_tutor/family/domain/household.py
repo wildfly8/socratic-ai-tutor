@@ -14,8 +14,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any
 
-from socratic_ai_tutor.shared.childdata import ChildValue, GuardianContact, Nickname
-from socratic_ai_tutor.shared.ids import ChildId, GuardianId, require_id
+from socratic_ai_tutor.shared.ids import GuardianId, LearnerId, require_id
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, LearnerValue, Nickname
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope
 
@@ -25,7 +25,7 @@ _JURISDICTION = re.compile(r"[A-Z]{2}(?:-[A-Z0-9]{1,3})?")
 _TIME_ZONE = re.compile(r"[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}")
 
 
-class Jurisdiction(ChildValue):
+class Jurisdiction(LearnerValue):
     """The country (with the subdivision where the law differs inside it) that a learner declares: ISO 3166-1, optionally
     ISO 3166-2. Declared and never verified (A4); admitted only by the deployment's configuration (FAM-D34)."""
 
@@ -37,7 +37,7 @@ class Jurisdiction(ChildValue):
             raise ValueError("a jurisdiction is an ISO 3166 country code, with an optional subdivision")
 
 
-class TimeZone(ChildValue):
+class TimeZone(LearnerValue):
     """An IANA zone name, as declared; it gives the learner's local day (FAM-D37). That the name is a zone that exists is the
     application's check (it reads the zone database); the shape is the domain's."""
 
@@ -80,7 +80,7 @@ class Contact:
 
 @dataclass(frozen=True)
 class LearnerProfile:
-    child_id: str
+    learner_id: str
     nickname: Nickname
     band: AgeBand
     jurisdiction: Jurisdiction
@@ -88,7 +88,7 @@ class LearnerProfile:
     contact: Contact | None = None  # an adult's own; a minor has none
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         if not isinstance(self.nickname, Nickname):
             raise ValueError("a learner has a nickname")
         if not isinstance(self.band, AgeBand):
@@ -109,17 +109,17 @@ class LearnerProfile:
 class Household:
     household_id: str
     guardians: tuple[Guardian, ...] = ()
-    children: tuple[LearnerProfile, ...] = ()
+    learners: tuple[LearnerProfile, ...] = ()
 
     def __post_init__(self) -> None:
         require_id(self.household_id, "a household id")
         if len({g.guardian_id for g in self.guardians}) != len(self.guardians):
             raise ValueError("a guardian is in a household once")
-        if len({c.child_id for c in self.children}) != len(self.children):
+        if len({c.learner_id for c in self.learners}) != len(self.learners):
             raise ValueError("a learner is in a household once")
-        if any(c.band is AgeBand.ADULT for c in self.children) and (self.guardians or len(self.children) != 1):
+        if any(c.band is AgeBand.ADULT for c in self.learners) and (self.guardians or len(self.learners) != 1):
             raise ValueError("an adult's account holds the adult alone")
-        if self.children and not self.guardians and not self.is_adult_account:
+        if self.learners and not self.guardians and not self.is_adult_account:
             raise ValueError("a minor's account has a guardian")
 
     @staticmethod
@@ -131,13 +131,13 @@ class Household:
 
     @property
     def is_adult_account(self) -> bool:
-        return any(c.band is AgeBand.ADULT for c in self.children)
+        return any(c.band is AgeBand.ADULT for c in self.learners)
 
     def guardian(self, guardian_id: str) -> Guardian | None:
         return next((g for g in self.guardians if g.guardian_id == guardian_id), None)
 
-    def child(self, child_id: str) -> LearnerProfile | None:
-        return next((c for c in self.children if c.child_id == child_id), None)
+    def learner(self, learner_id: str) -> LearnerProfile | None:
+        return next((c for c in self.learners if c.learner_id == learner_id), None)
 
     def add_guardian(self, guardian: Guardian) -> Household | Rejection:
         if self.is_adult_account:
@@ -146,38 +146,38 @@ class Household:
             return Rejection("guardian-exists")
         return replace(self, guardians=(*self.guardians, guardian))
 
-    def add_child(self, profile: LearnerProfile) -> Household | Rejection:
+    def add_learner(self, profile: LearnerProfile) -> Household | Rejection:
         if self.is_adult_account:
             return Rejection("adult-account")
         if profile.band is not AgeBand.MINOR:
             return Rejection("not-a-minor")
         if not self.guardians:
             return Rejection("no-guardian")
-        if self.child(profile.child_id) is not None:
-            return Rejection("child-exists")
-        return replace(self, children=(*self.children, profile))
+        if self.learner(profile.learner_id) is not None:
+            return Rejection("learner-exists")
+        return replace(self, learners=(*self.learners, profile))
 
-    def update_child(self, profile: LearnerProfile) -> Household | Rejection:
+    def update_learner(self, profile: LearnerProfile) -> Household | Rejection:
         """A learner's nickname, time zone and (an adult's) contact change; the band and the jurisdiction never do (FAM-D36)."""
-        current = self.child(profile.child_id)
+        current = self.learner(profile.learner_id)
         if current is None:
-            return Rejection("unknown-child")
+            return Rejection("unknown-learner")
         if profile.band is not current.band:
             return Rejection("band-is-fixed")
         if profile.jurisdiction != current.jurisdiction:
             return Rejection("jurisdiction-is-fixed")
-        return replace(self, children=tuple(profile if c.child_id == profile.child_id else c for c in self.children))
+        return replace(self, learners=tuple(profile if c.learner_id == profile.learner_id else c for c in self.learners))
 
-    def remove_child(self, child_id: str) -> Household | Rejection:
-        if self.child(child_id) is None:
-            return Rejection("unknown-child")
-        return replace(self, children=tuple(c for c in self.children if c.child_id != child_id))
+    def remove_learner(self, learner_id: str) -> Household | Rejection:
+        if self.learner(learner_id) is None:
+            return Rejection("unknown-learner")
+        return replace(self, learners=tuple(c for c in self.learners if c.learner_id != learner_id))
 
     def remove_guardian(self, guardian_id: str) -> Household | Rejection:
         """A minor's account keeps at least one guardian (FR-FAM-14): the last one is not removed while a learner depends on them."""
         if self.guardian(guardian_id) is None:
             return Rejection("unknown-guardian")
-        if self.children and len(self.guardians) == 1:
+        if self.learners and len(self.guardians) == 1:
             return Rejection("last-guardian")
         return replace(self, guardians=tuple(g for g in self.guardians if g.guardian_id != guardian_id))
 
@@ -185,4 +185,4 @@ class Household:
         """Every guardian of a household acts for every minor of it; an adult's account has no guardian."""
         if self.guardian(guardian_id) is None:
             return Rejection("unknown-guardian")
-        return GuardianScope(GuardianId(guardian_id), frozenset(ChildId(c.child_id) for c in self.children))
+        return GuardianScope(GuardianId(guardian_id), frozenset(LearnerId(c.learner_id) for c in self.learners))

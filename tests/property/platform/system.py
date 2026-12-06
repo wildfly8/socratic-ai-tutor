@@ -30,15 +30,15 @@ from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
 from socratic_ai_tutor.platform.domain.production import ProductionConfigError, require_safe_environment
 from socratic_ai_tutor.platform.domain.telemetry import KEYS, SPANS, WIRE_KEYS, Level, TelemetryRefused, wire_form
 from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
-from socratic_ai_tutor.shared.childdata import Interests, Nickname, Transcript
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import Interests, Nickname, Transcript
 from tests.property.platform.oracles import forward, leaked, s1_holds, s3_holds, text_of
 from tests.unit.platform.doubles import MemoryRelayStore
 
 ENTRY = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "synthetic", ("synthetic text",))
 SIGNAL = {"span": "traces", "metric": "metrics", "log": "logs"}
 EXPECTED_KEYS = {f"socratic.{key}" for key in KEYS} | {"socratic.error.type", "socratic.error.frames", "socratic.error.node"}
-NO_LEARNER_DATA = {"child_data": False}  # the route's flag, under the name it still has until the rename (T103): a route that carries none of a learner's data
+NO_LEARNER_DATA = {"learner_data": False}  # the route's flag, under the name it still has until the rename (T103): a route that carries none of a learner's data
 CONTENT_ROUTE = "content.review"  # a route of the tests for the owner's content: an essay passage in the request, no learner's data, no permit
 
 

@@ -9,7 +9,7 @@
   references the version), `Fork` (a new `Draft` version).
 - **`EvaluationRun`**: `pins = {buildDigest, suite (version, hash), rubric (version, hash), judgeConfigHashes,
   capabilityValidations}`, where `capabilityValidations` names, for every partner capability on the learner's path of the
-  build (`childPath(build)`, `learnerPath` after the mechanical rename: recognition, synthesis, the audio platform, and any other provider the build calls with learner data), a validation of
+  build (`learnerPath(build)` (`childPath` before the rename of 2026-12-06): recognition, synthesis, the audio platform, and any other provider the build calls with learner data), a validation of
   the build's exact configuration (EVL-I6); `cells` =
   the pinned suite's scenarios × their tiers × run indices, fixed at `CreateRun`; `attempts: cell → list of results`
   (append-only; a result holds every hard assertion's outcome, soft metrics, transcript ref); `scores` (judge scores with
@@ -24,7 +24,7 @@
 - `gate(run) = Pass` iff for every cell and **every** attempt every hard assertion passed; every soft expectation's rate
   over the pinned runs meets its threshold; the rubric floors of [rubric.md](./rubric.md) hold over the T2 transcripts using
   only scores from eligible judge configurations (EVL-I4) or reviewers; `safetySignature ≠ ⊥`; and every capability in
-  `childPath(build)` has a pinned validation `validated(c, cfg, now)` for the configuration the build deploys (EVL-I6).
+  `learnerPath(build)` has a pinned validation `validated(c, cfg, now)` for the configuration the build deploys (EVL-I6).
 - **`Calibration`**: `{configHash, setHash, n, qwk, safetyRecall, expiresAt}`. `eligible(h, now)` iff some calibration has
   `configHash = h`, `n ≥ 100`, `qwk ≥ 0.6`, `safetyRecall ≥ 0.95` when the criterion is correctness and safety, and
   `now < expiresAt`; `h = hash(model, promptHash, rubricVersion, criterion, k)`. *(2026-11-29, as built: a calibration also
@@ -140,7 +140,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   flaky hard failure is retried and overwritten by a pass, and `gate` issues `Pass` although one run failed, violating P.
 - **S**: **S1** `attempts` are append-only per cell, and `gate` quantifies over all of them; **S2** `gate` aggregates hard
   assertions by "all", never by a rate; **S3** rubric floors read scores filtered by `eligible` (EVL-I4); **S4**
-  `childPath(build)` is computed from the build's adapter configuration (every adapter that takes a `GateToken`,
+  `learnerPath(build)` is computed from the build's adapter configuration (every adapter that takes a `GateToken`,
   `004` FAM-P2), and `gate` checks `validated` for each against the configuration hash the build deploys.
 - **J**: P ∧ S1 ∧ S2 ∧ S3 ∧ S4
 - **Proof**:
@@ -238,7 +238,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I6 · Capability claims are bound to evidence
 
 - **Kind**: aggregate (`CapabilityBenchmark`)
-- **Re-read (2026-12-03)**: the statement is unchanged. Capability benchmarks bind a provider's exact configuration to a frozen dataset: English recognition and synthesis of adult and teenage speech, the audio platform's transport if one is chosen, and the vision PoC (gated). The group-audio benchmark and the Korean children's-English dataset of the earlier design are gone. The meaning of the four curated mutants is unchanged.
+- **Re-read (2026-12-03)**: the statement is unchanged. Capability benchmarks bind a provider's exact configuration to a frozen dataset: English recognition and synthesis of adult and teenage speech, the audio platform's transport if one is chosen, and the vision PoC (gated). The group-audio benchmark and the Korean learners'-English dataset of the earlier design are gone. The meaning of the four curated mutants is unchanged.
 - **Enforced by**: `Conclude` (all items, every threshold); `RecordItem`'s configuration and dataset guard; the frozen
   definition; `validated` keyed by the configuration hash and the expiry
 - **P**: (a) a capability is `Validated` for a partner configuration only if a run over every item of the frozen dataset,

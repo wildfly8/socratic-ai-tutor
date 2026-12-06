@@ -26,7 +26,7 @@ def observe(*rows: tuple[str, dict[str, object]], **options):  # type: ignore[no
 class NoGuardians:
     """`NoticeContacts` that must not be asked: an adult's incident never reads a guardian directory (SAF-D35)."""
 
-    def contacts_for(self, child_id):  # type: ignore[no-untyped-def]
+    def contacts_for(self, learner_id):  # type: ignore[no-untyped-def]
         raise AssertionError("an adult's incident asked for guardians")
 
 

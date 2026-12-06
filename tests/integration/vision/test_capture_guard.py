@@ -274,7 +274,7 @@ def test_a_gate_that_cannot_be_read_takes_the_camera_down_and_the_next_good_read
         await stream(rig, frames=2)
 
         async def unreadable() -> None:
-            raise GateUnavailable("the child gate did not answer")
+            raise GateUnavailable("the learner gate did not answer")
 
         real_read, rig.gate.read = rig.gate.read, unreadable
         await rig.route.tick()

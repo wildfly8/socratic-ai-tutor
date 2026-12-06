@@ -28,44 +28,44 @@ class OfferService:
     def __init__(self, uow: OutcomesUnitOfWork, clock: Clock) -> None:
         self._uow, self._clock = uow, clock
 
-    async def _run(self, tx: OutcomesTransaction, child_id: str, command: O.Command) -> O.Offer | Rejection:
-        stream = offer_stream(child_id)
+    async def _run(self, tx: OutcomesTransaction, learner_id: str, command: O.Command) -> O.Offer | Rejection:
+        stream = offer_stream(learner_id)
         log = list(await tx.read(stream))
         outcome = O.decide(O.fold(log), command)
         if isinstance(outcome, Rejection):
             return outcome
-        await tx.append(stream, outcome, child_id=child_id)
+        await tx.append(stream, outcome, learner_id=learner_id)
         return cast(O.Offer, O.fold([*log, *outcome]))
 
-    async def record_offer(self, child_id: str, terms_ref: str, word: OwnerWord | None) -> O.Offer | Rejection:
+    async def record_offer(self, learner_id: str, terms_ref: str, word: OwnerWord | None) -> O.Offer | Rejection:
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
-                command = O.RecordOffer(child_id, terms_ref, self._clock.now(), word)
+                await tx.lock_learner(learner_id, exclusive=True)
+                command = O.RecordOffer(learner_id, terms_ref, self._clock.now(), word)
             except ValueError:
                 return INVALID
-            enrollment = await tx.enrollment_of(child_id)
+            enrollment = await tx.enrollment_of(learner_id)
             if enrollment is None or enrollment.status is not E.EnrollmentStatus.COMPLETED:
                 return Rejection("not_a_completing_learner", "the offer goes to a learner that completed the pilot")
-            return await self._run(tx, child_id, command)
+            return await self._run(tx, learner_id, command)
 
-    async def import_acceptance(self, child_id: str, billing_ref: str, at: datetime, word: OwnerWord | None) -> O.Offer | Rejection:
+    async def import_acceptance(self, learner_id: str, billing_ref: str, at: datetime, word: OwnerWord | None) -> O.Offer | Rejection:
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
+                await tx.lock_learner(learner_id, exclusive=True)
                 command = O.ImportAcceptance(billing_ref, at, word)
             except ValueError:
                 return INVALID
-            return await self._run(tx, child_id, command)
+            return await self._run(tx, learner_id, command)
 
-    async def import_decline(self, child_id: str, at: datetime, word: OwnerWord | None) -> O.Offer | Rejection:
+    async def import_decline(self, learner_id: str, at: datetime, word: OwnerWord | None) -> O.Offer | Rejection:
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
+                await tx.lock_learner(learner_id, exclusive=True)
                 command = O.ImportDecline(at, word)
             except ValueError:
                 return INVALID
-            return await self._run(tx, child_id, command)
+            return await self._run(tx, learner_id, command)
 
     async def expire_due(self) -> tuple[str, ...]:
         """Close every open offer whose seven days are over; returns the learners whose offer expired in this call."""
@@ -73,14 +73,14 @@ class OfferService:
         async with self._uow.begin() as tx:
             now = self._clock.now()
             for stream in await tx.streams("offer:"):
-                child_id = stream.removeprefix("offer:")
-                await tx.lock_child(child_id, exclusive=True)
+                learner_id = stream.removeprefix("offer:")
+                await tx.lock_learner(learner_id, exclusive=True)
                 outcome = O.decide(O.fold(await tx.read(stream)), O.Expire(now))
                 if not isinstance(outcome, Rejection) and outcome:  # a window still open is refused, one already closed has nothing to add
-                    await tx.append(stream, outcome, child_id=child_id)
-                    expired.append(child_id)
+                    await tx.append(stream, outcome, learner_id=learner_id)
+                    expired.append(learner_id)
         return tuple(expired)
 
-    async def offer_of(self, child_id: str) -> O.Offer | None:
+    async def offer_of(self, learner_id: str) -> O.Offer | None:
         async with self._uow.begin() as tx:
-            return O.fold(await tx.read(offer_stream(child_id)))
+            return O.fold(await tx.read(offer_stream(learner_id)))

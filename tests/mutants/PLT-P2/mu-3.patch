@@ -2,11 +2,11 @@
 +++ b/src/socratic_ai_tutor/platform/domain/scoped.py
 @@ -131,7 +131,8 @@
  
-     def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:
-         """What a guardian's report or portal view reads: one child of theirs, refused for any other (S5)."""
--        return self.read(guardian.learner(child_id), kind)
-+        guardian.learner(child_id)
-+        return sorted((pair for child in sorted(guardian.child_ids) for pair in self.read(LearnerScope(child), kind)), key=lambda pair: pair[0])
+     def read_for_guardian(self, guardian: GuardianScope, learner_id: str, kind: str) -> list[tuple[str, object]]:
+         """What a guardian's report or portal view reads: one learner of theirs, refused for any other (S5)."""
+-        return self.read(guardian.learner(learner_id), kind)
++        guardian.learner(learner_id)
++        return sorted((pair for learner in sorted(guardian.learner_ids) for pair in self.read(LearnerScope(learner), kind)), key=lambda pair: pair[0])
  
      def owners(self) -> set[str]:
-         """The children that have rows (a sweep of the table)."""
+         """The learners that have rows (a sweep of the table)."""

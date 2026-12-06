@@ -1,4 +1,4 @@
-"""Generators for `ChildGate` evidence (004-family T011, T123 to T126; FAM-I1, FAM-I2, FAM-I3).
+"""Generators for `LearnerGate` evidence (004-family T011, T123 to T126; FAM-I1, FAM-I2, FAM-I3).
 
 `j1_gates`, `j2_gates` and `j3_gates` draw states that satisfy the strengthened invariant J of one invariant and nothing
 else, **in both bands** (the minor's, whose account holder is a guardian, and the adult's, whose account holder is the learner):
@@ -19,10 +19,9 @@ from datetime import date, timedelta
 from hypothesis import strategies as st
 
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     Consent,
     ConsentGranted,
     ConsentRevoked,
@@ -31,6 +30,7 @@ from socratic_ai_tutor.family.domain.child_gate import (
     DeletionRequested,
     GatePurged,
     GrantConsent,
+    LearnerGate,
     Lease,
     LeaseAcquired,
     LeaseReleased,
@@ -50,8 +50,8 @@ from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.property.family.oracles import HOLDER, TRANSITIONS, remaining
 
-CHILD = "child-synthetic-1"
-OTHER_CHILD = "child-synthetic-2"
+LEARNER = "learner-synthetic-1"
+OTHER_LEARNER_ID = "learner-synthetic-2"
 FIRST_DAY = date(2027, 1, 18)
 DAYS = [FIRST_DAY + timedelta(days=n) for n in range(3)]
 SESSIONS = ["session-synthetic-1", "session-synthetic-2", "session-synthetic-3"]
@@ -59,10 +59,10 @@ CAUSES = ["cause-synthetic-1", "cause-synthetic-2", "cause-synthetic-3"]
 HASHES = [f"entry-hash-{n}" for n in range(1, 5)]
 REFS = ["form-synthetic-1", "form-synthetic-2"]
 SCOPE_NAMES = ["core", "audio", "research", "vision"]
-OWN_GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
-FOREIGN_GUARDIAN = GuardianScope("guardian-synthetic-2", frozenset({OTHER_CHILD}))
-OWN_LEARNER = LearnerScope(CHILD)
-OTHER_LEARNER = LearnerScope(OTHER_CHILD)
+OWN_GUARDIAN = GuardianScope("guardian-synthetic-1", frozenset({LEARNER}))
+FOREIGN_GUARDIAN = GuardianScope("guardian-synthetic-2", frozenset({OTHER_LEARNER_ID}))
+OWN_LEARNER = LearnerScope(LEARNER)
+OTHER_LEARNER = LearnerScope(OTHER_LEARNER_ID)
 HOLDER_PARTY = {AgeBand.MINOR: OWN_GUARDIAN, AgeBand.ADULT: OWN_LEARNER}  # the account holder of a gate, by its band
 WRONG_KIND_PARTY = {AgeBand.MINOR: OWN_LEARNER, AgeBand.ADULT: OWN_GUARDIAN}  # a party of this learner that is not the account holder
 LIMITS_IN_RANGE = {AgeBand.MINOR: [600, 900, 1200, 3600], AgeBand.ADULT: [600, 1200, 3600, 7200, 14400]}
@@ -115,7 +115,7 @@ def _covered_disclosures():
     return hash_sets.flatmap(lambda d: st.tuples(st.just(d), st.frozensets(st.sampled_from(sorted(d))) if d else st.just(frozenset())))
 
 
-def accepting_commands(gate: ChildGate):
+def accepting_commands(gate: LearnerGate):
     """Commands that the guards of the model section accept in this state (the account holder of the gate's band acts, and
     the oracle's `remaining` finds the days a start can use), so that every accepting branch is exercised, not only the
     refusals."""
@@ -146,7 +146,7 @@ def accepting_commands(gate: ChildGate):
     return st.one_of(*options)
 
 
-def faulty_commands(gate: ChildGate):
+def faulty_commands(gate: LearnerGate):
     """Commands that break exactly one guard that depends on the command's own arguments (no `core`, a disclosure that
     leaves a required entry out, a limit outside the band's bounds, a party that is not the account holder or an unknown
     cause, the wrong session), plus well-formed grants and updates whatever the state: so the state guards are exercised in
@@ -183,7 +183,7 @@ def faulty_commands(gate: ChildGate):
     return st.one_of(*options)
 
 
-def commands_for(gate: ChildGate):
+def commands_for(gate: LearnerGate):
     """A command the state accepts (`accepting_commands`), one that breaks a single argument guard (`faulty_commands`), or
     anything (`commands`), so that every guard is exercised in both directions."""
     return st.one_of(accepting_commands(gate), faulty_commands(gate), commands)
@@ -200,7 +200,7 @@ noise_events = st.one_of(
     st.builds(LeaseAcquired, sessions, days, st.integers(1, 1200), st.sampled_from([600, 1200, 3600]), st.integers(0, 6)),
     st.builds(LeaseReleased, sessions, days, st.integers(0, 1200)),
     st.builds(SafetyBlockSet, causes),
-    st.builds(SafetyAcknowledged, party_kinds, st.sampled_from(["guardian-synthetic-1", CHILD]), causes),
+    st.builds(SafetyAcknowledged, party_kinds, st.sampled_from(["guardian-synthetic-1", LEARNER]), causes),
     st.builds(DailyLimitSet, party_kinds, st.sampled_from([600, 1200, 3600, 7200]), days, st.none() | st.just(1200)),
     st.builds(GatePurged, st.sampled_from([1200, 3600])),
 )
@@ -298,34 +298,34 @@ settings_s = st.one_of(st.integers(0, 5000), st.sampled_from([3600, 14400, 14401
 
 
 @st.composite
-def j1_gates(draw) -> ChildGate:
+def j1_gates(draw) -> LearnerGate:
     band = draw(bands)
-    return ChildGate(CHILD, band, **draw(_legal_consent_history(band)), **draw(_arbitrary_lease_and_block_fields()),
+    return LearnerGate(LEARNER, band, **draw(_legal_consent_history(band)), **draw(_arbitrary_lease_and_block_fields()),
                      ledger=draw(_arbitrary_ledgers()), limit_setting_s=draw(settings_s))
 
 
 @st.composite
-def j2_gates(draw) -> ChildGate:
+def j2_gates(draw) -> LearnerGate:
     ledger, lease = draw(_ledger_and_lease_satisfying_j2())
-    return ChildGate(CHILD, draw(bands), **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
+    return LearnerGate(LEARNER, draw(bands), **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
                      lease=lease, ledger=ledger, limit_setting_s=draw(settings_s))
 
 
 @st.composite
-def j3_gates(draw) -> ChildGate:
+def j3_gates(draw) -> LearnerGate:
     """J3 constrains no field of a state (its properties are about transitions), so any gate is a J3 state; the
     consent fields lean towards `Granted` with `core`, where leases and blocks matter."""
     consent = draw(st.sampled_from([Consent.GRANTED, Consent.GRANTED, Consent.NONE, Consent.REVOKED, Consent.DELETED]))
     fields = draw(_arbitrary_consent_fields())
     fields.update(consent=consent, scopes=draw(scope_sets_with_core | scope_sets))
-    return ChildGate(CHILD, draw(bands), **fields, **draw(_arbitrary_lease_and_block_fields()), ledger=draw(_arbitrary_ledgers()),
+    return LearnerGate(LEARNER, draw(bands), **fields, **draw(_arbitrary_lease_and_block_fields()), ledger=draw(_arbitrary_ledgers()),
                      limit_setting_s=draw(st.sampled_from([600, 1200, 3600, 7200, 14400])))
 
 
 arbitrary_gates = st.one_of(j1_gates(), j2_gates(), j3_gates())
 
 
-def apply(gate: ChildGate, command) -> tuple[ChildGate, tuple, Rejection | None]:
+def apply(gate: LearnerGate, command) -> tuple[LearnerGate, tuple, Rejection | None]:
     """`handle`, shaped for the oracles: the new state, the events, and the rejection (None when accepted)."""
     outcome = handle(gate, command)
     if isinstance(outcome, Rejection):
@@ -334,7 +334,7 @@ def apply(gate: ChildGate, command) -> tuple[ChildGate, tuple, Rejection | None]
 
 
 @st.composite
-def j2_boundary_gates(draw) -> ChildGate:
+def j2_boundary_gates(draw) -> LearnerGate:
     """J2 states whose remaining time sits on the edge of the start rule (0, 1, 179, 180, 181 seconds) or whose lease
     reserves everything that is left."""
     day = draw(days)
@@ -347,12 +347,12 @@ def j2_boundary_gates(draw) -> ChildGate:
         used = limit - left
     else:
         lease, used = None, limit - left
-    return ChildGate(CHILD, draw(bands), **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
+    return LearnerGate(LEARNER, draw(bands), **draw(_arbitrary_consent_fields()), blocks=draw(st.frozensets(st.sampled_from(CAUSES))),
                      lease=lease, ledger=(LedgerDay(day, limit, used),), limit_setting_s=draw(settings_s))
 
 
 @st.composite
-def startable_gates(draw) -> ChildGate:
+def startable_gates(draw) -> LearnerGate:
     """A gate that satisfies J1, J2 and J3 and that a start can pass: consent of the account holder with `core`, no block, no
     lease, and a ledger with some days used (the oracle decides, per day, whether three minutes are left)."""
     band = draw(bands)
@@ -361,12 +361,12 @@ def startable_gates(draw) -> ChildGate:
     disclosure = draw(hash_sets)
     ledger, _ = draw(_ledger_and_lease_satisfying_j2())
     log = (ConsentGranted(scopes, "form-synthetic-1", disclosure, holder), *draw(st.lists(noise_events, max_size=2)))
-    return ChildGate(CHILD, band, Consent.GRANTED, scopes, "form-synthetic-1", disclosure, 1, frozenset(), None, ledger,
+    return LearnerGate(LEARNER, band, Consent.GRANTED, scopes, "form-synthetic-1", disclosure, 1, frozenset(), None, ledger,
                      draw(st.sampled_from([600, 1200, 3600, 14400])), holder, log)
 
 
 @st.composite
-def near_start_attempts(draw) -> tuple[ChildGate, AcquireLease]:
+def near_start_attempts(draw) -> tuple[LearnerGate, AcquireLease]:
     """A gate and a start that breaks at most one of the five guards of the start gate (consent, the `core` scope, a safety
     block, a lease in use, three minutes left), or sits exactly on the edge (180 or 181 seconds left) and is accepted. The
     states satisfy J2 and J3 (not J1: the consent fault leaves a log that no history explains)."""
@@ -404,9 +404,9 @@ SHOWN_HASHES = frozenset({"entry-hash-1", "entry-hash-2"})
 
 
 @st.composite
-def p1_gates(draw) -> ChildGate:
+def p1_gates(draw) -> LearnerGate:
     """Any gate row for the protocol worlds: every consent status, scopes with `core` when granted, an epoch (a revoked or
-    deleted child has had at least a grant and its end), and a lesson that started under a consent that was granted: the
+    deleted learner has had at least a grant and its end), and a lesson that started under a consent that was granted: the
     current epoch or an older one (the change that outdated it has announced itself)."""
     band = draw(bands)
     consent = draw(st.sampled_from([Consent.GRANTED] * 4 + [Consent.REVOKED, Consent.NONE, Consent.DELETED]))
@@ -416,7 +416,7 @@ def p1_gates(draw) -> ChildGate:
     if consent is not Consent.NONE and draw(st.booleans()):
         lease = Lease(draw(sessions), WORLD_DAY, 720, draw(st.integers(1, epoch if granted else epoch - 1)))
         ledger = (LedgerDay(WORLD_DAY, 1200, 0),)
-    return ChildGate(CHILD, band, consent, draw(scope_sets_with_core) if granted else frozenset(),
+    return LearnerGate(LEARNER, band, consent, draw(scope_sets_with_core) if granted else frozenset(),
                      "vpc-synthetic-1" if granted else None, SHOWN_HASHES if granted else frozenset(), epoch,
                      frozenset(), lease, ledger, 1200, holder_kind(band) if granted else None, ())
 
@@ -441,7 +441,7 @@ cutoff_operations = st.one_of(
 
 
 @st.composite
-def p2_gates(draw) -> ChildGate:
+def p2_gates(draw) -> LearnerGate:
     """Any gate row for the processor world: consent that is granted most of the time, scopes, and a disclosure that is any
     set of the entries that the world knows (the guardian accepted some of them, or none)."""
     from tests.fixtures.family.world import MODEL, NOTIFICATION, TRANSPORT, VISION
@@ -453,7 +453,7 @@ def p2_gates(draw) -> ChildGate:
     granted = consent is Consent.GRANTED
     scopes = draw(st.frozensets(st.sampled_from(["audio", "research", "vision"])).map(lambda s: s | {"core"})) if granted \
         else frozenset()
-    return ChildGate(CHILD, band, consent, scopes, "vpc-synthetic-1" if granted else None,
+    return LearnerGate(LEARNER, band, consent, scopes, "vpc-synthetic-1" if granted else None,
                      draw(st.frozensets(st.sampled_from(known))) if granted else frozenset(),
                      draw(st.integers(1, 3)) if consent is not Consent.NONE else 0,
                      basis=holder_kind(band) if granted else None)

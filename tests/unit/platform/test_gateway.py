@@ -48,7 +48,7 @@ def make_routes(**changes: Any) -> Routes:
             RouteSpec.of(ENTRY, "tutoring.realize", "claude-opus-5-5", effort="low", fallbacks=True, timeout_s=3.0, connect_timeout_s=1.0),
             RouteSpec.of(ENTRY, "safety.input_classifier", "claude-haiku-5-5", effort="low", thinking_off=True, structured=True, timeout_s=0.8,
                          connect_timeout_s=0.4),
-            RouteSpec.of(ENTRY, "eval.judge", "claude-haiku-5-5", effort="low", child_data=False, timeout_s=2.0, connect_timeout_s=1.0),
+            RouteSpec.of(ENTRY, "eval.judge", "claude-haiku-5-5", effort="low", learner_data=False, timeout_s=2.0, connect_timeout_s=1.0),
         ],
         **changes,
     )
@@ -66,7 +66,7 @@ class Permit:
 
 
 def ask(route: str = "tutoring.realize", **changes: Any) -> ModelRequest:
-    fields: dict[str, Any] = {"route": route, "system": "You are a gentle tutor.", "user": "The child said: brave."}
+    fields: dict[str, Any] = {"route": route, "system": "You are a gentle tutor.", "user": "The learner said: brave."}
     return ModelRequest(**{**fields, **changes})
 
 
@@ -124,7 +124,7 @@ def test_an_unknown_route_is_a_typed_failure_and_nothing_is_sent() -> None:
 
 @pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize("permit", [None, Permit(False), Permit(RuntimeError(CANARY)), Permit("yes"), Permit(1), Permit(None)])
-def test_a_route_that_carries_a_childs_data_sends_nothing_without_the_guardians_permit(permit: Any) -> None:
+def test_a_route_that_carries_a_learners_data_sends_nothing_without_the_guardians_permit(permit: Any) -> None:
     gateway, transport = build()
     failure = run(gateway.complete(ask(user=CANARY), permit=permit))
     assert isinstance(failure, ModelFailure) and failure.kind is FailureKind.NOT_PERMITTED and failure.route == "tutoring.realize"
@@ -139,7 +139,7 @@ def test_the_permit_is_asked_for_the_routes_entry_and_purpose_and_a_yes_sends_th
     assert isinstance(reply, ModelReply) and reply.text == "Good!" and permit.asked == [(ENTRY, "lesson")] and len(transport.requests) == 1
 
 
-def test_a_route_without_a_childs_data_needs_no_permit_and_does_not_ask_for_one() -> None:
+def test_a_route_without_a_learners_data_needs_no_permit_and_does_not_ask_for_one() -> None:
     gateway, _ = build(WireResponse(200, message_body("ok", model="claude-haiku-5-5")))
     permit = Permit(False)
     assert isinstance(run(gateway.complete(ask("eval.judge"), permit=permit)), ModelReply) and permit.asked == []

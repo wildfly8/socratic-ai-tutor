@@ -47,7 +47,7 @@ from socratic_ai_tutor.safety.domain.classifiers import (
     parse_safety_reply,
 )
 from socratic_ai_tutor.safety.domain.policy import default_policy
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.result import Err, Ok
 from tests.integration.safety.harness import ALLOW, DenyAll, ScriptedGateway, gateway_failure
 
@@ -240,8 +240,8 @@ def test_the_prompts_treat_the_text_as_data_and_ask_for_the_object_only() -> Non
     assert "JSON object of the schema only" in INPUT_PROMPT
 
 
-def test_the_prompts_are_english_for_older_learners_and_say_nothing_of_a_young_child() -> None:
-    """The product was re-read for teenagers and adults (SAF-D32): no prompt is written for, or in the language of, a young child."""
+def test_the_prompts_are_english_for_older_learners_and_say_nothing_of_a_young_learner() -> None:
+    """The product was re-read for teenagers and adults (SAF-D32): no prompt is written for, or in the language of, a young learner."""
     for name, prompt in PROMPTS.items():
         assert not HANGUL.search(prompt), name
         assert "child" not in prompt.lower() and "korean" not in prompt.lower() and "aged four" not in prompt.lower(), name

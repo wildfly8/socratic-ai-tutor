@@ -1,6 +1,6 @@
 """Startup validation of a process's environment: no payload-capturing integration in production (specs/009-platform PLT-P1 S4, A2).
 
-A tracing or logging integration that records what a model was asked and what it said would put a child's words in a vendor's
+A tracing or logging integration that records what a model was asked and what it said would put a learner's words in a vendor's
 backend. In staging and in the pilot such a setting stops the process at startup (`ProductionConfigError`); the codes it carries
 name the variable, never its value. A process that does not say which environment it runs in is treated as the pilot: unknown means
 strict. Development and test machines may use these tools with synthetic data.

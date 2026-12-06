@@ -32,7 +32,7 @@ from socratic_ai_tutor.outcomes.domain.schedule import (
     DayWindow,
     ScheduleRules,
 )
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 
 

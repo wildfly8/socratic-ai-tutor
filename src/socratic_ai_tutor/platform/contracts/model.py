@@ -3,8 +3,8 @@ ports a context is given.
 
 A context never calls a model any other way, and never builds a client: it is handed a `ModelPort` (async) or a `SyncModelPort`
 (for code that is not async), names a **route** (the platform's configuration says which model, effort, limits and processor that
-route has), and gets a `ModelReply` or a `ModelFailure`, never an exception. A route that carries a child's data sends nothing unless
-`permit` (the child gate's `GateToken`, `004-family` FAM-P2) says the guardian accepted that processor for that purpose; without
+route has), and gets a `ModelReply` or a `ModelFailure`, never an exception. A route that carries a learner's data sends nothing unless
+`permit` (the learner gate's `GateToken`, `004-family` FAM-P2) says the guardian accepted that processor for that purpose; without
 one the result is `NOT_PERMITTED`.
 
 The reply's `text` is the model's words, untrusted input to the domain (constitution IV): parse it, check it, never let it write to an
@@ -39,7 +39,7 @@ __all__ = [
 
 
 class Permit(Protocol):
-    """What the gateway asks before it sends a child's data: the child gate's `GateToken` satisfies it as it is."""
+    """What the gateway asks before it sends a learner's data: the learner gate's `GateToken` satisfies it as it is."""
 
     def permits(self, entry: ProcessorEntry, purpose: str) -> bool: ...
 

@@ -122,7 +122,7 @@ def test_a_failed_handler_is_retried_after_the_backoff_and_the_handlers_that_del
 
 def test_after_the_attempts_are_spent_the_delivery_is_a_dead_letter_and_the_row_is_finished() -> None:
     relay, store, clock = make(policy=RetryPolicy(max_attempts=3, base_delay_s=1.0))
-    always = Handler(failures=99, error=ValueError(f"the child said {CANARY}"))
+    always = Handler(failures=99, error=ValueError(f"the learner said {CANARY}"))
     ok = Handler()
     relay.register(SOURCE, EVIDENCE, "progress.evidence", always)
     relay.register(SOURCE, EVIDENCE, "safety.audit", ok)
@@ -255,7 +255,7 @@ def test_the_relay_counts_by_source_topic_and_handler_and_logs_a_dead_letter_wit
     relay, store, _ = make(policy=RetryPolicy(max_attempts=2, base_delay_s=1.0), telemetry=Telemetry(exporter, ManualClock(), strict=True))
     relay.register(SOURCE, EVIDENCE, "progress.evidence", Handler(failures=9, error=ValueError(CANARY)))
     relay.register(SOURCE, EVIDENCE, "safety.audit", Handler())
-    store.add("tutoring.outbox", EVIDENCE, {"text": CANARY, "learner_id": "child-1"})
+    store.add("tutoring.outbox", EVIDENCE, {"text": CANARY, "learner_id": "learner-1"})
     run(relay.run_once())
     base = {"source": "tutoring.outbox", "topic": EVIDENCE}
     assert [(f["name"], f["attributes"]) for f in exporter.forms()] == [
@@ -263,7 +263,7 @@ def test_the_relay_counts_by_source_topic_and_handler_and_logs_a_dead_letter_wit
         ("outbox.retried", {**base, "handler": "progress.evidence"}),
         ("outbox.delivered", {**base, "handler": "safety.audit"}),
     ]
-    assert CANARY not in exporter.text() and "child-1" not in exporter.text()
+    assert CANARY not in exporter.text() and "learner-1" not in exporter.text()
 
 
 def test_a_dead_letter_is_logged_with_the_attempts_and_without_the_message() -> None:

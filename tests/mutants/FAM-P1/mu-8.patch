@@ -2,10 +2,10 @@
 +++ b/src/socratic_ai_tutor/family/application/purge.py
 @@ -76,7 +76,7 @@
              job, broken = self._purge_targets(job)
-             failed.extend((job.child_id, schema) for schema in broken)
-             failed.extend((job.child_id, schema) for schema in sorted(self.missing()))
+             failed.extend((job.learner_id, schema) for schema in broken)
+             failed.extend((job.learner_id, schema) for schema in sorted(self.missing()))
 -            if not broken and not self.missing():
 +            if not self.missing():
                  self._finish(job)
-                 completed.append(job.child_id)
+                 completed.append(job.learner_id)
          return PurgeReport(tuple(completed), tuple(failed))

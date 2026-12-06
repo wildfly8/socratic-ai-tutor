@@ -5,13 +5,13 @@
 This is the formal model the proofs in [invariants.md](./invariants.md) are about. It is the **target of the code wave** ([plan.md](./plan.md), "As planned"): the code in
 `src/socratic_ai_tutor/tutoring/domain/` implemented the withdrawn vocabulary design (a word, a hint ladder, a reveal) one to one until 2026-12-03 and is re-read against this
 model, not the other way round. Names in `code font` are the names in the code to come, in snake_case (`last_prompt` for `lastPrompt`; `next_step` for `next`). The aggregate keeps
-its published name `LessonSession` in this wave (TUT-D31); prose says "session" or "inquiry session". The code identifiers `child_*` become `learner_*` in a later mechanical change.
+its published name `LessonSession` in this wave (TUT-D31); prose says "session" or "inquiry session". The code identifiers `child_*` were renamed `learner_*` in the mechanical rename (2026-12-06, 004 T136).
 
 ## 1. Values
 
 | Value | Definition |
 |---|---|
-| `SessionId`, `LearnerId` | Opaque ids. `LearnerId` is `004-family`'s learner id (`ChildId` in the code until the mechanical rename); pseudonymous |
+| `SessionId`, `LearnerId` | Opaque ids. `LearnerId` is `004-family`'s learner id; pseudonymous |
 | `CmdId` | `sha256(sessionId ‖ kind ‖ causeId ‖ ordinal)`, hex, derived from the input that caused the command (TUT-D3): a response's id from the voice gateway's `utteranceId`; a move's from the command that caused it and its ordinal; a resume's from the new `connectionId` |
 | `PromptId` | The `CmdId` of the move that asked it |
 | `Audience` | `adult` or `minor`: the age band the learner declared at enrolment (`004-family`, the gate's `band`), never a birth date. It is frozen into the plan with the learner's declared `jurisdiction` (a code, or none; never verified); the audience selects the safe-response script and the guards' thresholds, the jurisdiction the resources the script names (`005`); `decide` reads neither (TUT-D37) |

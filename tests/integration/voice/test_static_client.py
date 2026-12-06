@@ -1,6 +1,6 @@
 """The gateway serves the built talk screen (006-voice T035, VOX-D18): the files, and the headers that make the page keep
 its promises. The page may talk only to its own origin, may use the microphone and never the camera, may run no script
-it did not ship, and may be cached only where it holds nothing of the child's.
+it did not ship, and may be cached only where it holds nothing of the learner's.
 
 The site under test is a small one built in a temporary directory; the real build is served by the end-to-end test
 (`tests/e2e/test_talk_screen.py`).
@@ -86,7 +86,7 @@ def test_the_policy_lets_the_page_run_only_its_own_files_and_talk_only_to_its_ow
     assert policy["worker-src"] == ["'self'"]  # the capture worklet is a file of the page
     assert policy["base-uri"] == ["'none'"]
     assert policy["form-action"] == ["'none'"]
-    assert policy["frame-ancestors"] == ["'none'"]  # nobody frames the child's screen
+    assert policy["frame-ancestors"] == ["'none'"]  # nobody frames the learner's screen
     assert policy["object-src"] == ["'none'"]
     for sources in policy.values():
         assert set(sources) <= {"'self'", "'none'"}, "an origin, a wildcard or an unsafe keyword has crept into the policy"

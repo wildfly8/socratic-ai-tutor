@@ -15,7 +15,7 @@ import pytest
 
 from socratic_ai_tutor.curriculum import contracts as curriculum
 from socratic_ai_tutor.family.contracts import GateToken
-from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.learner_gate import Consent
 from socratic_ai_tutor.progress import contracts as progress
 from socratic_ai_tutor.progress.application import ports as progress_ports
 from socratic_ai_tutor.progress.application.reports import ReportService
@@ -46,7 +46,7 @@ def test_the_earlier_word_language_is_gone_from_the_published_module() -> None:
 
 
 def test_no_stand_in_of_the_learner_gate_is_left_in_the_ports() -> None:
-    for name in ("ConsentStatus", "ChildGate"):
+    for name in ("ConsentStatus", "LearnerGate"):
         assert not hasattr(progress_ports, name), f"{name} still stands in for `004-family`"
     assert progress_ports.GateToken is GateToken  # not a copy: `004`'s own class
     assert typing.get_type_hints(progress_ports.ProgressTransaction)["token"] is GateToken

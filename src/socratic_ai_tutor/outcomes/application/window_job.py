@@ -45,7 +45,7 @@ class WindowStatus(Enum):
 
 @dataclass(frozen=True)
 class WindowResult:
-    child_id: str
+    learner_id: str
     status: WindowStatus
     ended: tuple[str, ...] = ()  # the sessions this run ended
     blocked_by: tuple[str, ...] = ()  # the sessions still open that could state a taught claim
@@ -57,35 +57,35 @@ class DelayWindowJob:
         self._uow, self._lessons, self._control, self._clock = uow, lessons, control, clock
         self._protocol_id, self._register_id = protocol_id, register_id
 
-    async def run_for(self, child_id: str) -> WindowResult:
+    async def run_for(self, learner_id: str) -> WindowResult:
         async with self._uow.begin() as tx:
             await tx.lock_register()
-            await tx.lock_child(child_id, exclusive=True)
+            await tx.lock_learner(learner_id, exclusive=True)
             protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
             stream = register_stream(self._register_id)
             log = list(await tx.read(stream))
             register = E.fold(log)
-            enrollment = None if register is None else register.of(child_id)
+            enrollment = None if register is None else register.of(learner_id)
             if protocol is None or enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:  # no register has no enrollment
-                return WindowResult(child_id, WindowStatus.SKIPPED)
+                return WindowResult(learner_id, WindowStatus.SKIPPED)
             if enrollment.window_opened_at is not None:
-                return WindowResult(child_id, WindowStatus.ALREADY_OPEN)
+                return WindowResult(learner_id, WindowStatus.ALREADY_OPEN)
             now = self._clock.now()
             if protocol.content.schedule.day_of(enrollment.enrolled_at, now) < protocol.content.schedule.delay_window_start:
-                return WindowResult(child_id, WindowStatus.SKIPPED)
+                return WindowResult(learner_id, WindowStatus.SKIPPED)
             taught = [claim.ref for claim in protocol.content.item_sets.taught(enrollment.arm)]
             ended = []
             # `since` is now: the sessions that are open, and none that closed before now
-            for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
+            for session_id in lessons_to_end(await self._lessons.sessions(tx, learner_id, now), taught):
                 if await self._control.end_session(session_id) is EndResult.ENDED:
                     ended.append(session_id)
-            remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught)
+            remaining = lessons_to_end(await self._lessons.sessions(tx, learner_id, now), taught)
             # the time is read again: the sessions were ended after `now` was read
-            outcome = E.decide(register, E.OpenDelayWindow(child_id, remaining, self._clock.now()), protocol)
+            outcome = E.decide(register, E.OpenDelayWindow(learner_id, remaining, self._clock.now()), protocol)
             if isinstance(outcome, Rejection):
-                return WindowResult(child_id, WindowStatus.BLOCKED, tuple(ended), remaining)
+                return WindowResult(learner_id, WindowStatus.BLOCKED, tuple(ended), remaining)
             await tx.append(stream, outcome)
-            return WindowResult(child_id, WindowStatus.OPENED, tuple(ended))
+            return WindowResult(learner_id, WindowStatus.OPENED, tuple(ended))
 
     async def run_all(self) -> tuple[WindowResult, ...]:
         """Every active learner of the register, one transaction each."""
@@ -93,4 +93,4 @@ class DelayWindowJob:
             register = E.fold(await tx.read(register_stream(self._register_id)))
         if register is None:
             return ()
-        return tuple([await self.run_for(e.child_id) for e in register.enrollments if e.status is EnrollmentStatus.ACTIVE])
+        return tuple([await self.run_for(e.learner_id) for e in register.enrollments if e.status is EnrollmentStatus.ACTIVE])

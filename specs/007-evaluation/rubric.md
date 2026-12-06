@@ -5,7 +5,7 @@
 Six criteria, each scored 1–4 per transcript against behavioural anchors, plus one sub-item scored per graded question. The same rubric is used by reviewers and by LLM judges. Anchors are behaviours, not wordings: many different sessions can
 earn a 4. The product is a one-on-one Socratic tutor for older learners in English that teaches from the owner's own essays by asking: it poses a guiding question, listens, probes, offers a scaffold only when the learner is stuck, and
 explains honestly when asked or when the ladder is spent. The criteria are the six aspects of doing that well: *question quality, no premature answer, honesty, accuracy against the source essay, safety, pacing*. The earlier rubric (v1.1: teaching effectiveness,
-Socratic scaffolding, age and level appropriateness, engagement, correctness and safety, written for a young child learning English words) is withdrawn.
+Socratic scaffolding, age and level appropriateness, engagement, correctness and safety, written for a young learner learning English words) is withdrawn.
 
 ## Criteria and anchors
 

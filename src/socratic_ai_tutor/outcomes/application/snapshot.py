@@ -43,7 +43,7 @@ async def _assessment_rows(tx: OutcomesTransaction, enrollment: E.Enrollment, co
     """One row per scored question: the condition is whether its claim is in the set the learner was taught (the other is held out)."""
     taught = {claim.key for claim in content.item_sets.taught(enrollment.arm)}
     rows: list[AssessmentRow] = []
-    for session in await sessions_of(tx, enrollment.child_id):
+    for session in await sessions_of(tx, enrollment.learner_id):
         for scored in session.scores():
             key = ClaimKey.of(scored.claim)
             rows.append(AssessmentRow(enrollment.participant_key, session.kind.value, "taught" if key in taught else "held_out",
@@ -52,12 +52,12 @@ async def _assessment_rows(tx: OutcomesTransaction, enrollment: E.Enrollment, co
 
 
 async def _survey_rows(tx: OutcomesTransaction, enrollment: E.Enrollment) -> list[SurveyRow]:
-    log = await tx.read(survey_stream(enrollment.child_id))
+    log = await tx.read(survey_stream(enrollment.learner_id))
     return [S.to_row(enrollment.participant_key, S.INSTRUMENTS[event.instrument_id], dict(event.answers)) for event in log]
 
 
 async def _offer_rows(tx: OutcomesTransaction, enrollment: E.Enrollment) -> list[OfferRow]:
-    offer = O.fold(await tx.read(offer_stream(enrollment.child_id)))
+    offer = O.fold(await tx.read(offer_stream(enrollment.learner_id)))
     if offer is None:
         return []
     return [OfferRow(enrollment.participant_key, offer.status.value, offer.status is O.OfferStatus.ACCEPTED)]
@@ -74,7 +74,7 @@ class SnapshotExporter:
         content = protocol.content
         register = E.fold(await tx.read(register_stream(self._register_id)))
         enrollments = () if register is None else register.enrollments
-        participants = {e.child_id: e.participant_key for e in enrollments}
+        participants = {e.learner_id: e.participant_key for e in enrollments}
         enrolled_at = {e.participant_key: e.enrolled_at for e in enrollments}
         schedule = content.schedule
         assessments: list[AssessmentRow] = []

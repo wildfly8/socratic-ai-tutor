@@ -1,6 +1,6 @@
-"""The child gate as other contexts see it (specs/004-family FAM-D3, FAM-D9; specs/001-tutoring contracts/ports.md).
+"""The learner gate as other contexts see it (specs/004-family FAM-D3, FAM-D9; specs/001-tutoring contracts/ports.md).
 
-A `GateToken` is what a writer of child data gets from the gate inside its own transaction: the consent status, the
+A `GateToken` is what a writer of learner data gets from the gate inside its own transaction: the consent status, the
 scopes, the consent epoch and the disclosure as they were when the token was read, under the gate's share lock. It is
 bound to that transaction and invalid after it (FAM-P1 S2), and it says whether a processor may receive data
 (`permits`, FAM-P2). `GateToken`, `AudioGate`, `ProcessorEntry` and `ProcessorPermit` keep the names and the fields that
@@ -27,16 +27,16 @@ REFUSAL_CODES = frozenset({
     "consent-not-granted",  # never given, revoked or deleted
     "core-scope-missing",
     "safety-block",  # the account holder has not acknowledged an incident
-    "lease-held",  # another lesson of this child is active or paused
+    "lease-held",  # another lesson of this learner is active or paused
     "no-minutes-left",  # under three minutes left of today's limit
     "not-lease-holder",
     "epoch-changed",  # consent changed since the lesson started
-    "unknown-child",
+    "unknown-learner",
     "invalid-request",  # a malformed session id, budget or cause: a defect of the caller, answered and not raised
     "token-unbound",  # a token that was not read in a transaction
     "token-expired",  # a token used after its transaction ended
     "token-foreign",  # a token read in another transaction than the one that writes
-    "wrong-child",
+    "wrong-learner",
     "scope-missing",
     "party-not-allowed",  # a command from a party that is not the account holder: a guardian for an adult, the learner for a minor
 })
@@ -54,7 +54,7 @@ class Tx(Protocol):
 
 @dataclass(frozen=True)
 class GateRefusal:
-    """The gate said no. `code` is one of `REFUSAL_CODES`; it never holds a child's words or a guardian's contact."""
+    """The gate said no. `code` is one of `REFUSAL_CODES`; it never holds a learner's words or a guardian's contact."""
 
     code: str
     detail: str = ""
@@ -74,7 +74,7 @@ class GateToken:
     scopes: frozenset[str]
     consent_epoch: int
     disclosure: frozenset[str] = frozenset()  # the registry entry hashes the guardian accepted (FAM-D11)
-    child_id: str | None = None  # whose gate this was read from
+    learner_id: str | None = None  # whose gate this was read from
     tx: Tx | None = field(default=None, compare=False, repr=False)  # the transaction that read it
     consent_status: str = ""  # none, granted, revoked or deleted: why a token that is not granted is not (`002` records it)
     band: str = ""  # the learner's declared band (`BANDS`), or "" for a learner without a gate: a consumer treats "" as a minor
@@ -105,10 +105,10 @@ class GateToken:
             and entry_hash(entry) in self.disclosure
         )
 
-    def refusal(self, *, tx: Tx | None = None, child_id: str | None = None, scope: str | None = None,
+    def refusal(self, *, tx: Tx | None = None, learner_id: str | None = None, scope: str | None = None,
                 epoch: int | None = None) -> GateRefusal | None:
         """What a repository asks before it writes, with its own transaction as `tx`: a token that this transaction read
-        (S2: not another's, not one that has ended), for this child, with consent, the scope the write needs and, for a
+        (S2: not another's, not one that has ended), for this learner, with consent, the scope the write needs and, for a
         lesson's writes, the epoch the lesson started under (A3, S1)."""
         if self.tx is None:
             return GateRefusal("token-unbound")
@@ -118,18 +118,18 @@ class GateToken:
             return GateRefusal("token-foreign")
         if not self.consent_granted:
             return GateRefusal("consent-not-granted")
-        if child_id is not None and self.child_id != child_id:
-            return GateRefusal("wrong-child")
+        if learner_id is not None and self.learner_id != learner_id:
+            return GateRefusal("wrong-learner")
         if scope is not None and scope not in self.scopes:
             return GateRefusal("scope-missing")
         if epoch is not None and self.consent_epoch != epoch:
             return GateRefusal("epoch-changed")
         return None
 
-    def require(self, *, tx: Tx | None = None, child_id: str | None = None, scope: str | None = None,
+    def require(self, *, tx: Tx | None = None, learner_id: str | None = None, scope: str | None = None,
                 epoch: int | None = None) -> None:
         """`refusal`, raised as `GateRefused`: the guard of a repository method."""
-        refusal = self.refusal(tx=tx, child_id=child_id, scope=scope, epoch=epoch)
+        refusal = self.refusal(tx=tx, learner_id=learner_id, scope=scope, epoch=epoch)
         if refusal is not None:
             raise GateRefused(refusal)
 
@@ -152,32 +152,32 @@ class GateGrant:
             raise ValueError("a band is minor, adult or not known")
 
 
-class ChildGate(Protocol):
+class LearnerGate(Protocol):
     """The gate for `001-tutoring` and the other writers, always inside the caller's transaction (FAM-D3)."""
 
-    def acquire_for_start(self, tx: Tx, child_id: str, session_id: str, reserve_s: int) -> GateGrant | GateRefusal:
+    def acquire_for_start(self, tx: Tx, learner_id: str, session_id: str, reserve_s: int) -> GateGrant | GateRefusal:
         """Consent, no safety block, no active lease, minutes left; reserves the budget. Row lock: FOR UPDATE."""
 
     def check_for_commit(
-        self, tx: Tx, child_id: str, session_id: str, consent_epoch_at_start: int
+        self, tx: Tx, learner_id: str, session_id: str, consent_epoch_at_start: int
     ) -> GateToken | GateRefusal:
         """A lesson's commit: consent, `core`, the lease is this session's, the epoch is the one it started under.
         Row lock: FOR SHARE."""
 
-    def set_safety_block(self, tx: Tx, child_id: str, cause_event_id: str) -> GateRefusal | None:
+    def set_safety_block(self, tx: Tx, learner_id: str, cause_event_id: str) -> GateRefusal | None:
         """The unsafe-response co-transaction: no lesson starts until a guardian acknowledges. Row lock: FOR UPDATE."""
 
-    def release(self, tx: Tx, child_id: str, session_id: str, used_s: int) -> GateRefusal | None:
+    def release(self, tx: Tx, learner_id: str, session_id: str, used_s: int) -> GateRefusal | None:
         """The close co-transaction: the lease ends and the day is charged the smaller of `used_s` and the reservation.
         Accepted whatever the consent, so that a lesson ended by a revocation can close. Row lock: FOR UPDATE."""
 
-    def token(self, tx: Tx, child_id: str) -> GateToken:
-        """The token every other child-data write takes in its own transaction. Row lock: FOR SHARE."""
+    def token(self, tx: Tx, learner_id: str) -> GateToken:
+        """The token every other learner-data write takes in its own transaction. Row lock: FOR SHARE."""
 
 
 class AudioGate(Protocol):
-    """A gate for one child that opens its own transaction (the shape `006-voice`'s audio store uses)."""
+    """A gate for one learner that opens its own transaction (the shape `006-voice`'s audio store uses)."""
 
     def transaction(self) -> AbstractContextManager[GateToken]:
-        """A transaction holding the child gate's share lock: a revocation, which takes the exclusive lock, either
+        """A transaction holding the learner gate's share lock: a revocation, which takes the exclusive lock, either
         commits before it or waits for it (FAM-P1). The token is valid only inside the block."""

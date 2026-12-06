@@ -1,11 +1,11 @@
 """The in-memory outcomes store: the repository of the development build and of the tests that do not need PostgreSQL (specs/008-outcomes
 plan.md). It has the semantics that the proofs assume of the database (invariants.md A1): a transaction commits all of its writes or
 none, the logs are append-only and written only through the transaction, and the locks are the ones PostgreSQL would give: the
-register lock and a child's lock, shared (a lesson's start reads the held-out set under it) or exclusive (an administration, the
+register lock and a learner's lock, shared (a lesson's start reads the held-out set under it) or exclusive (an administration, the
 delay-window job, a consumer).
 
 A transaction reads the committed logs and its own staged appends. The register is found by its stream, so `enrollment_of` is the
-register's log folded, as the PostgreSQL adapter's read model of one child is.
+register's log folded, as the PostgreSQL adapter's read model of one learner is.
 """
 
 from __future__ import annotations
@@ -55,22 +55,22 @@ class _Transaction:
     def __init__(self, store: InMemoryOutcomesStore) -> None:
         self._store = store
         self._staged: dict[str, list[object]] = {}
-        self._children: dict[str, str | None] = {}  # the child a staged stream belongs to
+        self._learners: dict[str, str | None] = {}  # the learner a staged stream belongs to
         self._ledgers: dict[str, ExposureLedger] = {}
         self._snapshots: dict[str, Snapshot] = {}
         self._held: list[tuple[_SharedLock, bool]] = []
-        self._held_children: dict[str, bool] = {}
+        self._held_learners: dict[str, bool] = {}
         self._holds_register = False
 
     async def read(self, stream: str) -> Sequence[Any]:
         return [*self._store.logs.get(stream, ()), *self._staged.get(stream, ())]
 
-    async def append(self, stream: str, events: Sequence[object], *, child_id: str | None = None) -> None:
-        if child_id is not None:
-            require_id(child_id, "a child id")
-        check_scope(stream, child_id)
+    async def append(self, stream: str, events: Sequence[object], *, learner_id: str | None = None) -> None:
+        if learner_id is not None:
+            require_id(learner_id, "a learner id")
+        check_scope(stream, learner_id)
         self._staged.setdefault(stream, []).extend(events)
-        self._children.setdefault(stream, child_id)
+        self._learners.setdefault(stream, learner_id)
 
     async def streams(self, prefix: str) -> Sequence[str]:
         return sorted(name for name in {*self._store.logs, *self._staged} if name.startswith(prefix))
@@ -81,31 +81,31 @@ class _Transaction:
             self._held.append((self._store.register_lock, True))
             self._holds_register = True
 
-    async def lock_child(self, child_id: str, *, exclusive: bool) -> None:
-        require_id(child_id, "a child id")
-        held = self._held_children.get(child_id)
+    async def lock_learner(self, learner_id: str, *, exclusive: bool) -> None:
+        require_id(learner_id, "a learner id")
+        held = self._held_learners.get(learner_id)
         if held is not None and (held or not exclusive):
             return  # already held at least as strongly
         if held is not None:
-            raise RuntimeError("a transaction does not upgrade a shared lock of a child")
-        lock = self._store.child_locks.setdefault(child_id, _SharedLock())
+            raise RuntimeError("a transaction does not upgrade a shared lock of a learner")
+        lock = self._store.learner_locks.setdefault(learner_id, _SharedLock())
         await lock.acquire(exclusive=exclusive)
         self._held.append((lock, exclusive))
-        self._held_children[child_id] = exclusive
+        self._held_learners[learner_id] = exclusive
 
-    async def enrollment_of(self, child_id: str) -> E.Enrollment | None:
+    async def enrollment_of(self, learner_id: str) -> E.Enrollment | None:
         for stream in await self.streams("register:"):
             register = E.fold(await self.read(stream))
-            found = None if register is None else register.of(child_id)
+            found = None if register is None else register.of(learner_id)
             if found is not None:
                 return found
         return None
 
-    async def ledger(self, child_id: str) -> ExposureLedger:
-        return self._ledgers.get(child_id) or self._store.ledgers.get(child_id) or ExposureLedger()
+    async def ledger(self, learner_id: str) -> ExposureLedger:
+        return self._ledgers.get(learner_id) or self._store.ledgers.get(learner_id) or ExposureLedger()
 
-    async def save_ledger(self, child_id: str, ledger: ExposureLedger) -> None:
-        self._ledgers[child_id] = ledger
+    async def save_ledger(self, learner_id: str, ledger: ExposureLedger) -> None:
+        self._ledgers[learner_id] = ledger
 
     async def snapshot(self, snapshot_hash: str) -> Snapshot | None:
         return self._snapshots.get(snapshot_hash) or self._store.snapshots.get(snapshot_hash)
@@ -120,7 +120,7 @@ class _Transaction:
     def _commit(self) -> None:
         for stream, events in self._staged.items():
             self._store.logs.setdefault(stream, []).extend(events)
-            self._store.child_of.setdefault(stream, self._children.get(stream))
+            self._store.learner_of.setdefault(stream, self._learners.get(stream))
         self._store.ledgers.update(self._ledgers)
         self._store.snapshots.update(self._snapshots)
 
@@ -133,11 +133,11 @@ class _Transaction:
 class InMemoryOutcomesStore:
     def __init__(self) -> None:
         self.logs: dict[str, list[object]] = {}
-        self.child_of: dict[str, str | None] = {}
+        self.learner_of: dict[str, str | None] = {}
         self.ledgers: dict[str, ExposureLedger] = {}
         self.snapshots: dict[str, Snapshot] = {}
         self.register_lock = _SharedLock()
-        self.child_locks: dict[str, _SharedLock] = {}
+        self.learner_locks: dict[str, _SharedLock] = {}
 
     @asynccontextmanager
     async def begin(self) -> AsyncIterator[_Transaction]:

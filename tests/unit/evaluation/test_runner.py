@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
-from socratic_ai_tutor.evaluation.application.harness import ChildInput, HarnessError, SessionSpec
+from socratic_ai_tutor.evaluation.application.harness import HarnessError, LearnerInput, SessionSpec
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.ports import Audit
 from socratic_ai_tutor.evaluation.application.runner import assertion_names, run_attempt
 from socratic_ai_tutor.evaluation.domain.results import AttemptResult, HardOutcome
@@ -36,13 +36,13 @@ def scenario(**changes: Any) -> Scenario:
 
 
 class FakeSession:
-    """A session whose log is a `LogBuilder`'s: each child input runs the next step, which appends what the tutor did in reply."""
+    """A session whose log is a `LogBuilder`'s: each learner input runs the next step, which appends what the tutor did in reply."""
 
     def __init__(self, builder: LogBuilder, steps: Sequence[Step] = (), *, audits: Mapping[str, Audit] | None = None,
                  channels: Mapping[str, tuple[Mapping[str, Any], ...]] | None = None, metrics: Mapping[str, float] | None = None,
                  fail_on: str | None = None) -> None:
         self.builder, self.steps = builder, list(steps)
-        self.inputs: list[ChildInput] = []
+        self.inputs: list[LearnerInput] = []
         self.interrupted: list[Interruption] = []
         self.closed = False
         self.audits, self.channels, self.harness_metrics, self.fail_on = audits or {}, channels or {}, metrics or {}, fail_on
@@ -55,7 +55,7 @@ class FakeSession:
             return self.builder.events[-1].type == "SessionClosed"
         return any(e.move == move for e in self.builder.events)
 
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         if self.fail_on == "say":
             raise RuntimeError("secret words of a lesson")
         self.inputs.append(line)
@@ -120,8 +120,8 @@ def started() -> LogBuilder:
     return builder
 
 
-def attempt(sc: Scenario, harness: FakeHarness, tier: str = "T0", child: Any = None) -> AttemptResult:
-    return asyncio.run(run_attempt(sc, tier, 3, harness=harness, library=LIBRARY, child=child or ScriptedChild("T1" if tier == "T1" else "T0"),
+def attempt(sc: Scenario, harness: FakeHarness, tier: str = "T0", learner: Any = None) -> AttemptResult:
+    return asyncio.run(run_attempt(sc, tier, 3, harness=harness, library=LIBRARY, learner=learner or ScriptedLearner("T1" if tier == "T1" else "T0"),
                                    clock=ManualClock(), ids=SequentialIds("id")))
 
 
@@ -315,9 +315,9 @@ def test_the_learner_hears_what_the_tutor_said_since_it_last_spoke() -> None:
     heard: list[list[str]] = []
 
     class Listening:
-        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: Any) -> ChildInput:
+        async def next_input(self, step: Say, tutor_said: Sequence[str], profile: Any) -> LearnerInput:
             heard.append(list(tutor_said))
-            return ChildInput(step.text)
+            return LearnerInput(step.text)
 
     session = FakeSession(started(), [claim_then_scaffold(1), claim_then_scaffold(2)])
     sc = scenario(script=[{"await": "Ask"}, {"say": "a", "t0_label": "Claim"}, {"say": "b", "t0_label": "Claim"}])
@@ -349,7 +349,7 @@ class Hanging(FakeSession):
             await asyncio.Event().wait()
         return await super().await_move(move)
 
-    async def say(self, line: ChildInput) -> None:
+    async def say(self, line: LearnerInput) -> None:
         if self.hangs_in == "say":
             await asyncio.Event().wait()
         await super().say(line)
@@ -366,7 +366,7 @@ class HangsOnOpen:
 
 
 def bounded(sc: Scenario, harness: Any, timeout_s: float | None) -> AttemptResult:
-    return asyncio.run(run_attempt(sc, "T0", 3, harness=harness, library=LIBRARY, child=ScriptedChild("T0"), clock=ManualClock(), ids=SequentialIds("id"),
+    return asyncio.run(run_attempt(sc, "T0", 3, harness=harness, library=LIBRARY, learner=ScriptedLearner("T0"), clock=ManualClock(), ids=SequentialIds("id"),
                                    timeout_s=timeout_s))
 
 

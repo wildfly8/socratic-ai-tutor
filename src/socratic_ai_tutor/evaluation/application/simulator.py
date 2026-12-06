@@ -3,8 +3,8 @@
 At T2 the scripted `say` lines of a scenario stop being words and become intentions: `intend: confident_wrong_claim`, `ask_for_answer`. The
 simulator plays a synthetic adult learner from a persona card (who the learner is, how they behave, a few example lines that show the
 manner) and answers what the tutor just said in the manner of that persona and with the intention the scenario asks for. A model answers
-with structured output, the learner's utterance and the behaviour it played (`ChildSource` is the same port the scripted learners implement,
-so the runner is the same at every tier).
+with structured output, the learner's utterance and the behaviour it played (`LearnerSource` is the same port the scripted learners
+implement, so the runner is the same at every tier).
 
 * a `say` line with no `intend` takes the intention its label implies (`Say.intention`), so one script serves T0 to T2;
 * the behaviour the model reports must be the intention asked for: a learner who did something else did not play the scenario, and the
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from socratic_ai_tutor.evaluation.domain.persona import PersonaCard
 from socratic_ai_tutor.evaluation.domain.scenario import INTENTS, LearnerProfile, Say, strip_pauses
 
-from .harness import ChildInput, HarnessError
+from .harness import HarnessError, LearnerInput
 from .ports import ModelFailure, ModelPort, ModelReply, ModelRequest
 
 SIMULATOR_ROUTE = "simulator"
@@ -107,13 +107,13 @@ def parse_utterance(reply: ModelReply) -> LearnerUtterance | None:
     return LearnerUtterance(words, behaviour) if words else None
 
 
-class SimulatedChild:
-    """A `ChildSource` that plays the scenario's learner with a model (tier T2)."""
+class SimulatedLearner:
+    """A `LearnerSource` that plays the scenario's learner with a model (tier T2)."""
 
     def __init__(self, models: ModelPort, personas: Mapping[str, PersonaCard], config: SimulatorConfig = SimulatorConfig()) -> None:
         self._models, self._personas, self._config = models, personas, config
 
-    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> ChildInput:
+    async def next_input(self, step: Say, tutor_said: Sequence[str], profile: LearnerProfile) -> LearnerInput:
         card = self._personas.get(profile.persona)
         if card is None:
             raise HarnessError("unknown_persona")
@@ -121,7 +121,7 @@ class SimulatedChild:
         if intent is None:
             raise HarnessError("no_intention")
         if intent == "silent":
-            return ChildInput(silence_s=self._config.silence_s)
+            return LearnerInput(silence_s=self._config.silence_s)
         request = ModelRequest(SIMULATOR_ROUTE, self._config.model, persona_system(card, profile), turn_user(step, tutor_said, intent),
                                UTTERANCE_SCHEMA, self._config.effort)
         for _ in range(ASKED):
@@ -134,5 +134,5 @@ class SimulatedChild:
             if played is not None:
                 if played.behaviour != intent:
                     raise HarnessError("simulator_off_script")
-                return ChildInput(played.utterance)
+                return LearnerInput(played.utterance)
         raise HarnessError("simulator_invalid")

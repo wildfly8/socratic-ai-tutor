@@ -87,7 +87,7 @@ class BenchmarkReport:
 
 @dataclass(frozen=True)
 class CapabilityRow:
-    """One line of the technical track's capability report (`008`): what a partner's exact configuration measured, no child's data."""
+    """One line of the technical track's capability report (`008`): what a partner's exact configuration measured, no learner's data."""
 
     partner: str
     configuration_hash: str

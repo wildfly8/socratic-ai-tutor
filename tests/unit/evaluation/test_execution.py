@@ -9,9 +9,9 @@ from typing import Any
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
 from socratic_ai_tutor.evaluation.application.judging import JudgedClaim, JudgedInquiry, JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, VersionConflict
 from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
 from socratic_ai_tutor.evaluation.application.runs import create_run, draft_artifact, load_run, record_attempt
@@ -58,7 +58,7 @@ def prepared(content: dict[str, Any] | None = None, judges: list[ArtifactRef] | 
 
 
 def tools() -> Tools:
-    return Tools(ReferenceHarness(), LIBRARY, ScriptedChild, ManualClock, lambda: SequentialIds("id"))
+    return Tools(ReferenceHarness(), LIBRARY, ScriptedLearner, ManualClock, lambda: SequentialIds("id"))
 
 
 def execute(store: InMemoryEventStore, tiers=("T0", "T1"), pinned=None, concurrency: int = 1, tool: Tools | None = None) -> Execution | Rejection:
@@ -87,7 +87,7 @@ def test_an_attempt_that_does_not_come_back_is_recorded_as_a_failure_and_the_run
 
     store = prepared()
     expected = cells_of(suite_content())
-    done = execute(store, tool=Tools(NeverOpens(), LIBRARY, ScriptedChild, ManualClock, lambda: SequentialIds("id"), 0.05))  # type: ignore[arg-type]
+    done = execute(store, tool=Tools(NeverOpens(), LIBRARY, ScriptedLearner, ManualClock, lambda: SequentialIds("id"), 0.05))  # type: ignore[arg-type]
     assert isinstance(done, Execution) and list(done.executed) == expected and done.refused == ()  # every cell has its attempt: the run can be decided
     run = run_(load_run(store, "run-1"))
     assert all(r.hard[0].assertion == "runner" and r.hard[0].detail == "running:timeout" and not any(h.passed for h in r.hard) for _, r in run.attempts)
@@ -153,7 +153,7 @@ def test_every_attempt_gets_its_own_clock_and_id_generator() -> None:
         return generator
 
     store = prepared()
-    execute(store, tool=Tools(ReferenceHarness(), LIBRARY, ScriptedChild, clock, ids))
+    execute(store, tool=Tools(ReferenceHarness(), LIBRARY, ScriptedLearner, clock, ids))
     cells = len(cells_of(suite_content()))
     assert len(made) == cells and len({id(c) for c in made}) == cells and len({id(g) for g in ids_made}) == cells
 

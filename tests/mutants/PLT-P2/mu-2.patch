@@ -4,7 +4,7 @@
  
      @staticmethod
      def _key(scope: LearnerScope, key: str) -> tuple[str, str]:
--        return scope.child_id, require_id(key, "a cache key")
+-        return scope.learner_id, require_id(key, "a cache key")
 +        return "device", require_id(key, "a cache key")
  
      def get(self, scope: LearnerScope, key: str) -> T | None:

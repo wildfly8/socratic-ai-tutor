@@ -26,8 +26,8 @@ from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from socratic_ai_tutor.platform.domain.scoped import CHILD_COLUMN, ScopedCache, ScopedRows
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.platform.domain.scoped import LEARNER_COLUMN, ScopedCache, ScopedRows
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.property.platform.world import (
     ALL_LEARNERS,
@@ -80,12 +80,12 @@ def test_the_empty_world_satisfies_j() -> None:
 
 @pytest.mark.invariant("PLT-P2", "pt-init")
 def test_the_world_has_three_groups_two_adults_on_one_browser_a_household_and_a_guardian_who_is_also_a_learner() -> None:
-    assert len(set(ALL_LEARNERS)) == len(ALL_LEARNERS) == 9 and {learner(who).child_id for who in ALL_LEARNERS} == set(ALL_LEARNERS)
+    assert len(set(ALL_LEARNERS)) == len(ALL_LEARNERS) == 9 and {learner(who).learner_id for who in ALL_LEARNERS} == set(ALL_LEARNERS)
     world = World()
     assert world.active == set(INITIAL) and set(INITIAL) | set(GROWN.values()) == set(ALL_LEARNERS)
     # two adult accounts: one adult each, no guardian, the browser (a device) in common
     assert INITIAL_ACCOUNTS["account-x1"] == Account("adult", (), (X1,)) and INITIAL_ACCOUNTS["account-x2"] == Account("adult", (), (X2,))
-    assert world.guardian_scope(GH).child_ids == {M1, M2} and world.guardian_scope(GK).child_ids == {K1}
+    assert world.guardian_scope(GH).learner_ids == {M1, M2} and world.guardian_scope(GK).learner_ids == {K1}
     # a household: a guardian and two minors on one device, never an adult
     assert INITIAL_ACCOUNTS["household-h"] == Account("minors", (GH,), (M1, M2)) and world.guardian_scope(GH).covers(M2) and not world.guardian_scope(GH).covers(K1)
     # a guardian who is also an adult learner: the person has two accounts, two learners, and the guardian's scope lists neither the adult nor the guardian
@@ -282,7 +282,7 @@ class Accounts(RuleBasedStateMachine):
 
     @invariant()
     def no_session_outlives_its_event_store_entry(self) -> None:
-        assert all(self.world.event_store[device] == scope.child_id for device, scope in self.world.sessions.items())
+        assert all(self.world.event_store[device] == scope.learner_id for device, scope in self.world.sessions.items())
 
 
 TestAccounts = pytest.mark.invariant("PLT-P2", "pt-trace")(Accounts.TestCase)
@@ -325,17 +325,17 @@ class DeviceKeyedCache(ScopedCache[str]):
 class HouseholdReports(ScopedRows):
     """A report query that filters by household instead of by learner: siblings mixed."""
 
-    def read_for_guardian(self, guardian: GuardianScope, child_id: str, kind: str) -> list[tuple[str, object]]:
-        guardian.learner(child_id)
-        return sorted((pair for child in guardian.child_ids for pair in self.read(LearnerScope(child), kind)), key=lambda pair: pair[0])
+    def read_for_guardian(self, guardian: GuardianScope, learner_id: str, kind: str) -> list[tuple[str, object]]:
+        guardian.learner(learner_id)
+        return sorted((pair for learner in guardian.learner_ids for pair in self.read(LearnerScope(learner), kind)), key=lambda pair: pair[0])
 
 
 class PayloadFirstRows(ScopedRows):
     """A repository that takes the learner id from the command payload instead of the scope."""
 
     def put(self, scope: LearnerScope, kind: str, key: str, value: object, payload: Any = None) -> None:
-        row = {CHILD_COLUMN: scope.child_id, **(payload or {})}
-        self._rows[(str(row[CHILD_COLUMN]), kind, key)] = value
+        row = {LEARNER_COLUMN: scope.learner_id, **(payload or {})}
+        self._rows[(str(row[LEARNER_COLUMN]), kind, key)] = value
 
 
 def unchecked(scope: LearnerScope, *values: Any) -> None:
@@ -344,7 +344,7 @@ def unchecked(scope: LearnerScope, *values: Any) -> None:
 
 def browser_view(rows: ScopedRows, scope: LearnerScope, kind: str) -> list[tuple[str, object]]:
     """An own-view query that filters by the browser (the adults who share a laptop) instead of by the signed-in learner."""
-    mates = (X1, X2, G1) if scope.child_id in (X1, X2, G1) else (scope.child_id,)
+    mates = (X1, X2, G1) if scope.learner_id in (X1, X2, G1) else (scope.learner_id,)
     return sorted((pair for mate in mates for pair in rows.read(learner(mate), kind)), key=lambda pair: pair[0])
 
 
@@ -356,7 +356,7 @@ def guardian_who_lists_their_own_adult_account(guardian: str, accounts: Any) -> 
 
 def reused_learner_id(identity: str) -> LearnerScope:
     """A new account that takes the minor's learner id when the minor comes of age: the scope of the new learner is the old one."""
-    return LearnerScope(ChildId({grown: minor for minor, grown in GROWN.items()}.get(identity, identity)))
+    return LearnerScope(LearnerId({grown: minor for minor, grown in GROWN.items()}.get(identity, identity)))
 
 
 @pytest.mark.invariant("PLT-P2", "pt-step")
@@ -422,7 +422,7 @@ def test_j_fails_for_a_new_account_that_reuses_the_minors_learner_id_when_they_c
 @pytest.mark.invariant("PLT-P2", "pt-step")
 def test_j_fails_for_a_table_the_lint_would_have_to_refuse() -> None:
     world = World()
-    world.tables.append(TableSpec(("child_id",), True, False, ()).facts(1))  # row-level security enabled, not forced, no policy
+    world.tables.append(TableSpec(("learner_id",), True, False, ()).facts(1))  # row-level security enabled, not forced, no policy
     assert not world.s2()
     open_policy = TableSpec(("learner_id",), True, True, (("all", (), False),)).facts(2)
     world = World()

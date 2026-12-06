@@ -111,7 +111,7 @@ describe('giving consent', () => {
     expect(api.calls).toContain('grantConsent c1');
     expect(screen.getByTestId('result').textContent).toBe(t.consentRecorded);
   });
-  it('asks for the childs assent when research is chosen, shows the text for the child, and sends it', async () => {
+  it('asks for the learner’s assent when research is chosen, shows the text for the learner, and sends it', async () => {
     const { api } = await open();
     expect(screen.queryByTestId('assent')).toBeNull();
     fireEvent.click(box('scope-research'));
@@ -185,7 +185,7 @@ describe('giving consent', () => {
     expect(screen.getByTestId('evidence')).toBeTruthy();
     expect(screen.queryByTestId('withdraw')).toBeNull();
   });
-  it('shows nothing to consent to for a child whose deletion was asked for', async () => {
+  it('shows nothing to consent to for a learner whose deletion was asked for', async () => {
     const api = new FakeApi();
     api.consent = consentView('deleted');
     mountApp({ api, hash: '#/learners/c1/consent' });

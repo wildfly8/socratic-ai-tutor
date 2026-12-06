@@ -35,7 +35,7 @@ def facts_from(executed: list[str]) -> list[TableFacts]:
                 schema, _, table = name.partition(".")
                 columns = frozenset(c.strip().split()[0] for c in rest.rstrip(");").split(","))
                 locked = "-- locked" in sql
-                out.append(TableFacts(schema, table, columns, locked, locked, (PolicyFacts("by_child", "all", frozenset(), True),) if locked else ()))
+                out.append(TableFacts(schema, table, columns, locked, locked, (PolicyFacts("by_learner", "all", frozenset(), True),) if locked else ()))
     return out
 
 
@@ -83,10 +83,10 @@ def test_a_disagreement_between_the_files_and_the_history_refuses_everything_bef
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_a_migration_that_leaves_a_child_table_unlocked_is_refused_and_rolled_back_but_the_earlier_ones_stay() -> None:
+def test_a_migration_that_leaves_a_learner_table_unlocked_is_refused_and_rolled_back_but_the_earlier_ones_stay() -> None:
     store = MemoryMigrationStore(facts=facts_from)
     good = mig("platform", 1, "CREATE TABLE public.plain (id, note);")
-    locked = mig("family", 1, "CREATE TABLE family.kids (child_id, nickname);\n-- locked")
+    locked = mig("family", 1, "CREATE TABLE family.kids (learner_id, nickname);\n-- locked")
     open_ = mig("progress", 1, "CREATE TABLE progress.evidence (learner_id, outcome);")
     with pytest.raises(MigrationRefused) as raised:
         run(migrate([good, locked, open_], store, exemptions={}))
@@ -98,17 +98,17 @@ def test_a_migration_that_leaves_a_child_table_unlocked_is_refused_and_rolled_ba
 
 def test_a_known_gap_is_let_through_and_a_stale_one_is_reported() -> None:
     store = MemoryMigrationStore(facts=facts_from)
-    exempt = mig("family", 1, "CREATE TABLE family.kids (child_id, nickname);")
+    exempt = mig("family", 1, "CREATE TABLE family.kids (learner_id, nickname);")
     report = run(migrate([exempt], store, exemptions={"family.kids": "004 owes it", "family.gone": "x"}))
     assert [a.version for a in report.applied] == [1] and report.notices == ()
     fixed = mig("family", 2, "CREATE TABLE family.more (note);\n-- locked")
-    store2 = MemoryMigrationStore(facts=lambda executed: [*facts_from(executed), TableFacts("family", "kids", frozenset({"child_id"}), True, True, (PolicyFacts("by_child", "all", frozenset(), True),))])
+    store2 = MemoryMigrationStore(facts=lambda executed: [*facts_from(executed), TableFacts("family", "kids", frozenset({"learner_id"}), True, True, (PolicyFacts("by_learner", "all", frozenset(), True),))])
     report2 = run(migrate([mig("family", 1, "SELECT 1;"), fixed], store2, exemptions={"family.kids": "004 owes it"}))
     assert report2.notices == (Notice("stale-exemption", "family.kids"),)
 
 
 def test_no_table_is_exempt_by_default_not_even_one_of_the_family_tables_that_once_were() -> None:
-    for context, table, column in (("family", "family.child_gate", "child_id"), ("progress", "progress.evidence", "learner_id")):
+    for context, table, column in (("family", "family.learner_gate", "learner_id"), ("progress", "progress.evidence", "learner_id")):
         store = MemoryMigrationStore(facts=facts_from)
         with pytest.raises(MigrationRefused) as raised:
             run(migrate([mig(context, 1, f"CREATE TABLE {table} ({column}, x);")], store))

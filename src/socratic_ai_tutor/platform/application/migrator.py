@@ -3,7 +3,7 @@ PLT-D9, PLT-D12).
 
 It refuses, and applies nothing, when the files and the history disagree (a migration that was applied has changed, a version is
 missing or out of order: `domain.migrations.plan`); it refuses a migration whose statements destroy data unless a dated amendment
-approved it; and it refuses, rolling the migration back, a migration after which a table that holds a child's or a guardian's rows is
+approved it; and it refuses, rolling the migration back, a migration after which a table that holds a learner's or a guardian's rows is
 not locked to them by forced row-level security (`domain.rls.lint_tables`, read from the catalog inside the transaction). Two
 migrators never run at once: `store.exclusive()` is a lock for the whole run.
 
@@ -54,7 +54,7 @@ class MigrationStore(RoleStore, Protocol):
 
 
 class MigrationRefused(Exception):
-    """The migrator refused to go on. `codes` say why (`changed:family:1`, `rls:no-policy:family.children`,
+    """The migrator refused to go on. `codes` say why (`changed:family:1`, `rls:no-policy:family.learners`,
     `destructive:drop-table:progress:2`); what was applied before stays applied, the refused migration does not."""
 
     def __init__(self, codes: Iterable[str]) -> None:

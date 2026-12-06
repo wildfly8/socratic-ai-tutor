@@ -1,5 +1,5 @@
 """What the PostgreSQL tests of the safety schema share (the throwaway server of `tests/pg.py`; they are skipped where PostgreSQL 16
-is not installed): the migration, a role and a child's scope for one transaction, a statement that must be refused, and a
+is not installed): the migration, a role and a learner's scope for one transaction, a statement that must be refused, and a
 connection that the synchronous ports of the application layer can drive.
 
 The mutation runs (`tools/run_mutmut.py`, `tools/run_mutants.py`) measure the domain and application code with the in-memory
@@ -56,13 +56,13 @@ async def refused(connection: asyncpg.Connection, statement: str, *args: Any) ->
 
 
 @contextlib.asynccontextmanager
-async def acting_as(connection: asyncpg.Connection, role: str, child: str | None = None) -> AsyncIterator[asyncpg.Connection]:
-    """One transaction in which a superuser's connection behaves as `role`, in `child`'s scope if one is named (PLT-P2 A3: the
+async def acting_as(connection: asyncpg.Connection, role: str, learner: str | None = None) -> AsyncIterator[asyncpg.Connection]:
+    """One transaction in which a superuser's connection behaves as `role`, in `learner`'s scope if one is named (PLT-P2 A3: the
     scope is the transaction's, `set_config(..., true)`). Both end with the transaction."""
     async with connection.transaction():
         await connection.execute(f"SET LOCAL ROLE {role}")
-        if child is not None:
-            await connection.execute("SELECT set_config('app.child_id', $1, true)", child)
+        if learner is not None:
+            await connection.execute("SELECT set_config('app.learner_id', $1, true)", learner)
         yield connection
 
 
@@ -77,9 +77,9 @@ async def connect_as(pg_database: Any, role: str) -> asyncpg.Connection:
     return await asyncpg.connect(host=pg_database.socket_dir, user=role, database=pg_database.name)
 
 
-OPEN = ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
+OPEN = ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, learner_id) "
         "VALUES ($1, 0, 'IncidentOpened@v1', $4::jsonb, $2, $3)")
-APPEND = ("INSERT INTO safety.incidents (incident_id, seq, type, data, child_id) VALUES ($1, $2, $3, $4::jsonb, $5)")
+APPEND = ("INSERT INTO safety.incidents (incident_id, seq, type, data, learner_id) VALUES ($1, $2, $3, $4::jsonb, $5)")
 
 
 async def wait_until_blocked(watcher: asyncpg.Connection, writers: int = 1, seconds: float = 10.0) -> None:

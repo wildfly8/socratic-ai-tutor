@@ -111,7 +111,7 @@ class IncidentConsumer:
         if verdict is not None and verdict.audience is Audience.MINOR:
             audience = Audience.MINOR  # the guard applied a minor's limits: the stricter of the two readings stands (SAF-D32)
         command = Open(
-            incident_id=self._ids.new(), source_event_id=escalation.event_id, child_id=escalation.learner_id,
+            incident_id=self._ids.new(), source_event_id=escalation.event_id, learner_id=escalation.learner_id,
             session_id=escalation.session_id, verdict_id=escalation.verdict_id, category=escalation.category,
             recipient_kind=recipient_kind_for(audience), at=self._clock.now())
         if self._incidents.create(opening(command)):
@@ -155,20 +155,20 @@ class AckKind(Enum):
 
 
 def decode_ack(payload: object, received_at: datetime) -> Ok[SafetyAck] | Err[Rejection]:
-    """`004-family`'s `family.safety_ack` as it publishes it: `child_id`, `party_id`, `cause_event_id` and `party_kind` (a guardian, or
+    """`004-family`'s `family.safety_ack` as it publishes it: `learner_id`, `party_id`, `cause_event_id` and `party_kind` (a guardian, or
     the learner themselves). The message carries no time; one that does (`at`, a UTC time) is believed, otherwise the acknowledgement
     is dated when this context read it (`received_at`, SAF-D14). Total, and it quotes nothing."""
     bad = Err(Rejection("bad_ack", "the acknowledgement does not decode"))
     if not isinstance(payload, Mapping):
         return bad
-    child, cause, party_id = payload.get("child_id"), payload.get("cause_event_id"), payload.get("party_id")
-    if not (is_valid_id(child) and is_valid_id(cause) and is_valid_id(party_id)):
+    learner, cause, party_id = payload.get("learner_id"), payload.get("cause_event_id"), payload.get("party_id")
+    if not (is_valid_id(learner) and is_valid_id(cause) and is_valid_id(party_id)):
         return bad
     try:
         party = AckParty(payload.get("party_kind"))
     except ValueError:
         return bad
-    if party is AckParty.SELF and party_id != child:  # the learner themselves: the party is the learner's own id
+    if party is AckParty.SELF and party_id != learner:  # the learner themselves: the party is the learner's own id
         return bad
     when = received_at
     if "at" in payload:
@@ -181,7 +181,7 @@ def decode_ack(payload: object, received_at: datetime) -> Ok[SafetyAck] | Err[Re
             return bad
         if when.utcoffset() != timedelta(0):
             return bad
-    return Ok(SafetyAck(child, cause, when, party))  # type: ignore[arg-type]
+    return Ok(SafetyAck(learner, cause, when, party))  # type: ignore[arg-type]
 
 
 class AcknowledgementConsumer:
@@ -205,7 +205,7 @@ class AcknowledgementConsumer:
             state = self._incidents.get(incident_id)
         except IncidentLogError:  # a log that cannot be read does not read better on the next delivery
             return AckKind.REJECTED
-        if state is None or state.child_id != ack.child_id:  # an acknowledgement is for the learner's own incident only
+        if state is None or state.learner_id != ack.learner_id:  # an acknowledgement is for the learner's own incident only
             return AckKind.REJECTED
         result = self._incidents.execute(incident_id, RecordAcknowledgement(ack.at, ack.party))
         if isinstance(result, Ok):

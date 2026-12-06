@@ -10,7 +10,7 @@ keeps, the report, the mapping from `001`'s published language, and the tables o
 
 | Value | Definition |
 |---|---|
-| `LearnerId` | `004`'s learner id (`ChildId` in code until the mechanical rename); pseudonymous |
+| `LearnerId` | `004`'s learner id; pseudonymous |
 | `ConceptId` | `003`'s `concept_id`: a slug, unique across the catalogue, kept across inquiry versions (CUR-D32) |
 | `inquiry_id`, `inquiry_version` | The inquiry and its version as `001` carries them on a resolved question's claim; progress keeps no content hash, so it keeps no `InquiryRef` of `003`'s |
 | `ClaimId` | A claim's id within its inquiry |
@@ -110,7 +110,7 @@ The consumer applies **every record of one event in one transaction** with the e
 ## 5. Persistence (schema `progress`)
 
 The migration `0001_progress.sql` is rewritten for concepts rather than superseded: nothing was deployed, so the earlier tables held only test data (plan.md, "As planned", step 6; built, "As built"). Row-level security is enabled and forced on every table that holds a learner's data,
-keyed by the transaction's learner scope (`app.child_id` until the mechanical rename, `009` PLT-P2); the platform's migrator lints it (`platform.domain.rls`) and finds nothing.
+keyed by the transaction's learner scope (`app.learner_id`, `009` PLT-P2); the platform's migrator lints it (`platform.domain.rls`) and finds nothing.
 
 | Table | Content | Rules |
 |---|---|---|

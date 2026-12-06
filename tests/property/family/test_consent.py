@@ -1,4 +1,4 @@
-"""FAM-I1: the consent lifecycle and its epoch (004-family invariants.md). Property evidence for `ChildGate`.
+"""FAM-I1: the consent lifecycle and its epoch (004-family invariants.md). Property evidence for `LearnerGate`.
 
 pt-init: the initial state of either band satisfies J. pt-step: from every state satisfying J (a legal consent history in
 either band, with the account holder's kind as the basis while granted, everything else arbitrary), every command, with a party
@@ -15,12 +15,12 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     Consent,
     GrantConsent,
+    LearnerGate,
     PurgeGate,
     ReleaseLease,
     RequestDeletion,
@@ -33,10 +33,10 @@ from socratic_ai_tutor.family.domain.child_gate import (
 from tests.property.family.oracles import HOLDER, acceptance, check_i1_step, j1
 from tests.property.family.strategies import (
     CAUSES,
-    CHILD,
     DAYS,
     FOREIGN_GUARDIAN,
     HOLDER_PARTY,
+    LEARNER,
     LIMITS_IN_RANGE,
     OTHER_LEARNER,
     REFS,
@@ -58,9 +58,9 @@ from tests.property.family.strategies import (
 
 
 @pytest.mark.invariant("FAM-I1", "pt-init")
-@given(st.sampled_from([CHILD, "child-synthetic-9", "x"]), bands)
-def test_the_initial_state_satisfies_j1_in_both_bands(child_id: str, band: AgeBand) -> None:
-    gate = ChildGate.new(child_id, band)
+@given(st.sampled_from([LEARNER, "learner-synthetic-9", "x"]), bands)
+def test_the_initial_state_satisfies_j1_in_both_bands(learner_id: str, band: AgeBand) -> None:
+    gate = LearnerGate.new(learner_id, band)
     assert j1(gate)
     assert (gate.band, gate.consent, gate.scopes, gate.vpc_ref, gate.disclosure, gate.basis, gate.epoch, gate.log) == (
         band, Consent.NONE, frozenset(), None, frozenset(), None, 0, ())
@@ -80,7 +80,7 @@ def test_every_command_preserves_j1(pair: tuple) -> None:
 
 @pytest.mark.invariant("FAM-I1", "pt-step")
 @given(j1_gates() | startable_gates(), st.data())
-def test_a_burst_of_commands_preserves_j1(gate: ChildGate, data) -> None:
+def test_a_burst_of_commands_preserves_j1(gate: LearnerGate, data) -> None:
     for _ in range(data.draw(st.integers(1, 6))):
         command, old = data.draw(commands_for(gate)), gate
         gate, events, rejection = apply(gate, command)
@@ -119,11 +119,11 @@ def test_the_four_consent_commands_follow_the_transition_table_and_their_own_gua
 
 @pytest.mark.invariant("FAM-I1", "pt-step")
 @given(j1_gates(), st.data())
-def test_replaying_the_log_of_any_run_gives_the_same_j_state(gate: ChildGate, data) -> None:
+def test_replaying_the_log_of_any_run_gives_the_same_j_state(gate: LearnerGate, data) -> None:
     """O4 (rehydration): the state is the fold of `evolve` over the log, and the fold of a J-state's log is a J-state."""
     for _ in range(data.draw(st.integers(1, 6))):
         gate, _, _ = apply(gate, data.draw(commands_for(gate)))
-    rebuilt = replay(gate.child_id, gate.band, gate.log)
+    rebuilt = replay(gate.learner_id, gate.band, gate.log)
     assert j1(rebuilt)
     assert (rebuilt.band, rebuilt.consent, rebuilt.basis, rebuilt.epoch, rebuilt.log) == (
         gate.band, gate.consent, gate.basis, gate.epoch, gate.log)
@@ -134,7 +134,7 @@ def test_replaying_the_log_of_any_run_gives_the_same_j_state(gate: ChildGate, da
 @pytest.mark.invariant("FAM-I1", "pt-step")
 @given(j1_gates() | startable_gates(), scope_sets_with_core, hash_sets, maybe_parties)
 def test_a_consent_is_in_force_for_the_party_that_gave_it_and_only_the_account_holder_can_give_it(
-    gate: ChildGate, scopes, disclosure, party
+    gate: LearnerGate, scopes, disclosure, party
 ) -> None:
     """(b): after any accepted grant the basis is the account holder's kind, and a party of the other kind, a stranger or nobody
     leaves the gate exactly as it was."""
@@ -160,7 +160,7 @@ class ConsentTrace(RuleBasedStateMachine):
 
     def __init__(self) -> None:
         super().__init__()
-        self.gate = ChildGate.new(CHILD, self.BAND)
+        self.gate = LearnerGate.new(LEARNER, self.BAND)
         self.holder = HOLDER_PARTY[self.BAND]
         self.wrong_kind = WRONG_KIND_PARTY[self.BAND]
         self.ghost_status = "none"
@@ -270,7 +270,7 @@ class ConsentTrace(RuleBasedStateMachine):
 
     @invariant()
     def the_log_rebuilds_the_state(self) -> None:
-        assert replay(CHILD, self.BAND, self.gate.log) == self.gate
+        assert replay(LEARNER, self.BAND, self.gate.log) == self.gate
 
 
 class AdultConsentTrace(ConsentTrace):

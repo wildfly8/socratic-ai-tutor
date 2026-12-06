@@ -9,7 +9,7 @@ What the neighbours must provide (`001-tutoring` and `009-platform` are not buil
   frozen into it.
 - `LessonControl` (`001`): `EndSession(ProtocolWindow)` for one open session, with a typed result (OUT-P1 S3).
 - `RubricMatcher` (`001` TUT-D7, over `shared.lexicon`): the rubric elements that an `explain` answer covers, and how it was heard.
-- `ChildGateReader` (`004`): the gate's token for a learner (with the declared age band), read in the caller's transaction under the
+- `LearnerGateReader` (`004`): the gate's token for a learner (with the declared age band), read in the caller's transaction under the
   gate's share lock (FAM-P1).
 - `ExternalFacts` (`001`, `005`, `007`): the session facts, turn latencies, incidents and reviewer reviews that the snapshot holds, keyed
   by participant key, never by learner id.
@@ -37,7 +37,7 @@ from socratic_ai_tutor.outcomes.domain.enrollment import ConsentFacts, Enrollmen
 from socratic_ai_tutor.outcomes.domain.exposure import ExposureLedger, SessionFact
 from socratic_ai_tutor.outcomes.domain.rows import CostRow, EndKind, IncidentRow, LessonRow, ReviewRow
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 PILOT_PROTOCOL_ID = "pilot-2027"
 PILOT_REGISTER_ID = "register-2027"
@@ -55,59 +55,60 @@ def decision_stream(protocol_hash: str) -> str:
     return f"decisions:{protocol_hash}"
 
 
-def assessment_stream(child_id: str, session_id: str) -> str:
-    return f"assessment:{child_id}:{session_id}"
+def assessment_stream(learner_id: str, session_id: str) -> str:
+    return f"assessment:{learner_id}:{session_id}"
 
 
-def offer_stream(child_id: str) -> str:
-    return f"offer:{child_id}"
+def offer_stream(learner_id: str) -> str:
+    return f"offer:{learner_id}"
 
 
-def survey_stream(child_id: str) -> str:
-    return f"survey:{child_id}"
+def survey_stream(learner_id: str) -> str:
+    return f"survey:{learner_id}"
 
 
 def scope_of(stream: str) -> str:
     """The scope that row-level security reads from a stream's name (the migration's CHECK): the protocol's and the decisions' streams hold
-    no child data (`cohort`), the register names children (`ops`), every other stream belongs to one child (`child`) and says which."""
+    no learner data (`cohort`), the register names learners (`ops`), every other stream belongs to one learner (`learner`) and says
+    which."""
     if stream.startswith(("protocol:", "decisions:")):
         return "cohort"
-    return "ops" if stream.startswith("register:") else "child"
+    return "ops" if stream.startswith("register:") else "learner"
 
 
-def check_scope(stream: str, child_id: str | None) -> None:
-    """A child's stream names its child and no other stream does, as the database demands; every store refuses what does not."""
-    if (scope_of(stream) == "child") != (child_id is not None):
-        raise ValueError("a child's stream names its child and no other stream does")
+def check_scope(stream: str, learner_id: str | None) -> None:
+    """A learner's stream names its learner and no other stream does, as the database demands; every store refuses what does not."""
+    if (scope_of(stream) == "learner") != (learner_id is not None):
+        raise ValueError("a learner's stream names its learner and no other stream does")
 
 
 class OutcomesTransaction(Protocol):
     """One database transaction. Everything it reads and writes commits together when the block ends normally and not at all when it
     raises (OUT-I1 to OUT-I5 A1: the schema is written only through the commands).
 
-    Locks, in this order whenever both are taken: the register, then a child. `lock_register` serializes the commands on the whole
-    register (enrollment, the delay window, completion); `lock_child(exclusive=False)` is what a lesson's start takes with its read of the
+    Locks, in this order whenever both are taken: the register, then a learner. `lock_register` serializes the commands on the whole
+    register (enrollment, the delay window, completion); `lock_learner(exclusive=False)` is what a lesson's start takes with its read of the
     held-out set, and `exclusive=True` is what an administration and the delay-window job take (OUT-P1 S1, OUT-I4 S3)."""
 
     async def read(self, stream: str) -> Sequence[Any]:
         """The events of a stream in order: the append-only change log of an aggregate, which is folded to rebuild it."""
 
-    async def append(self, stream: str, events: Sequence[object], *, child_id: str | None = None) -> None:
-        """Append to the stream's log, never changing what is there. `child_id` names the child a child-scoped stream belongs to."""
+    async def append(self, stream: str, events: Sequence[object], *, learner_id: str | None = None) -> None:
+        """Append to the stream's log, never changing what is there. `learner_id` names the learner a learner-scoped stream belongs to."""
 
     async def streams(self, prefix: str) -> Sequence[str]:
         """The names of the streams that start with `prefix`, in order."""
 
     async def lock_register(self) -> None: ...
 
-    async def lock_child(self, child_id: str, *, exclusive: bool) -> None: ...
+    async def lock_learner(self, learner_id: str, *, exclusive: bool) -> None: ...
 
-    async def enrollment_of(self, child_id: str) -> Enrollment | None:
-        """The child's enrollment as the register's log gives it, for the paths that serve one child."""
+    async def enrollment_of(self, learner_id: str) -> Enrollment | None:
+        """The learner's enrollment as the register's log gives it, for the paths that serve one learner."""
 
-    async def ledger(self, child_id: str) -> ExposureLedger: ...
+    async def ledger(self, learner_id: str) -> ExposureLedger: ...
 
-    async def save_ledger(self, child_id: str, ledger: ExposureLedger) -> None: ...
+    async def save_ledger(self, learner_id: str, ledger: ExposureLedger) -> None: ...
 
     async def snapshot(self, snapshot_hash: str) -> Snapshot | None: ...
 
@@ -123,7 +124,7 @@ class OutcomesUnitOfWork(Protocol):
 
 
 class LessonIndex(Protocol):
-    async def sessions(self, tx: OutcomesTransaction, child_id: str, since: datetime) -> Sequence[SessionFact]:
+    async def sessions(self, tx: OutcomesTransaction, learner_id: str, since: datetime) -> Sequence[SessionFact]:
         """`001`'s sessions of the learner that are open, or that closed at or after `since`, read in the caller's transaction."""
 
 
@@ -152,8 +153,8 @@ class RubricMatcher(Protocol):
         the hearing (band Low, or a pasted answer, is doubtful: a doubtful answer never counts as understood in the product, TUT-I7)."""
 
 
-class ChildGateReader(Protocol):
-    async def token(self, child_id: str) -> GateToken:
+class LearnerGateReader(Protocol):
+    async def token(self, learner_id: str) -> GateToken:
         """The gate's token for the learner, read in the caller's transaction under the gate's share lock (FAM-P1)."""
 
 
@@ -225,7 +226,7 @@ class CapabilityEntry:
 
 @dataclass(frozen=True)
 class CapabilityReport:
-    """The technical track's benchmarks (`007` EVL-I6): what the partners' exact configurations can do, and nothing about children."""
+    """The technical track's benchmarks (`007` EVL-I6): what the partners' exact configurations can do, and nothing about learners."""
 
     entries: tuple[CapabilityEntry, ...]
 

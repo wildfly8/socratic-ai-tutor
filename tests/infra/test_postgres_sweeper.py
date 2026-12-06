@@ -13,9 +13,9 @@ from tests.pg import LEGACY_MAX_AGE_S, OWNER_FILE, sweep_stale_clusters
 
 def dead_pid() -> int:
     """The pid of a process that has just ended."""
-    child = subprocess.Popen([sys.executable, "-c", "pass"])
-    child.wait()
-    return child.pid
+    learner = subprocess.Popen([sys.executable, "-c", "pass"])
+    learner.wait()
+    return learner.pid
 
 
 def cluster(base: Path, name: str, owner: int | None = None) -> Path:

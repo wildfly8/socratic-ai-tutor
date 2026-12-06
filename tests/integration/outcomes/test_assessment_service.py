@@ -17,7 +17,7 @@ from socratic_ai_tutor.outcomes.domain import protocol as P
 from socratic_ai_tutor.outcomes.domain.claims import ClaimKey
 from socratic_ai_tutor.outcomes.domain.exposure import SessionFact
 from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.result import Rejection
 from tests.integration.outcomes.fakes import Lesson
 from tests.integration.outcomes.harness import DELAYED_DAY, PRE_DAY, World, delayed_ready, person, ready, run, sit
@@ -182,9 +182,9 @@ def test_a_closed_protocol_gives_no_assessment_even_on_the_days_that_the_schedul
 async def sit_rest(world: World, session: A.AssessmentSession) -> None:
     for _ in session.items:
         world.clock.advance(5)
-        await world.assessment.prompt(session.child_id, session.session_id)
-        await world.assessment.respond(session.child_id, session.session_id, outcome=A.Outcome.NO_RESPONSE)
-    await world.assessment.end(session.child_id, session.session_id)
+        await world.assessment.prompt(session.learner_id, session.session_id)
+        await world.assessment.respond(session.learner_id, session.session_id, outcome=A.Outcome.NO_RESPONSE)
+    await world.assessment.end(session.learner_id, session.session_id)
 
 
 @pytest.mark.invariant("OUT-I2", "integration")
@@ -434,8 +434,8 @@ def test_an_administration_and_a_lesson_start_for_the_same_learner_do_not_interl
         order: list[str] = []
         original = world.tutoring.sessions
 
-        async def slow_sessions(tx, child_id, since):
-            found = await original(tx, child_id, since)
+        async def slow_sessions(tx, learner_id, since):
+            found = await original(tx, learner_id, since)
             order.append("administration read the index")
             await asyncio.sleep(0.05)  # a lesson tries to start meanwhile
             return found

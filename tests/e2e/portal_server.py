@@ -32,13 +32,13 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
-from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
 from socratic_ai_tutor.family.domain.household import Jurisdiction, TimeZone
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.family.domain.learner_gate import SetSafetyBlock
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from tests.fixtures.family.world import World
 from tests.unit.family.portal_support import OPEN, PortalRig, ScriptedProgress, ScriptedTutoring, make_rig, week_of_progress
 
-CANARY_NICKNAME = "Qxc-synthetic"  # the child of the third household: a canary that the pages of `alpha` and `beta` must never show
+CANARY_NICKNAME = "Qxc-synthetic"  # the learner of the third household: a canary that the pages of `alpha` and `beta` must never show
 
 
 @dataclass
@@ -48,7 +48,7 @@ class PortalServer:
     tutoring: ScriptedTutoring
     progress: ScriptedProgress
     app: Starlette
-    canary_child: str
+    canary_learner: str
     port: int = 0
     _server: uvicorn.Server | None = None
     _thread: threading.Thread | None = field(default=None, repr=False)
@@ -58,14 +58,14 @@ class PortalServer:
         return f"http://127.0.0.1:{self.port}"
 
     def state(self) -> dict:
-        """What the services saw, as counts and statuses: nothing a child said and no nickname."""
+        """What the services saw, as counts and statuses: nothing a learner said and no nickname."""
         world = self.world
         with world.db.begin(role="socratic_ai_tutor_notifier") as tx:
-            known = world.gate_rows.child_ids(tx)
-            statuses = {child: world.gate_rows.consent_of(tx, child).value for child in known}  # type: ignore[union-attr]
+            known = world.gate_rows.learner_ids(tx)
+            statuses = {learner: world.gate_rows.consent_of(tx, learner).value for learner in known}  # type: ignore[union-attr]
         return {
             "lessons_started": len(self.tutoring.started),
-            "lessons_closed": [reason for _child, _session, reason in self.tutoring.closed],
+            "lessons_closed": [reason for _learner, _session, reason in self.tutoring.closed],
             "consent": statuses,
             "reports_read": self.progress.calls,
             "verifications": len(world.verifier.requests),
@@ -78,7 +78,7 @@ class PortalServer:
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         self.port = sock.getsockname()[1]
-        config = uvicorn.Config(self.app, log_level="warning", lifespan="off", access_log=False)  # a path holds a child's id: no access log
+        config = uvicorn.Config(self.app, log_level="warning", lifespan="off", access_log=False)  # a path holds a learner's id: no access log
         self._server = uvicorn.Server(config)
         server = self._server
         self._thread = threading.Thread(target=lambda: asyncio.run(server.serve(sockets=[sock])), daemon=True)
@@ -113,9 +113,9 @@ def build(static_dir: Path | None) -> PortalServer:
         created = world.household.create_household(GuardianContact(f"{persona}@synthetic.example"), "sms")
         rig.guardian_auth.register(persona, created.guardians[0].guardian_id)
         households[persona] = created.guardians[0].guardian_id
-    added = world.household.add_child(world.household.guardian_scope(households["canary"]), Nickname(CANARY_NICKNAME), Jurisdiction("US"),
+    added = world.household.add_learner(world.household.guardian_scope(households["canary"]), Nickname(CANARY_NICKNAME), Jurisdiction("US"),
                                       TimeZone("UTC"))
-    canary_child = added.child_id  # type: ignore[union-attr]
+    canary_learner = added.learner_id  # type: ignore[union-attr]
     tutoring, progress = rig.tutoring, rig.progress
 
     holder: dict[str, PortalServer] = {}
@@ -124,13 +124,13 @@ def build(static_dir: Path | None) -> PortalServer:
         return JSONResponse(holder["server"].state())
 
     async def set_progress(request: Request) -> JSONResponse:
-        child_id = (await request.json())["child_id"]
-        progress.set(child_id, **week_of_progress())
+        learner_id = (await request.json())["learner_id"]
+        progress.set(learner_id, **week_of_progress())
         return JSONResponse({"ok": True})
 
     async def block(request: Request) -> JSONResponse:
         body = await request.json()
-        world.command(body["child_id"], SetSafetyBlock(body["cause"]))
+        world.command(body["learner_id"], SetSafetyBlock(body["cause"]))
         return JSONResponse({"ok": True})
 
     async def advance(request: Request) -> JSONResponse:
@@ -138,7 +138,7 @@ def build(static_dir: Path | None) -> PortalServer:
         return JSONResponse({"now": world.clock.now().isoformat()})
 
     async def lesson_start(request: Request) -> JSONResponse:
-        session = tutoring.start((await request.json())["child_id"])
+        session = tutoring.start((await request.json())["learner_id"])
         return JSONResponse({"session": session if isinstance(session, str) else None})
 
     async def tutoring_outage(request: Request) -> JSONResponse:
@@ -154,7 +154,7 @@ def build(static_dir: Path | None) -> PortalServer:
         Route("/_e2e/lesson-start", lesson_start, methods=["POST"]),
         Mount("/", app=rig.app),
     ])
-    server = PortalServer(world, rig, tutoring, progress, app, canary_child)
+    server = PortalServer(world, rig, tutoring, progress, app, canary_learner)
     holder["server"] = server
     return server
 

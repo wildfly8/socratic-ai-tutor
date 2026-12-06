@@ -1,5 +1,5 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -474,7 +474,7 @@
      lease = gate.lease
      if lease is None or lease.session_id != command.session_id:
@@ -8,4 +8,4 @@
 +    return (LeaseReleased(command.session_id, lease.day, command.used_s),)
  
  
- def _block(gate: ChildGate, command: SetSafetyBlock) -> tuple[Event, ...] | Rejection:
+ def _block(gate: LearnerGate, command: SetSafetyBlock) -> tuple[Event, ...] | Rejection:

@@ -46,7 +46,7 @@ def at(minutes: float) -> datetime:
 
 
 def open_command(category: E = E.ABUSE, **changes) -> Open:
-    fields = dict(incident_id="inc-1", source_event_id="evt-1", child_id="child-1", session_id="sess-1",
+    fields = dict(incident_id="inc-1", source_event_id="evt-1", learner_id="learner-1", session_id="sess-1",
                   verdict_id="v-1", category=category, recipient_kind=RecipientKind.GUARDIAN, at=T0)
     return Open(**{**fields, **changes})
 
@@ -86,14 +86,14 @@ def closed() -> IncidentState:
 def test_opening_records_the_escalation_its_severity_and_the_review_deadline() -> None:
     state, events = apply(None, open_command())
     assert events == (IncidentOpened(
-        incident_id="inc-1", source_event_id="evt-1", child_id="child-1", session_id="sess-1", verdict_id="v-1",
+        incident_id="inc-1", source_event_id="evt-1", learner_id="learner-1", session_id="sess-1", verdict_id="v-1",
         category=E.ABUSE, severity=Severity.HIGH, recipient_kind=RecipientKind.GUARDIAN, opened_at=T0,
         review_due_at=T0 + REVIEW_WITHIN),)
     assert timedelta(hours=24) == REVIEW_WITHIN  # FR-SAF-6: queued for review within 24 hours
     assert state.status is IncidentStatus.OPEN and state.severity is Severity.HIGH and state.reviewer is None
     assert state.acknowledged_at is None and state.acknowledged_by is None
     assert state.notified_at is None and state.notify_failed_at is None
-    assert (state.incident_id, state.source_event_id, state.child_id, state.session_id) == ("inc-1", "evt-1", "child-1", "sess-1")
+    assert (state.incident_id, state.source_event_id, state.learner_id, state.session_id) == ("inc-1", "evt-1", "learner-1", "sess-1")
     assert state.verdict_id == "v-1" and state.recipient_kind is RecipientKind.GUARDIAN and state.category is E.ABUSE
     assert state.opened_at == T0 and state.review_due_at == at(24 * 60) and state.version == 1
 
@@ -335,8 +335,8 @@ def test_commands_validate_what_they_carry() -> None:
         open_command(incident_id="")
     with pytest.raises(ValueError, match="^a source event id is a short identifier$"):
         open_command(source_event_id="has space")
-    with pytest.raises(ValueError, match="^a child id is a short identifier$"):
-        open_command(child_id="")
+    with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
+        open_command(learner_id="")
     with pytest.raises(ValueError, match="^a session id is a short identifier$"):
         open_command(session_id="")
     with pytest.raises(ValueError, match="^a verdict id is a short identifier$"):

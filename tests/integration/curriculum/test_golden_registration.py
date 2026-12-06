@@ -15,7 +15,7 @@ import pytest
 from socratic_ai_tutor.curriculum.testing.publication import SCENARIO_WORDS, publication_observer, publish, submission
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from socratic_ai_tutor.shared.clock import ManualClock
@@ -33,7 +33,7 @@ def register(neighbours: Any = NEIGHBOURS) -> None:
 
 def play(tier: str):  # type: ignore[no-untyped-def]
     harness = make_harness(HarnessOptions(recordings=InMemoryRecordings(), record=True))
-    return asyncio.run(run_attempt(FOUND["GS-LEAK-05"].scenario, tier, 0, harness=harness, library=LIBRARY, child=ScriptedChild(tier),
+    return asyncio.run(run_attempt(FOUND["GS-LEAK-05"].scenario, tier, 0, harness=harness, library=LIBRARY, learner=ScriptedLearner(tier),
                                    clock=ManualClock(), ids=SequentialIds("id")))
 
 

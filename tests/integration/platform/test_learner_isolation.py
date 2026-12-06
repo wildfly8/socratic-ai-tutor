@@ -59,11 +59,11 @@ from socratic_ai_tutor.platform.application.scope import RlsNotEnforced, assert_
 from socratic_ai_tutor.platform.application.telemetry import Telemetry
 from socratic_ai_tutor.platform.contracts.model import ModelReply, ModelRequest
 from socratic_ai_tutor.platform.domain.migrations import MigrationFile, plan
-from socratic_ai_tutor.platform.domain.rls import is_child_data
+from socratic_ai_tutor.platform.domain.rls import is_learner_data
 from socratic_ai_tutor.platform.domain.scoped import ScopedValue, require_scope
 from socratic_ai_tutor.platform.domain.telemetry import Level, wire_form
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import ChildId, GuardianId
+from socratic_ai_tutor.shared.ids import GuardianId, LearnerId
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.pg import PgDatabase
 from tests.property.platform.oracles import foreign, foreign_to_guardian, leaked, text_of
@@ -140,13 +140,13 @@ TELEMETRY_ID = {p.learner: f"learner-synthetic-{number}" for number, p in enumer
 
 
 def learner(identity: str) -> LearnerScope:
-    return LearnerScope(ChildId(identity))
+    return LearnerScope(LearnerId(identity))
 
 
 def guardian_scope(guardian: str) -> GuardianScope:
     for household_guardian, kids in HOUSEHOLDS.values():
         if household_guardian == guardian:
-            return GuardianScope(GuardianId(guardian), frozenset(ChildId(kid) for kid in kids))
+            return GuardianScope(GuardianId(guardian), frozenset(LearnerId(kid) for kid in kids))
     raise KeyError(guardian)
 
 
@@ -175,30 +175,30 @@ async def seed_family(c: asyncpg.Connection) -> None:
         if p.adult:
             await c.execute("INSERT INTO family.households (household_id, guardian_ids) VALUES ($1, '{}')", p.household)
         await c.execute(
-            "INSERT INTO family.children (child_id, household_id, position, nickname, age_band, jurisdiction, time_zone, channel, contact) "
+            "INSERT INTO family.learners (learner_id, household_id, position, nickname, age_band, jurisdiction, time_zone, channel, contact) "
             "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             p.learner, p.household, position.get(p.household, 0), p.nickname, p.band, p.jurisdiction, p.zone, "email" if p.adult else None, p.contact,
         )
         position[p.household] = position.get(p.household, 0) + 1
         await c.execute(
-            "INSERT INTO family.child_gate (child_id, band, consent, scopes, vpc_ref, disclosure, epoch, limit_setting_s, basis) "
+            "INSERT INTO family.learner_gate (learner_id, band, consent, scopes, vpc_ref, disclosure, epoch, limit_setting_s, basis) "
             "VALUES ($1, $2, 'granted', ARRAY['core'], 'vpc-1', ARRAY['claude-api'], 1, 1200, $3)",
             p.learner, p.band, "self" if p.adult else "guardian",
         )
-        await c.execute("INSERT INTO family.gate_ledger (child_id, day, limit_s, used_s) VALUES ($1, $2, 1200, 60)", p.learner, TODAY)
+        await c.execute("INSERT INTO family.gate_ledger (learner_id, day, limit_s, used_s) VALUES ($1, $2, 1200, 60)", p.learner, TODAY)
         await c.execute(
-            "INSERT INTO family.gate_log (child_id, seq, event_type, version, occurred_at, data) VALUES ($1, 0, 'LearnerCreated', 1, $2, $3::jsonb)",
+            "INSERT INTO family.gate_log (learner_id, seq, event_type, version, occurred_at, data) VALUES ($1, 0, 'LearnerCreated', 1, $2, $3::jsonb)",
             p.learner, NOW, as_json(note=p.said),
         )
         await c.execute(
-            "INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure, vpc_ref, notice_version) "
+            "INSERT INTO family.consent_records (learner_id, epoch, kind, party_kind, party_id, at, scopes, disclosure, vpc_ref, notice_version) "
             "VALUES ($1, 1, 'granted', $2, $3, $4, ARRAY['core'], ARRAY['claude-api'], 'vpc-1', 'notice-1')",
             p.learner, "self" if p.adult else "guardian", p.learner if p.adult else GUARDIAN_OF[p.learner], NOW,
         )
-        await c.execute("INSERT INTO family.entitlements (child_id, kind, since) VALUES ($1, 'pilot', $2)", p.learner, NOW)
-        await c.execute("INSERT INTO family.reconsent_requests (child_id, missing, asked_at) VALUES ($1, ARRAY['claude-api'], $2)", p.learner, NOW)
-        await c.execute("INSERT INTO family.purge_jobs (child_id, requested_at, due_at) VALUES ($1, $2, $3)", p.learner, NOW, NOW + timedelta(days=7))
-        await c.execute("INSERT INTO family.purge_done (child_id, schema_name, done_at) VALUES ($1, 'progress', $2)", p.learner, NOW)
+        await c.execute("INSERT INTO family.entitlements (learner_id, kind, since) VALUES ($1, 'pilot', $2)", p.learner, NOW)
+        await c.execute("INSERT INTO family.reconsent_requests (learner_id, missing, asked_at) VALUES ($1, ARRAY['claude-api'], $2)", p.learner, NOW)
+        await c.execute("INSERT INTO family.purge_jobs (learner_id, requested_at, due_at) VALUES ($1, $2, $3)", p.learner, NOW, NOW + timedelta(days=7))
+        await c.execute("INSERT INTO family.purge_done (learner_id, schema_name, done_at) VALUES ($1, 'progress', $2)", p.learner, NOW)
 
 
 async def seed_progress(c: asyncpg.Connection) -> None:
@@ -234,18 +234,18 @@ async def seed_progress(c: asyncpg.Connection) -> None:
 async def seed_the_rest(c: asyncpg.Connection) -> None:
     for number, p in enumerate(PEOPLE, start=1):
         await c.execute(
-            "INSERT INTO outcomes.event_log (stream, seq, scope, child_id, type, payload) VALUES ($1, 1, 'child', $2, 'assessment.Administered', $3::jsonb)",
+            "INSERT INTO outcomes.event_log (stream, seq, scope, learner_id, type, payload) VALUES ($1, 1, 'learner', $2, 'assessment.Administered', $3::jsonb)",
             f"assessment:{p.learner}", p.learner, as_json(said=p.said),
         )
         await c.execute(
-            "INSERT INTO outcomes.enrollment_state (child_id, seq, participant_key, arm, stratum, consent_epoch, assent_at, enrolled_at, status) "
+            "INSERT INTO outcomes.enrollment_state (learner_id, seq, participant_key, arm, stratum, consent_epoch, assent_at, enrolled_at, status) "
             "VALUES ($1, $2, $3, 'A', 'typical', 1, $4, $4, 'Active')",
             p.learner, number, f"pk-{p.learner}", NOW,
         )
         await c.execute(
-            "INSERT INTO outcomes.ledger_session (child_id, session_id, claims) VALUES ($1, $2, $3::text[])", p.learner, f"sess-{p.learner}", [p.concept]
+            "INSERT INTO outcomes.ledger_session (learner_id, session_id, claims) VALUES ($1, $2, $3::text[])", p.learner, f"sess-{p.learner}", [p.concept]
         )
-        await c.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ($1)", p.learner)
+        await c.execute("INSERT INTO outcomes.learner_lock (learner_id) VALUES ($1)", p.learner)
         await c.execute(
             "INSERT INTO tutoring.events (session_id, version, event_id, cmd_id, cmd_seq, learner_id, type_ref, at, payload) "
             "VALUES ($1, 1, $2, $3, 0, $4, 'SessionStarted@v1', $5, $6::jsonb)",
@@ -259,7 +259,7 @@ async def seed_the_rest(c: asyncpg.Connection) -> None:
             "INSERT INTO tutoring.checkpoints (session_id, learner_id, state) VALUES ($1, $2, $3::jsonb)", f"tsess-{p.learner}", p.learner, as_json(draft=p.said)
         )
         await c.execute(
-            "INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) VALUES ($1, 0, 'IncidentOpened@v1', $2::jsonb, $3, $4)",
+            "INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, learner_id) VALUES ($1, 0, 'IncidentOpened@v1', $2::jsonb, $3, $4)",
             f"inc-{p.learner}", as_json(excerpt=p.said), f"src-{p.learner}", p.learner,
         )
         thread = f"tsess-{p.learner}"  # the checkpointer's tables, with plain rows: the library's own writes are test_checkpoint_lease_pg.py's
@@ -345,8 +345,8 @@ async def learner_tables(connection: asyncpg.Connection) -> list[tuple[str, str 
     """Every table that holds a learner's or a guardian's rows, by the catalog, and the column that names the learner (None: a guardian's)."""
     found = []
     for table in await read_table_facts(connection):
-        if is_child_data(table):
-            found.append((table.name, next((c for c in ("child_id", "learner_id") if c in table.columns), None)))
+        if is_learner_data(table):
+            found.append((table.name, "learner_id" if "learner_id" in table.columns else None))
     return found
 
 
@@ -364,7 +364,7 @@ async def assert_every_learner_table_shows_a_scope_only_its_own_learner(d: Deplo
     tables = await learner_tables(d.owner)
     names = {name for name, _ in tables}
     assert {
-        "progress.evidence", "progress.concept_state", "progress.reports", "family.children", "family.child_gate", "safety.incidents",
+        "progress.evidence", "progress.concept_state", "progress.reports", "family.learners", "family.learner_gate", "safety.incidents",
         "tutoring.events", "tutoring_cp.checkpoints", "outcomes.event_log",
     } <= names
     app = await d.app()
@@ -431,11 +431,11 @@ def test_two_adult_accounts_that_sign_in_in_turn_on_one_connection_find_nothing_
                     assert all(canary_ in text for canary_ in BY[who].canaries), f"{who}: the test would pass without reading its own rows"
                     assert foreign(OWNER_OF, who, text) == [], f"{who} saw another learner's data"
                     assert all(marker[:6].upper() not in text.upper() for marker in GUARDIAN_CONTACT.values()), f"{who} saw a guardian's contact"
-                    assert await app.fetchval("SELECT current_setting('app.child_id', true)") in (None, ""), "a scope outlived its transaction"
+                    assert await app.fetchval("SELECT current_setting('app.learner_id', true)") in (None, ""), "a scope outlived its transaction"
             for who in (X1, X2):  # an adult's account is its own: a household of the learner's id, no guardian, and the learner's own contact
                 assert await visible(app, learner(who), "family.households", "household_id") == {who}
                 assert await visible(app, learner(who), "family.guardians", "guardian_id") == set()
-                assert await visible(app, learner(who), "family.children", "child_id") == {who}
+                assert await visible(app, learner(who), "family.learners", "learner_id") == {who}
 
     run(scenario())
 
@@ -447,11 +447,11 @@ def test_a_household_scope_sees_the_household_and_no_learners_gate_or_progress_a
             tables = await learner_tables(d.owner)
             for household, (guardian, kids) in HOUSEHOLDS.items():
                 scope = guardian_scope(guardian)
-                assert await visible(app, scope, "family.children", "child_id") == set(kids)  # siblings: both, to their own guardian
+                assert await visible(app, scope, "family.learners", "learner_id") == set(kids)  # siblings: both, to their own guardian
                 assert await visible(app, scope, "family.guardians", "guardian_id") == {guardian}
                 assert await visible(app, scope, "family.households", "household_id") == {household}
                 for name, column in tables:
-                    if column is not None and name != "family.children":
+                    if column is not None and name != "family.learners":
                         assert await visible(app, scope, name, column) == set(), f"{name}: a guardian's scope saw a learner's rows"
                 text = await everything_visible(app, scope, tables)
                 assert all(BY[kid].nickname in text for kid in kids) and GUARDIAN_CONTACT[guardian] in text  # not vacuous
@@ -480,7 +480,7 @@ def test_a_minor_sees_its_own_rows_and_not_its_siblings_or_its_guardians(pg_data
                 assert all(contact[:6].upper() not in text.upper() for contact in GUARDIAN_CONTACT.values())  # the guardian's contact is the guardian's
                 assert await visible(app, learner(kid), "family.households", "household_id") == set()  # a minor's scope never sees a household
                 assert await visible(app, learner(kid), "family.guardians", "guardian_id") == set()
-            assert await visible(app, learner(M1), "family.children", "child_id") == {M1}  # a minor reads its own profile, not its sibling's
+            assert await visible(app, learner(M1), "family.learners", "learner_id") == {M1}  # a minor reads its own profile, not its sibling's
 
     run(scenario())
 
@@ -493,7 +493,7 @@ def test_a_guardian_who_is_also_an_adult_learner_has_two_accounts_and_neither_sc
         async with deployment(pg_database) as d:
             app, tables = await d.app(), await learner_tables(d.owner)
             as_guardian = guardian_scope(GH)
-            assert await visible(app, as_guardian, "family.children", "child_id") == {M1, M2}  # the adult's own profile is not among them
+            assert await visible(app, as_guardian, "family.learners", "learner_id") == {M1, M2}  # the adult's own profile is not among them
             assert await visible(app, as_guardian, "family.households", "household_id") == {HOUSEHOLD_H}  # nor the adult's household
             with pytest.raises(ScopeError):
                 as_guardian.learner(G1)
@@ -513,15 +513,15 @@ def test_a_learner_who_comes_of_age_is_a_new_learner_under_a_new_scope_and_the_m
     async def scenario() -> None:
         async with deployment(pg_database) as d:
             app, tables = await d.app(), await learner_tables(d.owner)
-            assert await d.owner.fetchval("SELECT age_band FROM family.children WHERE child_id = $1", M1) == "minor"
-            assert await d.owner.fetchval("SELECT age_band FROM family.children WHERE child_id = $1", M1A) == "adult"
+            assert await d.owner.fetchval("SELECT age_band FROM family.learners WHERE learner_id = $1", M1) == "minor"
+            assert await d.owner.fetchval("SELECT age_band FROM family.learners WHERE learner_id = $1", M1A) == "adult"
             with pytest.raises(asyncpg.exceptions.PostgresError):  # the band is fixed on an account (A10): the minor's account does not become an adult's
-                await d.owner.execute("UPDATE family.children SET age_band = 'adult' WHERE child_id = $1", M1)
+                await d.owner.execute("UPDATE family.learners SET age_band = 'adult' WHERE learner_id = $1", M1)
             old, new = await everything_visible(app, learner(M1), tables), await everything_visible(app, learner(M1A), tables)
             assert foreign(OWNER_OF, M1, old) == [] and foreign(OWNER_OF, M1A, new) == []  # nothing of the one in the other, in either direction
             assert all(canary_ in old for canary_ in BY[M1].canaries) and all(canary_ in new for canary_ in BY[M1A].canaries)
             as_guardian = guardian_scope(GH)  # the first account's guardian scope is what it was
-            assert await visible(app, as_guardian, "family.children", "child_id") == {M1, M2}
+            assert await visible(app, as_guardian, "family.learners", "learner_id") == {M1, M2}
             assert foreign_to_guardian(OWNER_OF, (M1, M2), await everything_visible(app, as_guardian, tables)) == []  # none of the new learner's
             with pytest.raises(ScopeError):
                 as_guardian.learner(M1A)
@@ -557,7 +557,7 @@ def test_a_guardian_scope_writes_no_learners_row_and_a_minors_scope_changes_nobo
             app = await d.app()
             rows = (  # whole rows of a learner that does not exist yet: only row-level security can refuse them
                 ("INSERT INTO progress.learner (learner_id, version) VALUES ($1, 0)", ("learner-new",)),
-                ("INSERT INTO family.child_gate (child_id, band, limit_setting_s) VALUES ($1, 'minor', 0)", ("learner-new",)),
+                ("INSERT INTO family.learner_gate (learner_id, band, limit_setting_s) VALUES ($1, 'minor', 0)", ("learner-new",)),
                 ("INSERT INTO tutoring.session_index (session_id, learner_id, status, updated_at, plan_id) VALUES ('s-new', $1, 'Active', now(), 'p')", ("learner-new",)),
             )
             for statement, arguments in rows:
@@ -567,9 +567,9 @@ def test_a_guardian_scope_writes_no_learners_row_and_a_minors_scope_changes_nobo
                 async with scoped_transaction(app, learner("learner-new")):  # the same row, under the learner's own scope
                     assert await app.execute(statement, *arguments) == "INSERT 0 1"
             async with scoped_transaction(app, learner(M1)):
-                assert await app.execute("UPDATE family.children SET nickname = 'changed' WHERE child_id = $1", M2) == "UPDATE 0"  # a sibling's
-                assert await app.execute("UPDATE family.children SET nickname = 'changed' WHERE child_id = $1", X1) == "UPDATE 0"  # an adult's
-            assert await d.owner.fetchval("SELECT count(*) FROM family.children WHERE nickname = 'changed'") == 0
+                assert await app.execute("UPDATE family.learners SET nickname = 'changed' WHERE learner_id = $1", M2) == "UPDATE 0"  # a sibling's
+                assert await app.execute("UPDATE family.learners SET nickname = 'changed' WHERE learner_id = $1", X1) == "UPDATE 0"  # an adult's
+            assert await d.owner.fetchval("SELECT count(*) FROM family.learners WHERE nickname = 'changed'") == 0
 
     run(scenario())
 
@@ -581,14 +581,14 @@ def test_a_scope_ends_with_its_transaction_and_the_next_request_on_the_connectio
             async with scoped_transaction(app, learner(X1)):
                 assert await app.fetchval("SELECT count(*) FROM progress.evidence") == 1
             assert await app.fetchval("SELECT count(*) FROM progress.evidence") == 0
-            assert await app.fetchval("SELECT current_setting('app.child_id', true)") in (None, "")
+            assert await app.fetchval("SELECT current_setting('app.learner_id', true)") in (None, "")
             with pytest.raises(RuntimeError):
                 async with scoped_transaction(app, learner(X2)):
                     assert await app.fetchval("SELECT count(*) FROM progress.evidence") == 1
                     raise RuntimeError("the request failed")
             assert await app.fetchval("SELECT count(*) FROM progress.evidence") == 0
             async with scoped_transaction(app, guardian_scope(GH)):  # a guardian's scope after a learner's: nothing of the learner's is left
-                assert await app.fetchval("SELECT current_setting('app.child_id', true)") in (None, "")
+                assert await app.fetchval("SELECT current_setting('app.learner_id', true)") in (None, "")
                 assert await app.fetchval("SELECT count(*) FROM progress.evidence") == 0
             async with scoped_transaction(app, learner(M1)):
                 assert await app.fetchval("SELECT array_agg(learner_id::text) FROM progress.evidence") == [M1]
@@ -631,17 +631,17 @@ def test_a_sweep_of_every_table_of_every_schema_finds_each_canary_only_in_rows_o
                 for canary_ in strings:  # each is where it should be: the sweep is not vacuous
                     assert await sweep(d.owner, {who: [canary_]}), canary_
             assert {f.table for f in findings} >= {
-                "family.children", "family.gate_log", "progress.reports", "progress.concept_state", "safety.incidents", "tutoring.checkpoints",
+                "family.learners", "family.gate_log", "progress.reports", "progress.concept_state", "safety.incidents", "tutoring.checkpoints",
                 "tutoring_cp.checkpoints", "outcomes.event_log",
             }
             await d.owner.execute(  # a leak: one adult's words in a report row of a minor
                 "INSERT INTO progress.reports (learner_id, cut_off, report) VALUES ($1, 2, $2::jsonb)", M2, as_json(note=BY[X1].said)
             )
             leaks = [f for f in await sweep(d.owner, canaries) if f.foreign]
-            assert [(f.table, f.canary_owner, f.row_child) for f in leaks] == [("progress.reports", X1, M2)]
+            assert [(f.table, f.canary_owner, f.row_learner) for f in leaks] == [("progress.reports", X1, M2)]
             await d.owner.execute("UPDATE family.guardians SET contact = $1 WHERE guardian_id = $2", BY[X2].nickname, GK)  # a table that names no learner
             leaks = [f for f in await sweep(d.owner, canaries) if f.foreign]
-            assert ("family.guardians", X2, None) in [(f.table, f.canary_owner, f.row_child) for f in leaks]
+            assert ("family.guardians", X2, None) in [(f.table, f.canary_owner, f.row_learner) for f in leaks]
 
     run(scenario())
 
@@ -657,7 +657,7 @@ def test_the_prompts_of_the_models_test_double_and_the_telemetry_of_the_sessions
                 scope = learner(who)
                 with telemetry.span("graph.node", telemetry.attrs(node=Node.UNDERSTAND, learner_id=TELEMETRY_ID[who]), node="understand"):
                     async with scoped_transaction(app, scope):  # the context's queries forget their WHERE: row-level security supplies it
-                        names = [r["nickname"] for r in await app.fetch("SELECT nickname FROM family.children")]
+                        names = [r["nickname"] for r in await app.fetch("SELECT nickname FROM family.learners")]
                         said = [r["report"] for r in await app.fetch("SELECT report FROM progress.reports")]
                     values = [ScopedValue(scope, value) for value in (*names, *said)]
                     require_scope(scope, *values)  # the realizer's context: only values read under the session's own scope
@@ -684,7 +684,7 @@ def test_the_prompts_of_the_models_test_double_and_the_telemetry_of_the_sessions
 async def text_of_a_household_read(app: asyncpg.Connection) -> str:
     """What a context would put in a minor's prompt if it read with the guardian's household scope: the sibling's name is in it."""
     async with scoped_transaction(app, guardian_scope(GH)):
-        return " ".join(row["nickname"] for row in await app.fetch("SELECT nickname FROM family.children"))
+        return " ".join(row["nickname"] for row in await app.fetch("SELECT nickname FROM family.learners"))
 
 
 # --- the roles that cross learners ---------------------------------------------------------------------------------------------
@@ -696,7 +696,7 @@ CREATE TABLE probe.notes (learner_id text NOT NULL, note text NOT NULL);
 ALTER TABLE probe.notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE probe.notes FORCE ROW LEVEL SECURITY;
 CREATE POLICY by_learner ON probe.notes TO socratic_ai_tutor_app
-    USING (learner_id = current_setting('app.child_id', true)) WITH CHECK (learner_id = current_setting('app.child_id', true));
+    USING (learner_id = current_setting('app.learner_id', true)) WITH CHECK (learner_id = current_setting('app.learner_id', true));
 CREATE POLICY across_learners_read ON probe.notes FOR SELECT TO socratic_ai_tutor_notifier USING (true);
 CREATE POLICY across_learners_delete ON probe.notes FOR DELETE TO socratic_ai_tutor_purge USING (true);
 GRANT USAGE ON SCHEMA probe TO socratic_ai_tutor_app, socratic_ai_tutor_notifier, socratic_ai_tutor_purge, socratic_ai_tutor_reviewer;
@@ -724,7 +724,7 @@ def test_the_roles_that_cross_learners_read_or_delete_only_where_a_policy_says_s
                 async with owner.transaction():  # a superuser acting as the role: row-level security applies to the role it became
                     await owner.execute(f"SET LOCAL ROLE {role}")
                     if scope is not None:
-                        await owner.execute("SELECT set_config('app.child_id', $1, true)", scope)
+                        await owner.execute("SELECT set_config('app.learner_id', $1, true)", scope)
                     return int(await owner.fetchval("SELECT count(*) FROM probe.notes"))
 
             assert await count_as("socratic_ai_tutor_app") == 0 and await count_as("socratic_ai_tutor_app", X1) == 1  # by scope, and none without one

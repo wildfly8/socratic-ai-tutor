@@ -6,7 +6,7 @@ transport (`adapters/anthropic_http.py`). Nothing here does I/O. What the reques
 system prompt as blocks (a block marked `cache` carries `cache_control`), one user turn, `inference_geo: "us"` (PLT-D11), the effort
 and the structured-output schema under `output_config`, `thinking: {"type": "disabled"}` only where the route says so, and for a route
 with fallbacks the `fallbacks: "default"` field with its beta header. What it never holds: a sampling parameter (removed on this API
-version), a tool, a thread (`thread` is not ZDR-eligible and a child's data goes on no thread), or the API key (the transport adds it).
+version), a tool, a thread (`thread` is not ZDR-eligible and a learner's data goes on no thread), or the API key (the transport adds it).
 
 The body's bytes are deterministic (sorted keys, fixed separators), because a prompt cache matches on the bytes of the prefix.
 

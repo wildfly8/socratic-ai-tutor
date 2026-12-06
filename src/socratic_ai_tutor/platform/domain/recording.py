@@ -3,7 +3,7 @@ scenarios, `007` EVL-P2).
 
 A recording is keyed by the hash of the request (`model.request_hash`) and holds the result of the call: the model's text and the
 numbers of a reply, or the kind of a failure. It holds **no prompt**: the request is not stored, only its hash, so a recording of a
-scenario with a synthetic child contains what the model said and nothing of what it was asked. Recordings are made only in development
+scenario with a synthetic learner contains what the model said and nothing of what it was asked. Recordings are made only in development
 and in CI with synthetic data; the gateway refuses to record in staging or the pilot (`application.model_gateway.RecordingModel`).
 
 Pure: no files here; `adapters/model_recordings.py` reads and writes them.

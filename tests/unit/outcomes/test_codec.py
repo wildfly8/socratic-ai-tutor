@@ -22,7 +22,7 @@ from socratic_ai_tutor.outcomes.domain import survey as S
 from socratic_ai_tutor.outcomes.domain.canonical import to_jsonable
 from socratic_ai_tutor.outcomes.domain.claims import ItemSets
 from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 from tests.property.outcomes.strategies import (
     assessment_sessions,
@@ -44,7 +44,7 @@ def round_trip(event: object) -> object:
 
 
 def session_events(session: A.AssessmentSession) -> list[object]:
-    events: list[object] = [A.Begun(session.session_id, session.child_id, session.kind, session.items, at())]
+    events: list[object] = [A.Begun(session.session_id, session.learner_id, session.kind, session.items, at())]
     responses = iter(session.responses)
     for move in session.moves:
         events.append(move)
@@ -72,8 +72,8 @@ def test_an_assessments_events_round_trip_with_items_responses_and_the_learners_
 def test_a_registers_events_round_trip(data: st.DataObject) -> None:
     arms = tuple("ABBABAAB")
     for e in data.draw(enrollment_lists(arms)):
-        events = [E.Enrolled(e.seq, e.child_id, e.participant_key, e.arm, e.stratum, e.consent_epoch, e.assent_at, "owner-msg-1", e.enrolled_at),
-                  E.Withdrawn(e.child_id, "learner_stopped", at(3)), E.DelayWindowOpened(e.child_id, at(15)), E.EnrollmentCompleted(e.child_id, at(30))]
+        events = [E.Enrolled(e.seq, e.learner_id, e.participant_key, e.arm, e.stratum, e.consent_epoch, e.assent_at, "owner-msg-1", e.enrolled_at),
+                  E.Withdrawn(e.learner_id, "learner_stopped", at(3)), E.DelayWindowOpened(e.learner_id, at(15)), E.EnrollmentCompleted(e.learner_id, at(30))]
         for event in [E.RegisterOpened("register-synthetic", "a" * 64), *events]:
             assert round_trip(event) == event
 

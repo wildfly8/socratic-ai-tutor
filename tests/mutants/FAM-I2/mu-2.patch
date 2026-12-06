@@ -1,9 +1,9 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -597,7 +597,9 @@
  
  
- def _on_limit(gate: ChildGate, event: DailyLimitSet) -> ChildGate:
+ def _on_limit(gate: LearnerGate, event: DailyLimitSet) -> LearnerGate:
 -    ledger = gate.ledger if event.captured_s is None else _with_day(gate.ledger, event.day, event.captured_s)
 +    ledger = tuple(replace(e, limit_s=event.limit_s) if e.day == event.day else e for e in gate.ledger)
 +    if event.captured_s is not None:

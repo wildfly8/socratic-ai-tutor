@@ -30,19 +30,19 @@ from socratic_ai_tutor.curriculum.contracts import ConceptLabels
 from socratic_ai_tutor.family.application.consent import ConsentService
 from socratic_ai_tutor.family.application.gate_service import GateService
 from socratic_ai_tutor.family.application.household_service import HouseholdService
-from socratic_ai_tutor.family.application.ports import Database, GateRows, LessonCloser, UnknownChild
+from socratic_ai_tutor.family.application.ports import Database, GateRows, LessonCloser, UnknownLearner
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.application.safety_ack import SafetyAckService
 from socratic_ai_tutor.family.contracts import ProcessorRegistry
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import DEFAULT_LIMITS, Consent, LimitBounds, LimitPolicy, Party
+from socratic_ai_tutor.family.domain.learner_gate import DEFAULT_LIMITS, Consent, LimitBounds, LimitPolicy, Party
 from socratic_ai_tutor.progress.contracts import LearnerReports
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 # Codes that mean "no such learner for you": a learner of another household, an unknown learner and a learner already purged are one answer.
-NOT_FOUND_CODES = frozenset({"not-your-child", "unknown-child", "not-a-guardian-of-this-child", "unknown-guardian"})
+NOT_FOUND_CODES = frozenset({"not-your-learner", "unknown-learner", "not-a-guardian-of-this-learner", "unknown-guardian"})
 
 # The internal refusal codes (the gate's, the consent flow's, the household's, enrolment's) and the plain states a person is shown for them.
 PLAIN_STATES: Mapping[str, str] = MappingProxyType({
@@ -95,10 +95,10 @@ def plain_state(code: str) -> str:
 
 
 @dataclass(frozen=True)
-class ChildState:
+class LearnerState:
     """What the screens show of one learner's gate. Seconds are the gate's; the portal rounds them down for people."""
 
-    child_id: str
+    learner_id: str
     band: str  # minor or adult
     consent: str  # none, granted, revoked or deleted
     scopes: tuple[str, ...]
@@ -113,7 +113,7 @@ class ChildState:
 
 
 class GateView(Protocol):
-    def state_of(self, party: Party, child_id: str) -> ChildState | Refused:
+    def state_of(self, party: Party, learner_id: str) -> LearnerState | Refused:
         """`Refused` with a not-found code for a learner outside the party's scope and for an unknown learner alike."""
 
 
@@ -124,7 +124,7 @@ class LimitSet:
 
 
 class DailyLimits(Protocol):
-    def set_daily_limit(self, party: Party, child_id: str, limit_s: int) -> LimitSet | Refused: ...
+    def set_daily_limit(self, party: Party, learner_id: str, limit_s: int) -> LimitSet | Refused: ...
 
     def bounds(self, band: AgeBand) -> LimitBounds:
         """The limits that the gate accepts for a band: what a screen offers."""
@@ -145,14 +145,14 @@ class PortalServices:
     labels: ConceptLabels
 
 
-def _learner_scope(party: Party, child_id: str) -> LearnerScope | Refused:
+def _learner_scope(party: Party, learner_id: str) -> LearnerScope | Refused:
     """The learner's own scope when the party may act on this learner: a guardian that covers them, or the learner themself."""
     if isinstance(party, GuardianScope):
         try:
-            return party.learner(child_id)  # refuses a learner that is not this guardian's
+            return party.learner(learner_id)  # refuses a learner that is not this guardian's
         except ScopeError:
-            return Refused("not-your-child")
-    return party if party.child_id == child_id else Refused("not-your-child")
+            return Refused("not-your-learner")
+    return party if party.learner_id == learner_id else Refused("not-your-learner")
 
 
 class GateAccess:
@@ -170,34 +170,34 @@ class GateAccess:
     def bounds(self, band: AgeBand) -> LimitBounds:
         return self._limits.of(band)
 
-    def state_of(self, party: Party, child_id: str) -> ChildState | Refused:
-        learner = _learner_scope(party, child_id)
+    def state_of(self, party: Party, learner_id: str) -> LearnerState | Refused:
+        learner = _learner_scope(party, learner_id)
         if isinstance(learner, Refused):
             return learner
         with self._db.begin(scope=learner) as tx:  # the gate is the learner's: a guardian's own scope sees no gate row (FAM-D18)
-            gate = self._rows.peek(tx, child_id)  # a display, not a decision: no lock
-            day = self._gates.local_day(tx, child_id)
+            gate = self._rows.peek(tx, learner_id)  # a display, not a decision: no lock
+            day = self._gates.local_day(tx, learner_id)
         if gate is None:
-            return Refused("unknown-child")
+            return Refused("unknown-learner")
         granted = gate.consent is Consent.GRANTED
         missing = len(self._registry.required_for(gate.scopes) - gate.disclosure) if granted else 0
-        return ChildState(
-            child_id, gate.band.value, gate.consent.value, tuple(sorted(gate.scopes)), gate.epoch, missing, gate.limit_setting_s,
+        return LearnerState(
+            learner_id, gate.band.value, gate.consent.value, tuple(sorted(gate.scopes)), gate.epoch, missing, gate.limit_setting_s,
             gate.limit_s(day), gate.used_s(day), max(0, gate.remaining_s(day)),
             None if gate.lease is None else gate.lease.session_id, tuple(sorted(gate.blocks)))
 
-    def set_daily_limit(self, party: Party, child_id: str, limit_s: int) -> LimitSet | Refused:
-        learner = _learner_scope(party, child_id)
+    def set_daily_limit(self, party: Party, learner_id: str, limit_s: int) -> LimitSet | Refused:
+        learner = _learner_scope(party, learner_id)
         if isinstance(learner, Refused):
             return learner
         with self._db.begin(scope=learner) as tx:
             try:
-                outcome = self._gates.set_daily_limit(tx, child_id, party, limit_s)  # the gate decides who may, and within what bounds
-            except UnknownChild:
-                return Refused("unknown-child")
+                outcome = self._gates.set_daily_limit(tx, learner_id, party, limit_s)  # the gate decides who may, and within what bounds
+            except UnknownLearner:
+                return Refused("unknown-learner")
             except ValueError:
                 return Refused("invalid-request")
             if isinstance(outcome, Rejection):
                 return Refused(outcome.code)
-            day = self._gates.local_day(tx, child_id)
+            day = self._gates.local_day(tx, learner_id)
         return LimitSet(outcome.limit_setting_s, day + timedelta(days=1))

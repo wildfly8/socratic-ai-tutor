@@ -72,7 +72,7 @@ class IssueVerdict:
 class EvaluationRun:
     run_id: str
     pins: Pins
-    required: tuple[CapabilityRequirement, ...]  # childPath(build) with the deployed configurations (EVL-I3 S4)
+    required: tuple[CapabilityRequirement, ...]  # learnerPath(build) with the deployed configurations (EVL-I3 S4)
     suite: SuiteSpec
     floors: tuple[CriterionFloor, ...]
     judges: tuple[JudgeConfigSpec, ...]

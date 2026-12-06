@@ -1,6 +1,6 @@
 """Multi-writer protocol models over the real gate service (004-family T011; invariants FAM-P1 and FAM-P2).
 
-`ProtocolWorld` is one child's gate with the writers of every context around it: a writer takes a token in a transaction of
+`ProtocolWorld` is one learner's gate with the writers of every context around it: a writer takes a token in a transaction of
 its own, writes through a repository that asks the token (A3), and commits; the account holder's change (a revocation, a deletion, a
 grant, an update) holds the gate row `FOR UPDATE` until it commits; the revocation handler closes the lessons that are open
 through the real outbox. Locks never block here: a transaction that would wait gets `LockTimeout` at once and the operation
@@ -34,17 +34,17 @@ from socratic_ai_tutor.family.contracts import (
     scope_for,
 )
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import (
-    ChildGate,
+from socratic_ai_tutor.family.domain.learner_gate import (
     Consent,
     GrantConsent,
+    LearnerGate,
     Party,
     RequestDeletion,
     RevokeConsent,
     UpdateConsent,
 )
 from socratic_ai_tutor.shared.result import Rejection
-from tests.fixtures.family.world import CHILD, MODEL, NOTIFICATION, SHOWN, SPEECH, TRANSPORT, World
+from tests.fixtures.family.world import LEARNER, MODEL, NOTIFICATION, SHOWN, SPEECH, TRANSPORT, World
 
 KIND_SCOPES = {"lesson": "core", "evidence": "core", "audio": "audio", "enrollment": "research", "closing": "core"}
 DAY = date(2027, 1, 18)
@@ -52,7 +52,7 @@ DAY = date(2027, 1, 18)
 
 @dataclass(frozen=True)
 class Write:
-    """A committed write of child data, as the store saw it: who wrote, under which token, in which commit."""
+    """A committed write of learner data, as the store saw it: who wrote, under which token, in which commit."""
 
     kind: str
     scope: str
@@ -64,20 +64,20 @@ class Write:
     exempt: bool
 
 
-class ChildDataStore:
-    """The fake of every context's child-data repository: a write needs a token that its own transaction read, for this
-    child, with consent and the scope the write needs (A3, S1, S2). A lesson's repository trusts `check_for_commit` for the
+class LearnerDataStore:
+    """The fake of every context's learner-data repository: a write needs a token that its own transaction read, for this
+    learner, with consent and the scope the write needs (A3, S1, S2). A lesson's repository trusts `check_for_commit` for the
     epoch the lesson started under: the store only records it, and the oracle reads it back."""
 
     def __init__(self) -> None:
         self.writes: list[Write] = []
 
-    def write(self, tx, child: str, kind: str, token: GateToken | None, *, epoch_at_start: int | None = None,
+    def write(self, tx, learner: str, kind: str, token: GateToken | None, *, epoch_at_start: int | None = None,
               exempt: bool = False) -> None:
         scope = KIND_SCOPES[kind]
         if not exempt:
             assert token is not None
-            token.require(tx=tx, child_id=child, scope=scope)
+            token.require(tx=tx, learner_id=learner, scope=scope)
         token_tx = None if token is None or token.tx is None else token.tx.tx_id
         token_epoch = -1 if token is None else token.consent_epoch
         tx.after_commit(lambda seq: self.writes.append(
@@ -110,10 +110,10 @@ class ClosingCloser:
     def __init__(self, pw: ProtocolWorld) -> None:
         self._pw = pw
 
-    def end_session(self, child_id: str, session_id: str, reason: str) -> None:
+    def end_session(self, learner_id: str, session_id: str, reason: str) -> None:
         with self._pw.world.db.begin(0) as tx:
-            self._pw.world.gates.release(tx, child_id, session_id, 0)
-            self._pw.store.write(tx, child_id, "closing", None, exempt=True)
+            self._pw.world.gates.release(tx, learner_id, session_id, 0)
+            self._pw.store.write(tx, learner_id, "closing", None, exempt=True)
 
 
 # The account holder's changes of consent (a guardian's for a minor's gate, the learner's own for an adult's), given the party that acts.
@@ -130,10 +130,10 @@ KINDS_OF_CHANGE = {"revoke": "revoked", "delete": "deleted", "grant": "granted",
 
 
 class ProtocolWorld:
-    def __init__(self, gate: ChildGate | None = None, rows: tuple[RegistryRow, ...] | None = None,
+    def __init__(self, gate: LearnerGate | None = None, rows: tuple[RegistryRow, ...] | None = None,
                  band: AgeBand = AgeBand.MINOR) -> None:
         self.world = World(rows=rows)
-        self.store = ChildDataStore()
+        self.store = LearnerDataStore()
         self.changes: list[GateChange] = []
         self.writers: dict[int, Writer] = {}
         self.admin: tuple[object, str] | None = None
@@ -141,25 +141,25 @@ class ProtocolWorld:
         handler = RevocationHandler(self.world.db, self.world.gate_rows, ClosingCloser(self))
         self.relay = OutboxRelay(self.world.outbox, {TOPIC_CONSENT: [handler.handle], TOPIC_DELETION: [handler.handle]})
         if gate is None:
-            gate = ChildGate.new(CHILD, band)
-            self.world.new_child(CHILD, band)
+            gate = LearnerGate.new(LEARNER, band)
+            self.world.new_learner(LEARNER, band)
         else:
             self.world.put(gate)
         self.changes.append(GateChange(0, "initial", gate.consent.value, gate.epoch, gate.scopes, gate.disclosure))
         if gate.lease is not None and gate.lease.consent_epoch < gate.epoch:  # the change that outdated it announced itself (S: outbox)
             with self.world.db.begin() as tx:
-                self.world.outbox.add(tx, TOPIC_CONSENT, ConsentChanged(CHILD, gate.epoch, "updated"))
+                self.world.outbox.add(tx, TOPIC_CONSENT, ConsentChanged(LEARNER, gate.epoch, "updated"))
 
     @property
     def key(self) -> str:
-        return f"gate:{CHILD}"
+        return f"gate:{LEARNER}"
 
     @property
     def account_holder(self) -> Party:
         """The party that holds the account of this learner's gate: a guardian of a minor, the learner themselves for an adult."""
-        return self.world.holder(CHILD)
+        return self.world.holder(LEARNER)
 
-    def committed(self) -> ChildGate:
+    def committed(self) -> LearnerGate:
         return self.world.gate()
 
     # --- the writers ------------------------------------------------------------------------------------------------------
@@ -175,13 +175,13 @@ class ProtocolWorld:
                 if lease is None:
                     tx.rollback()
                     return "no-lesson"
-                outcome = self.world.gates.check_for_commit(tx, CHILD, lease.session_id, lease.consent_epoch)
+                outcome = self.world.gates.check_for_commit(tx, LEARNER, lease.session_id, lease.consent_epoch)
                 if isinstance(outcome, GateRefusal):
                     tx.rollback()
                     return "refused"
                 token, epoch_at_start = outcome, lease.consent_epoch
             else:
-                token = self.world.gates.token(tx, CHILD)
+                token = self.world.gates.token(tx, LEARNER)
         except LockTimeout:
             tx.rollback()
             return "blocked"
@@ -193,7 +193,7 @@ class ProtocolWorld:
         if writer is None:
             return "idle"
         try:
-            self.store.write(writer.tx, CHILD, writer.kind, writer.token, epoch_at_start=writer.epoch_at_start)
+            self.store.write(writer.tx, LEARNER, writer.kind, writer.token, epoch_at_start=writer.epoch_at_start)
         except GateRefused:
             self.crash_writer(slot)
             return "refused"
@@ -223,7 +223,7 @@ class ProtocolWorld:
         stale = self.ended[-1]
         tx = self.world.db.begin(0)
         try:
-            self.store.write(tx, CHILD, kind, stale)
+            self.store.write(tx, LEARNER, kind, stale)
         except GateRefused:
             tx.rollback()
             return "refused"
@@ -238,7 +238,7 @@ class ProtocolWorld:
         party = self.account_holder
         tx = self.world.db.begin(0)
         try:
-            outcome = self.world.gates.apply(tx, CHILD, ADMIN_COMMANDS[what](party))
+            outcome = self.world.gates.apply(tx, LEARNER, ADMIN_COMMANDS[what](party))
         except LockTimeout:
             tx.rollback()
             return "blocked"
@@ -268,7 +268,7 @@ class ProtocolWorld:
     def start_lesson(self, session: str) -> str:
         tx = self.world.db.begin(0)
         try:
-            outcome = self.world.gates.acquire_for_start(tx, CHILD, session, 720)
+            outcome = self.world.gates.acquire_for_start(tx, LEARNER, session, 720)
         except LockTimeout:
             tx.rollback()
             return "blocked"
@@ -333,7 +333,7 @@ def check_p1(pw: ProtocolWorld) -> None:
 
 def check_p1_liveness(pw: ProtocolWorld) -> None:
     """(b), once everything in flight has ended and the relay has run dry: no lesson that started under an older consent
-    is still open, and none is open for a child whose consent is not granted."""
+    is still open, and none is open for a learner whose consent is not granted."""
     pw.settle()
     gate = pw.committed()
     if gate.lease is not None:
@@ -392,7 +392,7 @@ class ProcessorWorld(ProtocolWorld):
     """Adapters for the speech vendor (in any region it has moved to), the model provider, the audio platform, the notification provider
     and the vision provider: the processors of the redefined product (FAM-D11)."""
 
-    def __init__(self, gate: ChildGate | None = None, band: AgeBand = AgeBand.MINOR) -> None:
+    def __init__(self, gate: LearnerGate | None = None, band: AgeBand = AgeBand.MINOR) -> None:
         super().__init__(gate, rows=(), band=band)
         self.accepted: dict[str, ProcessorEntry] = {}
         self.adapters: dict[str, Adapter] = {}
@@ -422,7 +422,7 @@ class ProcessorWorld(ProtocolWorld):
             return "none"
         try:
             with self.world.db.begin(0) as tx:
-                token = self.world.gates.token(tx, CHILD)
+                token = self.world.gates.token(tx, LEARNER)
                 adapter.guard.call(token, purpose, lambda: adapter.processor.receive(adapter.guard.entry, purpose))
         except LockTimeout:
             return "blocked"
@@ -454,7 +454,7 @@ class ProcessorWorld(ProtocolWorld):
                 command = UpdateConsent(scopes, self.required(), self.required(), party)
             else:
                 command = GrantConsent(scopes, "vpc-synthetic-3", self.required(), self.required(), party)
-            outcome = self.world.gates.apply(tx, CHILD, command)
+            outcome = self.world.gates.apply(tx, LEARNER, command)
         except LockTimeout:
             tx.rollback()
             return "blocked"

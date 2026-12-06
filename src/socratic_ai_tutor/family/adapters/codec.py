@@ -19,12 +19,12 @@ from socratic_ai_tutor.family.contracts import (
     TOPIC_CONSENT,
     TOPIC_DELETION,
     TOPIC_SAFETY_ACK,
-    ChildDeleted,
     ConsentChanged,
+    LearnerDeleted,
     SafetyAcknowledgement,
 )
 from socratic_ai_tutor.family.domain.band import PartyKind
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     ConsentGranted,
     ConsentRevoked,
     ConsentUpdated,
@@ -139,7 +139,7 @@ def decode_event(type_name: str, version: int, data: Mapping[str, Any]) -> Event
         raise CodecError("a stored event does not decode") from None
 
 
-_PAYLOADS: dict[str, type] = {TOPIC_CONSENT: ConsentChanged, TOPIC_DELETION: ChildDeleted,
+_PAYLOADS: dict[str, type] = {TOPIC_CONSENT: ConsentChanged, TOPIC_DELETION: LearnerDeleted,
                               TOPIC_SAFETY_ACK: SafetyAcknowledgement}
 
 

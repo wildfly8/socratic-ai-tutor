@@ -1,7 +1,7 @@
 -- platform 0003: the model gateway's usage by hour, and the cost figures an operator enters from invoices
 -- (specs/009-platform FR-PLT-13, T090; PLT-D14, PLT-D25).
 --
--- Neither table names a child: they hold route names, model names, processor names, categories, counts and micro-dollars, so no policy
+-- Neither table names a learner: they hold route names, model names, processor names, categories, counts and micro-dollars, so no policy
 -- is needed or possible, and no word of a prompt or a reply is ever written here.
 
 -- What the gateway's ledger counted, by hour at UTC, route, model and processor. A row is added to, never replaced: several processes

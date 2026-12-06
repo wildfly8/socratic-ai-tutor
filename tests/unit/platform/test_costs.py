@@ -219,13 +219,13 @@ def test_the_recorder_flushes_every_minute_unless_told_another_interval_and_once
 def test_a_store_that_is_away_costs_nothing_but_time_and_the_loop_says_so_without_what_it_was_told() -> None:
     exporter = InMemoryExporter()
     t = Telemetry(exporter, ManualClock(AT), strict=True)
-    ledger, store = UsageLedger(PRICES), Refusing(ConnectionError("away: a child's words"), times=2)
+    ledger, store = UsageLedger(PRICES), Refusing(ConnectionError("away: a learner's words"), times=2)
     with pytest.MonkeyPatch.context() as patch:
         assert drive(UsageRecorder(ledger, store, telemetry=t), ledger, patch, 4) == [60.0] * 4
     assert sum(item.calls for item in store.rows.values()) == 4  # every count was kept, the two that were refused included
     errors = [r for r in exporter.records if getattr(r, "event", None) == "unhandled.error"]
     assert len(errors) == 2 and {r.error.node for r in errors if r.error} == {"usage.recorder"} and {r.level for r in errors} == {Level.ERROR}
-    assert "child" not in repr(exporter.records)
+    assert "learner" not in repr(exporter.records)
 
 
 # --- the export ---------------------------------------------------------------------------------------------------------------------

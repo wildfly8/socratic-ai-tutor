@@ -30,7 +30,7 @@ again is a *duplicate*; the same key with other content is a *conflict*, and the
 `σ(e.concept)`; otherwise `σ(e.concept) := F(E_concept)` (recompute). `ApplySession` does the same for `Life`, with no concept touched. `Purge`: `E := ∅`, `Life := ∅`, `σ := ∅`, `version := 0`, no reports.
 
 **Assumptions**: **A1** `progress.evidence` has a unique `(learner_id, event_id, concept_id)` and is written only through `ApplyEvidence`; **A2** the consumer's transaction holds the learner gate's share lock (`004` FAM-P1): the gate's own transaction
-(`ChildGate.token`, `FOR SHARE`) is held open around the store's, from before it begins until after it has committed (`FamilyGate`, LRN-D11); **A3** the outbox relay of `009-platform` delivers every outbox row at least once, in any order,
+(`LearnerGate.token`, `FOR SHARE`) is held open around the store's, from before it begins until after it has committed (`FamilyGate`, LRN-D11); **A3** the outbox relay of `009-platform` delivers every outbox row at least once, in any order,
 possibly duplicated; **A4** the transactions of one learner never interleave: a write transaction locks the learner's row after the learner gate's share lock (a share lock does not keep two consumers of one learner apart), so `ApplyEvidence`
 is a read-modify-write that no other write interleaves with and `version` has no gaps; **A5** (added LRN-2026-12-03 b) the consumer applies all the evidence records of one event, one for each concept of its claim, in one transaction, so that an
 event takes effect wholly or not at all (a crash test between two records of one event).
@@ -195,4 +195,4 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
     lapsed is refused; the application role has no privilege on `family`; a revocation racing a consumer transaction (the row locks serialize them); a redelivery after a purge
   - *Golden*: GS-CONSENT-01
   - *Formal*: n/a (SHOULD: `formal/progress/EvidenceDelivery.tla` if the relay changes)
-- **Re-read (LRN-2026-12-03 b)**: unchanged in meaning. The gate is the learner gate (`ChildGate` in code until the mechanical rename), consent is the learner's own (an adult) or the guardian's (a minor), and the unit of application is an event, which may carry several evidence records (A5, new: they take effect together). Nothing is weakened.
+- **Re-read (LRN-2026-12-03 b)**: unchanged in meaning. The gate is the learner gate (`LearnerGate`), consent is the learner's own (an adult) or the guardian's (a minor), and the unit of application is an event, which may carry several evidence records (A5, new: they take effect together). Nothing is weakened.

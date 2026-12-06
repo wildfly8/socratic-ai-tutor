@@ -27,7 +27,7 @@ CONTEXT_ORDER: tuple[str, ...] = (
     "platform", "family", "curriculum", "tutoring", "progress", "safety", "voice", "evaluation", "outcomes", "vision",
 )
 """The order contexts migrate in: the platform's own tables first, then the contexts by their dependencies on one another's
-schemas (the child gate of `family` is read by the others); within a context, by version."""
+schemas (the learner gate of `family` is read by the others); within a context, by version."""
 
 _NAME = re.compile(r"(?P<version>[0-9]{4})_(?P<name>[a-z][a-z0-9_]{0,63})\.sql")
 _APPROVAL = re.compile(r"^--[ \t]*destructive-approved:[ \t]*([A-Z]{3}-[0-9]{4}-[0-9]{2}-[0-9]{2}[a-z]?)[ \t]*$", re.MULTILINE)

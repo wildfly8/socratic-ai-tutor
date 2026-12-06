@@ -14,7 +14,7 @@ from socratic_ai_tutor.curriculum.contracts import ConceptLabels
 from socratic_ai_tutor.progress.contracts import Audience, DatedConcept, ReportPeriodView, ReportView
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from socratic_ai_tutor.progress.domain.report import ProgressReport, ReportPeriod
-from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.learnerdata import Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
 from .ports import ProgressUnitOfWork, drop_reason
@@ -41,8 +41,8 @@ def _period(view: ReportPeriodView | None) -> ReportPeriod | None:
 def _in_scope(scope: LearnerScope | GuardianScope, learner_id: str) -> str:
     """The learner's id, once the scope covers them: the learner themself, or the guardian of a minor in their scope."""
     if isinstance(scope, GuardianScope):
-        return scope.learner(learner_id).child_id
-    if isinstance(scope, LearnerScope) and scope.child_id == learner_id:
+        return scope.learner(learner_id).learner_id
+    if isinstance(scope, LearnerScope) and scope.learner_id == learner_id:
         return learner_id
     raise ScopeError("the learner is not in this scope")
 

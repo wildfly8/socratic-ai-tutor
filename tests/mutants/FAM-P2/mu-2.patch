@@ -2,10 +2,10 @@
 +++ b/src/socratic_ai_tutor/family/application/gate_service.py
 @@ -148,7 +148,7 @@
  
-     def token(self, tx: Tx, child_id: str) -> GateToken:
-         """`FOR SHARE`: the token of every other child-data write. A child without a gate gets a token that permits nothing."""
--        gate = self._rows.read_shared(tx, child_id)
-+        gate = self.__dict__.setdefault("_stale", {}).setdefault(child_id, self._rows.read_shared(tx, child_id))
+     def token(self, tx: Tx, learner_id: str) -> GateToken:
+         """`FOR SHARE`: the token of every other learner-data write. A learner without a gate gets a token that permits nothing."""
+-        gate = self._rows.read_shared(tx, learner_id)
++        gate = self.__dict__.setdefault("_stale", {}).setdefault(learner_id, self._rows.read_shared(tx, learner_id))
          if gate is None:
-             return GateToken(False, frozenset(), 0, frozenset(), child_id, tx, Consent.NONE.value)
+             return GateToken(False, frozenset(), 0, frozenset(), learner_id, tx, Consent.NONE.value)
          return self._token(tx, gate)

@@ -125,7 +125,7 @@ describe('the tutor’s turns', () => {
 
 describe('barge-in: the learner speaks while the tutor is talking', () => {
   it('stops the audio at once when the gateway, having heard the learner, says listening', () => {
-    const heard = run([{ type: 'child-voice', at: 4000 }, { type: 'child-voice', at: 4300 }], speakingWithAudio());
+    const heard = run([{ type: 'learner-voice', at: 4000 }, { type: 'learner-voice', at: 4300 }], speakingWithAudio());
     expect(heard.effects).toEqual([]); // the gateway decides; the voice is only remembered
     const stopped = run([gateway('listening', 4500)], heard.state);
     expect(kinds(stopped.effects)).toEqual(['flush-playback']);
@@ -133,7 +133,7 @@ describe('barge-in: the learner speaks while the tutor is talking', () => {
     expect(stopped.state.playing).toBe(false);
   });
   it('lets the sentence finish when the learner was heard a while ago and the gateway simply finished', () => {
-    const old = run([{ type: 'child-voice', at: 1000 }], speakingWithAudio()).state;
+    const old = run([{ type: 'learner-voice', at: 1000 }], speakingWithAudio()).state;
     const natural = run([gateway('listening', 1000 + BARGE_IN_WINDOW_MS + 1)], old);
     expect(natural.effects).toEqual([]);
     expect(phaseOf(natural.state)).toBe('speaking');
@@ -141,25 +141,25 @@ describe('barge-in: the learner speaks while the tutor is talking', () => {
     expect(kinds(justInTime.effects)).toEqual(['flush-playback']);
   });
   it('counts only the voice heard since the tutor began the sentence: a learner who spoke just before it is not interrupting it', () => {
-    const before = run([{ type: 'child-voice', at: 900 }, gateway('speaking', 1000), { type: 'audio-chunk' }], live()).state;
+    const before = run([{ type: 'learner-voice', at: 900 }, gateway('speaking', 1000), { type: 'audio-chunk' }], live()).state;
     expect(before.lastVoiceAt).toBeNull();
     const natural = run([gateway('listening', 1100)], before); // the gateway sent it all at once; nobody spoke over it
     expect(natural.effects).toEqual([]);
     expect(phaseOf(natural.state)).toBe('speaking');
   });
   it('keeps the voice heard while the tutor was already speaking when its next message follows without a pause', () => {
-    const heard = run([gateway('speaking', 1000), { type: 'audio-chunk' }, { type: 'child-voice', at: 1200 }, gateway('speaking', 1300)], live()).state;
+    const heard = run([gateway('speaking', 1000), { type: 'audio-chunk' }, { type: 'learner-voice', at: 1200 }, gateway('speaking', 1300)], live()).state;
     expect(heard.lastVoiceAt).toBe(1200);
   });
   it('stops the tail on the spot when the learner speaks over it', () => {
     const tail = run([gateway('listening', 5000)], speakingWithAudio()).state;
-    const over = run([{ type: 'child-voice', at: 5200 }], tail);
+    const over = run([{ type: 'learner-voice', at: 5200 }], tail);
     expect(kinds(over.effects)).toEqual(['flush-playback']);
     expect(phaseOf(over.state)).toBe('listening');
     expect(captureMuted(over.state)).toBe(false);
   });
   it('does not stop the tutor on a local detection alone while the gateway says the tutor is speaking', () => {
-    const detected = run([{ type: 'child-voice', at: 100 }], speakingWithAudio());
+    const detected = run([{ type: 'learner-voice', at: 100 }], speakingWithAudio());
     expect(detected.effects).toEqual([]);
     expect(detected.state.playing).toBe(true);
     expect(phaseOf(detected.state)).toBe('speaking');
@@ -200,7 +200,7 @@ describe('barge-in: the learner speaks while the tutor is talking', () => {
 });
 
 describe('hold to talk', () => {
-  it('says down and up, once each, in the states where the child can be heard', () => {
+  it('says down and up, once each, in the states where the learner can be heard', () => {
     for (const events of [[], [gateway('thinking')], [gateway('speaking')]]) {
       const base = live(...events);
       const pressed = run([{ type: 'talk-down' }, { type: 'talk-down' }, { type: 'talk-up' }, { type: 'talk-up' }], base);
@@ -278,7 +278,7 @@ describe('another window has the lesson (fenced) and the lesson is over (ended)'
       const after: ScreenEvent[] = [
         { type: 'tap-start' }, { type: 'tap-retry' }, { type: 'pause' }, { type: 'talk-down' }, { type: 'talk-up' }, typing(), { type: 'press-stop' },
         session({ name: 'connecting' }), session({ name: 'open' }), session({ name: 'waiting', attempt: 1, delayMs: 1 }), session({ name: 'gave_up' }),
-        gateway('listening'), gateway('speaking'), { type: 'audio-chunk' }, { type: 'playback-drained' }, { type: 'child-voice', at: 1 },
+        gateway('listening'), gateway('speaking'), { type: 'audio-chunk' }, { type: 'playback-drained' }, { type: 'learner-voice', at: 1 },
         { type: 'microphone', status: 'denied' },
       ];
       const ignored = run(after, closing.state);
@@ -326,7 +326,7 @@ describe('the microphone is refused or lost (blocked): the lesson goes on by typ
     const blocked = run([{ type: 'microphone', status: 'lost' }], held);
     expect(kinds(blocked.effects)).toEqual(['close-mic', 'send-talk:false']);
     expect(blocked.state.talkHeld).toBe(false);
-    expect(run([{ type: 'talk-down' }, { type: 'talk-up' }, { type: 'child-voice', at: 5 }], blocked.state)).toMatchObject({ state: blocked.state, effects: [] });
+    expect(run([{ type: 'talk-down' }, { type: 'talk-up' }, { type: 'learner-voice', at: 5 }], blocked.state)).toMatchObject({ state: blocked.state, effects: [] });
   });
   it('is tried again by a tap that asks for the microphone again and nothing else', () => {
     const blocked = run([{ type: 'microphone', status: 'denied' }], live()).state;
@@ -451,7 +451,7 @@ type Template =
   | { type: 'submit-text'; text: string; pasted: boolean } | { type: 'press-stop' }
   | { type: 'session'; status: SessionStatus }
   | { type: 'gateway-state'; state: 'listening' | 'thinking' | 'speaking' }
-  | { type: 'audio-chunk' } | { type: 'playback-drained' } | { type: 'child-voice' }
+  | { type: 'audio-chunk' } | { type: 'playback-drained' } | { type: 'learner-voice' }
   | { type: 'microphone'; status: 'denied' | 'lost' };
 
 const template: fc.Arbitrary<Template> = fc.oneof(
@@ -468,7 +468,7 @@ const template: fc.Arbitrary<Template> = fc.oneof(
   { weight: 8, arbitrary: fc.constantFrom<'listening' | 'thinking' | 'speaking'>('listening', 'thinking', 'speaking').map<Template>((state) => ({ type: 'gateway-state', state })) },
   { weight: 10, arbitrary: fc.constant<Template>({ type: 'audio-chunk' }) },
   { weight: 4, arbitrary: fc.constant<Template>({ type: 'playback-drained' }) },
-  { weight: 6, arbitrary: fc.constant<Template>({ type: 'child-voice' }) },
+  { weight: 6, arbitrary: fc.constant<Template>({ type: 'learner-voice' }) },
   { weight: 2, arbitrary: fc.constantFrom<'denied' | 'lost'>('denied', 'lost').map<Template>((status) => ({ type: 'microphone', status })) },
 );
 
@@ -496,7 +496,7 @@ describe('every sequence of events, by an effect model that does what the effect
           let terminal: ScreenState | null = null;
           sequence.forEach((raw, index) => {
             clock += deltas[index % deltas.length] as number;
-            const event = (raw.type === 'gateway-state' ? { ...raw, at: clock } : raw.type === 'child-voice' ? { ...raw, at: clock } : raw) as ScreenEvent;
+            const event = (raw.type === 'gateway-state' ? { ...raw, at: clock } : raw.type === 'learner-voice' ? { ...raw, at: clock } : raw) as ScreenEvent;
             const before = state;
             const [next, effects] = reduce(state, event); // never throws: the property fails if it does
             // the effects are what the shell will do: apply them to the ghost, checking each against what the ghost holds

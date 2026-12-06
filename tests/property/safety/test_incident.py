@@ -64,7 +64,7 @@ def step(state: IncidentState, command) -> IncidentState:
     if state.status in SETTLED:
         assert new.severity == state.severity
     # (c) an incident is never deleted: a command always leaves one, and keeps what identifies it
-    assert (new.incident_id, new.source_event_id, new.child_id) == (state.incident_id, state.source_event_id, state.child_id)
+    assert (new.incident_id, new.source_event_id, new.learner_id) == (state.incident_id, state.source_event_id, state.learner_id)
     # SAF-D35: the kind of the recipient is fixed when the incident opens, and no command changes it
     assert new.recipient_kind is state.recipient_kind
     # nothing the review or the notification recorded is erased

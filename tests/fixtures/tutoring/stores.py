@@ -37,14 +37,14 @@ class PermissiveGate:
     """A learner gate that lets every write through and keeps no lease: what is under test is the storage, not the gate (the real gate is
     in `test_postgres_store.py`). Works with a transaction of either implementation."""
 
-    def acquire_for_start(self, tx: Any, child_id: str, session_id: str, reserve_s: int) -> GateGrant:
-        token = GateToken(True, frozenset({"core"}), 1, frozenset(), child_id, tx, "granted", "adult")
+    def acquire_for_start(self, tx: Any, learner_id: str, session_id: str, reserve_s: int) -> GateGrant:
+        token = GateToken(True, frozenset({"core"}), 1, frozenset(), learner_id, tx, "granted", "adult")
         return GateGrant(session_id, date(2027, 1, 18), reserve_s, 1, token, "adult")
 
-    def check_for_commit(self, tx: Any, child_id: str, session_id: str, consent_epoch_at_start: int) -> GateToken:
-        return GateToken(True, frozenset({"core"}), consent_epoch_at_start, frozenset(), child_id, tx, "granted", "adult")
+    def check_for_commit(self, tx: Any, learner_id: str, session_id: str, consent_epoch_at_start: int) -> GateToken:
+        return GateToken(True, frozenset({"core"}), consent_epoch_at_start, frozenset(), learner_id, tx, "granted", "adult")
 
-    def release(self, tx: Any, child_id: str, session_id: str, used_s: int) -> None:
+    def release(self, tx: Any, learner_id: str, session_id: str, used_s: int) -> None:
         return None
 
 

@@ -21,7 +21,7 @@ learners, over the pilot window of [pilot-protocol.md](./pilot-protocol.md), fro
 | SC-OUT-4b | Explanation learning | The same on `explain` questions, each scored as the share of the claim's rubric elements that the deterministic term matcher finds in the learner's own words (typed or spoken); a blind reviewer scores a sample and every doubtful answer (OUT-Q18) | assessments | ≥ 15 points | secondary |
 | SC-OUT-4c | Immediate learning | The same at the immediate post-test (day 15), on both question formats | assessments | reported | secondary |
 | SC-OUT-5 | Learner return | Enrolled learners with sessions on ≥ 3 distinct local days within their first 14 days ÷ enrolled learners | lifecycle events | ≥ 50 % | primary |
-| SC-OUT-5b | *Withdrawn 2026-12-03* | Session starts from the child's unlocked screen: it has no meaning for adult learners, every start is the learner's own | — | — | — |
+| SC-OUT-5b | *Withdrawn 2026-12-03* | Session starts from the learner's unlocked screen: it has no meaning for adult learners, every start is the learner's own | — | — | — |
 | SC-OUT-6a | Learner satisfaction | Mean of "How satisfied are you?" (1–5) at the end of the pilot | survey | ≥ 4.2 | primary |
 | SC-OUT-6b | Would continue | "Would you keep using it?" yes ÷ responses | survey | ≥ 80 % | primary |
 | SC-OUT-6c | Recommendation | Net promoter score from the 0–10 question | survey | ≥ +30 | secondary |

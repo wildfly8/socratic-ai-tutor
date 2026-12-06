@@ -1,4 +1,4 @@
-"""`ChildGate` commands, events and state, one fact at a time: exact rejection codes, exact events, exact effects.
+"""`LearnerGate` commands, events and state, one fact at a time: exact rejection codes, exact events, exact effects.
 
 The property tests (`tests/property/family`) check the invariants over every state; these pin the names and the numbers. The gate
 has the learner's band and the commands that depend on who asks carry the party that acts (FAM-D35): a guardian of the learner or
@@ -13,12 +13,11 @@ from datetime import date, datetime
 import pytest
 
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind, holder_of
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     DEFAULT_DAILY_LIMIT_S,
     DEFAULT_LIMITS,
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     Consent,
     ConsentGranted,
     ConsentRevoked,
@@ -27,6 +26,7 @@ from socratic_ai_tutor.family.domain.child_gate import (
     DeletionRequested,
     GatePurged,
     GrantConsent,
+    LearnerGate,
     Lease,
     LeaseAcquired,
     LeaseReleased,
@@ -51,12 +51,12 @@ from socratic_ai_tutor.family.domain.child_gate import (
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
-CHILD = "child-synthetic-1"
+LEARNER = "learner-synthetic-1"
 D0, D1, D2 = date(2027, 1, 18), date(2027, 1, 19), date(2027, 1, 20)
-OWN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))  # a guardian of this learner
-STRANGER = GuardianScope("guardian-synthetic-2", frozenset({"child-synthetic-2"}))  # a guardian of another learner
-SELF = LearnerScope(CHILD)  # the learner's own scope
-OTHER_LEARNER = LearnerScope("child-synthetic-2")
+OWN = GuardianScope("guardian-synthetic-1", frozenset({LEARNER}))  # a guardian of this learner
+STRANGER = GuardianScope("guardian-synthetic-2", frozenset({"learner-synthetic-2"}))  # a guardian of another learner
+SELF = LearnerScope(LEARNER)  # the learner's own scope
+OTHER_LEARNER = LearnerScope("learner-synthetic-2")
 CORE = frozenset({"core"})
 MINOR, ADULT = AgeBand.MINOR, AgeBand.ADULT
 
@@ -66,17 +66,17 @@ def holder(band: AgeBand):
     return OWN if band is MINOR else SELF
 
 
-def gate(band: AgeBand = MINOR, **fields) -> ChildGate:
-    return ChildGate(CHILD, band, **fields)
+def gate(band: AgeBand = MINOR, **fields) -> LearnerGate:
+    return LearnerGate(LEARNER, band, **fields)
 
 
-def granted(band: AgeBand = MINOR, **fields) -> ChildGate:
+def granted(band: AgeBand = MINOR, **fields) -> LearnerGate:
     base = dict(consent=Consent.GRANTED, scopes=CORE, vpc_ref="form-synthetic-1", disclosure=frozenset({"h1"}), epoch=1,
                 basis=holder_of(band))
     return gate(band, **{**base, **fields})
 
 
-def reject(g: ChildGate, command) -> str:
+def reject(g: LearnerGate, command) -> str:
     outcome = decide(g, command)
     assert isinstance(outcome, Rejection), outcome
     assert outcome.detail == ""
@@ -126,10 +126,10 @@ def grant(scopes=CORE, by=OWN, vpc_ref="form-synthetic-1", disclosure=frozenset(
         (lambda: SetDailyLimit(OWN, 600, None), "a day is a calendar date"),
         (lambda: SetDailyLimit(OWN, 600, D0, "ten minutes"), "a limit change is given a limit policy"),
         (lambda: PurgeGate("ten minutes"), "a purge is given a limit policy"),
-        (lambda: ChildGate("has space", MINOR), "a child id is a short identifier"),
-        (lambda: ChildGate(CHILD, "minor"), "a gate has an age band"),
-        (lambda: ChildGate(CHILD, None), "a gate has an age band"),
-        (lambda: ChildGate(CHILD, MINOR, basis="guardian"), "a basis is a kind of party or none"),
+        (lambda: LearnerGate("has space", MINOR), "a learner id is a short identifier"),
+        (lambda: LearnerGate(LEARNER, "minor"), "a gate has an age band"),
+        (lambda: LearnerGate(LEARNER, None), "a gate has an age band"),
+        (lambda: LearnerGate(LEARNER, MINOR, basis="guardian"), "a basis is a kind of party or none"),
         (lambda: LimitBounds(0, 600, 3600), "a limit is a whole number of seconds, at least 1"),
         (lambda: LimitBounds(600, True, 3600), "a limit is a whole number of seconds, at least 1"),
         (lambda: LimitBounds(600, 1200.0, 3600), "a limit is a whole number of seconds, at least 1"),
@@ -170,14 +170,14 @@ def test_the_limits_by_band_are_the_provisional_ones_of_fam_d6() -> None:
 
 @pytest.mark.invariant("FAM-I1", "unit")
 def test_a_new_gate_has_the_band_it_was_created_with_no_consent_and_the_limit_of_its_band() -> None:
-    minor, adult = ChildGate.new(CHILD, MINOR), ChildGate.new(CHILD, ADULT)
+    minor, adult = LearnerGate.new(LEARNER, MINOR), LearnerGate.new(LEARNER, ADULT)
     assert (minor.band, minor.consent, minor.basis, minor.epoch, minor.log, minor.limit_setting_s) == (
         MINOR, Consent.NONE, None, 0, (), 1200)
     assert (adult.band, adult.consent, adult.basis, adult.epoch, adult.log, adult.limit_setting_s) == (
         ADULT, Consent.NONE, None, 0, (), 3600)
     configured = LimitPolicy(minor=LimitBounds(300, 900, 1800), adult=LimitBounds(300, 2400, 7200))
-    assert ChildGate.new(CHILD, MINOR, configured).limit_setting_s == 900
-    assert ChildGate.new(CHILD, ADULT, configured).limit_setting_s == 2400
+    assert LearnerGate.new(LEARNER, MINOR, configured).limit_setting_s == 900
+    assert LearnerGate.new(LEARNER, ADULT, configured).limit_setting_s == 2400
 
 
 # --- who acts: the party and the account holder --------------------------------------------------------------------------------
@@ -208,17 +208,17 @@ def test_a_command_with_no_party_or_a_party_with_no_relation_to_the_learner_is_r
     g = gate(band)
     assert reject(g, GrantConsent(CORE, "f", frozenset(), frozenset())) == "party-not-allowed"
     assert reject(granted(band), UpdateConsent(CORE, frozenset(), frozenset())) == "party-not-allowed"
-    assert reject(g, grant(by=STRANGER)) == "not-a-guardian-of-this-child"  # a guardian that does not cover this learner
-    assert reject(g, grant(by=OTHER_LEARNER)) == "wrong-child"  # another learner's own scope
-    assert reject(granted(band), UpdateConsent(CORE, frozenset(), frozenset(), STRANGER)) == "not-a-guardian-of-this-child"
-    assert reject(granted(band), UpdateConsent(CORE, frozenset(), frozenset(), OTHER_LEARNER)) == "wrong-child"
+    assert reject(g, grant(by=STRANGER)) == "not-a-guardian-of-this-learner"  # a guardian that does not cover this learner
+    assert reject(g, grant(by=OTHER_LEARNER)) == "wrong-learner"  # another learner's own scope
+    assert reject(granted(band), UpdateConsent(CORE, frozenset(), frozenset(), STRANGER)) == "not-a-guardian-of-this-learner"
+    assert reject(granted(band), UpdateConsent(CORE, frozenset(), frozenset(), OTHER_LEARNER)) == "wrong-learner"
 
 
 @pytest.mark.invariant("FAM-I1", "unit")
 def test_the_party_is_checked_before_the_state_so_that_a_stranger_learns_nothing_of_it() -> None:
     for state in (Consent.NONE, Consent.GRANTED, Consent.REVOKED, Consent.DELETED):
         assert reject(gate(MINOR, consent=state), grant(by=SELF)) == "party-not-allowed"
-        assert reject(gate(ADULT, consent=state), grant(by=STRANGER)) == "not-a-guardian-of-this-child"
+        assert reject(gate(ADULT, consent=state), grant(by=STRANGER)) == "not-a-guardian-of-this-learner"
         assert reject(gate(MINOR, consent=state), UpdateConsent(CORE, frozenset(), frozenset(), SELF)) == "party-not-allowed"
 
 
@@ -315,7 +315,7 @@ def test_a_start_on_a_new_day_uses_the_setting_in_force() -> None:
 
 @pytest.mark.parametrize("band", [MINOR, ADULT])
 def test_the_start_gate_is_the_same_for_both_bands(band: AgeBand) -> None:
-    g = granted(band, limit_setting_s=ChildGate.new(CHILD, band).limit_setting_s)
+    g = granted(band, limit_setting_s=LearnerGate.new(LEARNER, band).limit_setting_s)
     assert decide(g, AcquireLease("s", 100000, D0)) == (LeaseAcquired("s", D0, g.limit_setting_s, g.limit_setting_s, 1),)
 
 
@@ -406,7 +406,7 @@ def test_a_guardians_acknowledgement_of_a_minors_block_names_the_guardian_and_th
 @pytest.mark.invariant("FAM-I3", "unit")
 def test_an_adults_own_acknowledgement_names_the_learner_and_the_cause() -> None:
     g = granted(ADULT, blocks=frozenset({"c1", "c2"}))
-    assert decide(g, AcknowledgeSafety(SELF, "c1")) == (SafetyAcknowledged(PartyKind.SELF, CHILD, "c1"),)
+    assert decide(g, AcknowledgeSafety(SELF, "c1")) == (SafetyAcknowledged(PartyKind.SELF, LEARNER, "c1"),)
     assert handle(g, AcknowledgeSafety(SELF, "c1"))[0].blocks == frozenset({"c2"})
 
 
@@ -421,10 +421,10 @@ def test_a_minor_cannot_clear_their_own_block_and_a_guardian_cannot_clear_an_adu
 
 def test_an_acknowledgement_needs_a_party_with_a_relation_to_the_learner_and_a_cause_that_is_blocked() -> None:
     g = granted(blocks=frozenset({"c1"}))
-    assert reject(g, AcknowledgeSafety(STRANGER, "c1")) == "not-a-guardian-of-this-child"
-    assert reject(granted(ADULT, blocks=frozenset({"c1"})), AcknowledgeSafety(OTHER_LEARNER, "c1")) == "wrong-child"
+    assert reject(g, AcknowledgeSafety(STRANGER, "c1")) == "not-a-guardian-of-this-learner"
+    assert reject(granted(ADULT, blocks=frozenset({"c1"})), AcknowledgeSafety(OTHER_LEARNER, "c1")) == "wrong-learner"
     assert reject(g, AcknowledgeSafety(OWN, "c2")) == "no-such-block"
-    assert reject(g, AcknowledgeSafety(STRANGER, "c2")) == "not-a-guardian-of-this-child"
+    assert reject(g, AcknowledgeSafety(STRANGER, "c2")) == "not-a-guardian-of-this-learner"
     assert reject(granted(ADULT, blocks=frozenset({"c1"})), AcknowledgeSafety(SELF, "c2")) == "no-such-block"
 
 
@@ -432,7 +432,7 @@ def test_an_acknowledgement_needs_a_party_with_a_relation_to_the_learner_and_a_c
 @pytest.mark.parametrize("band", [MINOR, ADULT])
 def test_a_new_limit_captures_todays_own_limit_first_and_changes_the_setting_for_the_next_day(band: AgeBand) -> None:
     by, party = holder(band), holder_of(band)
-    setting = ChildGate.new(CHILD, band).limit_setting_s
+    setting = LearnerGate.new(LEARNER, band).limit_setting_s
     assert decide(granted(band, limit_setting_s=setting), SetDailyLimit(by, 1800, D0)) == (DailyLimitSet(party, 1800, D0, setting),)
     g = granted(band, ledger=(LedgerDay(D0, 600, 0),))
     assert decide(g, SetDailyLimit(by, 1800, D0)) == (DailyLimitSet(party, 1800, D0, None),)
@@ -467,10 +467,10 @@ def test_the_bounds_are_the_ones_of_the_policy_the_command_carries_and_of_the_ga
 def test_a_limit_needs_the_account_holder_a_party_with_a_relation_and_a_learner_that_is_not_deleted() -> None:
     assert reject(granted(MINOR), SetDailyLimit(SELF, 900, D0)) == "party-not-allowed"  # a minor does not set their own limit
     assert reject(granted(ADULT), SetDailyLimit(OWN, 900, D0)) == "party-not-allowed"  # a guardian does not set an adult's
-    assert reject(granted(), SetDailyLimit(STRANGER, 900, D0)) == "not-a-guardian-of-this-child"
-    assert reject(granted(ADULT), SetDailyLimit(OTHER_LEARNER, 900, D0)) == "wrong-child"
+    assert reject(granted(), SetDailyLimit(STRANGER, 900, D0)) == "not-a-guardian-of-this-learner"
+    assert reject(granted(ADULT), SetDailyLimit(OTHER_LEARNER, 900, D0)) == "wrong-learner"
     assert reject(gate(consent=Consent.DELETED), SetDailyLimit(OWN, 900, D0)) == "consent-deleted"
-    assert reject(gate(consent=Consent.DELETED), SetDailyLimit(STRANGER, 99999, D0)) == "not-a-guardian-of-this-child"
+    assert reject(gate(consent=Consent.DELETED), SetDailyLimit(STRANGER, 99999, D0)) == "not-a-guardian-of-this-learner"
     assert reject(gate(consent=Consent.DELETED), SetDailyLimit(SELF, 99999, D0)) == "party-not-allowed"
     assert reject(granted(), SetDailyLimit(OWN, 99999, D0)) == "limit-out-of-range"
 
@@ -559,7 +559,7 @@ def test_block_and_acknowledgement_events_change_the_set_by_one_cause() -> None:
     g = evolve(evolve(granted(), SafetyBlockSet("c1")), SafetyBlockSet("c2"))
     assert g.blocks == frozenset({"c1", "c2"})
     assert evolve(g, SafetyAcknowledged(PartyKind.GUARDIAN, "guardian-synthetic-1", "c1")).blocks == frozenset({"c2"})
-    assert evolve(g, SafetyAcknowledged(PartyKind.SELF, CHILD, "c2")).blocks == frozenset({"c1"})
+    assert evolve(g, SafetyAcknowledged(PartyKind.SELF, LEARNER, "c2")).blocks == frozenset({"c1"})
 
 
 def test_a_limit_event_changes_the_setting_and_captures_the_day_it_names_when_asked() -> None:
@@ -572,10 +572,10 @@ def test_a_limit_event_changes_the_setting_and_captures_the_day_it_names_when_as
 
 @pytest.mark.parametrize(("band", "back_to"), [(MINOR, 1200), (ADULT, 3600)])
 def test_the_purge_leaves_the_tombstone_the_band_and_nothing_else(band: AgeBand, back_to: int) -> None:
-    g = ChildGate(CHILD, band, Consent.DELETED, frozenset(), None, frozenset(), 5, frozenset({"c1"}), Lease("s", D0, 600),
+    g = LearnerGate(LEARNER, band, Consent.DELETED, frozenset(), None, frozenset(), 5, frozenset({"c1"}), Lease("s", D0, 600),
                   (LedgerDay(D0, 1200, 600),), 3000, None, ())
     purged = evolve(g, GatePurged(back_to))
-    assert (purged.consent, purged.epoch, purged.child_id, purged.band) == (Consent.DELETED, 5, CHILD, band)
+    assert (purged.consent, purged.epoch, purged.learner_id, purged.band) == (Consent.DELETED, 5, LEARNER, band)
     assert (purged.blocks, purged.lease, purged.ledger, purged.limit_setting_s) == (frozenset(), None, (), back_to)
     assert purged.log == (GatePurged(back_to),)
 
@@ -594,26 +594,26 @@ def test_handle_returns_the_new_state_and_its_events_or_the_rejection() -> None:
 
 @pytest.mark.parametrize("band", [MINOR, ADULT])
 def test_replaying_the_log_gives_back_the_state(band: AgeBand) -> None:
-    g = ChildGate.new(CHILD, band)
+    g = LearnerGate.new(LEARNER, band)
     for command in (grant(CORE, holder(band), "form-synthetic-1"), AcquireLease("s", 600, D0), ReleaseLease("s", 300),
                     SetSafetyBlock("c1"), AcknowledgeSafety(holder(band), "c1"), SetDailyLimit(holder(band), 1800, D1),
                     RevokeConsent(), RequestDeletion(), PurgeGate()):
         g = handle(g, command)[0]
-    assert replay(CHILD, band, g.log) == g
-    assert replay(CHILD, band, ()) == ChildGate.new(CHILD, band)
+    assert replay(LEARNER, band, g.log) == g
+    assert replay(LEARNER, band, ()) == LearnerGate.new(LEARNER, band)
 
 
 def test_a_replay_starts_from_the_limit_of_the_policy_it_is_given() -> None:
     configured = LimitPolicy(minor=LimitBounds(300, 900, 1800), adult=LimitBounds(300, 2400, 7200))
-    assert replay(CHILD, MINOR, (), configured).limit_setting_s == 900
-    assert replay(CHILD, ADULT, (), configured).limit_setting_s == 2400
+    assert replay(LEARNER, MINOR, (), configured).limit_setting_s == 900
+    assert replay(LEARNER, ADULT, (), configured).limit_setting_s == 2400
 
 
 def test_a_gate_shows_counts_and_never_its_log_in_its_repr() -> None:
     g = granted(blocks=frozenset({"c1"}), lease=Lease("s", D0, 600), ledger=(LedgerDay(D0, 1200, 0),),
                 log=(ConsentGranted(CORE, "form-synthetic-1", frozenset(), PartyKind.GUARDIAN),))
-    assert repr(g) == "ChildGate('child-synthetic-1', minor, granted, epoch=1, lease=True, blocks=1, days=1, log=1)"
-    assert repr(gate(ADULT)) == "ChildGate('child-synthetic-1', adult, none, epoch=0, lease=False, blocks=0, days=0, log=0)"
+    assert repr(g) == "LearnerGate('learner-synthetic-1', minor, granted, epoch=1, lease=True, blocks=1, days=1, log=1)"
+    assert repr(gate(ADULT)) == "LearnerGate('learner-synthetic-1', adult, none, epoch=0, lease=False, blocks=0, days=0, log=0)"
 
 
 def test_the_initial_gate_is_empty() -> None:

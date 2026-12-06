@@ -1,9 +1,9 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -409,7 +409,7 @@
  
  
- def _grant(gate: ChildGate, command: GrantConsent) -> tuple[Event, ...] | Rejection:
+ def _grant(gate: LearnerGate, command: GrantConsent) -> tuple[Event, ...] | Rejection:
 -    kind = _holder(gate, command.by)
 +    kind = _holder(replace(gate, band=AgeBand.MINOR if isinstance(command.by, GuardianScope) else AgeBand.ADULT), command.by)
      if isinstance(kind, Rejection):

@@ -118,7 +118,7 @@ def pair(saver: LeasedCheckpointer) -> Any:
 
 
 def test_a_graph_interrupted_in_one_process_resumes_in_a_new_one_from_the_database_alone(emptied: CheckpointDeployment) -> None:
-    config = thread_config("session-1", "child-a")
+    config = thread_config("session-1", "learner-a")
     with process(emptied) as saver:
         asking(saver).invoke({"session_id": "session-1"}, config, durability="sync")
         assert asking(saver).get_state(config).next == ("ingest",)
@@ -126,27 +126,27 @@ def test_a_graph_interrupted_in_one_process_resumes_in_a_new_one_from_the_databa
         result = asking(saver).invoke(Command(resume=CANARY), config, durability="sync")
     assert result["heard"] == CANARY and result["spoke"] == "ok: " + CANARY
     with emptied.owner() as owner:
-        assert {t: learners_of(owner, t) for t in ("checkpoints", "checkpoint_blobs")} == {t: ["child-a"] for t in ("checkpoints", "checkpoint_blobs")}
-        assert learners_of(owner, "checkpoint_writes") == ["child-a"]
+        assert {t: learners_of(owner, t) for t in ("checkpoints", "checkpoint_blobs")} == {t: ["learner-a"] for t in ("checkpoints", "checkpoint_blobs")}
+        assert learners_of(owner, "checkpoint_writes") == ["learner-a"]
 
 
 def test_every_row_of_a_run_carries_the_learner_of_the_config_and_the_library_never_named_it(emptied: CheckpointDeployment) -> None:
     with process(emptied) as saver:
-        asking(saver).invoke({"session_id": "session-a"}, thread_config("session-a", "child-a"), durability="sync")
-        asking(saver).invoke({"session_id": "session-b"}, thread_config("session-b", "child-b"), durability="sync")
+        asking(saver).invoke({"session_id": "session-a"}, thread_config("session-a", "learner-a"), durability="sync")
+        asking(saver).invoke({"session_id": "session-b"}, thread_config("session-b", "learner-b"), durability="sync")
     with emptied.owner() as owner:
         rows = owner.execute(f"SELECT DISTINCT thread_id, learner_id FROM {SCHEMA}.checkpoints ORDER BY thread_id").fetchall()
-        assert [(r["thread_id"], r["learner_id"]) for r in rows] == [("session-a", "child-a"), ("session-b", "child-b")]
+        assert [(r["thread_id"], r["learner_id"]) for r in rows] == [("session-a", "learner-a"), ("session-b", "learner-b")]
         for table in ("checkpoint_blobs", "checkpoint_writes"):
             rows = owner.execute(f"SELECT DISTINCT thread_id, learner_id FROM {SCHEMA}.{table} ORDER BY thread_id").fetchall()
-            assert {(r["thread_id"], r["learner_id"]) for r in rows} <= {("session-a", "child-a"), ("session-b", "child-b")}
+            assert {(r["thread_id"], r["learner_id"]) for r in rows} <= {("session-a", "learner-a"), ("session-b", "learner-b")}
 
 
 def test_the_metadata_of_a_checkpoint_holds_ids_and_counts_and_no_word_of_the_learner(emptied: CheckpointDeployment) -> None:
     """The library copies the scalar keys of `configurable` into every checkpoint's metadata (jsonb, readable): ids only go in."""
     with process(emptied) as saver:
-        asking(saver).invoke({"session_id": "session-1"}, thread_config("session-1", "child-a"), durability="sync")
-        asking(saver).invoke(Command(resume=CANARY), thread_config("session-1", "child-a"), durability="sync")
+        asking(saver).invoke({"session_id": "session-1"}, thread_config("session-1", "learner-a"), durability="sync")
+        asking(saver).invoke(Command(resume=CANARY), thread_config("session-1", "learner-a"), durability="sync")
     with emptied.owner() as owner:
         rows = owner.execute(f"SELECT metadata FROM {SCHEMA}.checkpoints").fetchall()
     assert rows
@@ -158,13 +158,13 @@ def test_the_metadata_of_a_checkpoint_holds_ids_and_counts_and_no_word_of_the_le
 def test_another_learner_resumes_reads_and_deletes_nothing_of_a_thread_it_does_not_own(emptied: CheckpointDeployment) -> None:
     with process(emptied) as saver:
         graph = asking(saver)
-        graph.invoke({"session_id": "session-1"}, thread_config("session-1", "child-a"), durability="sync")
-        foreign = thread_config("session-1", "child-b")  # the same thread id under another learner: another thread, which has nothing
+        graph.invoke({"session_id": "session-1"}, thread_config("session-1", "learner-a"), durability="sync")
+        foreign = thread_config("session-1", "learner-b")  # the same thread id under another learner: another thread, which has nothing
         assert graph.get_state(foreign).next == () and graph.get_state(foreign).values == {}
-        saver.delete_thread("session-1", learner_id="child-b")
-        assert graph.get_state(thread_config("session-1", "child-a")).next == ("ingest",)
+        saver.delete_thread("session-1", learner_id="learner-b")
+        assert graph.get_state(thread_config("session-1", "learner-a")).next == ("ingest",)
     with emptied.owner() as owner:
-        assert counts(owner)["checkpoints"] >= 1 and learners_of(owner, "checkpoints") == ["child-a"]
+        assert counts(owner)["checkpoints"] >= 1 and learners_of(owner, "checkpoints") == ["learner-a"]
 
 
 # --- the thread's deletion -------------------------------------------------------------------------------------------------
@@ -173,10 +173,10 @@ def test_another_learner_resumes_reads_and_deletes_nothing_of_a_thread_it_does_n
 def test_deleting_a_thread_removes_every_row_of_it_for_its_learner_and_leaves_every_other(emptied: CheckpointDeployment) -> None:
     with process(emptied) as saver:
         graph = asking(saver)
-        for session, learner in (("session-1", "child-a"), ("session-2", "child-a"), ("session-3", "child-b")):
+        for session, learner in (("session-1", "learner-a"), ("session-2", "learner-a"), ("session-3", "learner-b")):
             graph.invoke({"session_id": session}, thread_config(session, learner), durability="sync")
             graph.invoke(Command(resume=CANARY), thread_config(session, learner), durability="sync")
-        saver.delete_thread("session-1", learner_id="child-a")
+        saver.delete_thread("session-1", learner_id="learner-a")
     with emptied.owner() as owner:
         for table in TABLES:
             threads = sorted(r["thread_id"] for r in owner.execute(f"SELECT DISTINCT thread_id FROM {SCHEMA}.{table}"))
@@ -186,7 +186,7 @@ def test_deleting_a_thread_removes_every_row_of_it_for_its_learner_and_leaves_ev
 
 def test_deleting_a_thread_without_naming_its_learner_is_refused_and_touches_nothing(emptied: CheckpointDeployment) -> None:
     with process(emptied) as saver:
-        asking(saver).invoke({"session_id": "session-1"}, thread_config("session-1", "child-a"), durability="sync")
+        asking(saver).invoke({"session_id": "session-1"}, thread_config("session-1", "learner-a"), durability="sync")
         with emptied.owner() as owner:
             before = counts(owner)
         with pytest.raises(MissingLearner):
@@ -211,9 +211,9 @@ def test_two_parallel_branches_write_their_results_through_leases_of_their_own_a
         graph = pair(saver)
         for n in range(4):
             session = f"session-{n}"
-            result = graph.invoke({"session_id": session}, thread_config(session, "child-a"), durability="sync")
+            result = graph.invoke({"session_id": session}, thread_config(session, "learner-a"), durability="sync")
             assert result["joined"] == f"L:{session}|R:{session}"
-            state = graph.get_state(thread_config(session, "child-a"))
+            state = graph.get_state(thread_config(session, "learner-a"))
             assert state.next == () and state.values["joined"] == f"L:{session}|R:{session}"
 
 
@@ -225,7 +225,7 @@ def test_many_runs_of_different_learners_at_once_keep_every_learner_apart(emptie
 
         def run(n: int) -> None:
             try:
-                session, learner = f"session-{n}", f"child-{n % 3}"
+                session, learner = f"session-{n}", f"learner-{n % 3}"
                 results[session] = graph.invoke({"session_id": session}, thread_config(session, learner), durability="sync")["joined"]
             except BaseException as exc:  # noqa: BLE001 - reported to the test thread
                 errors.append(exc)
@@ -238,11 +238,11 @@ def test_many_runs_of_different_learners_at_once_keep_every_learner_apart(emptie
     assert errors == [] and results == {f"session-{n}": f"L:session-{n}|R:session-{n}" for n in range(9)}
     with emptied.owner() as owner:
         pairs = {(r["thread_id"], r["learner_id"]) for r in owner.execute(f"SELECT DISTINCT thread_id, learner_id FROM {SCHEMA}.checkpoints")}
-    assert pairs == {(f"session-{n}", f"child-{n % 3}") for n in range(9)}
+    assert pairs == {(f"session-{n}", f"learner-{n % 3}") for n in range(9)}
 
 
 def test_a_history_is_read_inside_its_lease_so_that_a_loop_that_calls_the_saver_does_not_wait_on_a_pool_of_one(emptied: CheckpointDeployment) -> None:
-    config = thread_config("session-1", "child-a")
+    config = thread_config("session-1", "learner-a")
     with process(emptied, pool=1) as saver:
         asking(saver).invoke({"session_id": "session-1"}, config, durability="sync")
         asking(saver).invoke(Command(resume="hello"), config, durability="sync")
@@ -251,11 +251,11 @@ def test_a_history_is_read_inside_its_lease_so_that_a_loop_that_calls_the_saver_
         for found in saver.list(config):
             again = saver.get_tuple(found.config)  # a second lease while the loop runs: the first was given back when the list was read
             assert again is not None and again.checkpoint["id"] == found.checkpoint["id"]
-            assert again.config["configurable"][LEARNER_KEY] == "child-a"
+            assert again.config["configurable"][LEARNER_KEY] == "learner-a"
 
 
 def test_time_travel_from_a_snapshot_of_the_history_names_the_learner_and_reads_the_older_state(emptied: CheckpointDeployment) -> None:
-    config = thread_config("session-1", "child-a")
+    config = thread_config("session-1", "learner-a")
     with process(emptied) as saver:
         graph = asking(saver)
         graph.invoke({"session_id": "session-1"}, config, durability="sync")
@@ -264,7 +264,7 @@ def test_time_travel_from_a_snapshot_of_the_history_names_the_learner_and_reads_
         assert snapshots[0].values.get("spoke") == "ok: hello"
         waiting = next(s for s in snapshots if s.next == ("ingest",))
         assert graph.get_state(waiting.config).values.get("heard") is None  # the config of a snapshot carries the learner: no MissingLearner
-        assert waiting.config["configurable"][LEARNER_KEY] == "child-a"
+        assert waiting.config["configurable"][LEARNER_KEY] == "learner-a"
 
 
 # --- the login ------------------------------------------------------------------------------------------------------------

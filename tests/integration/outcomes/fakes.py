@@ -7,7 +7,7 @@ shared), plans only claims outside it, freezes it into the session as `heldOut`,
 
 The other fakes are the ports of `application/ports.py`: the learner gate, `001`'s session index and `EndSession`, `003`'s assessment
 questions and published inquiries, the neighbours' facts and the cost exports, and a reference analysis that is a seeded bootstrap (what the
-pinned analysis is, in miniature) for the decision's tests. The code still says `child_id` where the learner's id is meant.
+pinned analysis is, in miniature) for the decision's tests. The code still says `learner_id` where the learner's id is meant.
 """
 
 from __future__ import annotations
@@ -56,13 +56,13 @@ class FakeGate:
         self.tokens: dict[str, GateToken] = {}
         self.reads = 0
 
-    def set(self, child_id: str, *, granted: bool = True, scopes: frozenset[str] = frozenset({"core", "research"}), epoch: int = 1,
+    def set(self, learner_id: str, *, granted: bool = True, scopes: frozenset[str] = frozenset({"core", "research"}), epoch: int = 1,
             band: str = "adult") -> None:
-        self.tokens[child_id] = GateToken(granted, scopes, epoch, child_id=child_id, band=band)
+        self.tokens[learner_id] = GateToken(granted, scopes, epoch, learner_id=learner_id, band=band)
 
-    async def token(self, child_id: str) -> GateToken:
+    async def token(self, learner_id: str) -> GateToken:
         self.reads += 1
-        return self.tokens.get(child_id, GateToken(True, frozenset({"core", "research"}), 1, child_id=child_id, band="adult"))
+        return self.tokens.get(learner_id, GateToken(True, frozenset({"core", "research"}), 1, learner_id=learner_id, band="adult"))
 
 
 # --- 001: the sessions -------------------------------------------------------------------------------------------------------
@@ -72,7 +72,7 @@ class FakeGate:
 class Lesson:
     """One tutoring session of a learner as the fake keeps it (`001` calls it a session)."""
 
-    child_id: str
+    learner_id: str
     fact: SessionFact
     planned: tuple[ClaimKey, ...]  # the claims of the plan
     said: list[ClaimKey] = field(default_factory=list)  # every claim the tutor stated in this session
@@ -94,9 +94,9 @@ class FakeTutoring:
         return f"session-{self._next}"
 
     # the session index (LessonIndex)
-    async def sessions(self, tx: OutcomesTransaction, child_id: str, since: datetime) -> Sequence[SessionFact]:
+    async def sessions(self, tx: OutcomesTransaction, learner_id: str, since: datetime) -> Sequence[SessionFact]:
         assert tx is not None and hasattr(tx, "read"), "`001`'s session index is read in the caller's transaction (OUT-I4 S3)"
-        return tuple(lesson.fact for lesson in self.lessons.values() if lesson.child_id == child_id
+        return tuple(lesson.fact for lesson in self.lessons.values() if lesson.learner_id == learner_id
                      and (lesson.fact.closed_at is None or lesson.fact.closed_at >= since))
 
     # EndSession(ProtocolWindow) (LessonControl)
@@ -115,8 +115,8 @@ class FakeTutoring:
         if lesson.fact.closed_at is None:
             lesson.fact = SessionFact(session_id, lesson.fact.claims, lesson.fact.concealed, lesson.fact.started_at, self._clock.now())
 
-    def open_lessons(self, child_id: str) -> list[Lesson]:
-        return [lesson for lesson in self.lessons.values() if lesson.child_id == child_id and lesson.fact.closed_at is None]
+    def open_lessons(self, learner_id: str) -> list[Lesson]:
+        return [lesson for lesson in self.lessons.values() if lesson.learner_id == learner_id and lesson.fact.closed_at is None]
 
 
 class ReferenceAssembler:
@@ -125,13 +125,13 @@ class ReferenceAssembler:
     def __init__(self, uow: OutcomesUnitOfWork, held_out: HeldOutService, tutoring: FakeTutoring, clock: Clock) -> None:
         self._uow, self._held_out, self._tutoring, self._clock = uow, held_out, tutoring, clock
 
-    async def start(self, child_id: str, candidates: Sequence[ClaimKey]) -> Lesson:
+    async def start(self, learner_id: str, candidates: Sequence[ClaimKey]) -> Lesson:
         async with self._uow.begin() as tx:
-            held = frozenset(claim_key(ref) for ref in await self._held_out.held_out_in(tx, child_id))  # in the start transaction
+            held = frozenset(claim_key(ref) for ref in await self._held_out.held_out_in(tx, learner_id))  # in the start transaction
             plan = tuple(claim for claim in candidates if claim not in held)
             session_id = self._tutoring.new_id()
             fact = SessionFact(session_id, frozenset(plan), held, self._clock.now())
-            lesson = Lesson(child_id, fact, plan, held_out=held)
+            lesson = Lesson(learner_id, fact, plan, held_out=held)
             self._tutoring.lessons[session_id] = lesson  # committed with the transaction below
         return lesson
 

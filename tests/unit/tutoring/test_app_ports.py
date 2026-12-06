@@ -7,7 +7,8 @@ import typing
 
 import pytest
 
-from socratic_ai_tutor.family.contracts import ChildGate, GateRefusal
+from socratic_ai_tutor.family import contracts as family
+from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.tutoring.adapters.memory import MemoryIndex
 from socratic_ai_tutor.tutoring.application import ports
@@ -46,7 +47,7 @@ def members(protocol: type) -> set[str]:
 def test_every_name_the_module_exports_is_there_and_the_checkpoint_store_is_gone():
     assert all(hasattr(ports, name) for name in ports.__all__)
     assert not hasattr(ports, "CheckpointStore") and not hasattr(ports, "PgCheckpoints") and "CheckpointStore" not in ports.__all__
-    assert LearnerGate is ChildGate  # the family context's gate under this context's name until its rename (T136)
+    assert LearnerGate is family.LearnerGate  # the family context's gate, re-exported as this context's port: not a second definition of it
 
 
 @pytest.mark.parametrize(("protocol", "expected"), [
@@ -93,5 +94,5 @@ def test_a_conflict_and_a_busy_store_are_two_different_failures_that_are_not_the
 def test_a_transaction_of_the_in_memory_store_is_the_gates_transaction_and_it_is_in_the_learners_scope():
     world = TutoringWorld(validity_plan())
     with world.store.begin(world.scope) as tx:
-        assert tx.tx is tx and tx.scope.child_id == LEARNER_ID
+        assert tx.tx is tx and tx.scope.learner_id == LEARNER_ID
     assert world.store.read(world.scope, world.session_id) == ()

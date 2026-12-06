@@ -29,8 +29,8 @@ CHOSEN = EVERY if os.environ.get("FAMILY_RLS_SWEEP") == "all" else sample(EVERY)
 
 def test_the_sweep_makes_every_kind_of_mutant_from_the_migrations_own_text_and_each_one_changes_it() -> None:
     kinds = {mutant.kind for mutant in EVERY}
-    assert {"drop ENABLE", "drop FORCE", "drop policy", "open USING", "open WITH CHECK", "child scope for guardian scope",
-            "guardian scope for child scope", "no TO clause", "the application joins the policy", "FOR SELECT becomes FOR ALL",
+    assert {"drop ENABLE", "drop FORCE", "drop policy", "open USING", "open WITH CHECK", "learner scope for guardian scope",
+            "guardian scope for learner scope", "no TO clause", "the application joins the policy", "FOR SELECT becomes FOR ALL",
             "no guard against a reset setting", "no missing_ok", "drop statement", "column grant made table-wide", "remove SELECT",
             "add PUBLIC", *SPECIAL} <= kinds
     original = MIGRATION.read_text(encoding="utf-8")

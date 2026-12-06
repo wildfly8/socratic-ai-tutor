@@ -236,8 +236,8 @@ def test_the_built_site_must_be_there_to_be_served(tmp_path: Path) -> None:
 def test_the_configured_numbers_are_the_numbers_used() -> None:
     config = PortalConfig(profile="test", allowed_origins=HTTPS, enrolment=OPEN, deletion_ttl_s=60, max_body_bytes=200)
     rig = make_rig(config=config)
-    g = rig.guardian("alpha", children=1)
-    cid = g.child_ids[0]
+    g = rig.guardian("alpha", learners=1)
+    cid = g.learner_ids[0]
     deletion = g.post(f"/api/learners/{cid}/deletion").json()["deletion"]
     assert deletion["expires_in_s"] == 60
     big = g.post("/api/learners", json={"nickname": "a" * 300, "age_band": "minor", "jurisdiction": "US"})
@@ -250,6 +250,6 @@ def test_the_configured_numbers_are_the_numbers_used() -> None:
 
 def test_the_offered_scopes_are_the_ones_the_consent_screen_shows() -> None:
     rig = make_rig(config=PortalConfig(profile="test", allowed_origins=HTTPS, offered_scopes=frozenset({"core", "audio"})))
-    g = rig.guardian("alpha", children=1)
+    g = rig.guardian("alpha", learners=1)
     assert g.get("/api/me").json()["options"]["scopes"] == ["audio", "core"]
-    assert {s for p in g.get(f"/api/learners/{g.child_ids[0]}/consent").json()["offer"]["processors"] for s in p["scopes"]} <= {"core", "audio"}
+    assert {s for p in g.get(f"/api/learners/{g.learner_ids[0]}/consent").json()["offer"]["processors"] for s in p["scopes"]} <= {"core", "audio"}

@@ -13,14 +13,14 @@
 --
 -- What the platform adds, on the three tables that hold a graph's state (`checkpoint_migrations` holds version numbers only: the lint's one named
 -- exemption, domain/rls.py THREAD_SCHEMAS):
---   * a learner column, `learner_id`, whose default is the learner of the transaction's scope, `current_setting('app.child_id', true)`, so that the
+--   * a learner column, `learner_id`, whose default is the learner of the transaction's scope, `current_setting('app.learner_id', true)`, so that the
 --     library's own INSERTs, which never name it, store the learner they run for; a statement with no scope has no learner to store (NULL) and one
 --     whose scope is empty has an empty one, and both are refused by NOT NULL and by the form check, as every other table of the context;
---   * an index on it, row-level security enabled and FORCED, the policy `by_child` for the application role tied to `app.child_id` in USING and WITH
---     CHECK (a row of another learner is neither seen nor changed, and a write for another learner is refused), and the policies `across_children`
+--   * an index on it, row-level security enabled and FORCED, the policy `by_learner` for the application role tied to `app.learner_id` in USING and WITH
+--     CHECK (a row of another learner is neither seen nor changed, and a write for another learner is refused), and the policies `across_learners`
 --     (read) and `purge` (delete) for the purge role, named as in 0001_tutoring.sql;
 --   * the grants: USAGE on the schema to the application and purge roles, SELECT, INSERT, UPDATE and DELETE on the three tables to the application
---     role (a closed lesson's thread is deleted, `delete_thread`, as that learner), SELECT and DELETE to the purge role (a deleted child's rows, FAM-D33),
+--     role (a closed lesson's thread is deleted, `delete_thread`, as that learner), SELECT and DELETE to the purge role (a deleted learner's rows, FAM-D33),
 --     and no grant at all on `checkpoint_migrations`.
 -- The library's primary keys stay, because its ON CONFLICT targets name them: a key that exists under another learner makes an upsert fail (DO UPDATE:
 -- the row is not the scope's to change) or skip (DO NOTHING) and never changes that learner's row. The thread id is the session id: a key, never a
@@ -79,16 +79,16 @@ DECLARE
 BEGIN
     FOREACH table_name IN ARRAY ARRAY['checkpoints', 'checkpoint_blobs', 'checkpoint_writes'] LOOP
         EXECUTE format('ALTER TABLE tutoring_cp.%I ADD COLUMN IF NOT EXISTS learner_id text NOT NULL '
-                       'DEFAULT current_setting(''app.child_id'', true) CHECK (learner_id ~ ''^[A-Za-z0-9_.:-]{1,100}$'')', table_name);
+                       'DEFAULT current_setting(''app.learner_id'', true) CHECK (learner_id ~ ''^[A-Za-z0-9_.:-]{1,100}$'')', table_name);
         EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON tutoring_cp.%I (learner_id)', table_name || '_by_learner', table_name);
         EXECUTE format('ALTER TABLE tutoring_cp.%I ENABLE ROW LEVEL SECURITY', table_name);
         EXECUTE format('ALTER TABLE tutoring_cp.%I FORCE ROW LEVEL SECURITY', table_name);
-        EXECUTE format('DROP POLICY IF EXISTS by_child ON tutoring_cp.%I', table_name);
-        EXECUTE format('CREATE POLICY by_child ON tutoring_cp.%I TO socratic_ai_tutor_app '
-                       'USING (learner_id = current_setting(''app.child_id'', true)) '
-                       'WITH CHECK (learner_id = current_setting(''app.child_id'', true))', table_name);
-        EXECUTE format('DROP POLICY IF EXISTS across_children ON tutoring_cp.%I', table_name);
-        EXECUTE format('CREATE POLICY across_children ON tutoring_cp.%I FOR SELECT TO socratic_ai_tutor_purge USING (true)', table_name);
+        EXECUTE format('DROP POLICY IF EXISTS by_learner ON tutoring_cp.%I', table_name);
+        EXECUTE format('CREATE POLICY by_learner ON tutoring_cp.%I TO socratic_ai_tutor_app '
+                       'USING (learner_id = current_setting(''app.learner_id'', true)) '
+                       'WITH CHECK (learner_id = current_setting(''app.learner_id'', true))', table_name);
+        EXECUTE format('DROP POLICY IF EXISTS across_learners ON tutoring_cp.%I', table_name);
+        EXECUTE format('CREATE POLICY across_learners ON tutoring_cp.%I FOR SELECT TO socratic_ai_tutor_purge USING (true)', table_name);
         EXECUTE format('DROP POLICY IF EXISTS purge ON tutoring_cp.%I', table_name);
         EXECUTE format('CREATE POLICY purge ON tutoring_cp.%I FOR DELETE TO socratic_ai_tutor_purge USING (true)', table_name);
     END LOOP;

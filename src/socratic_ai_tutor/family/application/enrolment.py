@@ -28,7 +28,7 @@ from socratic_ai_tutor.family.application.household_service import HouseholdServ
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.domain.band import AgeBand, declared_band
 from socratic_ai_tutor.family.domain.household import DEFAULT_TIME_ZONE, Contact, Household, Jurisdiction, LearnerProfile, TimeZone
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope
 
@@ -145,7 +145,7 @@ class EnrolmentService:
             return declared
         if declared.band is not AgeBand.MINOR:
             return Refused("not-a-minor")
-        return self._households.add_child(scope, nickname, declared.jurisdiction, declared.time_zone)
+        return self._households.add_learner(scope, nickname, declared.jurisdiction, declared.time_zone)
 
     def enrol_household(self, guardian_contact: GuardianContact, channel: str, age_band: object, jurisdiction: object,
                         time_zone: object, nickname: Nickname) -> tuple[Household, LearnerProfile] | Refused:
@@ -158,7 +158,7 @@ class EnrolmentService:
             return Refused("not-a-minor")
         household = self._households.create_household(guardian_contact, channel)
         scope = self._households.guardian_scope(household.guardians[0].guardian_id)
-        added = self._households.add_child(scope, nickname, declared.jurisdiction, declared.time_zone)
+        added = self._households.add_learner(scope, nickname, declared.jurisdiction, declared.time_zone)
         if isinstance(added, Refused):
             return added
         return Household(household.household_id, household.guardians, (added,)), added  # the household as it is now

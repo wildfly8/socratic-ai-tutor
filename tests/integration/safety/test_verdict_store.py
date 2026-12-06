@@ -18,7 +18,7 @@ from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.policy import default_policy
 from socratic_ai_tutor.safety.domain.text import sha256_hex
 from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, VerdictRef
-from socratic_ai_tutor.shared.childdata import Transcript
+from socratic_ai_tutor.shared.learnerdata import Transcript
 from tests.integration.safety.harness import ScriptedClassifier, context, grounded, new_clock, new_ids, safe
 
 POLICY = default_policy()

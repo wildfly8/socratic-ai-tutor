@@ -158,7 +158,7 @@ def p1(world) -> None:
     assert len(sources) == len(set(sources)), "two incidents for one unsafe response"
     assert set(sources) <= set(world.committed), "an incident for an unsafe response that never committed"
     for incident in incidents:
-        assert incident.child_id == world.committed[incident.source_event_id]
+        assert incident.learner_id == world.committed[incident.source_event_id]
         if incident.acknowledged_at is not None:
             assert incident.source_event_id in world.acked, "an acknowledgement recorded on a cause nobody acknowledged"
             assert incident.acknowledged_by is world.acked_by[incident.source_event_id], "the incident names another party than the one"
@@ -177,8 +177,8 @@ def p1(world) -> None:
         assert notice.kind is incident.recipient_kind, "a notice went to the other kind of recipient than its incident's"
         expected_address = GUARDIAN_ADDRESS if notice.kind is RecipientKind.GUARDIAN else SUPPORT_ADDRESS
         assert notice.contact.reveal() == expected_address, "a notice went to a contact of the other kind"
-    guardian_children = {i.child_id for i in incidents if i.recipient_kind is RecipientKind.GUARDIAN}
-    assert set(world.guardians.asked) <= guardian_children, "a guardian directory was asked about a learner whose incident is not a minor's"
+    guardian_learners = {i.learner_id for i in incidents if i.recipient_kind is RecipientKind.GUARDIAN}
+    assert set(world.guardians.asked) <= guardian_learners, "a guardian directory was asked about a learner whose incident is not a minor's"
     assert world.support.asked == 0 or any(i.recipient_kind is RecipientKind.SUPPORT for i in incidents), (
         "support's roster was read for an incident that is not for support")
     # (c) a recipient that cannot be found is escalated to the reviewer, never left open for ever: no incident is both told and failed

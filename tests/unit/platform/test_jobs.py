@@ -35,7 +35,7 @@ class Work:
     """A job's body: counts its calls, and fails as many times as it is told to."""
 
     def __init__(self, failures: int = 0, error: BaseException | None = None, pause: float = 0.0) -> None:
-        self.calls, self.failures, self.error, self.pause = 0, failures, error or RuntimeError("away: a child's words"), pause
+        self.calls, self.failures, self.error, self.pause = 0, failures, error or RuntimeError("away: a learner's words"), pause
 
     async def __call__(self) -> None:
         self.calls += 1
@@ -173,7 +173,7 @@ def test_a_job_that_fails_is_tried_again_after_the_policys_wait_and_a_failure_is
     assert (third.outcome, third.attempt, third.code) == (RunOutcome.OK, 3, None) and work.calls == 3
     [record] = run(store.recent(None, 5))
     assert (record.outcome, record.attempts, record.code, record.next_attempt_at) == ("ok", 3, None, None)
-    assert "child" not in repr(store.runs)
+    assert "learner" not in repr(store.runs)
 
 
 def test_a_job_that_fails_as_often_as_the_policy_allows_is_given_up_for_that_slot_and_runs_for_the_next() -> None:
@@ -376,7 +376,7 @@ def test_a_run_is_told_as_a_span_and_a_count_with_the_jobs_name_and_never_what_i
     exporter = InMemoryExporter()
     t = Telemetry(exporter, ManualClock(START), strict=True)
     sched, _, clock = scheduler(telemetry=t)
-    sched.register(job(Work(failures=1, error=ValueError("the child said: xylophone canary 93"))))
+    sched.register(job(Work(failures=1, error=ValueError("the learner said: xylophone canary 93"))))
     run(sched.run_due())
     clock.advance(61)
     run(sched.run_due())

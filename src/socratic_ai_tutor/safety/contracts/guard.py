@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import RedactedText, Transcript
 
 from ..domain.categories import Audience, Direction, EscalationCategory, RedirectReason, VerdictKind, effective_audience
 from ..domain.verdict import VerdictRef

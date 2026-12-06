@@ -58,7 +58,7 @@ class Route:
     cache: bool = True  # honour the request's cache markers on the system prompt
     fallbacks: bool = False  # the provider re-runs a refusal on another model (Opus on the Claude API)
     inference_geo: str = "us"
-    child_data: bool = True  # the call carries a learner's data: it needs the permit of the account (T103 renames the field)
+    learner_data: bool = True  # the call carries a learner's data: it needs the permit of the account (T103 renames the field)
     purpose: str = "lesson"  # the purpose the permit is asked for (`family.contracts.PURPOSE_SCOPES`)
 
     def __post_init__(self) -> None:
@@ -93,7 +93,8 @@ class Route:
                 "name": self.name, "model": self.model, "entry_hash": self.entry_hash, "effort": self.effort,
                 "thinking_off": self.thinking_off, "max_tokens": self.max_tokens, "timeout_s": self.timeout_s,
                 "connect_timeout_s": self.connect_timeout_s, "structured": self.structured, "cache": self.cache,
-                "fallbacks": self.fallbacks, "inference_geo": self.inference_geo, "child_data": self.child_data, "purpose": self.purpose,
+                "fallbacks": self.fallbacks, "inference_geo": self.inference_geo, "learner_data": self.learner_data,
+                "purpose": self.purpose,
             },
         }
         return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

@@ -1,4 +1,4 @@
-"""Helpers shared by the test suites. No real child data anywhere: every utterance and audio clip is synthetic."""
+"""Helpers shared by the test suites. No real learner data anywhere: every utterance and audio clip is synthetic."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def run(coroutine: Coroutine[Any, Any, T]) -> T:
 
 @dataclass(frozen=True)
 class SyntheticDataOnly:
-    """A permit for tests whose audio and text are synthetic, so no child's data reaches the processor.
+    """A permit for tests whose audio and text are synthetic, so no learner's data reaches the processor.
 
     Product code never holds an always-true permit: the gateway passes `004-family`'s gate token (FAM-P2).
     """

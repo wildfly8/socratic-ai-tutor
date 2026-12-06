@@ -1,5 +1,5 @@
 """`AssessmentSession`: a feedback-free test of the assessed claims (specs/008-outcomes FR-OUT-4, OUT-D2, OUT-D33; invariants OUT-I2 and
-OUT-I4). The code still says `child_id` where the learner's id is meant.
+OUT-I4). The code still says `learner_id` where the learner's id is meant.
 
 An assessment is a scripted conversation that measures without teaching. Its items are the assessment questions of `003-curriculum` about
 the claims of the item sets, in two formats: `choice` (a stem and options, exactly one of which holds) and `explain` (a stem the learner
@@ -23,7 +23,7 @@ The items of a *delayed* session are prompted only when the claim's last exposur
 that the caller read in the prompt's own transaction (OUT-I4): `Prompt` carries it, and without it a delayed item is refused.
 
 Event-sourced like the other aggregates: `decide` returns events, none for a repeat, or a `Rejection`; `evolve` applies one.
-The learner's words (`transcript`) are learner data (`shared.childdata`): hidden in every `repr`, never in an error.
+The learner's words (`transcript`) are learner data (`shared.learnerdata`): hidden in every `repr`, never in an error.
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ from datetime import datetime, timedelta
 from enum import Enum
 from fractions import Fraction
 
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.ids import require_id
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec, states
 from socratic_ai_tutor.shared.result import Rejection
 
@@ -239,7 +239,7 @@ Move = Prompted | Repeated | Acknowledged | Ended
 @dataclass(frozen=True)
 class Begun:
     session_id: str
-    child_id: str
+    learner_id: str
     kind: AssessmentKind
     items: tuple[Item, ...]
     at: datetime
@@ -263,7 +263,7 @@ Event = Begun | Prompted | Repeated | ResponseRecorded | Acknowledged | Ended | 
 @dataclass(frozen=True)
 class AssessmentSession:
     session_id: str
-    child_id: str
+    learner_id: str
     kind: AssessmentKind
     items: tuple[Item, ...]
     status: Status
@@ -295,14 +295,14 @@ def _is_utc(value: object) -> bool:
 @dataclass(frozen=True)
 class Begin:
     session_id: str
-    child_id: str
+    learner_id: str
     kind: AssessmentKind
     items: tuple[Item, ...]
     at: datetime
 
     def __post_init__(self) -> None:
         require_id(self.session_id, "a session id")
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
 
@@ -426,7 +426,7 @@ def decide(state: AssessmentSession | None, command: Command) -> tuple[Event, ..
 
 def _begin(state: AssessmentSession | None, command: Begin) -> tuple[Event, ...] | Rejection:
     if state is not None:
-        return () if (state.session_id, state.child_id, state.kind) == (command.session_id, command.child_id, command.kind) \
+        return () if (state.session_id, state.learner_id, state.kind) == (command.session_id, command.learner_id, command.kind) \
             else Rejection("session_exists", "the session id is taken")
     if not command.items:
         return Rejection("no_items", "an assessment has items")
@@ -434,7 +434,7 @@ def _begin(state: AssessmentSession | None, command: Begin) -> tuple[Event, ...]
         return Rejection("item_malformed", "an item is not a well-formed choice or explain question")
     if any(stem_leaks(item) for item in command.items):
         return Rejection("stem_leaks", "a question's stem states a concealed term of its own claim")
-    return (Begun(command.session_id, command.child_id, command.kind, command.items, command.at),)
+    return (Begun(command.session_id, command.learner_id, command.kind, command.items, command.at),)
 
 
 def _prompt(state: AssessmentSession, command: Prompt) -> tuple[Event, ...] | Rejection:
@@ -458,7 +458,7 @@ def evolve(state: AssessmentSession | None, event: Event) -> AssessmentSession:
     if isinstance(event, Begun):
         if state is not None:
             raise AssessmentLogError()
-        return AssessmentSession(event.session_id, event.child_id, event.kind, event.items, Status.RUNNING, Phase.PROMPT_DUE, (), (),
+        return AssessmentSession(event.session_id, event.learner_id, event.kind, event.items, Status.RUNNING, Phase.PROMPT_DUE, (), (),
                                  event.at, 1)
     if state is None or state.status is not Status.RUNNING:
         raise AssessmentLogError()

@@ -1,5 +1,5 @@
 """LRN-I1, LRN-I3, LRN-I4 and LRN-P1 against a real PostgreSQL 16: the adapter `PgProgressStore` under the real consumer, with `004`'s
-real learner gate (the family storage on the same database, read through `ChildGate.token`, specs/002-learner-progress T036). This is
+real learner gate (the family storage on the same database, read through `LearnerGate.token`, specs/002-learner-progress T036). This is
 what the proofs assume of the infrastructure (constitution III.4): unique keys, row locks, repeatable read, row-level security, the
 rollback of a killed transaction (at every statement, between the records of one event too), and the gate's share lock that a
 revocation waits for. Skipped where PostgreSQL 16 is not installed (`tests/pg.py`); the mutation runs use the in-memory store.
@@ -482,7 +482,7 @@ def test_the_application_role_needs_no_privilege_on_the_family_schema_because_th
         connection = await world.connect()
         try:
             with pytest.raises(asyncpg.InsufficientPrivilegeError):  # FOR SHARE would need UPDATE on the gate: this role has nothing there
-                await connection.fetch("SELECT consent FROM family.child_gate WHERE child_id = $1 FOR SHARE", LEARNER)
+                await connection.fetch("SELECT consent FROM family.learner_gate WHERE learner_id = $1 FOR SHARE", LEARNER)
         finally:
             await connection.close()
         await world.change_gate(LEARNER, REVOKED)

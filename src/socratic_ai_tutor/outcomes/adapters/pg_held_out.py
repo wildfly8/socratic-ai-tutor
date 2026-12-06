@@ -1,17 +1,17 @@
 """`HeldOutPort` over PostgreSQL, synchronously, inside `001`'s start transaction (specs/008-outcomes T094; OUT-P1 S1; FR-OUT-5).
 
-`001`'s lesson assembler is synchronous and passes the `Tx` of its own start transaction (`StoreTx.tx`, which is also the child gate's
-`Tx`; a `family.adapters.pg_family.PgTx` in production). This reads the held-out set **in that very transaction**: it takes the child's
-row of `outcomes.child_lock` `FOR SHARE` (so the delay-window job, which takes it `FOR UPDATE` before it opens the window, either commits
+`001`'s lesson assembler is synchronous and passes the `Tx` of its own start transaction (`StoreTx.tx`, which is also the learner gate's
+`Tx`; a `family.adapters.pg_family.PgTx` in production). This reads the held-out set **in that very transaction**: it takes the learner's
+row of `outcomes.learner_lock` `FOR SHARE` (so the delay-window job, which takes it `FOR UPDATE` before it opens the window, either commits
 before the lesson reads or waits for the lesson to end, S1, S3), then reads the enrollment (`outcomes.enrollment_state`) and the locked
 protocol (`outcomes.event_log`, the `cohort` scope) and answers exactly what `held_out_refs` answers for the in-memory store. Nothing is
 cached: the set is read every time (a cached set is the counterexample to induction of OUT-P1).
 
-Fail closed. A child's row that the transaction's scope does not show is not "no enrollment": taking the lock is an insert that the
-database's row-level security refuses outside the child's scope, so a caller that cannot see a child gets an error and no lesson, never an
-empty set.
+Fail closed. A learner's row that the transaction's scope does not show is not "no enrollment": taking the lock is an insert that the
+database's row-level security refuses outside the learner's scope, so a caller that cannot see a learner gets an error and no lesson, never
+an empty set.
 
-Without a `tx` a read of its own is made, one child at a time, each in a transaction scoped to that child (`database.begin(scope=...)`).
+Without a `tx` a read of its own is made, one learner at a time, each in a transaction scoped to that learner (`database.begin(scope=...)`).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from socratic_ai_tutor.outcomes.application.held_out import held_out_refs
 from socratic_ai_tutor.outcomes.application.ports import PILOT_PROTOCOL_ID, protocol_stream
 from socratic_ai_tutor.outcomes.domain import enrollment as E
 from socratic_ai_tutor.outcomes.domain import protocol as P
-from socratic_ai_tutor.shared.ids import ChildId, require_id
+from socratic_ai_tutor.shared.ids import LearnerId, require_id
 from socratic_ai_tutor.shared.scope import LearnerScope
 
 from .codec import decode_event
@@ -58,7 +58,7 @@ class Database(Protocol):
 
 
 _LOG = "SELECT type, payload FROM outcomes.event_log WHERE stream = $1 ORDER BY seq"
-_ENROLLMENT = "SELECT * FROM outcomes.enrollment_state WHERE child_id = $1"
+_ENROLLMENT = "SELECT * FROM outcomes.enrollment_state WHERE learner_id = $1"
 
 
 def _payload(value: Any) -> Any:
@@ -68,7 +68,7 @@ def _payload(value: Any) -> Any:
 def _enrollment(row: Any) -> E.Enrollment | None:
     if row is None:
         return None
-    return E.Enrollment(row["seq"], row["child_id"], row["participant_key"], row["arm"], row["stratum"], row["consent_epoch"],
+    return E.Enrollment(row["seq"], row["learner_id"], row["participant_key"], row["arm"], row["stratum"], row["consent_epoch"],
                         row["assent_at"], row["enrolled_at"], E.EnrollmentStatus(row["status"]), row["window_opened_at"],
                         row["ended_at"], row["withdrawn_reason"])
 
@@ -84,9 +84,9 @@ class PgHeldOut:
 
     @staticmethod
     def _lock_shared(unit: Unit, learner_id: str) -> None:
-        require_id(learner_id, "a child id")
-        unit.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ($1) ON CONFLICT DO NOTHING", learner_id)
-        unit.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = $1 FOR SHARE", learner_id)
+        require_id(learner_id, "a learner id")
+        unit.execute("INSERT INTO outcomes.learner_lock (learner_id) VALUES ($1) ON CONFLICT DO NOTHING", learner_id)
+        unit.fetchval("SELECT learner_id FROM outcomes.learner_lock WHERE learner_id = $1 FOR SHARE", learner_id)
 
     @staticmethod
     def _log(unit: Unit, stream: str) -> list[Any]:
@@ -104,7 +104,7 @@ class PgHeldOut:
     def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ClaimRef]:
         if tx is not None:
             return self._own(self._unit_of(tx), learner_id)
-        with self._database.begin(self._lock_timeout_s, scope=LearnerScope(ChildId(learner_id))) as unit:
+        with self._database.begin(self._lock_timeout_s, scope=LearnerScope(LearnerId(learner_id))) as unit:
             return self._own(unit, learner_id)
 
     @staticmethod

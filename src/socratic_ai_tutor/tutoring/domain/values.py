@@ -14,9 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TypeGuard
 
-from socratic_ai_tutor.shared.ids import ChildId, require_id
-
-LearnerId = ChildId  # `004-family`'s learner id, pseudonymous (`ChildId` until the mechanical rename); the mapping is the identity
+from socratic_ai_tutor.shared.ids import require_id
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 

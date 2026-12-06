@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from socratic_ai_tutor.family.application.identity import learner_scope
 from socratic_ai_tutor.family.application.ports import Database, GateRows, LessonCloser, Outbox
-from socratic_ai_tutor.family.contracts import ChildDeleted, ConsentChanged
+from socratic_ai_tutor.family.contracts import ConsentChanged, LearnerDeleted
 
 END_REASON = "ConsentRevoked"  # `001`'s EndSession reason, for a revocation, a deletion and any change that outdates the lesson
 
@@ -26,14 +26,14 @@ class RevocationHandler:
 
     def handle(self, message: object) -> None:
         """Consumes `family.consent` and `family.deletion` messages; anything else is not its business."""
-        if isinstance(message, (ConsentChanged, ChildDeleted)):
-            self._close_outdated_lesson(message.child_id, message.epoch)
+        if isinstance(message, (ConsentChanged, LearnerDeleted)):
+            self._close_outdated_lesson(message.learner_id, message.epoch)
 
-    def _close_outdated_lesson(self, child_id: str, epoch: int) -> None:
-        with self._db.begin(scope=learner_scope(child_id)) as tx:
-            gate = self._gate_rows.peek(tx, child_id)
+    def _close_outdated_lesson(self, learner_id: str, epoch: int) -> None:
+        with self._db.begin(scope=learner_scope(learner_id)) as tx:
+            gate = self._gate_rows.peek(tx, learner_id)
         if gate is not None and gate.lease is not None and gate.lease.consent_epoch < epoch:
-            self._closer.end_session(child_id, gate.lease.session_id, END_REASON)
+            self._closer.end_session(learner_id, gate.lease.session_id, END_REASON)
 
 
 class OutboxRelay:

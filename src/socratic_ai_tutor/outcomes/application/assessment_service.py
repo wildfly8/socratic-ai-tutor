@@ -1,5 +1,5 @@
 """The assessment's backend: items from `003`'s assessment questions, the scripted session, scoring over ports (specs/008-outcomes FR-OUT-4,
-OUT-D2, OUT-D10, OUT-D21, OUT-D29; invariants OUT-I2 and OUT-I4; T032, T102). The code still says `child_id` where the learner's id
+OUT-D2, OUT-D10, OUT-D21, OUT-D29; invariants OUT-I2 and OUT-I4; T032, T102). The code still says `learner_id` where the learner's id
 is meant.
 
 The screens (`web/`) and the voice channel are not here: they call this service, which says what the tutor says next and records what the
@@ -32,9 +32,9 @@ from socratic_ai_tutor.outcomes.domain.claims import AssessedClaim, ClaimKey
 from socratic_ai_tutor.outcomes.domain.exposure import Exposure
 from socratic_ai_tutor.outcomes.domain.protocol import ProtocolContent
 from socratic_ai_tutor.outcomes.domain.schedule import MIN_EXPOSURE_GAP_DAYS, AssessmentKind
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import IdGenerator
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import normalize
 from socratic_ai_tutor.shared.result import Rejection
 
@@ -54,13 +54,13 @@ from .refs import inquiry_pin, inquiry_ref
 INVALID = Rejection("invalid_request", "the request is malformed")
 
 
-async def sessions_of(tx: OutcomesTransaction, child_id: str) -> list[A.AssessmentSession]:
+async def sessions_of(tx: OutcomesTransaction, learner_id: str) -> list[A.AssessmentSession]:
     """The assessment sessions of one learner, from their streams. A learner id may hold a colon (`shared.ids`), so the streams that begin
     with `assessment:<learner>:` can be another learner's (`kid-a` and `kid-a:b`): a session counts only for the learner it names."""
     found = []
-    for stream in await tx.streams(f"assessment:{child_id}:"):
+    for stream in await tx.streams(f"assessment:{learner_id}:"):
         session = A.fold(await tx.read(stream))
-        if session is not None and session.child_id == child_id:
+        if session is not None and session.learner_id == learner_id:
             found.append(session)
     return found
 
@@ -116,14 +116,14 @@ class AssessmentService:
         protocol = P.fold(await tx.read(protocol_stream(self._protocol_id)))
         return protocol if protocol is not None and protocol.status is P.Status.LOCKED else None
 
-    async def begin(self, child_id: str, kind: AssessmentKind) -> A.AssessmentSession | Rejection:
+    async def begin(self, learner_id: str, kind: AssessmentKind) -> A.AssessmentSession | Rejection:
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
+                await tx.lock_learner(learner_id, exclusive=True)
             except ValueError:
                 return INVALID
             protocol = await self._protocol(tx)
-            enrollment = await tx.enrollment_of(child_id)
+            enrollment = await tx.enrollment_of(learner_id)
             if protocol is None or protocol.locked_hash is None:
                 return Rejection("protocol_not_locked", "an assessment is given under the locked protocol")
             if enrollment is None or enrollment.status is not E.EnrollmentStatus.ACTIVE:
@@ -133,7 +133,7 @@ class AssessmentService:
                 return Rejection("outside_schedule", "this test is not given today")
             if kind is AssessmentKind.DELAYED and enrollment.window_opened_at is None:
                 return Rejection("window_not_open", "the delayed test is given in the delay window")
-            for earlier in await sessions_of(tx, child_id):
+            for earlier in await sessions_of(tx, learner_id):
                 if earlier.kind is kind and earlier.status is not A.Status.WITHDRAWN:
                     ended = earlier.status is A.Status.ENDED
                     return Rejection("already_assessed" if ended else "session_running",
@@ -151,32 +151,34 @@ class AssessmentService:
             session_id = self._ids.new()
             if ":" in session_id:  # a stream is `assessment:<learner>:<session>`: a session id with a colon could name another stream
                 return INVALID
-            command = A.Begin(session_id, child_id, kind, A.order_items(built, protocol.locked_hash, enrollment.seq, kind), now)
+            command = A.Begin(session_id, learner_id, kind, A.order_items(built, protocol.locked_hash, enrollment.seq, kind), now)
             outcome = A.decide(None, command)
             if isinstance(outcome, Rejection):
                 return outcome
-            await tx.append(assessment_stream(child_id, session_id), outcome, child_id=child_id)
+            await tx.append(assessment_stream(learner_id, session_id), outcome, learner_id=learner_id)
             return cast(A.AssessmentSession, A.fold(outcome))
 
-    async def _load(self, tx: OutcomesTransaction, child_id: str, session_id: str) -> tuple[str, list[object], A.AssessmentSession | None]:
-        stream = assessment_stream(child_id, session_id)
+    async def _load(
+        self, tx: OutcomesTransaction, learner_id: str, session_id: str
+    ) -> tuple[str, list[object], A.AssessmentSession | None]:
+        stream = assessment_stream(learner_id, session_id)
         log = list(await tx.read(stream))
         return stream, log, A.fold(cast(list[A.Event], log))
 
-    async def _commit(self, tx: OutcomesTransaction, stream: str, child_id: str, command: A.Command,
+    async def _commit(self, tx: OutcomesTransaction, stream: str, learner_id: str, command: A.Command,
                       state: A.AssessmentSession | None) -> tuple[A.Event, ...] | Rejection:
         outcome = A.decide(state, command)
         if isinstance(outcome, Rejection):
             return outcome
-        await tx.append(stream, outcome, child_id=child_id)
+        await tx.append(stream, outcome, learner_id=learner_id)
         return outcome
 
-    async def prompt(self, child_id: str, session_id: str) -> A.Prompted | Rejection:
+    async def prompt(self, learner_id: str, session_id: str) -> A.Prompted | Rejection:
         """The next thing to say: the item's stem. A delayed item is given on the exposure index of this transaction (OUT-I4)."""
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
-                stream, _log, state = await self._load(tx, child_id, session_id)
+                await tx.lock_learner(learner_id, exclusive=True)
+                stream, _log, state = await self._load(tx, learner_id, session_id)
             except ValueError:
                 return INVALID
             if state is None:
@@ -185,20 +187,20 @@ class AssessmentService:
             exposure = None
             if state.kind is AssessmentKind.DELAYED:
                 since = now - timedelta(days=MIN_EXPOSURE_GAP_DAYS)
-                exposure = Exposure.merged(await self._lessons.sessions(tx, child_id, since), (await tx.ledger(child_id)).sessions)
-            outcome = await self._commit(tx, stream, child_id, A.Prompt(state.cursor, now, exposure), state)
+                exposure = Exposure.merged(await self._lessons.sessions(tx, learner_id, since), (await tx.ledger(learner_id)).sessions)
+            outcome = await self._commit(tx, stream, learner_id, A.Prompt(state.cursor, now, exposure), state)
             return outcome if isinstance(outcome, Rejection) else cast(A.Prompted, outcome[0])
 
-    async def repeat(self, child_id: str, session_id: str) -> A.Repeated | Rejection:
+    async def repeat(self, learner_id: str, session_id: str) -> A.Repeated | Rejection:
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
-                stream, _log, state = await self._load(tx, child_id, session_id)
+                await tx.lock_learner(learner_id, exclusive=True)
+                stream, _log, state = await self._load(tx, learner_id, session_id)
             except ValueError:
                 return INVALID
             if state is None:
                 return Rejection("no_such_session", "the session has not begun")
-            outcome = await self._commit(tx, stream, child_id, A.Repeat(state.cursor, self._clock.now()), state)
+            outcome = await self._commit(tx, stream, learner_id, A.Repeat(state.cursor, self._clock.now()), state)
             return outcome if isinstance(outcome, Rejection) else cast(A.Repeated, outcome[0])
 
     def _response(self, item: A.Item, index: int, outcome: A.Outcome, choice_id: str | None, transcript: RedactedText | None) -> A.Response:
@@ -215,14 +217,14 @@ class AssessmentService:
         match = self._matcher.grade(transcript, item)
         return A.Response(index, outcome, choice_id, transcript, match.found, Fraction(len(match.found), len(item.rubric)), match.grade)
 
-    async def respond(self, child_id: str, session_id: str, *, choice_id: str | None = None, transcript: RedactedText | None = None,
+    async def respond(self, learner_id: str, session_id: str, *, choice_id: str | None = None, transcript: RedactedText | None = None,
                       outcome: A.Outcome = A.Outcome.ANSWERED) -> A.Acknowledged | Rejection:
         """Record what the learner did for the item being asked, and say the neutral acknowledgement, in one transaction. A `choice` answer
         is an option, an `explain` one the learner's words, which the matcher scores; a learner who refuses or says nothing has none."""
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
-                stream, log, state = await self._load(tx, child_id, session_id)
+                await tx.lock_learner(learner_id, exclusive=True)
+                stream, log, state = await self._load(tx, learner_id, session_id)
             except ValueError:
                 return INVALID
             if state is None:
@@ -236,17 +238,17 @@ class AssessmentService:
                 return recorded
             state = cast(A.AssessmentSession, A.fold([*cast(list[A.Event], log), *recorded]))
             said = cast(tuple[A.Event, ...], A.decide(state, A.Acknowledge(response.index, now)))  # follows the response just recorded
-            await tx.append(stream, [*recorded, *said], child_id=child_id)
+            await tx.append(stream, [*recorded, *said], learner_id=learner_id)
             return cast(A.Acknowledged, said[0])
 
-    async def end(self, child_id: str, session_id: str) -> A.AssessmentSession | Rejection:
+    async def end(self, learner_id: str, session_id: str) -> A.AssessmentSession | Rejection:
         """End the session once every item has a response; the end of the delayed test completes the enrollment (the held-out claims are
         released only afterwards, OUT-P1 S1)."""
         async with self._uow.begin() as tx:
             try:
                 await tx.lock_register()
-                await tx.lock_child(child_id, exclusive=True)
-                stream, log, state = await self._load(tx, child_id, session_id)
+                await tx.lock_learner(learner_id, exclusive=True)
+                stream, log, state = await self._load(tx, learner_id, session_id)
             except ValueError:
                 return INVALID
             if state is None:
@@ -259,25 +261,25 @@ class AssessmentService:
             if state.kind is AssessmentKind.DELAYED:
                 protocol = await self._protocol(tx)
                 register_log = list(await tx.read(register_stream(self._register_id)))
-                outcome = E.decide(E.fold(register_log), E.Complete(child_id, now), cast(P.ProtocolState, protocol))
+                outcome = E.decide(E.fold(register_log), E.Complete(learner_id, now), cast(P.ProtocolState, protocol))
                 if isinstance(outcome, Rejection):  # the delayed test ends only if the enrollment can complete: all or nothing
                     return outcome
                 completed = outcome
-            await tx.append(stream, ended, child_id=child_id)
+            await tx.append(stream, ended, learner_id=learner_id)
             if completed:
                 await tx.append(register_stream(self._register_id), completed)
             return cast(A.AssessmentSession, A.fold([*cast(list[A.Event], log), *ended]))
 
-    async def withdraw(self, child_id: str, session_id: str, reason: str = "learner_stopped") -> A.AssessmentSession | Rejection:
+    async def withdraw(self, learner_id: str, session_id: str, reason: str = "learner_stopped") -> A.AssessmentSession | Rejection:
         """The learner stops: the session is withdrawn, incomplete, never scored (the right to stop at any time, OUT-D8)."""
         async with self._uow.begin() as tx:
             try:
-                await tx.lock_child(child_id, exclusive=True)
-                stream, log, state = await self._load(tx, child_id, session_id)
+                await tx.lock_learner(learner_id, exclusive=True)
+                stream, log, state = await self._load(tx, learner_id, session_id)
                 command = A.Withdraw(reason, self._clock.now())
             except ValueError:
                 return INVALID
             if state is None:
                 return Rejection("no_such_session", "the session has not begun")
-            outcome = await self._commit(tx, stream, child_id, command, state)
+            outcome = await self._commit(tx, stream, learner_id, command, state)
             return outcome if isinstance(outcome, Rejection) else cast(A.AssessmentSession, A.fold([*cast(list[A.Event], log), *outcome]))

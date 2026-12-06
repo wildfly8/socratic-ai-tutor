@@ -68,10 +68,10 @@ async def act(world: World, action: tuple) -> None:
     elif name == "close" and lessons:
         world.tutoring.close(lessons[action[1] % len(lessons)].fact.session_id)
     elif name == "window":
-        open_lessons = [lesson for lesson in lessons if lesson.child_id == person(action[1]) and lesson.fact.closed_at is None]
+        open_lessons = [lesson for lesson in lessons if lesson.learner_id == person(action[1]) and lesson.fact.closed_at is None]
         world.tutoring.fail_ending = {open_lessons[0].fact.session_id} if action[2] and open_lessons else set()
         result = await world.window.run_for(person(action[1]))
-        if world.tutoring.fail_ending:  # a typed failure keeps the window shut for the child
+        if world.tutoring.fail_ending:  # a typed failure keeps the window shut for the learner
             assert result.status in (WindowStatus.BLOCKED, WindowStatus.SKIPPED, WindowStatus.ALREADY_OPEN)
         world.tutoring.fail_ending = set()
     elif name == "complete":
@@ -167,7 +167,7 @@ def test_the_window_never_opens_while_a_session_that_could_state_a_taught_claim_
         world = await fresh(spec, wait_until_window=True)
         world.clock.advance(3600)
         for n in range(1, len(spec.people) + 1):
-            open_before = [lesson for lesson in world.tutoring.lessons.values() if lesson.child_id == person(n) and lesson.fact.closed_at is None]
+            open_before = [lesson for lesson in world.tutoring.lessons.values() if lesson.learner_id == person(n) and lesson.fact.closed_at is None]
             if open_before:
                 world.tutoring.fail_ending = {open_before[0].fact.session_id}
             await world.window.run_for(person(n))
@@ -175,7 +175,7 @@ def test_the_window_never_opens_while_a_session_that_could_state_a_taught_claim_
             e = (await world.register()).of(person(n))
             taught, _ = arm_claims(e.arm)
             if e.window_opened_at is not None and e.status is E.EnrollmentStatus.ACTIVE:
-                still = [lesson for lesson in world.tutoring.lessons.values() if lesson.child_id == person(n) and lesson.fact.closed_at is None
+                still = [lesson for lesson in world.tutoring.lessons.values() if lesson.learner_id == person(n) and lesson.fact.closed_at is None
                          and not taught <= lesson.held_out and lesson.fact.started_at < e.window_opened_at]
                 assert still == []  # S3
         await verify(world)

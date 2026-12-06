@@ -29,7 +29,7 @@ from socratic_ai_tutor.outcomes.domain.enrollment import EnrollmentStatus
 from socratic_ai_tutor.outcomes.domain.exposure import ApplyResult
 from socratic_ai_tutor.shared.ids import is_valid_id
 
-from .ports import ChildGateReader, OutcomesUnitOfWork, consent_from_token
+from .ports import LearnerGateReader, OutcomesUnitOfWork, consent_from_token
 
 LIFECYCLE_TOPIC = "tutoring.lifecycle"
 SESSION_STARTED = "SessionStarted@v2"
@@ -170,7 +170,7 @@ _HANDLED = {ApplyResult.APPLIED: Handled.APPLIED, ApplyResult.DUPLICATE: Handled
 
 
 class ExposureConsumer:
-    def __init__(self, uow: OutcomesUnitOfWork, gate: ChildGateReader) -> None:
+    def __init__(self, uow: OutcomesUnitOfWork, gate: LearnerGateReader) -> None:
         self._uow, self._gate = uow, gate
         self._counts: Counter[str] = Counter()
 
@@ -190,7 +190,7 @@ class ExposureConsumer:
         if isinstance(decoded, Dropped):
             return self._counted(DeliveryResult(Handled.DROPPED, decoded.reason))
         async with self._uow.begin() as tx:
-            await tx.lock_child(delivery.learner_id, exclusive=True)
+            await tx.lock_learner(delivery.learner_id, exclusive=True)
             enrollment = await tx.enrollment_of(delivery.learner_id)
             if enrollment is None:
                 return self._counted(DeliveryResult(Handled.DROPPED, NOT_ENROLLED))

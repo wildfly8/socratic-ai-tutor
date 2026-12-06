@@ -88,7 +88,7 @@ def test_the_job_over_every_learner_does_nothing_before_a_register_exists_and_sk
         await world.enrollment.withdraw(person(2), "learner_stopped")
         world.go_to(WINDOW_DAY)
         results = await world.window.run_all()
-        assert [(r.child_id, r.status) for r in results] == [(person(1), WindowStatus.OPENED)]
+        assert [(r.learner_id, r.status) for r in results] == [(person(1), WindowStatus.OPENED)]
         assert (await world.register()).of(person(2)).window_opened_at is None  # a learner who left has no window
 
     run(scenario())
@@ -131,7 +131,7 @@ def test_the_job_is_idempotent_waits_for_its_day_and_skips_learners_who_are_not_
         assert (await world.window.run_for(person(1))).status is WindowStatus.ALREADY_OPEN
         assert (await world.register()).of(person(1)).window_opened_at == first
         results = await world.window.run_all()
-        assert [(r.child_id, r.status) for r in results] == [(person(1), WindowStatus.ALREADY_OPEN), (person(2), WindowStatus.OPENED)]
+        assert [(r.learner_id, r.status) for r in results] == [(person(1), WindowStatus.ALREADY_OPEN), (person(2), WindowStatus.OPENED)]
 
     run(scenario())
 

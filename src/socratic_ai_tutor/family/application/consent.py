@@ -25,14 +25,14 @@ from socratic_ai_tutor.family.application.ports import (
     ReconsentRequests,
     SelfConsentRequest,
     SelfConsentVerifier,
-    UnknownChild,
+    UnknownLearner,
     VerificationRequest,
     Verified,
 )
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import ProcessorRegistry
 from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind, holder_of
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     RESEARCH,
     VISION,
     Command,
@@ -85,7 +85,7 @@ class ConsentRequest:
 
 @dataclass(frozen=True)
 class ConsentDone:
-    child_id: str
+    learner_id: str
     epoch: int
     kind: str  # granted, updated, revoked or deleted
 
@@ -134,12 +134,12 @@ class ConsentService:
             for row in self._registry.rows() if row.active and row.scopes & scopes)
         return ConsentOffer(self._notices.current_version(), self._registry.required_for(scopes), items)
 
-    def grant(self, party: Party, child_id: str, request: ConsentRequest) -> ConsentDone | Refused:
+    def grant(self, party: Party, learner_id: str, request: ConsentRequest) -> ConsentDone | Refused:
         """The account holder's consent: a guardian's for a minor, the learner's own for an adult."""
-        refusal = self._shown_and_offered(party, child_id, request)
+        refusal = self._shown_and_offered(party, learner_id, request)
         if refusal is not None:
             return refusal
-        verified = self._verify(party, child_id, request)
+        verified = self._verify(party, learner_id, request)
         if isinstance(verified, NotVerified):
             return Refused("not-verified", verified.reason)
         try:
@@ -147,62 +147,62 @@ class ConsentService:
                                    self._registry.required_for(request.scopes), party)
         except ValueError:  # the verification answered with a reference that is no reference
             return Refused("not-verified", "invalid-reference")
-        return self._decide(party, child_id, command, "granted", request)
+        return self._decide(party, learner_id, command, "granted", request)
 
-    def update(self, party: Party, child_id: str, request: ConsentRequest) -> ConsentDone | Refused:
+    def update(self, party: Party, learner_id: str, request: ConsentRequest) -> ConsentDone | Refused:
         """A scope change, or a re-consent to a disclosure that changed (FAM-D11): the consent epoch moves."""
-        refusal = self._shown_and_offered(party, child_id, request)
+        refusal = self._shown_and_offered(party, learner_id, request)
         if refusal is not None:
             return refusal
         command = UpdateConsent(request.scopes, request.accepted_disclosure, self._registry.required_for(request.scopes), party)
-        return self._decide(party, child_id, command, "updated", request)
+        return self._decide(party, learner_id, command, "updated", request)
 
-    def revoke(self, party: Party, child_id: str) -> ConsentDone | Refused:
+    def revoke(self, party: Party, learner_id: str) -> ConsentDone | Refused:
         """Withdraws the consent. Asked by the account holder only (FAM-D35): a minor cannot revoke their own (FAM-Q16)."""
-        refusal = self._is_the_holder(party, child_id)
+        refusal = self._is_the_holder(party, learner_id)
         if refusal is not None:
             return refusal
-        return self._decide(party, child_id, RevokeConsent(), "revoked", None)
+        return self._decide(party, learner_id, RevokeConsent(), "revoked", None)
 
-    def delete(self, party: Party, child_id: str) -> ConsentDone | Refused:
+    def delete(self, party: Party, learner_id: str) -> ConsentDone | Refused:
         """Closes the gate at once (`Deleted`, absorbing); the purge of every schema follows (`PurgeService`). Asked by the
         account holder only."""
-        refusal = self._is_the_holder(party, child_id)
+        refusal = self._is_the_holder(party, learner_id)
         if refusal is not None:
             return refusal
-        return self._decide(party, child_id, RequestDeletion(), "deleted", None)
+        return self._decide(party, learner_id, RequestDeletion(), "deleted", None)
 
-    def _verify(self, party: Party, child_id: str, request: ConsentRequest) -> Verified | NotVerified:
+    def _verify(self, party: Party, learner_id: str, request: ConsentRequest) -> Verified | NotVerified:
         if isinstance(party, GuardianScope):
-            return self._verifier.verify(VerificationRequest(party.guardian_id, child_id, request.evidence_ref, request.scopes))
+            return self._verifier.verify(VerificationRequest(party.guardian_id, learner_id, request.evidence_ref, request.scopes))
         if self._self_verifier is None:
             return NotVerified("no-self-verification")
-        return self._self_verifier.verify(SelfConsentRequest(child_id, request.evidence_ref, request.scopes))
+        return self._self_verifier.verify(SelfConsentRequest(learner_id, request.evidence_ref, request.scopes))
 
-    def _is_the_holder(self, party: Party, child_id: str) -> Refused | None:
+    def _is_the_holder(self, party: Party, learner_id: str) -> Refused | None:
         """The party is in a relation to the learner and is the kind that holds the account: a guardian for a minor, the learner
         for an adult. The service checks it where the gate's command has no party to check (revocation, deletion) and, early,
         where it saves a verification that the gate would refuse afterwards."""
-        held = self._band_held_by(party, child_id)
+        held = self._band_held_by(party, learner_id)
         return held if isinstance(held, Refused) else None
 
-    def _band_held_by(self, party: Party, child_id: str) -> AgeBand | Refused:
+    def _band_held_by(self, party: Party, learner_id: str) -> AgeBand | Refused:
         """The learner's band when the party holds their account, else the refusal."""
         if isinstance(party, GuardianScope):
-            if not party.covers(child_id):
-                return Refused("not-your-child")
-        elif party.child_id != child_id:
-            return Refused("not-your-child")
-        with self._db.begin(scope=_learner_of(party, child_id)) as tx:
-            band = self._gates.band_of(tx, child_id)
+            if not party.covers(learner_id):
+                return Refused("not-your-learner")
+        elif party.learner_id != learner_id:
+            return Refused("not-your-learner")
+        with self._db.begin(scope=_learner_of(party, learner_id)) as tx:
+            band = self._gates.band_of(tx, learner_id)
         if band is None:
-            return Refused("unknown-child")
+            return Refused("unknown-learner")
         if _kind_of(party) is not holder_of(band):
             return Refused("party-not-allowed")
         return band
 
-    def _shown_and_offered(self, party: Party, child_id: str, request: ConsentRequest) -> Refused | None:
-        band = self._band_held_by(party, child_id)
+    def _shown_and_offered(self, party: Party, learner_id: str, request: ConsentRequest) -> Refused | None:
+        band = self._band_held_by(party, learner_id)
         if isinstance(band, Refused):
             return band
         rules = self._policy.rules_for(band)
@@ -216,21 +216,22 @@ class ConsentService:
             return Refused("invalid-request")  # a client sent what is not the hash of a processor entry
         return None
 
-    def _decide(self, party: Party, child_id: str, command: Command, kind: str,
+    def _decide(self, party: Party, learner_id: str, command: Command, kind: str,
                 request: ConsentRequest | None) -> ConsentDone | Refused:
-        with self._db.begin(scope=_learner_of(party, child_id)) as tx:  # the party is the learner or covers them (checked by every caller)
+        # the party is the learner or covers them (checked by every caller)
+        with self._db.begin(scope=_learner_of(party, learner_id)) as tx:
             try:
-                outcome = self._gates.apply(tx, child_id, command)
-            except UnknownChild:
-                return Refused("unknown-child")
+                outcome = self._gates.apply(tx, learner_id, command)
+            except UnknownLearner:
+                return Refused("unknown-learner")
             if isinstance(outcome, Rejection):
                 return Refused(outcome.code)
             self._records.append(tx, ConsentRecord(
-                child_id, outcome.epoch, kind, _kind_of(party).value, _id_of(party), self._clock.now(), outcome.scopes,
+                learner_id, outcome.epoch, kind, _kind_of(party).value, _id_of(party), self._clock.now(), outcome.scopes,
                 outcome.disclosure, outcome.vpc_ref, None if request is None else request.ai_notice_version,
                 request is not None and (request.research_assent or (isinstance(party, LearnerScope) and RESEARCH in request.scopes))))
-            self._reconsents.delete(tx, child_id)  # whatever was asked of the account holder is answered, or moot
-        return ConsentDone(child_id, outcome.epoch, kind)
+            self._reconsents.delete(tx, learner_id)  # whatever was asked of the account holder is answered, or moot
+        return ConsentDone(learner_id, outcome.epoch, kind)
 
 
 def _kind_of(party: Party) -> PartyKind:
@@ -238,9 +239,9 @@ def _kind_of(party: Party) -> PartyKind:
 
 
 def _id_of(party: Party) -> str:
-    return party.guardian_id if isinstance(party, GuardianScope) else party.child_id
+    return party.guardian_id if isinstance(party, GuardianScope) else party.learner_id
 
 
-def _learner_of(party: Party, child_id: str) -> LearnerScope:
+def _learner_of(party: Party, learner_id: str) -> LearnerScope:
     """The scope of the transaction about this learner: the learner's own, or the guardian's narrowed to them."""
-    return party.learner(child_id) if isinstance(party, GuardianScope) else party
+    return party.learner(learner_id) if isinstance(party, GuardianScope) else party

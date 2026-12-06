@@ -287,7 +287,7 @@ kept as the record of what was decided, built and measured.
 - **2026-12-03** · CUR-2026-12-03 b REDEFINED for the Socratic tutor · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`,
   decisions 4 and 7: "Older learners, English"; "use my onto-kb MCP server based knowledge base as proprietary teaching content for now", with the
   owner's choice "Your essays only": the chat archives, Stack Exchange and pre-examined folders are excluded) and the redefinition brief
-  `docs/socratic-redefinition-brief.md` (section 5; a draft for the owner, the design source of this amendment). **The earlier vocabulary, child and
+  `docs/socratic-redefinition-brief.md` (section 5; a draft for the owner, the design source of this amendment). **The earlier vocabulary, learner and
   Korean design is withdrawn**: the five-year-old learner, the word item and its picture, pronunciation and first-language lines, the lesson plan and its
   steps, the Hangul transliterations in the leak spec, the interest variants and the item-version rule · **changed**: the content unit is the inquiry
   (CUR-D27) with its claims, rubric elements, concealed terms, questions with scaffold ladders and honest explanations, misconceptions, materials,
@@ -302,8 +302,8 @@ kept as the record of what was decided, built and measured.
   CUR-D27 to CUR-D38 (proposed); FR-CUR-1 to FR-CUR-9 restated and FR-CUR-15 to FR-CUR-20 added (FR-CUR-10 to FR-CUR-14 stay withdrawn with the group
   program); questions CUR-Q2 withdrawn and CUR-Q3, CUR-Q7 restated, CUR-Q12 to CUR-Q16 new and open; SC-CUR-1 to SC-CUR-3 restated, SC-CUR-4 and SC-CUR-5
   added. Invariants CUR-I1 to CUR-I3 and CUR-P1 keep their ids and their 14 curated mutants (ids and counts unchanged; the descriptions are reworded in
-  invariants.md and the patches are to be re-made with the code). **Not changed**: the identifiers `child_*` of other contexts' code are renamed to `learner_*` in a later mechanical change; this context's
-  code has no such identifier (a few docstrings and comments say *child* and are rewritten with the code). **Rejected**: a separate `Concept` aggregate (a concept is an id and a label inside inquiries, CUR-D32); concept-level prerequisites (the
+  invariants.md and the patches are to be re-made with the code). **Not changed**: the identifiers `child_*` of other contexts' code are renamed to `learner_*` in a later mechanical change (done 2026-12-06, 004 T136); this context's
+  code has no such identifier (a few docstrings and comments say *learner* and are rewritten with the code). **Rejected**: a separate `Concept` aggregate (a concept is an id and a label inside inquiries, CUR-D32); concept-level prerequisites (the
   brief lists prerequisites as an inquiry attribute, kept as inquiry ids and enforced by the course, CUR-I1); an educator directory with bilingual capacity;
   hosting the essays outside the repository (the brief says they stay in the private repository). **Owner-only, unchanged**: naming reviewers, approving any
   text, any export of essays, any live model call over essay text, any real learner. Status: proposed (specification only; no code or tests changed;
@@ -314,7 +314,7 @@ kept as the record of what was decided, built and measured.
 - **2026-11-29** · CUR-2026-11-29 the two `ProgressView` types, one conversion · INTEGRATION 1 (the coordinating session's brief, through
   `002-learner-progress`; no decision of this context changes and no invariant is touched; the curriculum's types and code are not
   changed) · `002` imports `ItemRef` and `WordLabels` from `curriculum.contracts` (its T040, done: the stand-ins are gone) and
-  answers CUR-Q7: `curriculum.contracts.ProgressView` (ids only, no child data) stays what `next_plan` takes, and
+  answers CUR-Q7: `curriculum.contracts.ProgressView` (ids only, no learner data) stays what `next_plan` takes, and
   `progress.contracts.ProgressView.for_curriculum(completed_plans)` builds it from progress's own view and the plans the caller
   names (`002` LRN-D12); the contract's `ProgressView` row says how it is made; `tests/integration/cross/test_progress_curriculum.py`
   runs the real reader (`next_plan` follows the evidence, a due review resolves through `items`, the guardian's text is written

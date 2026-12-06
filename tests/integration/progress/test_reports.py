@@ -13,7 +13,7 @@ from socratic_ai_tutor.progress.application.audit import audit_outbox, audit_rep
 from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord
 from socratic_ai_tutor.progress.application.reports import ReportService, to_view
 from socratic_ai_tutor.progress.contracts import DatedConcept, ReportPeriodView, ReportView
-from socratic_ai_tutor.shared.childdata import Nickname
+from socratic_ai_tutor.shared.learnerdata import Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.integration.progress.fakes import DELETED, NONE, REVOKED
 from tests.integration.progress.harness import FakeLabels, World, closed_row, evidence_row, run

@@ -1,4 +1,4 @@
-"""What a use case answers when it will not do what it was asked: a stable code, never a child's words or a guardian's contact."""
+"""What a use case answers when it will not do what it was asked: a stable code, never a learner's words or a guardian's contact."""
 
 from __future__ import annotations
 

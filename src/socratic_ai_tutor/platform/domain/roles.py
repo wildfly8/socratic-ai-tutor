@@ -10,8 +10,8 @@ deployment (`PLT-Q1`, T040) is made a member of the role it needs, outside any m
 a role with `BYPASSRLS`, whatever the tables say, so a role that has either, or that can create roles that do, defeats isolation:
 `role_problems` names it and the bootstrap refuses to go on.
 
-The *cross-child* roles are the few that read or delete rows of every child because their job is to (the purge of a deleted child's
-data, the notifier of guardians, the reviewer of safety incidents): the lint lets only them have a policy that is not tied to a child
+The *cross-learner* roles are the few that read or delete rows of every learner because their job is to (the purge of a deleted learner's
+data, the notifier of guardians, the reviewer of safety incidents): the lint lets only them have a policy that is not tied to a learner
 (`domain.rls`), and only to read or delete.
 
 Pure: the standard library only.
@@ -24,7 +24,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-__all__ = ["CROSS_CHILD", "ROLES", "RoleFacts", "RoleSpec", "create_role_sql", "role_problems"]
+__all__ = ["CROSS_LEARNER", "ROLES", "RoleFacts", "RoleSpec", "create_role_sql", "role_problems"]
 
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
 
@@ -33,7 +33,7 @@ _NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
 class RoleSpec:
     name: str
     purpose: str
-    cross_child: bool = False  # may have a policy that is not tied to one child, for reading or deleting
+    cross_learner: bool = False  # may have a policy that is not tied to one learner, for reading or deleting
 
     def __post_init__(self) -> None:
         if not _NAME.fullmatch(self.name):
@@ -43,14 +43,16 @@ class RoleSpec:
 ROLES: Mapping[str, RoleSpec] = MappingProxyType({
     spec.name: spec
     for spec in (
-        RoleSpec("socratic_ai_tutor_app", "the application: every statement of a request runs under one child's or one guardian's scope"),
-        RoleSpec("socratic_ai_tutor_purge", "deletes a deleted child's rows from every schema (004 FAM-D10)", cross_child=True),
-        RoleSpec("socratic_ai_tutor_notifier", "sends the guardians' safety notices, reading all incidents (005 SAF-P1)", cross_child=True),
-        RoleSpec("socratic_ai_tutor_reviewer", "the person who reviews safety incidents (005 SAF-I3)", cross_child=True),
+        RoleSpec("socratic_ai_tutor_app", "the application: every statement of a request runs under one learner's or one guardian's scope"),
+        RoleSpec("socratic_ai_tutor_purge", "deletes a deleted learner's rows from every schema (004 FAM-D10)", cross_learner=True),
+        RoleSpec(
+            "socratic_ai_tutor_notifier", "sends the guardians' safety notices, reading all incidents (005 SAF-P1)", cross_learner=True
+        ),
+        RoleSpec("socratic_ai_tutor_reviewer", "the person who reviews safety incidents (005 SAF-I3)", cross_learner=True),
     )
 })
 
-CROSS_CHILD: frozenset[str] = frozenset(name for name, spec in ROLES.items() if spec.cross_child)
+CROSS_LEARNER: frozenset[str] = frozenset(name for name, spec in ROLES.items() if spec.cross_learner)
 
 
 @dataclass(frozen=True)

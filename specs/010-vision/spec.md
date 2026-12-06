@@ -39,7 +39,7 @@
 | Other context | Relation | Through |
 |---|---|---|
 | `001-tutoring` | Supplier, only after the gate opens: cues that may make the policy prefer a check-in question, and nothing else (TUT-D22); no relation in any build while the gate is closed | `vision.contracts` (`AttentionCheckSuggested`, `ObjectShown`: built, imported by no other context while the gate is closed) |
-| `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2): the learner gate's token is read for each batch and for each partner call (VIS-D11), and the partner's client is built through a `ProcessorGuard`; the adult learner grants the scope for themselves and a minor's guardian for the minor | `family.contracts.ChildGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `ProcessorNotPermitted` (the gate keeps its earlier name until the rename) |
+| `004-family` | Customer of the `vision` scope check for every frame batch (VIS-P1) and of the processor disclosure (FAM-P2): the learner gate's token is read for each batch and for each partner call (VIS-D11), and the partner's client is built through a `ProcessorGuard`; the adult learner grants the scope for themselves and a minor's guardian for the minor | `family.contracts.LearnerGate`, `GateToken`, `ProcessorEntry`, `ProcessorGuard`, `ProcessorNotPermitted` (renamed from `ChildGate` by the mechanical rename of 2026-12-06) |
 | `007-evaluation` | Supplier of the PoC runs that capability benchmarks are computed from, and of recorded partner payloads for the T1 scenarios GS-VIS | `evaluation.contracts.CapabilityBenchmark` |
 | `008-outcomes` | Downstream, conformist to the vision-gate decision of OUT-D6; supplier of the instrumented activities for that experiment, after the pilot's acceptance | `outcomes.contracts.VisionGate` (planned) |
 | `006-voice` | None, by design: the voice connection carries audio only and this context's tripwire scans `voice` and `web/` for a camera, a screen or an automatic subscription | `tests/unit/vision/test_gate_closed.py` |
@@ -54,12 +54,12 @@ it is in any build and the owner alone opens it (AGENTS.md); Nuance Lab stays a 
 Built (VIS-2026-11-28), tested with fakes of every neighbour: the `VisionSession` aggregate and the observation language, the vision route
 (batches, events, ephemeral frames, partner calls), the Nuance Lab anti-corruption layer over an injected transport, the pure cue function and
 its contract types, and the PoC harness's metrics and runner over a port. Since VIS-2026-11-29 the neighbour types are `004`'s own: the partner
-is called through a `ProcessorGuard` with the learner's `GateToken` and the purpose `vision`, a `GateReader` over `ChildGate.token` gives the
+is called through a `ProcessorGuard` with the learner's `GateToken` and the purpose `vision`, a `GateReader` over `LearnerGate.token` gives the
 route the view of each batch and a permit for each partner call (VIS-D11), and the capture guard has been run against `004`'s real gate on
 PostgreSQL. The gate is closed: nothing of it is wired into the voice gateway, no client asks for the camera, and no frame, recording or real
-partner has been touched. The code still names the earlier design in its identifiers (`ChildGate`, `child_id`, `lesson_epoch`: the mechanical rename of T060 is not done); the label
+partner has been touched. The code's identifiers follow the prose since the mechanical rename of 2026-12-06 (`LearnerGate`, `learner_id`, `session_epoch`: T060); the label
 set of `object_shown` is `labels`, the closed list the session is given, empty until the owner answers VIS-Q5 (T061); `plan.md` ("As planned") and tasks
-T060 and T065 say what remains. Not built, and why, is in [plan.md](./plan.md)
+T065 says what remains. Not built, and why, is in [plan.md](./plan.md)
 ("As built and measurements").
 
 ### User scenarios and acceptance
@@ -182,7 +182,8 @@ strengthenings and curated mutants are kept.
   first, a minor's only with the guardian's consent and the owner's word, where they are kept and in which region the owner's, and nothing run ·
   **Not changed**: VIS-I1, VIS-I2, VIS-P1 and FR-VIS-8 (statements and identifiers; no invariant weakened), the 17 curated mutants (3, 4 and 10, all
   killed; `VIS-I1/mu-1` re-made because its context line moved), the gate (closed in every build: nothing was opened, wired or sent, and no image of a
-  real person was added) · **Open**: T060 (the mechanical rename, and with it the patches that it moves, T063), T065, VIS-Q1 to VIS-Q6 · implemented
+  real person was added) · **Open**: T065, VIS-Q1 to VIS-Q6 · implemented
+- **2026-12-06** · VIS-2026-12-06 the mechanical rename (T060, T063) · the owner's approval of the rename `child_*` to `learner_*` (`004` T136) · `ChildGate` is `LearnerGate`, `child_id` is `learner_id` and `lesson_epoch` is `session_epoch` in `domain/session.py`, `adapters/family_gate.py` and the tests; no behaviour changes; `VIS-P1/mu-2` and `mu-3` were re-made for `session_epoch`; the gate stays closed and no invariant changes · implemented
 - **2026-12-03** · VIS-2026-12-03 b re-read for the Socratic AI Tutor · the owner's instructions of 2026-12-03
   (`docs/socratic-pivot-2026-12-03.md`, decision 5: "The vision partner (Nuance Lab) stays as a gated, benchmark-only partner; the camera gate
   stays closed"; `docs/socratic-redefinition-brief.md`, section 6: this context is unchanged apart from names; the learners are adults, who
@@ -191,13 +192,13 @@ strengthenings and curated mutants are kept.
   (unchanged: a frame of an adult or of a minor is as ephemeral, and other people in the frame are a reason it matters, VIS-Q6) and VIS-P1
   (conjunct (b) is the learner's own consent for an adult and the guardian's for a minor; an adult's own consent never opens the camera while the
   gate is closed; the gate's opening is the owner's); the mutants `VIS-I1/mu-1` to `mu-3`, `VIS-I2/mu-1` to `mu-4` and `VIS-P1/mu-1` to `mu-10`
-  are kept; `VIS-P1/mu-2` (the tablet) and `mu-8` (the lesson's purpose) are reworded, and every patch that the mechanical rename of the child's gate and epoch stops applying is "to be re-made with the code (2026-12-03)" (T063) ·
+  are kept; `VIS-P1/mu-2` (the tablet) and `mu-8` (the lesson's purpose) are reworded, and every patch that the mechanical rename of the learner's gate and epoch stopped applying was re-made (T063, 2026-12-06) ·
   **Withdrawn**: the vocabulary design's "show me" object confirmation in concrete-noun activities (VIS-D5 (a)) and the lesson's word list as
   the label set (VIS-D3); the five-year-old wording; the consented recordings "stored in Korea" (VIS-D7); "the fundraising review" in the success
   criteria and the January 2027 MVP in the purpose · **Added**: FR-VIS-8 (the owner-only opening, admission and sending), the edge cases of
   section 3, VIS-Q5 and VIS-Q6, tasks T060 to T065; VIS-D1 to VIS-D7 amended in words · **Not changed**: the gate (closed, in every build) and
-  any code, test, fixture or mutant patch; the code keeps `ChildGate`, `child_id`, `lesson_epoch` and `word_list`, which a later mechanical change
-  renames (`child_*` to `learner_*`), so this spec says "learner" in prose and names the code where it names code · proposed (specs only)
+  any code, test, fixture or mutant patch; the code then kept `ChildGate`, `child_id`, `lesson_epoch` and `word_list`, which the mechanical change of 2026-12-06
+  renamed (`learner_*`, `session_epoch`), so this spec says "learner" in prose and names the code where it names code · proposed (specs only)
 - **2026-12-03** · VIS-2026-12-03 REMOVED: the room and class mentions · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`: one-on-one only; the classroom program withdrawn) · the relations row for the withdrawn group context is deleted; the gate-closed tripwire no longer scans room modules (they no longer exist) and scans `voice` and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`); the gate stays closed and no invariant changes (VIS-P1, VIS-D1 unchanged) · implemented
 - **2026-12-03** · VIS-2026-12-02 the golden partner and the import tripwire · convergence tasks T051 to T053 and T055 (no new owner decision, the gate stays
   closed and no invariant is weakened) · the gate-closed tripwire (`tests/unit/vision/test_gate_closed.py`) asserts that no module outside `vision` imports `socratic_ai_tutor.vision` (VIS-D1); `tests/golden/vision_partner.py` is the golden harness's vision partner: three checkers

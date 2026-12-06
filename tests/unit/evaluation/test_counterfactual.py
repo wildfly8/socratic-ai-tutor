@@ -6,7 +6,6 @@ import asyncio
 from pathlib import Path
 
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.counterfactual import (
     ALTERNATIVES,
     LINES,
@@ -18,6 +17,7 @@ from socratic_ai_tutor.evaluation.application.counterfactual import (
     run_counterfactuals,
 )
 from socratic_ai_tutor.evaluation.application.harness import HarnessSession, SessionSpec
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.domain.scenario import INTENTS, HardInvariant, Say, Silence
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
@@ -42,7 +42,7 @@ class Fork:
 
 def run(base=BASE, session_ref: str = "session-1", checkpoint: str = "ckpt-4", alternatives=ALTERNATIVES, fork: Fork | None = None):
     fork = fork or Fork()
-    return asyncio.run(run_counterfactuals(fork, base, session_ref, checkpoint, "T0", 0, LIBRARY, ScriptedChild("T0"), ManualClock,
+    return asyncio.run(run_counterfactuals(fork, base, session_ref, checkpoint, "T0", 0, LIBRARY, ScriptedLearner("T0"), ManualClock,
                                            lambda: SequentialIds("id"), alternatives)), fork
 
 

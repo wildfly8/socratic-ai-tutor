@@ -40,7 +40,7 @@ describe('opening the portal', () => {
     mountApp({ api });
     expect((await screen.findByTestId('load-failed')).textContent).toContain(t.error_server_error);
   });
-  it('shows what the address names: a child, the notice, the household for anything else', async () => {
+  it('shows what the address names: a learner, the notice, the household for anything else', async () => {
     const { unmount } = mountApp({ hash: '#/learners/c1' });
     await screen.findByTestId('account-page');
     unmount();

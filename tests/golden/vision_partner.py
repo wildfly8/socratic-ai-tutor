@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from socratic_ai_tutor.evaluation.application.ports import Audit
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
 from socratic_ai_tutor.vision.domain.observation import ObservationKind
 from tests.integration.vision.rig import Rig, make_route

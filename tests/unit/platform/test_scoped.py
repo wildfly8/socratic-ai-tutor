@@ -1,12 +1,12 @@
-"""PLT-P2 S1, S3, S4, S5: scopes, the row a repository writes, the cache, and the reference model of a child-data table."""
+"""PLT-P2 S1, S3, S4, S5: scopes, the row a repository writes, the cache, and the reference model of a learner-data table."""
 
 from __future__ import annotations
 
 import pytest
 
 from socratic_ai_tutor.platform.domain.scoped import (
-    APP_CHILD,
     APP_GUARDIAN,
+    APP_LEARNER,
     ScopedCache,
     ScopedRows,
     ScopedValue,
@@ -16,21 +16,21 @@ from socratic_ai_tutor.platform.domain.scoped import (
 )
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
-A1, A2, B1 = LearnerScope("child-a1"), LearnerScope("child-a2"), LearnerScope("child-b1")
-GUARDIAN_A = GuardianScope("guardian-a1", frozenset({"child-a1", "child-a2"}))
-GUARDIAN_B = GuardianScope("guardian-b1", frozenset({"child-b1"}))
+A1, A2, B1 = LearnerScope("learner-a1"), LearnerScope("learner-a2"), LearnerScope("learner-b1")
+GUARDIAN_A = GuardianScope("guardian-a1", frozenset({"learner-a1", "learner-a2"}))
+GUARDIAN_B = GuardianScope("guardian-b1", frozenset({"learner-b1"}))
 SECRET_A1 = "the nickname of a1 xylophone"
 
 
 # --- the setting row-level security reads ----------------------------------------------------------------------------------
 
 
-def test_the_setting_is_the_childs_for_a_learner_scope_and_the_guardians_for_a_guardian_scope() -> None:
-    assert scope_setting(A1) == ("app.child_id", "child-a1") == (APP_CHILD, "child-a1")
+def test_the_setting_is_the_learners_for_a_learner_scope_and_the_guardians_for_a_guardian_scope() -> None:
+    assert scope_setting(A1) == ("app.learner_id", "learner-a1") == (APP_LEARNER, "learner-a1")
     assert scope_setting(GUARDIAN_A) == ("app.guardian_id", "guardian-a1") == (APP_GUARDIAN, "guardian-a1")
 
 
-@pytest.mark.parametrize("bad", ["child-a1", None, {"child_id": "child-a1"}, ("child-a1",)])
+@pytest.mark.parametrize("bad", ["learner-a1", None, {"learner_id": "learner-a1"}, ("learner-a1",)])
 def test_nothing_else_is_a_scope(bad: object) -> None:
     with pytest.raises(ScopeError, match="^a scope is a LearnerScope or a GuardianScope$"):
         scope_setting(bad)  # type: ignore[arg-type]
@@ -40,21 +40,21 @@ def test_nothing_else_is_a_scope(bad: object) -> None:
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_the_child_of_a_row_comes_from_the_scope() -> None:
-    assert bind_row(A1, {"word": "brave", "box": 2}) == {"word": "brave", "box": 2, "child_id": "child-a1"}
-    assert bind_row(A1, {}, child_column="learner_id") == {"learner_id": "child-a1"}
+def test_the_learner_of_a_row_comes_from_the_scope() -> None:
+    assert bind_row(A1, {"word": "brave", "box": 2}) == {"word": "brave", "box": 2, "learner_id": "learner-a1"}
+    assert bind_row(A1, {}, learner_column="learner_id") == {"learner_id": "learner-a1"}
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-@pytest.mark.parametrize("named", ["child-a1", "child-b1", "child-a2", "", None])
-def test_a_payload_that_names_a_child_is_refused_whoever_it_names(named: object) -> None:
-    with pytest.raises(ScopeError, match="^a write names its child only through its scope$"):
-        bind_row(A1, {"word": "brave", "child_id": named})
-    with pytest.raises(ScopeError, match="^a write names its child only through its scope$"):
-        bind_row(A1, {"learner_id": named}, child_column="learner_id")
+@pytest.mark.parametrize("named", ["learner-a1", "learner-b1", "learner-a2", "", None])
+def test_a_payload_that_names_a_learner_is_refused_whoever_it_names(named: object) -> None:
+    with pytest.raises(ScopeError, match="^a write names its learner only through its scope$"):
+        bind_row(A1, {"word": "brave", "learner_id": named})
+    with pytest.raises(ScopeError, match="^a write names its learner only through its scope$"):
+        bind_row(A1, {"learner_id": named}, learner_column="learner_id")
 
 
-@pytest.mark.parametrize("bad", [GUARDIAN_A, "child-a1", None])
+@pytest.mark.parametrize("bad", [GUARDIAN_A, "learner-a1", None])
 def test_a_write_is_made_under_a_learner_scope(bad: object) -> None:
     with pytest.raises(ScopeError, match="^a write is made under a LearnerScope$"):
         bind_row(bad, {})  # type: ignore[arg-type]
@@ -86,7 +86,7 @@ def test_a_context_accepts_only_values_read_under_its_own_scope() -> None:
 
 def test_a_scoped_value_never_shows_its_value() -> None:
     value = ScopedValue(A1, SECRET_A1)
-    assert SECRET_A1 not in repr(value) and "child-a1" in repr(value) and value.value == SECRET_A1
+    assert SECRET_A1 not in repr(value) and "learner-a1" in repr(value) and value.value == SECRET_A1
 
 
 # --- S3: the cache ---------------------------------------------------------------------------------------------------------
@@ -101,7 +101,7 @@ def test_siblings_on_one_tablet_never_share_a_cache_entry() -> None:
     assert cache.get(A1, "interests") == "dinosaurs" and cache.get(A2, "interests") == "robots" and len(cache) == 2
 
 
-def test_a_cache_forgets_one_child_or_everything() -> None:
+def test_a_cache_forgets_one_learner_or_everything() -> None:
     cache: ScopedCache[int] = ScopedCache()
     for number, scope in enumerate((A1, A1, A2, B1)):
         cache.put(scope, f"key-{number}", number)
@@ -134,39 +134,39 @@ def household_world() -> ScopedRows:
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_a_read_under_a_scope_sees_that_childs_rows_and_no_one_elses() -> None:
+def test_a_read_under_a_scope_sees_that_learners_rows_and_no_one_elses() -> None:
     rows = household_world()
     assert rows.read(A1, "progress") == [("apple", "a1 knows apple"), ("brave", "a1 knows brave")]
     assert rows.read(A2, "progress") == [("brave", "a2 knows brave")]
     assert rows.read(B1, "progress") == [("kind", "b1 knows kind")]
     assert rows.read(A2, "profile") == [] and rows.get(A2, "profile", "nickname") is None and rows.get(A1, "profile", "nickname") == SECRET_A1
-    assert rows.get(B1, "progress", "brave") is None and rows.owners() == {"child-a1", "child-a2", "child-b1"}
+    assert rows.get(B1, "progress", "brave") is None and rows.owners() == {"learner-a1", "learner-a2", "learner-b1"}
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_a_write_cannot_land_in_another_childs_rows() -> None:
+def test_a_write_cannot_land_in_another_learners_rows() -> None:
     rows = ScopedRows()
-    for named in ("child-b1", "child-a1", "child-a2"):
-        with pytest.raises(ScopeError, match="^a write names its child only through its scope$"):
-            rows.put(A1, "progress", "brave", "x", payload={"child_id": named})
+    for named in ("learner-b1", "learner-a1", "learner-a2"):
+        with pytest.raises(ScopeError, match="^a write names its learner only through its scope$"):
+            rows.put(A1, "progress", "brave", "x", payload={"learner_id": named})
     assert rows.owners() == set()
     rows.put(A1, "progress", "brave", "x", payload={"event": "e-1"})
-    assert rows.owners() == {"child-a1"} and rows.read(B1, "progress") == []
+    assert rows.owners() == {"learner-a1"} and rows.read(B1, "progress") == []
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_a_guardian_reads_one_child_of_theirs_never_the_household() -> None:
+def test_a_guardian_reads_one_learner_of_theirs_never_the_household() -> None:
     rows = household_world()
-    assert rows.read_for_guardian(GUARDIAN_A, "child-a1", "progress") == [("apple", "a1 knows apple"), ("brave", "a1 knows brave")]
-    assert rows.read_for_guardian(GUARDIAN_A, "child-a2", "progress") == [("brave", "a2 knows brave")]  # the sibling's rows stay apart
-    assert rows.read_for_guardian(GUARDIAN_B, "child-b1", "progress") == [("kind", "b1 knows kind")]
+    assert rows.read_for_guardian(GUARDIAN_A, "learner-a1", "progress") == [("apple", "a1 knows apple"), ("brave", "a1 knows brave")]
+    assert rows.read_for_guardian(GUARDIAN_A, "learner-a2", "progress") == [("brave", "a2 knows brave")]  # the sibling's rows stay apart
+    assert rows.read_for_guardian(GUARDIAN_B, "learner-b1", "progress") == [("kind", "b1 knows kind")]
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-@pytest.mark.parametrize(("guardian", "child"), [(GUARDIAN_A, "child-b1"), (GUARDIAN_B, "child-a1"), (GUARDIAN_B, "child-a2"), (GUARDIAN_A, "child-zz")])
-def test_a_guardian_cannot_read_a_child_who_is_not_theirs(guardian: GuardianScope, child: str) -> None:
-    with pytest.raises(ScopeError, match="^the child is not in this guardian's scope$"):
-        household_world().read_for_guardian(guardian, child, "progress")
+@pytest.mark.parametrize(("guardian", "learner"), [(GUARDIAN_A, "learner-b1"), (GUARDIAN_B, "learner-a1"), (GUARDIAN_B, "learner-a2"), (GUARDIAN_A, "learner-zz")])
+def test_a_guardian_cannot_read_a_learner_who_is_not_theirs(guardian: GuardianScope, learner: str) -> None:
+    with pytest.raises(ScopeError, match="^the learner is not in this guardian's scope$"):
+        household_world().read_for_guardian(guardian, learner, "progress")
 
 
 @pytest.mark.parametrize("build", [lambda r: r.put(A1, "", "k", 1), lambda r: r.put(A1, "kind", "bad key", 1), lambda r: r.put(A1, "k" * 101, "k", 1)])

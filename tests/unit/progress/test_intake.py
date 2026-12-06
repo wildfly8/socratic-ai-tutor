@@ -206,7 +206,7 @@ def test_a_time_at_the_edge_of_the_calendar_is_dropped_as_malformed_and_never_ra
 
 json_like = st.recursive(
     st.none() | st.booleans() | st.integers(-5, 5) | st.floats(allow_nan=False) | st.text(max_size=8),
-    lambda children: st.lists(children, max_size=3) | st.dictionaries(st.text(max_size=8), children, max_size=4),
+    lambda learners: st.lists(learners, max_size=3) | st.dictionaries(st.text(max_size=8), learners, max_size=4),
     max_leaves=12)
 fields = st.sampled_from(["claim", "concepts", "outcome", "evidence", "grade", "frus", "inquiry_id", "version", "claim_id", "review"])
 

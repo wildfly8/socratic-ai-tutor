@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from socratic_ai_tutor.family.contracts import GateToken
-from socratic_ai_tutor.shared.childdata import Frame
+from socratic_ai_tutor.shared.learnerdata import Frame
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY
 from socratic_ai_tutor.vision.application.ports import PartnerUnavailable
 from socratic_ai_tutor.vision.application.route import VisionRoute
@@ -53,7 +53,7 @@ class FakeGateReader:
 
     def __init__(self, conn_epoch: int = 1) -> None:
         self.view = GateView(
-            gate_open=True, consent_granted=True, scopes=frozenset({"core", "vision"}), consent_epoch=1, lesson_epoch=conn_epoch,
+            gate_open=True, consent_granted=True, scopes=frozenset({"core", "vision"}), consent_epoch=1, session_epoch=conn_epoch,
         )
         self.reads = 0
         self.permits_taken = 0
@@ -104,7 +104,7 @@ class FakeGateReader:
 
     def fence(self) -> None:
         """A newer connection took the lesson: the old connection's epoch is no longer current."""
-        self.view = replace(self.view, lesson_epoch=self.view.lesson_epoch + 1)
+        self.view = replace(self.view, session_epoch=self.view.session_epoch + 1)
 
 
 class FakePartner:

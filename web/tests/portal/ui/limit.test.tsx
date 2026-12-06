@@ -43,7 +43,7 @@ describe('the daily time', () => {
     fireEvent.change(select(), { target: { value: '20' } });
     expect(save().disabled).toBe(true);
   });
-  it('sends the minutes, says from which day it applies in English, and reads the child again', async () => {
+  it('sends the minutes, says from which day it applies in English, and reads the learner again', async () => {
     const api = new FakeApi();
     await open(api);
     fireEvent.change(select(), { target: { value: '35' } });
@@ -90,7 +90,7 @@ describe('the daily time', () => {
     expect(slot?.contains(result)).toBe(true);
     expect(result.getAttribute('role')).toBe('status');
   });
-  it('goes back to the child', async () => {
+  it('goes back to the learner', async () => {
     await open();
     expect(screen.getByText(t.backToLearner).getAttribute('href')).toBe('#/learners/c1');
   });

@@ -2,7 +2,7 @@
 
 How the service is put together (the composition root is `009-platform`'s, T036 of specs/002-learner-progress/tasks.md):
 
-    gate = FamilyGate(family_gate, family_db.begin)           # `004`'s `ChildGate`, read by the family storage (adapters/family.py)
+    gate = FamilyGate(family_gate, family_db.begin)           # `004`'s `LearnerGate`, read by the family storage (adapters/family.py)
     store = PgProgressStore(connect, gate, connect_audit=...)  # or InMemoryProgressStore(gate) in tests and development
     consumer = EvidenceConsumer(store, ConfiguredZone())      # registered with the outbox relay for tutoring.evidence and
                                                               # tutoring.lifecycle; `ProgressPurgeTarget(consumer)` goes into the

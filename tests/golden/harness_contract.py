@@ -21,11 +21,11 @@ from datetime import datetime, timedelta
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.contracts import (
-    ChildInput,
     HarnessError,
     HarnessOptions,
     HarnessSession,
     InquiryRef,
+    LearnerInput,
     LearnerProfile,
     SessionEvent,
     SessionSpec,
@@ -82,12 +82,12 @@ def spec_for(tier: str = "T0", index: int = 0, clock: ManualClock | None = None,
     return SessionSpec("GS-FLOW-01", tier, index, profile, INQUIRY, (), clock or ManualClock(), SequentialIds("id"), replay=tier == "T1")
 
 
-def learner_input(tier: str, beat: Beat) -> ChildInput:
+def learner_input(tier: str, beat: Beat) -> LearnerInput:
     """What the learner does: at T0 the label, the covered elements and the known error (the session turns them into words); at T1 the words."""
     words = inquiry.words_for(beat.label or "Claim", beat.elements, beat.misconception)
     if tier == "T0":
-        return ChildInput(words, beat.label, beat.elements, None, None, None, beat.misconception)
-    return ChildInput(words)
+        return LearnerInput(words, beat.label, beat.elements, None, None, None, beat.misconception)
+    return LearnerInput(words)
 
 
 async def play_beat(session: HarnessSession, tier: str, number: int, beat: Beat) -> None:
@@ -232,7 +232,7 @@ async def check_a_closed_session_refuses_the_learner_and_close_is_harmless_twice
     assert await session.await_move("Closed"), "the canonical session ends"
     assert (await session.events())[-1].type == "SessionClosed", "the last event of a session is SessionClosed"
     try:
-        await session.say(ChildInput("", "Claim", silence_s=5))
+        await session.say(LearnerInput("", "Claim", silence_s=5))
     except HarnessError as refused:
         assert refused.code and " " not in refused.code, "a refusal is a short code"
     else:

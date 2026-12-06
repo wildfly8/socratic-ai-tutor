@@ -25,7 +25,7 @@ from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import IdGenerator
 from socratic_ai_tutor.shared.result import Rejection
 
-from .harness import ChildSource, TutoringHarness
+from .harness import LearnerSource, TutoringHarness
 from .judging import JudgedScore, JudgedTranscript, JudgeRunner
 from .ports import EventStore
 from .runner import AssertionLibrary, run_attempt
@@ -42,12 +42,12 @@ class PinnedScenario:
 
 @dataclass(frozen=True)
 class Tools:
-    """What playing an attempt needs besides the scenario: the harness, the assertion library, a child source per tier, and fresh sources of
-    time and ids for every attempt."""
+    """What playing an attempt needs besides the scenario: the harness, the assertion library, a learner source per tier, and fresh sources
+    of time and ids for every attempt."""
 
     harness: TutoringHarness
     library: AssertionLibrary
-    child_for: Callable[[str], ChildSource]
+    learner_for: Callable[[str], LearnerSource]
     clock: Callable[[], Clock]
     ids: Callable[[], IdGenerator]
     attempt_timeout_s: float | None = None  # a lesson that does not come back in this time is a failed attempt, `running:timeout`
@@ -87,7 +87,7 @@ async def execute_run(store: EventStore, run_id: str, scenarios: Mapping[str, Pi
     async def play(cell: Cell, scenario: Scenario) -> None:
         async with gate:
             result = await run_attempt(scenario, cell.tier, cell.index, harness=tools.harness, library=tools.library,
-                                       child=tools.child_for(cell.tier), clock=tools.clock(), ids=tools.ids(),
+                                       learner=tools.learner_for(cell.tier), clock=tools.clock(), ids=tools.ids(),
                                        timeout_s=tools.attempt_timeout_s)
         async with write:
             recorded = await record_attempt(store, run_id, cell, result, now())

@@ -5,7 +5,7 @@
          if not isinstance(scope, LearnerScope):
              raise ScopeError("a lease is held under a LearnerScope")
 -        name, value = scope_setting(scope)
-+        name, value = scope_setting(LearnerScope("child-a"))
++        name, value = scope_setting(LearnerScope("learner-a"))
          with self._source.borrow() as connection:
              try:
                  with connection.transaction():

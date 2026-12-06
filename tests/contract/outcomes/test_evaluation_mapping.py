@@ -62,10 +62,10 @@ def test_every_item_in_which_an_educator_found_a_critical_failure_is_a_critical_
 
 
 def test_a_capability_row_is_a_line_of_the_capability_report_and_a_value_that_was_not_measured_says_so() -> None:
-    rows = [CapabilityRow("partner-synthetic-a", "cfg-" + "1" * 8, "wer_korean_children", 0.25, True),
+    rows = [CapabilityRow("partner-synthetic-a", "cfg-" + "1" * 8, "wer_korean_learners", 0.25, True),
             CapabilityRow("partner-synthetic-b", "cfg-" + "2" * 8, "group_audio_diarization", None, False)]
     assert mapping.capability_report(rows) == CapabilityReport((
-        CapabilityEntry("partner-synthetic-a", "cfg-11111111", "wer_korean_children", "0.25", True),
+        CapabilityEntry("partner-synthetic-a", "cfg-11111111", "wer_korean_learners", "0.25", True),
         CapabilityEntry("partner-synthetic-b", "cfg-22222222", "group_audio_diarization", "not measured", False)))
     assert mapping.capability_report([]) == CapabilityReport(())
 

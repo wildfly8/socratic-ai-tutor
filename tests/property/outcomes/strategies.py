@@ -47,7 +47,7 @@ from socratic_ai_tutor.outcomes.domain.protocol import (
 )
 from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
 from socratic_ai_tutor.outcomes.domain.schedule import CalendarWindow, DayWindow
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import TermSpec
 from tests.property.outcomes import oracles
 
@@ -55,7 +55,6 @@ UTC = UTC
 BASE = datetime(2027, 1, 11, 10, 0, tzinfo=UTC)  # a Monday, 10:00 UTC
 BLOCKS = ("AABB", "ABAB", "ABBA", "BAAB", "BABA", "BBAA")
 LEARNER = "learner-synthetic-1"
-CHILD = LEARNER  # the code still says child_id where the learner's id is meant
 
 
 def at(days: float = 0, hours: float = 0, minutes: float = 0) -> datetime:
@@ -178,7 +177,7 @@ def contents(draw, *, lockable: bool = True) -> ProtocolContent:
     if flaw == "price":
         return dataclasses.replace(content, target_monthly_price_cents=draw(st.sampled_from([None, 0, -1, -3])))
     if flaw == "eligibility":
-        return dataclasses.replace(content, eligibility=Eligibility(bands=draw(st.sampled_from([(), ("adult", "adult"), ("child",)]))))
+        return dataclasses.replace(content, eligibility=Eligibility(bands=draw(st.sampled_from([(), ("adult", "adult"), ("learner",)]))))
     if flaw == "rule":
         return dataclasses.replace(content, rule=dataclasses.replace(content.rule, **draw(st.sampled_from([
             {"tolerance": Fraction(-1, 10)}, {"tolerance": Fraction(11, 10)}, {"max_missed_groups": -1}]))))
@@ -307,7 +306,7 @@ def valid_enroll_commands(draw, register: EnrollmentRegister | None = None):
 def register_commands(draw, register: EnrollmentRegister | None):
     """Any command on a register: valid and invalid enrollments, withdrawals, delay windows (before and after their day, with and
     without open sessions) and completions, for learners in the register and for strangers."""
-    learners = () if register is None else tuple(e.child_id for e in register.enrollments)
+    learners = () if register is None else tuple(e.learner_id for e in register.enrollments)
     who = draw(st.sampled_from([*learners, "learner-synthetic-stranger"]))
     kind = draw(st.sampled_from(["enroll", "enroll", "valid", "valid", "valid", "withdraw", "window", "complete", "open"]))
     if kind == "enroll":
@@ -410,7 +409,7 @@ def assessment_sessions(draw, *, kinds=tuple(A.AssessmentKind), statuses=tuple(A
     if status is A.Status.ENDED:
         clock += timedelta(seconds=5)
         moves.append(A.Ended(clock))
-    return A.AssessmentSession("assessment-synthetic-1", CHILD, kind, items, status, phase, tuple(moves), tuple(responses), clock, 1 + len(moves) + len(responses))
+    return A.AssessmentSession("assessment-synthetic-1", LEARNER, kind, items, status, phase, tuple(moves), tuple(responses), clock, 1 + len(moves) + len(responses))
 
 
 @st.composite
@@ -503,7 +502,7 @@ def delayed_worlds(draw) -> tuple[A.AssessmentSession, tuple[SessionFact, ...]]:
         responses.append(answer_for(item, index, kind=draw(st.sampled_from(RESPONSE_KINDS))))
         moves.append(A.Acknowledged(index, A.ACKS[index % len(A.ACKS)], clock + timedelta(seconds=2)))
         clock += timedelta(minutes=1)
-    session = A.AssessmentSession("assessment-synthetic-d", CHILD, A.AssessmentKind.DELAYED, items, A.Status.RUNNING, A.Phase.PROMPT_DUE,
+    session = A.AssessmentSession("assessment-synthetic-d", LEARNER, A.AssessmentKind.DELAYED, items, A.Status.RUNNING, A.Phase.PROMPT_DUE,
                                   tuple(moves), tuple(responses), clock - timedelta(minutes=1) + timedelta(seconds=2) if moves else clock,
                                   1 + len(moves) + len(responses))
     return session, tuple(ledger)

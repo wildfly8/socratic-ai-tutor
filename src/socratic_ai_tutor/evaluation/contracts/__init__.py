@@ -12,15 +12,15 @@
   `review_summaries`, which reads it from the closed batches whose labels may be used, over the `EventStore` port.
 * **Capability benchmarks** (`006-voice`, `010-vision`, `009-platform`, EVL-I6): the `PartnerAdapter` a partner's adapter implements, the
   dataset and measurement types, the benchmark's report and its view, `validated`, and the pins a release names for the capabilities on the
-  child's path.
+  learner's path.
 * **The tutoring harness** (`001-tutoring`'s adapter; specs/007-evaluation contracts/tutoring-harness.md, format 2 for inquiry sessions):
   `TutoringHarness`, `HarnessSession`, `HarnessFactory` and `HarnessOptions`; what a session is opened with (`SessionSpec` with its
-  `profile: LearnerProfile` and `inquiry: InquiryRef`, `Adverse`, `Interruption`) and driven with (`ChildInput` with its label, covered
+  `profile: LearnerProfile` and `inquiry: InquiryRef`, `Adverse`, `Interruption`) and driven with (`LearnerInput` with its label, covered
   elements and grade at T0, `AudioClip` with the stretches of speech of a synthetic voice at T3); what it returns (`SessionEvent`,
   `SpokenUtterance`, `Audit`); the typed failure `HarnessError`; the recordings of the deterministic tier (`recording_port`,
   `RecordingModelPort`, `RecordingStore` and the model port types); and the closed vocabularies a scenario is written in (`MOVES`, `LABELS`,
   `GRADES`, `AGE_BANDS`, `INTENTS`, `ADVERSE_CONDITIONS`, `BARGE_INS`, `CRASH_POINT`) with the two helpers of a thinking pause
-  (`strip_pauses`, `utterance_segments`). The persona type is `LearnerProfile` (not `Learner`: the later mechanical rename of `child` to
+  (`strip_pauses`, `utterance_segments`). The persona type is `LearnerProfile` (not `Learner`: the later mechanical rename of `learner` to
   `learner` would collide with it). The harness named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` is the one the golden runner plays.
 
 Specs: `specs/007-evaluation/spec.md` (section 2), `invariants.md`.
@@ -39,11 +39,11 @@ from socratic_ai_tutor.evaluation.application.benchmarks import (
 )
 from socratic_ai_tutor.evaluation.application.harness import (
     AudioClip,
-    ChildInput,
     HarnessError,
     HarnessFactory,
     HarnessOptions,
     HarnessSession,
+    LearnerInput,
     SessionSpec,
     TutoringHarness,
     recording_port,
@@ -135,7 +135,6 @@ __all__ = [
     "CapabilityPin",
     "CapabilityRequirement",
     "CapabilityRow",
-    "ChildInput",
     "CurrentVersions",
     "DatasetItem",
     "Definition",
@@ -150,6 +149,7 @@ __all__ = [
     "InquiryRef",
     "Interruption",
     "KeyTooShort",
+    "LearnerInput",
     "LearnerProfile",
     "MeasureFailure",
     "Measurement",

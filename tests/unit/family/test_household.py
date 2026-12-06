@@ -16,7 +16,7 @@ from socratic_ai_tutor.family.domain.household import (
     LearnerProfile,
     TimeZone,
 )
-from socratic_ai_tutor.shared.childdata import ChildDataError, GuardianContact, Nickname
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, LearnerDataError, Nickname
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope
 
@@ -26,12 +26,12 @@ def guardian(number: int = 1, channel: str = "sms") -> Guardian:
 
 
 def minor(number: int = 1, *, jurisdiction: str = "XA", zone: str = "UTC") -> LearnerProfile:
-    return LearnerProfile(f"child-synthetic-{number}", Nickname(f"teen{number}"), AgeBand.MINOR, Jurisdiction(jurisdiction),
+    return LearnerProfile(f"learner-synthetic-{number}", Nickname(f"teen{number}"), AgeBand.MINOR, Jurisdiction(jurisdiction),
                           TimeZone(zone))
 
 
 def adult(number: int = 1, *, jurisdiction: str = "XA", zone: str = "UTC") -> LearnerProfile:
-    return LearnerProfile(f"child-synthetic-{number}", Nickname(f"adult{number}"), AgeBand.ADULT, Jurisdiction(jurisdiction),
+    return LearnerProfile(f"learner-synthetic-{number}", Nickname(f"adult{number}"), AgeBand.ADULT, Jurisdiction(jurisdiction),
                           TimeZone(zone), Contact("email", GuardianContact(f"adult{number}@synthetic.example")))
 
 
@@ -68,7 +68,7 @@ def test_anything_else_is_not_a_time_zone(name: str) -> None:
 def test_the_default_time_zone_is_utc_and_the_values_never_become_text() -> None:
     assert TimeZone("UTC") == DEFAULT_TIME_ZONE
     for value in (Jurisdiction("US-CA"), TimeZone("America/Los_Angeles")):
-        with pytest.raises(ChildDataError):
+        with pytest.raises(LearnerDataError):
             str(value)
         assert "US" not in repr(value) and "America" not in repr(value)
 
@@ -135,69 +135,69 @@ def test_a_guardian_is_added_once() -> None:
 
 
 def test_a_minor_needs_a_guardian_and_is_added_once() -> None:
-    assert Household("h").add_child(minor(1)) == Rejection("no-guardian")
-    household = Household("h", (guardian(1),)).add_child(minor(1))
-    assert household.children == (minor(1),)
-    assert household.add_child(minor(2)).children == (minor(1), minor(2))
-    assert household.add_child(minor(1, jurisdiction="XB")) == Rejection("child-exists")
+    assert Household("h").add_learner(minor(1)) == Rejection("no-guardian")
+    household = Household("h", (guardian(1),)).add_learner(minor(1))
+    assert household.learners == (minor(1),)
+    assert household.add_learner(minor(2)).learners == (minor(1), minor(2))
+    assert household.add_learner(minor(1, jurisdiction="XB")) == Rejection("learner-exists")
 
 
 def test_an_account_with_guardians_takes_minors_only() -> None:
-    assert Household("h", (guardian(1),)).add_child(adult(1)) == Rejection("not-a-minor")
-    assert Household("h").add_child(adult(1)) == Rejection("not-a-minor")  # before the missing guardian
+    assert Household("h", (guardian(1),)).add_learner(adult(1)) == Rejection("not-a-minor")
+    assert Household("h").add_learner(adult(1)) == Rejection("not-a-minor")  # before the missing guardian
 
 
 def test_an_adult_account_is_one_adult_and_nothing_else() -> None:
     account = Household.for_adult("household-synthetic-9", adult(1))
     assert isinstance(account, Household)
-    assert (account.household_id, account.guardians, account.children) == ("household-synthetic-9", (), (adult(1),))
+    assert (account.household_id, account.guardians, account.learners) == ("household-synthetic-9", (), (adult(1),))
     assert account.add_guardian(guardian(1)) == Rejection("adult-account")
-    assert account.add_child(minor(2)) == Rejection("adult-account")
-    assert account.add_child(adult(2)) == Rejection("adult-account")
+    assert account.add_learner(minor(2)) == Rejection("adult-account")
+    assert account.add_learner(adult(2)) == Rejection("adult-account")
     assert account.scope_of("guardian-synthetic-1") == Rejection("unknown-guardian")
     assert Household.for_adult("h", minor(1)) == Rejection("not-an-adult")
 
 
 def test_the_checks_come_in_order() -> None:
     account = Household("h", (guardian(1),), (minor(1),))
-    assert account.add_child(minor(1)) == Rejection("child-exists")
-    assert Household.for_adult("h", adult(1)).add_child(adult(1)) == Rejection("adult-account")  # before the duplicate
+    assert account.add_learner(minor(1)) == Rejection("learner-exists")
+    assert Household.for_adult("h", adult(1)).add_learner(adult(1)) == Rejection("adult-account")  # before the duplicate
 
 
 def test_the_band_and_the_jurisdiction_of_a_learner_never_change() -> None:
     account = Household("h", (guardian(),), (minor(1), minor(2)))
-    renamed = LearnerProfile("child-synthetic-2", Nickname("new"), AgeBand.MINOR, Jurisdiction("XA"), TimeZone("Asia/Seoul"))
-    updated = account.update_child(renamed)
-    assert updated.children == (minor(1), renamed)
-    older = LearnerProfile("child-synthetic-2", Nickname("new"), AgeBand.ADULT, Jurisdiction("XA"), TimeZone("UTC"),
+    renamed = LearnerProfile("learner-synthetic-2", Nickname("new"), AgeBand.MINOR, Jurisdiction("XA"), TimeZone("Asia/Seoul"))
+    updated = account.update_learner(renamed)
+    assert updated.learners == (minor(1), renamed)
+    older = LearnerProfile("learner-synthetic-2", Nickname("new"), AgeBand.ADULT, Jurisdiction("XA"), TimeZone("UTC"),
                            Contact("email", GuardianContact("a@b.example")))
-    assert account.update_child(older) == Rejection("band-is-fixed")
-    moved = LearnerProfile("child-synthetic-2", Nickname("new"), AgeBand.MINOR, Jurisdiction("XB"), TimeZone("UTC"))
-    assert account.update_child(moved) == Rejection("jurisdiction-is-fixed")
-    assert account.update_child(minor(3)) == Rejection("unknown-child")
+    assert account.update_learner(older) == Rejection("band-is-fixed")
+    moved = LearnerProfile("learner-synthetic-2", Nickname("new"), AgeBand.MINOR, Jurisdiction("XB"), TimeZone("UTC"))
+    assert account.update_learner(moved) == Rejection("jurisdiction-is-fixed")
+    assert account.update_learner(minor(3)) == Rejection("unknown-learner")
 
 
 def test_an_adult_may_change_their_nickname_their_zone_and_their_contact() -> None:
     account = Household.for_adult("h", adult(1))
-    changed = LearnerProfile("child-synthetic-1", Nickname("other"), AgeBand.ADULT, Jurisdiction("XA"), TimeZone("Europe/Berlin"),
+    changed = LearnerProfile("learner-synthetic-1", Nickname("other"), AgeBand.ADULT, Jurisdiction("XA"), TimeZone("Europe/Berlin"),
                              Contact("sms", GuardianContact("+10000000000")))
-    assert account.update_child(changed).children == (changed,)
-    assert account.update_child(adult(1, jurisdiction="XB")) == Rejection("jurisdiction-is-fixed")
-    assert account.update_child(minor(1)) == Rejection("band-is-fixed")
+    assert account.update_learner(changed).learners == (changed,)
+    assert account.update_learner(adult(1, jurisdiction="XB")) == Rejection("jurisdiction-is-fixed")
+    assert account.update_learner(minor(1)) == Rejection("band-is-fixed")
 
 
 def test_the_band_is_checked_before_the_jurisdiction() -> None:
     account = Household("h", (guardian(),), (minor(1),))
-    both = LearnerProfile("child-synthetic-1", Nickname("n"), AgeBand.ADULT, Jurisdiction("XB"), TimeZone("UTC"),
+    both = LearnerProfile("learner-synthetic-1", Nickname("n"), AgeBand.ADULT, Jurisdiction("XB"), TimeZone("UTC"),
                           Contact("sms", GuardianContact("a@b.example")))
-    assert account.update_child(both) == Rejection("band-is-fixed")
+    assert account.update_learner(both) == Rejection("band-is-fixed")
 
 
 def test_a_learner_is_removed_by_its_id() -> None:
     account = Household("h", (guardian(),), (minor(1), minor(2)))
-    assert account.remove_child("child-synthetic-1").children == (minor(2),)
-    assert account.remove_child("child-synthetic-3") == Rejection("unknown-child")
-    assert Household.for_adult("h", adult(1)).remove_child("child-synthetic-1").children == ()
+    assert account.remove_learner("learner-synthetic-1").learners == (minor(2),)
+    assert account.remove_learner("learner-synthetic-3") == Rejection("unknown-learner")
+    assert Household.for_adult("h", adult(1)).remove_learner("learner-synthetic-1").learners == ()
 
 
 def test_the_last_guardian_of_a_minors_account_is_never_removed() -> None:
@@ -211,15 +211,15 @@ def test_the_last_guardian_of_a_minors_account_is_never_removed() -> None:
 def test_every_guardian_of_a_household_acts_for_every_minor_of_it() -> None:
     account = guardians_account(guardians=2, learners=2)
     scope = account.scope_of("guardian-synthetic-2")
-    assert scope == GuardianScope("guardian-synthetic-2", frozenset({"child-synthetic-1", "child-synthetic-2"}))
+    assert scope == GuardianScope("guardian-synthetic-2", frozenset({"learner-synthetic-1", "learner-synthetic-2"}))
     assert account.scope_of("guardian-synthetic-9") == Rejection("unknown-guardian")
-    assert guardians_account().scope_of("guardian-synthetic-1").child_ids == frozenset()
+    assert guardians_account().scope_of("guardian-synthetic-1").learner_ids == frozenset()
 
 
 def test_lookups() -> None:
     account = guardians_account(guardians=2, learners=2)
     assert account.guardian("guardian-synthetic-2") == guardian(2) and account.guardian("x") is None
-    assert account.child("child-synthetic-1") == minor(1) and account.child("x") is None
+    assert account.learner("learner-synthetic-1") == minor(1) and account.learner("x") is None
     assert account.is_adult_account is False
     assert Household.for_adult("h", adult(1)).is_adult_account is True
     assert guardians_account().is_adult_account is False

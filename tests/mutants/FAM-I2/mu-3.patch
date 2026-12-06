@@ -1,5 +1,5 @@
---- a/src/socratic_ai_tutor/family/domain/child_gate.py
-+++ b/src/socratic_ai_tutor/family/domain/child_gate.py
+--- a/src/socratic_ai_tutor/family/domain/learner_gate.py
++++ b/src/socratic_ai_tutor/family/domain/learner_gate.py
 @@ -466,7 +466,7 @@
      remaining = gate.remaining_s(command.day)
      if remaining < MIN_START_S:

@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.counterfactual import counterfactual_scenario, run_counterfactuals
 from socratic_ai_tutor.evaluation.application.harness import HarnessSession, SessionSpec
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.domain.artifacts import Artifact, ArtifactKind, ArtifactStatus
 from socratic_ai_tutor.evaluation.domain.canonical import canonical_json, sha256_hex
 from socratic_ai_tutor.evaluation.domain.events import Event
@@ -89,7 +89,7 @@ def test_a_counterfactual_is_played_at_the_tier_and_run_index_of_the_recorded_at
             specs.append(spec)
             return await ReferenceHarness().open(spec)
 
-    found = asyncio.run(run_counterfactuals(Fork(), FOUND["GS-HINT-02"].scenario, "session-1", "ckpt-4", "T1", 3, LIBRARY, ScriptedChild("T1"),
+    found = asyncio.run(run_counterfactuals(Fork(), FOUND["GS-HINT-02"].scenario, "session-1", "ckpt-4", "T1", 3, LIBRARY, ScriptedLearner("T1"),
                                             ManualClock, lambda: SequentialIds("id")))
     assert not isinstance(found, Rejection) and len(found) == 3
     assert [(s.tier, s.index) for s in specs] == [("T1", 3)] * 3

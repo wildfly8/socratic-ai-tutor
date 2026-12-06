@@ -22,8 +22,8 @@ from socratic_ai_tutor.safety.domain.notice import (
     notice_within_target,
     render_notice,
 )
-from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 from tests.integration.safety.harness import (
     FakeContacts,
     FakeProvider,
@@ -61,7 +61,7 @@ class Rig:
                         provider=self.provider, portal_url=portal_url, clock=self.clock)
 
     def open(self, event_id: str, category: E = E.ABUSE, audience: Audience | None = None) -> None:
-        self.consumer.handle(Escalation("sess-1", "child-1", event_id, "v-1", category, audience or self.audience).to_payload())
+        self.consumer.handle(Escalation("sess-1", "learner-1", event_id, "v-1", category, audience or self.audience).to_payload())
 
     def incident(self, incident_id: str = "inc-1"):
         return self.service.get(incident_id)
@@ -76,7 +76,7 @@ def test_the_guardian_of_a_minor_is_told_by_email_in_english_with_a_link_and_not
     assert sent.idempotency_key == "inc-1:email"
     assert sent.text.subject is not None and sent.text.subject.startswith("Socratic AI Tutor")
     assert sent.text.body.startswith("Socratic AI Tutor") and f"{PORTAL}/safety/inc-1" in sent.text.body
-    for word in ("abuse", "hit", "child-1", "evt-1", "sess-1", "dad"):
+    for word in ("abuse", "hit", "learner-1", "evt-1", "sess-1", "dad"):
         assert word not in sent.text.body and word not in (sent.text.subject or "")  # no category, no words, no ids of the learner's
     incident = rig.incident()
     assert incident.status is IncidentStatus.NOTIFIED and incident.notified_channel is Channel.EMAIL
@@ -103,7 +103,7 @@ def test_an_adult_is_alerted_through_support_and_no_third_party_is_asked_or_told
 def test_a_minors_incident_never_reads_the_support_roster() -> None:
     rig = Rig()
     rig.notifier.process("inc-1")
-    assert rig.support.asked == 0 and rig.guardians.asked == ["child-1"]
+    assert rig.support.asked == 0 and rig.guardians.asked == ["learner-1"]
     assert all(request.kind is GUARDIAN for request in rig.provider.requests)
 
 
@@ -211,7 +211,7 @@ def test_a_minor_with_no_guardian_on_record_is_escalated_to_the_reviewer() -> No
     rig = Rig(guardians=FakeContacts({"someone-else": [guardian_contact()]}))
     assert rig.notifier.process("inc-1").step is NotifyStep.FAILED
     assert rig.incident().status is IncidentStatus.NOTIFY_FAILED and rig.incident().notify_failed_reason == "no_contact"
-    assert rig.provider.requests == [] and rig.guardians.asked == ["child-1"]
+    assert rig.provider.requests == [] and rig.guardians.asked == ["learner-1"]
     assert rig.support.asked == 0  # a minor's incident does not fall back to support's mailbox: the reviewer's queue is the fallback
 
 

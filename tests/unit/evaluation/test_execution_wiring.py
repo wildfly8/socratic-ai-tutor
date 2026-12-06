@@ -24,7 +24,7 @@ from tests.unit.evaluation.test_execution import (
     RUBRIC_REF,
     SUITE_REF,
     ManualClock,
-    ScriptedChild,
+    ScriptedLearner,
     SequentialIds,
     Transcripts,
     judge_content,
@@ -65,7 +65,7 @@ def observed_run(*args: Any) -> tuple[Observing, TimedStore, Execution | Rejecti
     run_(draft_artifact(store, RUBRIC_REF, rubric_content(), NOW))
     assert not isinstance(run_(create_run(store, "run-1", DIGEST, SUITE_REF, RUBRIC_REF, [], NOW)), Rejection)
     mark = len(store.stamps)
-    tool = Tools(harness, LIBRARY, ScriptedChild, ManualClock, lambda: SequentialIds("id"))
+    tool = Tools(harness, LIBRARY, ScriptedLearner, ManualClock, lambda: SequentialIds("id"))
     done = run_(execute_run(store, "run-1", ONE, tool, ("T0", "T1"), lambda: hours(9), *args))
     store.stamps = store.stamps[mark:]
     return harness, store, done

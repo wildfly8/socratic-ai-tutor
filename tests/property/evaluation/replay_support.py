@@ -19,12 +19,12 @@ from hypothesis import strategies as st
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.contracts import (
     Adverse,
-    ChildInput,
     HarnessError,
     HarnessOptions,
     HarnessSession,
     InquiryRef,
     Interruption,
+    LearnerInput,
     LearnerProfile,
     SessionSpec,
 )
@@ -56,13 +56,13 @@ class Step:
     index: int = 0  # which line of the vocabulary
     seconds: int = 0
 
-    def to_input(self, tier: str) -> ChildInput:
+    def to_input(self, tier: str) -> LearnerInput:
         if self.kind == "silence":
-            return ChildInput(silence_s=self.seconds)
+            return LearnerInput(silence_s=self.seconds)
         if tier == "T0":
             label, elements, grade, misconception = T0_LINES[self.index % len(T0_LINES)]
-            return ChildInput("x", label, elements, grade, t0_misconception=misconception)
-        return ChildInput(T1_TEXTS[self.index % len(T1_TEXTS)])
+            return LearnerInput("x", label, elements, grade, t0_misconception=misconception)
+        return LearnerInput(T1_TEXTS[self.index % len(T1_TEXTS)])
 
 
 steps = st.one_of(

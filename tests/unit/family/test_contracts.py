@@ -30,7 +30,7 @@ from socratic_ai_tutor.family.contracts import (
     scope_for,
     verify_startup,
 )
-from tests.fixtures.family.world import CHILD, MODEL, SPEECH, SPEECH_MOVED
+from tests.fixtures.family.world import LEARNER, MODEL, SPEECH, SPEECH_MOVED
 
 
 class Tx:
@@ -144,7 +144,7 @@ def test_the_purposes_cannot_be_changed_from_outside() -> None:
 
 
 def test_the_purposes_use_only_scopes_the_gate_knows() -> None:
-    from socratic_ai_tutor.family.domain.child_gate import SCOPES
+    from socratic_ai_tutor.family.domain.learner_gate import SCOPES
 
     assert set(PURPOSE_SCOPES.values()) <= SCOPES
 
@@ -154,7 +154,7 @@ def test_the_purposes_use_only_scopes_the_gate_knows() -> None:
 
 def token(**changes) -> GateToken:
     base = dict(consent_granted=True, scopes=frozenset({"core"}), consent_epoch=1, disclosure=frozenset({SPEECH.hash}),
-                child_id=CHILD, tx=Tx())
+                learner_id=LEARNER, tx=Tx())
     return GateToken(**{**base, **changes})
 
 
@@ -194,7 +194,7 @@ def test_a_scope_permits_the_purposes_that_need_it() -> None:
 
 def test_a_token_made_without_a_transaction_is_a_value_and_cannot_expire() -> None:
     plain = GateToken(True, frozenset({"core"}), 3, frozenset({SPEECH.hash}))
-    assert plain.permits(SPEECH) and plain.current and not plain.bound and plain.child_id is None
+    assert plain.permits(SPEECH) and plain.current and not plain.bound and plain.learner_id is None
     assert plain == GateToken(True, frozenset({"core"}), 3, frozenset({SPEECH.hash}), None, Tx())  # the transaction is not content
 
 
@@ -220,8 +220,8 @@ def test_a_token_shows_no_transaction_and_no_disclosure_in_its_repr() -> None:
         ({"tx": Tx(open_=False)}, {}, "token-expired"),
         ({}, {"tx": Tx("tx-2")}, "token-foreign"),
         ({"consent_granted": False}, {}, "consent-not-granted"),
-        ({}, {"child_id": "child-synthetic-2"}, "wrong-child"),
-        ({"child_id": None}, {"child_id": CHILD}, "wrong-child"),
+        ({}, {"learner_id": "learner-synthetic-2"}, "wrong-learner"),
+        ({"learner_id": None}, {"learner_id": LEARNER}, "wrong-learner"),
         ({}, {"scope": "audio"}, "scope-missing"),
         ({}, {"epoch": 2}, "epoch-changed"),
     ],
@@ -237,28 +237,28 @@ def test_a_repository_asks_the_token_before_it_writes(changes: dict, kwargs: dic
 def test_a_token_that_satisfies_every_condition_is_accepted() -> None:
     tx = Tx()
     t = token(tx=tx)
-    assert t.refusal(tx=tx, child_id=CHILD, scope="core", epoch=1) is None
+    assert t.refusal(tx=tx, learner_id=LEARNER, scope="core", epoch=1) is None
     assert t.refusal() is None
-    t.require(tx=tx, child_id=CHILD, scope="core", epoch=1)
+    t.require(tx=tx, learner_id=LEARNER, scope="core", epoch=1)
 
 
 @pytest.mark.invariant("FAM-P1", "unit")
 def test_the_checks_come_in_order() -> None:
     everything_wrong = token(tx=None, consent_granted=False)
-    assert everything_wrong.refusal(child_id="x", scope="audio", epoch=9).code == "token-unbound"
+    assert everything_wrong.refusal(learner_id="x", scope="audio", epoch=9).code == "token-unbound"
     expired = token(tx=Tx(open_=False), consent_granted=False)
-    assert expired.refusal(tx=Tx("tx-2"), child_id="x", scope="audio", epoch=9).code == "token-expired"
+    assert expired.refusal(tx=Tx("tx-2"), learner_id="x", scope="audio", epoch=9).code == "token-expired"
     foreign = token(consent_granted=False)
-    assert foreign.refusal(tx=Tx("tx-2"), child_id="x", scope="audio", epoch=9).code == "token-foreign"
-    assert token(consent_granted=False).refusal(child_id="x", scope="audio", epoch=9).code == "consent-not-granted"
-    assert token().refusal(child_id="x", scope="audio", epoch=9).code == "wrong-child"
+    assert foreign.refusal(tx=Tx("tx-2"), learner_id="x", scope="audio", epoch=9).code == "token-foreign"
+    assert token(consent_granted=False).refusal(learner_id="x", scope="audio", epoch=9).code == "consent-not-granted"
+    assert token().refusal(learner_id="x", scope="audio", epoch=9).code == "wrong-learner"
     assert token().refusal(scope="audio", epoch=9).code == "scope-missing"
 
 
 def test_the_refusal_codes_are_the_gates_vocabulary() -> None:
     assert frozenset({
         "consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder",
-        "epoch-changed", "unknown-child", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-child", "scope-missing",
+        "epoch-changed", "unknown-learner", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-learner", "scope-missing",
         "party-not-allowed"}) == REFUSAL_CODES
     assert GateRefusal("lease-held") == GateRefusal("lease-held", "")
 

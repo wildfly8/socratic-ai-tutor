@@ -8,8 +8,8 @@ import pytest
 from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.safety.contracts import Audience as SafeAudience
 from socratic_ai_tutor.safety.contracts import BlockRefused, Escalation, EscalationCategory
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.application.committer import (
     DEFAULT_CATEGORY,
     INVALID_ESCALATION,

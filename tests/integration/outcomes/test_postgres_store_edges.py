@@ -30,8 +30,8 @@ def test_a_withdrawal_and_a_completion_reach_the_read_model_with_their_times_and
         world.go_to(WINDOW_DAY)
         assert (await world.window.run_for(person(1))).status.value == "opened"
         await world.enrollment.complete(person(1))
-        rows = await query(pg_database, "SELECT child_id, seq, arm, status, withdrawn_reason, ended_at, window_opened_at FROM outcomes.enrollment_state ORDER BY seq")
-        assert [(r["child_id"], r["seq"], r["status"], r["withdrawn_reason"]) for r in rows] == [
+        rows = await query(pg_database, "SELECT learner_id, seq, arm, status, withdrawn_reason, ended_at, window_opened_at FROM outcomes.enrollment_state ORDER BY seq")
+        assert [(r["learner_id"], r["seq"], r["status"], r["withdrawn_reason"]) for r in rows] == [
             (person(1), 1, "Completed", None), (person(2), 2, "Active", None), (person(3), 3, "Withdrawn", "learner_stopped"), (person(4), 4, "Active", None)]
         assert rows[0]["window_opened_at"] is not None and rows[0]["ended_at"] is not None and rows[1]["ended_at"] is None
         assert rows[2]["ended_at"] is not None and rows[2]["window_opened_at"] is None  # a learner who left never had a window
@@ -39,7 +39,7 @@ def test_a_withdrawal_and_a_completion_reach_the_read_model_with_their_times_and
         assert [(e.seq, e.status) for e in register.enrollments] == [(e.seq, E.EnrollmentStatus(r["status"])) for e, r in zip(register.enrollments, rows, strict=True)]
         async with world.store.begin() as tx:  # the model that a lesson's start reads agrees with the log, status and times included
             for enrolled in register.enrollments:
-                assert await tx.enrollment_of(enrolled.child_id) == enrolled
+                assert await tx.enrollment_of(enrolled.learner_id) == enrolled
 
     run(scenario())
 
@@ -51,15 +51,15 @@ def test_a_transaction_may_ask_for_a_lock_it_already_holds_and_never_upgrades_a_
         async with store.begin() as tx:
             await tx.lock_register()
             await tx.lock_register()  # the same lock again: nothing waits for itself
-            await tx.lock_child(person(1), exclusive=True)
-            await tx.lock_child(person(1), exclusive=True)
-            await tx.lock_child(person(1), exclusive=False)  # an exclusive hold is at least as strong as a shared one
-            await tx.lock_child(person(2), exclusive=False)
-            await tx.lock_child(person(2), exclusive=False)
-            with pytest.raises(RuntimeError, match="^a transaction does not upgrade a shared lock of a child$"):  # two such transactions would deadlock
-                await tx.lock_child(person(2), exclusive=True)
-            with pytest.raises(ValueError, match="^a child id is a short identifier$"):
-                await tx.lock_child("not an id", exclusive=False)
+            await tx.lock_learner(person(1), exclusive=True)
+            await tx.lock_learner(person(1), exclusive=True)
+            await tx.lock_learner(person(1), exclusive=False)  # an exclusive hold is at least as strong as a shared one
+            await tx.lock_learner(person(2), exclusive=False)
+            await tx.lock_learner(person(2), exclusive=False)
+            with pytest.raises(RuntimeError, match="^a transaction does not upgrade a shared lock of a learner$"):  # two such transactions would deadlock
+                await tx.lock_learner(person(2), exclusive=True)
+            with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
+                await tx.lock_learner("not an id", exclusive=False)
 
     run(scenario())
 
@@ -78,16 +78,16 @@ def test_a_snapshot_that_was_never_stored_is_not_there(pg_database) -> None:
 
 def test_a_store_scoped_to_a_learner_needs_a_well_formed_id_and_the_streams_name_their_scope(pg_database) -> None:
     store = PgOutcomesStore(lambda: pg_database.connect())
-    with pytest.raises(ValueError, match="^a child id is a short identifier$"):
-        store.for_child("not an id")
+    with pytest.raises(ValueError, match="^a learner id is a short identifier$"):
+        store.for_learner("not an id")
     assert scope_of("protocol:pilot-2027") == scope_of("decisions:abc") == "cohort"
     assert scope_of("register:register-2027") == "ops"
-    assert [scope_of(name) for name in ("assessment:c:s", "offer:c", "survey:c")] == ["child"] * 3
+    assert [scope_of(name) for name in ("assessment:c:s", "offer:c", "survey:c")] == ["learner"] * 3
 
 
 @pytest.mark.invariant("OUT-I4", "integration")
 def test_the_streams_of_a_learner_whose_id_extends_anothers_are_told_apart_against_postgres(pg_database) -> None:
-    """The colon hazard of `test_child_ids.py` on the real store: `assessment:kid-a:` is a prefix of `assessment:kid-a:b:<session>`."""
+    """The colon hazard of `test_learner_ids.py` on the real store: `assessment:kid-a:` is a prefix of `assessment:kid-a:b:<session>`."""
     async def scenario() -> None:
         from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
         from tests.property.outcomes.strategies import owner
@@ -100,9 +100,9 @@ def test_the_streams_of_a_learner_whose_id_extends_anothers_are_told_apart_again
         world.go_to(PRE_DAY)
         await sit(world, "kid-a:b", AssessmentKind.PRE)
         began = await world.assessment.begin("kid-a", AssessmentKind.PRE)
-        assert began.child_id == "kid-a"  # not `already_assessed`: that session is the other learner's
-        rows = await query(pg_database, "SELECT DISTINCT child_id FROM outcomes.event_log WHERE stream LIKE 'assessment:kid-a:%' ORDER BY child_id")
-        assert [r["child_id"] for r in rows] == ["kid-a", "kid-a:b"]
+        assert began.learner_id == "kid-a"  # not `already_assessed`: that session is the other learner's
+        rows = await query(pg_database, "SELECT DISTINCT learner_id FROM outcomes.event_log WHERE stream LIKE 'assessment:kid-a:%' ORDER BY learner_id")
+        assert [r["learner_id"] for r in rows] == ["kid-a", "kid-a:b"]
 
     run(scenario())
 
@@ -124,12 +124,12 @@ def test_the_held_out_service_reads_through_the_stores_transaction_and_a_second_
 def test_the_postgres_store_refuses_a_stream_without_its_learner_or_a_learner_on_another_stream_before_it_writes_anything(pg_database) -> None:
     async def scenario() -> None:
         store = await migrated_store(pg_database)
-        message = "^a child's stream names its child and no other stream does$"
+        message = "^a learner's stream names its learner and no other stream does$"
         async with store.begin() as tx:
             with pytest.raises(ValueError, match=message):
                 await tx.append(f"offer:{person(1)}", ["x"])
             with pytest.raises(ValueError, match=message):
-                await tx.append("register:register-2027", ["x"], child_id=person(1))
+                await tx.append("register:register-2027", ["x"], learner_id=person(1))
         assert await query(pg_database, "SELECT 1 FROM outcomes.event_log") == []
 
     run(scenario())

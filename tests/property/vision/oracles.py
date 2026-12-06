@@ -149,7 +149,7 @@ def j_p1(s: VisionSession) -> bool:
 
 def guard(view, conn_epoch: int) -> bool:
     """The capture guard of invariants.md: gate open, consent granted, the `vision` scope, the connection's epoch current."""
-    return view.gate_open and view.consent_granted and "vision" in view.scopes and conn_epoch == view.lesson_epoch
+    return view.gate_open and view.consent_granted and "vision" in view.scopes and conn_epoch == view.session_epoch
 
 
 def check_p1_step(old: VisionSession, new: VisionSession, effects: tuple, command: tuple, view=None) -> None:

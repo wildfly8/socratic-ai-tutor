@@ -27,16 +27,16 @@ from socratic_ai_tutor.family.application.revocation import OutboxRelay, Revocat
 from socratic_ai_tutor.family.application.safety_ack import SafetyAckService
 from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, Entitlement, ProcessorEntry, RegistryRow
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import ChildGate, GrantConsent, Party, UpdateConsent
 from socratic_ai_tutor.family.domain.household import Contact, Jurisdiction, LearnerProfile, TimeZone
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.family.domain.learner_gate import GrantConsent, LearnerGate, Party, UpdateConsent
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
-CHILD = "child-synthetic-1"
-OTHER_CHILD = "child-synthetic-2"
+LEARNER = "learner-synthetic-1"
+OTHER_LEARNER = "learner-synthetic-2"
 WORLD_GUARDIAN = "guardian-synthetic-1"  # the guardian that `World.command` acts as for a minor's gate that no household built
 DEFAULT_POLICY = ConsentPolicy()
 START = datetime(2027, 1, 18, 0, 0, tzinfo=UTC)  # 00:00 UTC on 2027-01-18: the 18th in UTC, 16:00 on the 17th in Los Angeles
@@ -120,10 +120,10 @@ class RecordingNotifier:
         self.asked: list[tuple[str, frozenset[str]]] = []
         self.fail = False
 
-    def ask_to_reconsent(self, child_id: str, missing: frozenset[str]) -> None:
+    def ask_to_reconsent(self, learner_id: str, missing: frozenset[str]) -> None:
         if self.fail:
             raise ConnectionError("the channel is down")
-        self.asked.append((child_id, missing))
+        self.asked.append((learner_id, missing))
 
 
 class RecordingCloser:
@@ -134,13 +134,13 @@ class RecordingCloser:
         self.calls: list[tuple[str, str, str]] = []
         self.fail_times = 0
 
-    def end_session(self, child_id: str, session_id: str, reason: str) -> None:
-        self.calls.append((child_id, session_id, reason))
+    def end_session(self, learner_id: str, session_id: str, reason: str) -> None:
+        self.calls.append((learner_id, session_id, reason))
         if self.fail_times > 0:
             self.fail_times -= 1
             raise ConnectionError("the tutoring service is down")
-        with self._world.db.begin(scope=LearnerScope(child_id)) as tx:
-            self._world.gates.release(tx, child_id, session_id, 0)
+        with self._world.db.begin(scope=LearnerScope(learner_id)) as tx:
+            self._world.gates.release(tx, learner_id, session_id, 0)
 
 
 @dataclass
@@ -149,11 +149,11 @@ class RecordingTarget:
     purged: list[str] = field(default_factory=list)
     fail_times: int = 0
 
-    def purge(self, child_id: str) -> None:
+    def purge(self, learner_id: str) -> None:
         if self.fail_times > 0:
             self.fail_times -= 1
             raise ConnectionError("the schema is not reachable")
-        self.purged.append(child_id)
+        self.purged.append(learner_id)
 
 
 class World:
@@ -195,103 +195,103 @@ class World:
         self.relay = OutboxRelay(self.outbox, {TOPIC_CONSENT: [self.revocation.handle],
                                                TOPIC_DELETION: [self.revocation.handle, self.purge.schedule]})
 
-    def begin(self, lock_timeout_s: float | None = None, child_id: str = CHILD):
-        """A transaction in the scope of one child (the default one): the scope of a lesson's co-transactions."""
-        return self.db.begin(lock_timeout_s, scope=LearnerScope(child_id))
+    def begin(self, lock_timeout_s: float | None = None, learner_id: str = LEARNER):
+        """A transaction in the scope of one learner (the default one): the scope of a lesson's co-transactions."""
+        return self.db.begin(lock_timeout_s, scope=LearnerScope(learner_id))
 
     # --- setting up gates, bypassing the use cases that are not what the test is about --------------------------------------
 
-    def new_child(self, child_id: str = CHILD, band: AgeBand = AgeBand.MINOR) -> str:
+    def new_learner(self, learner_id: str = LEARNER, band: AgeBand = AgeBand.MINOR) -> str:
         """A learner's gate and nothing else (no household, so the learner's day is the UTC day), in the band the test wants."""
-        with self.db.begin(0, scope=LearnerScope(child_id)) as tx:
-            self.gate_rows.create(tx, ChildGate.new(child_id, band))
-        return child_id
+        with self.db.begin(0, scope=LearnerScope(learner_id)) as tx:
+            self.gate_rows.create(tx, LearnerGate.new(learner_id, band))
+        return learner_id
 
-    def put(self, gate: ChildGate) -> ChildGate:
+    def put(self, gate: LearnerGate) -> LearnerGate:
         """Writes a gate row as it is (a state the test wants), in a transaction of its own."""
-        with self.db.begin(0, scope=LearnerScope(gate.child_id)) as tx:
-            self.gate_rows.create(tx, ChildGate.new(gate.child_id, gate.band))
-            self.gate_rows.read_exclusive(tx, gate.child_id)
+        with self.db.begin(0, scope=LearnerScope(gate.learner_id)) as tx:
+            self.gate_rows.create(tx, LearnerGate.new(gate.learner_id, gate.band))
+            self.gate_rows.read_exclusive(tx, gate.learner_id)
             self.gate_rows.write(tx, gate)
         return gate
 
-    def holder(self, child_id: str = CHILD) -> Party:
+    def holder(self, learner_id: str = LEARNER) -> Party:
         """The account holder of a learner's gate, as a party: a guardian that covers a minor, the learner themselves for an adult."""
-        with self.db.begin(0, scope=LearnerScope(child_id)) as tx:
-            return self._holder_in(tx, child_id)
+        with self.db.begin(0, scope=LearnerScope(learner_id)) as tx:
+            return self._holder_in(tx, learner_id)
 
-    def _holder_in(self, tx, child_id: str) -> Party:
-        gate = self.gate_rows.peek(tx, child_id)
+    def _holder_in(self, tx, learner_id: str) -> Party:
+        gate = self.gate_rows.peek(tx, learner_id)
         assert gate is not None
         if gate.band is AgeBand.ADULT:
-            return LearnerScope(child_id)
-        return GuardianScope(WORLD_GUARDIAN, frozenset({child_id}))
+            return LearnerScope(learner_id)
+        return GuardianScope(WORLD_GUARDIAN, frozenset({learner_id}))
 
-    def command(self, child_id: str, command):
+    def command(self, learner_id: str, command):
         """Applies a command to a learner's gate in the learner's scope. A consent command that names no party is the account
         holder's (`holder`): the tests of the other contexts change the consent without caring who asks."""
-        with self.db.begin(0, scope=LearnerScope(child_id)) as tx:
+        with self.db.begin(0, scope=LearnerScope(learner_id)) as tx:
             if isinstance(command, (GrantConsent, UpdateConsent)) and command.by is None:
-                command = replace(command, by=self._holder_in(tx, child_id))
-            return self.gates.apply(tx, child_id, command)
+                command = replace(command, by=self._holder_in(tx, learner_id))
+            return self.gates.apply(tx, learner_id, command)
 
-    def granted_child(self, child_id: str = CHILD, scopes: frozenset[str] = frozenset({"core"}),
+    def granted_learner(self, learner_id: str = LEARNER, scopes: frozenset[str] = frozenset({"core"}),
                       disclosure: frozenset[str] | None = None, band: AgeBand = AgeBand.MINOR) -> str:
-        self.new_child(child_id, band)
+        self.new_learner(learner_id, band)
         shown = SHOWN if disclosure is None else disclosure
-        outcome = self.command(child_id, GrantConsent(scopes, "vpc-synthetic-1", shown, frozenset()))
+        outcome = self.command(learner_id, GrantConsent(scopes, "vpc-synthetic-1", shown, frozenset()))
         assert not isinstance(outcome, Rejection), outcome
-        return child_id
+        return learner_id
 
-    def gate(self, child_id: str = CHILD) -> ChildGate:
+    def gate(self, learner_id: str = LEARNER) -> LearnerGate:
         """The committed row, read outside any transaction."""
-        with self.db.begin(0, scope=LearnerScope(child_id)) as tx:
-            gate = self.gate_rows.peek(tx, child_id)
+        with self.db.begin(0, scope=LearnerScope(learner_id)) as tx:
+            gate = self.gate_rows.peek(tx, learner_id)
         assert gate is not None
         return gate
 
-    # --- reads of the other tables, each in the scope of the child they are about ------------------------------------------
+    # --- reads of the other tables, each in the scope of the learner they are about ------------------------------------------
 
-    def records(self, child_id: str = CHILD) -> tuple[ConsentRecord, ...]:
-        with self.db.begin(scope=LearnerScope(child_id)) as tx:
-            return self.consents.of_child(tx, child_id)
+    def records(self, learner_id: str = LEARNER) -> tuple[ConsentRecord, ...]:
+        with self.db.begin(scope=LearnerScope(learner_id)) as tx:
+            return self.consents.of_learner(tx, learner_id)
 
-    def entitlement(self, child_id: str = CHILD) -> Entitlement | None:
-        with self.db.begin(scope=LearnerScope(child_id)) as tx:
-            return self.entitlement_rows.get(tx, child_id)
+    def entitlement(self, learner_id: str = LEARNER) -> Entitlement | None:
+        with self.db.begin(scope=LearnerScope(learner_id)) as tx:
+            return self.entitlement_rows.get(tx, learner_id)
 
-    def purge_job(self, child_id: str = CHILD) -> PurgeJob | None:
-        with self.db.begin(scope=LearnerScope(child_id)) as tx:
-            return self.purges.get(tx, child_id)
+    def purge_job(self, learner_id: str = LEARNER) -> PurgeJob | None:
+        with self.db.begin(scope=LearnerScope(learner_id)) as tx:
+            return self.purges.get(tx, learner_id)
 
     def purge_jobs(self) -> tuple[PurgeJob, ...]:
-        """Every child's job, as the purge's role reads them."""
+        """Every learner's job, as the purge's role reads them."""
         with self.db.begin(role=PURGE_ROLE) as tx:
             return self.purges.all(tx)
 
-    def reconsent_request(self, child_id: str = CHILD) -> ReconsentRequest | None:
-        with self.db.begin(scope=LearnerScope(child_id)) as tx:
-            return self.reconsent_rows.get(tx, child_id)
+    def reconsent_request(self, learner_id: str = LEARNER) -> ReconsentRequest | None:
+        with self.db.begin(scope=LearnerScope(learner_id)) as tx:
+            return self.reconsent_rows.get(tx, learner_id)
 
     # --- a household the use cases built -------------------------------------------------------------------------------------
 
-    def family(self, *, children: int = 1, time_zone: str = "UTC") -> tuple[GuardianScope, list[str]]:
-        """A guardian with `children` minors (through the services); returns the guardian's scope and the learner ids."""
+    def family(self, *, learners: int = 1, time_zone: str = "UTC") -> tuple[GuardianScope, list[str]]:
+        """A guardian with `learners` minors (through the services); returns the guardian's scope and the learner ids."""
         household = self.household.create_household(GuardianContact("guardian@synthetic.example"), "sms")
         guardian_id = household.guardians[0].guardian_id
-        for number in range(children):
-            added = self.household.add_child(self.household.guardian_scope(guardian_id), Nickname(f"learner{number}"),
+        for number in range(learners):
+            added = self.household.add_learner(self.household.guardian_scope(guardian_id), Nickname(f"learner{number}"),
                                              Jurisdiction("US"), TimeZone(time_zone))
             assert isinstance(added, LearnerProfile), added
         scope = self.household.guardian_scope(guardian_id)
-        return scope, sorted(scope.child_ids)
+        return scope, sorted(scope.learner_ids)
 
     def adult(self, *, time_zone: str = "UTC") -> LearnerScope:
         """An adult's account (through the services): the adult alone and no guardian; returns the learner's own scope."""
         opened = self.household.open_adult_account(Nickname("adult0"), Jurisdiction("US"), TimeZone(time_zone),
                                                    Contact("email", GuardianContact("adult@synthetic.example")))
         assert isinstance(opened, LearnerProfile), opened
-        return LearnerScope(opened.child_id)
+        return LearnerScope(opened.learner_id)
 
     def request(self, scopes: frozenset[str] = frozenset({"core"}), *, disclosure: frozenset[str] | None = None,
                 evidence: str = "form-synthetic-1", **more) -> ConsentRequest:

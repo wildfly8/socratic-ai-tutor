@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from socratic_ai_tutor.safety.contracts import EscalationCategory
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from socratic_ai_tutor.tutoring.application import nodes
 from socratic_ai_tutor.tutoring.application.nodes import (
     END,

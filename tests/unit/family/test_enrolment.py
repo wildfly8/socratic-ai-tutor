@@ -17,9 +17,9 @@ from socratic_ai_tutor.family.application.enrolment import (
 )
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import ChildGate
 from socratic_ai_tutor.family.domain.household import Contact, Jurisdiction, LearnerProfile, TimeZone
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.family.domain.learner_gate import LearnerGate
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from tests.fixtures.family.world import World
 
 BOTH = frozenset({AgeBand.MINOR, AgeBand.ADULT})
@@ -34,7 +34,7 @@ def enrolment(world: World, policy: EnrolmentPolicy = OPEN) -> EnrolmentService:
 def nothing_stored(world: World) -> bool:
     """No gate, no household and no id was ever drawn: the refusal left no trace in the storage."""
     with world.db.begin(0) as tx:
-        no_gate = world.gate_rows.child_ids(tx) == ()
+        no_gate = world.gate_rows.learner_ids(tx) == ()
     return no_gate and world.ids.new() == "id-1"
 
 
@@ -141,8 +141,8 @@ def test_an_adult_enrols_into_an_account_of_their_own_with_the_zone_they_declare
         profile = enrolment(world).enrol_adult("adult", "GB", "Europe/London", Nickname("sam"), CONTACT)
     assert isinstance(profile, LearnerProfile) and profile.band is AgeBand.ADULT and profile.contact == CONTACT
     assert (profile.jurisdiction, profile.time_zone) == (Jurisdiction("GB"), TimeZone("Europe/London"))
-    assert world.gate(profile.child_id) == ChildGate.new(profile.child_id, AgeBand.ADULT)
-    assert world.household.own_profile(world.household.learner_scope(profile.child_id)) == profile
+    assert world.gate(profile.learner_id) == LearnerGate.new(profile.learner_id, AgeBand.ADULT)
+    assert world.household.own_profile(world.household.learner_scope(profile.learner_id)) == profile
     assert caplog.records == []
 
 
@@ -161,11 +161,11 @@ def test_a_minor_enrols_with_the_guardian_who_declares_them_and_both_are_stored_
                                       Nickname("kiki"))
     assert not isinstance(outcome, Refused)
     household, profile = outcome
-    assert profile.band is AgeBand.MINOR and profile.contact is None and [c.child_id for c in household.children] == [profile.child_id]
+    assert profile.band is AgeBand.MINOR and profile.contact is None and [c.learner_id for c in household.learners] == [profile.learner_id]
     assert len(household.guardians) == 1 and household.guardians[0].channel == "email"
-    assert world.gate(profile.child_id) == ChildGate.new(profile.child_id, AgeBand.MINOR)
+    assert world.gate(profile.learner_id) == LearnerGate.new(profile.learner_id, AgeBand.MINOR)
     scope = world.household.guardian_scope(household.guardians[0].guardian_id)
-    assert world.household.child(scope, profile.child_id) == profile
+    assert world.household.learner(scope, profile.learner_id) == profile
 
 
 def test_a_minor_is_added_to_a_household_that_has_a_guardian_and_an_adult_is_not() -> None:
@@ -178,7 +178,7 @@ def test_a_minor_is_added_to_a_household_that_has_a_guardian_and_an_adult_is_not
     assert service.enrol_minor(scope, "minor", "DE", "UTC", Nickname("kiki")) == Refused("jurisdiction-not-admitted")
     added = service.enrol_minor(scope, "minor", "US", "Asia/Tokyo", Nickname("kiki"))
     assert isinstance(added, LearnerProfile) and added.time_zone == TimeZone("Asia/Tokyo")
-    assert world.household.guardian_scope(scope.guardian_id).child_ids == frozenset({added.child_id})  # only the accepted one
+    assert world.household.guardian_scope(scope.guardian_id).learner_ids == frozenset({added.learner_id})  # only the accepted one
     household_in_scope = enrolment(world).enrol_household(GuardianContact("dad@synthetic.example"), "sms", "adult", "US", "UTC",
                                                           Nickname("sam"))
     assert household_in_scope == Refused("not-a-minor")

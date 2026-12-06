@@ -58,7 +58,7 @@ def near_miss_view(conn_epoch: int, broken: int) -> GateView:
         return replace(view, consent_granted=False)
     if broken == 2:
         return replace(view, scopes=view.scopes - {"vision"})
-    return replace(view, lesson_epoch=conn_epoch + 1)
+    return replace(view, session_epoch=conn_epoch + 1)
 
 
 @st.composite

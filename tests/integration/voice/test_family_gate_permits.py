@@ -3,7 +3,7 @@ contracts/gate-port.md, "Replacing the stand-ins"). On the in-memory reference a
 `make_world`, `tests/integration/voice/conftest.py`).
 
 What is checked is what the swap added: the permit is the gate's own `GateToken`, of a transaction that stays open for exactly one call
-and holds the child's gate row shared (a revocation, which takes the row exclusively, waits for the call, and the next permit says
+and holds the learner's gate row shared (a revocation, which takes the row exclusively, waits for the call, and the next permit says
 revoked); a token that has ended permits nothing; a permit that is cancelled, or never given back, lets the row go; and a gate that
 cannot be read is `GateUnavailable`, with nothing said of why."""
 
@@ -18,19 +18,19 @@ import pytest
 
 from socratic_ai_tutor.family.adapters.locks import LockTimeout
 from socratic_ai_tutor.family.contracts import GateToken
-from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
+from socratic_ai_tutor.family.domain.learner_gate import RevokeConsent, UpdateConsent
 from socratic_ai_tutor.voice.adapters.family_gate import GatePermits
 from socratic_ai_tutor.voice.application.ports import GateUnavailable
-from tests.fixtures.family.world import CHILD, SHOWN, SPEECH, World
+from tests.fixtures.family.world import LEARNER, SHOWN, SPEECH, World
 
 CORE = frozenset({"core"})
 ENTRY = SPEECH  # the speech vendor is an open decision (VOX-Q17): the registry's placeholder entry stands for it
 
 
-def permits_for(world: World, *, child: str = CHILD, **options) -> GatePermits:
-    """Permits over the child's gate. The end of a block waits for the gate's transaction as long as it takes (a loaded machine may take
+def permits_for(world: World, *, learner: str = LEARNER, **options) -> GatePermits:
+    """Permits over the learner's gate. The end of a block waits for the gate's transaction as long as it takes (a loaded machine may take
     seconds), so that what a test asserts after a block is deterministic; the bounded wait is tested on its own."""
-    return GatePermits(world.gates.audio_gate(child), **{"release_wait_s": 30.0, **options})
+    return GatePermits(world.gates.audio_gate(learner), **{"release_wait_s": 30.0, **options})
 
 
 def permit_threads() -> list[threading.Thread]:
@@ -48,14 +48,14 @@ def settled(timeout_s: float = 20.0) -> bool:
 
 def consenting_world(make_world) -> World:
     world = make_world()
-    world.granted_child(scopes=CORE, disclosure=SHOWN)
+    world.granted_learner(scopes=CORE, disclosure=SHOWN)
     return world
 
 
 def locked_out(world: World) -> bool:
     """Whether a change of consent that may not wait is refused for a lock: someone holds the gate row."""
     try:
-        world.command(CHILD, UpdateConsent(CORE, SHOWN, frozenset()))
+        world.command(LEARNER, UpdateConsent(CORE, SHOWN, frozenset()))
     except LockTimeout:
         return True
     return False
@@ -67,7 +67,7 @@ def test_the_permit_is_a_token_of_a_transaction_that_stays_open_for_the_block_an
 
     async def scenario() -> GateToken:
         async with permits_for(world).permit() as permit:
-            assert isinstance(permit, GateToken) and permit.current and permit.bound and permit.child_id == CHILD
+            assert isinstance(permit, GateToken) and permit.current and permit.bound and permit.learner_id == LEARNER
             assert permit.permits(ENTRY) is True and permit.permits(ENTRY, "lesson") is True
             assert locked_out(world) is True, "a change of consent got through while a call held its permit"
             assert permit.consent_granted and permit.scopes == CORE and permit.consent_epoch == 1
@@ -86,7 +86,7 @@ def test_every_call_gets_a_permit_of_its_own_and_a_change_between_two_calls_is_s
         permits = permits_for(world)
         async with permits.permit() as first:
             assert first.permits(ENTRY) is True and first.consent_epoch == 1
-        world.command(CHILD, UpdateConsent(CORE, frozenset(), frozenset()))  # the guardian takes the vendor out of the disclosure
+        world.command(LEARNER, UpdateConsent(CORE, frozenset(), frozenset()))  # the guardian takes the vendor out of the disclosure
         async with permits.permit() as second:
             assert second is not first and second.consent_epoch == 2 and second.permits(ENTRY) is False
         assert first.permits(ENTRY) is False  # and the first one, which had ended, stays ended
@@ -100,8 +100,8 @@ def test_a_revocation_waits_for_the_call_that_holds_a_permit_and_the_next_permit
     committed = threading.Event()
 
     def revoke() -> None:
-        with world.begin(30, CHILD) as tx:
-            world.gates.apply(tx, CHILD, RevokeConsent())
+        with world.begin(30, LEARNER) as tx:
+            world.gates.apply(tx, LEARNER, RevokeConsent())
         committed.set()
 
     async def scenario() -> None:
@@ -121,12 +121,12 @@ def test_a_revocation_waits_for_the_call_that_holds_a_permit_and_the_next_permit
 
 
 @pytest.mark.invariant("FAM-P2", "integration")
-def test_a_permit_for_a_revoked_or_unknown_child_is_a_token_that_permits_nothing(make_world) -> None:
+def test_a_permit_for_a_revoked_or_unknown_learner_is_a_token_that_permits_nothing(make_world) -> None:
     world = consenting_world(make_world)
-    world.command(CHILD, RevokeConsent())
+    world.command(LEARNER, RevokeConsent())
 
     async def scenario() -> None:
-        async with permits_for(world).permit() as revoked, permits_for(world, child="child-synthetic-9").permit() as unknown:
+        async with permits_for(world).permit() as revoked, permits_for(world, learner="learner-synthetic-9").permit() as unknown:
             assert revoked.permits(ENTRY) is False and unknown.permits(ENTRY) is False
             assert (revoked.consent_status, unknown.consent_status) == ("revoked", "none")
 
@@ -177,13 +177,13 @@ def test_a_gate_that_is_locked_for_longer_than_the_wait_is_unavailable_and_the_r
     """A guardian's change is in the middle of its transaction: no permit is given within `acquire_timeout_s`, nothing is sent, and the
     thread that went on waiting for the row lets it go the moment it gets it."""
     world = consenting_world(make_world)
-    holder = world.begin(30, CHILD)
-    world.gate_rows.read_exclusive(holder, CHILD)
+    holder = world.begin(30, LEARNER)
+    world.gate_rows.read_exclusive(holder, LEARNER)
 
     async def scenario() -> None:
         permits = permits_for(world, acquire_timeout_s=0.2)
         started = time.monotonic()
-        with pytest.raises(GateUnavailable, match="^the child gate could not be read$") as failure:
+        with pytest.raises(GateUnavailable, match="^the learner gate could not be read$") as failure:
             async with permits.permit():
                 raise AssertionError("a permit was given although the gate could not be read")
         assert 0.15 <= time.monotonic() - started < 5 and isinstance(failure.value.__cause__, TimeoutError)
@@ -200,8 +200,8 @@ def test_a_gate_that_is_locked_for_longer_than_the_wait_is_unavailable_and_the_r
 @pytest.mark.invariant("FAM-P2", "integration")
 def test_a_wait_that_is_cancelled_for_the_gate_lets_the_row_go_when_it_comes(make_world) -> None:
     world = consenting_world(make_world)
-    holder = world.begin(30, CHILD)
-    world.gate_rows.read_exclusive(holder, CHILD)
+    holder = world.begin(30, LEARNER)
+    world.gate_rows.read_exclusive(holder, LEARNER)
 
     async def scenario() -> None:
         async def call() -> None:
@@ -223,7 +223,7 @@ def test_a_wait_that_is_cancelled_for_the_gate_lets_the_row_go_when_it_comes(mak
 @pytest.mark.invariant("FAM-P2", "integration")
 def test_the_end_of_a_block_does_not_wait_for_a_transaction_that_is_slow_to_end_longer_than_the_release_wait() -> None:
     """The tutor is stopped through this block (the barge-in cancels the stream, and the connection's lock is held while it ends): a
-    database that is slow to commit must not hold the child's voice on, and the transaction ends by itself in its own thread."""
+    database that is slow to commit must not hold the learner's voice on, and the transaction ends by itself in its own thread."""
     ended = threading.Event()
 
     class SlowToEnd:
@@ -254,7 +254,7 @@ def test_a_transaction_that_cannot_even_begin_is_unavailable_and_says_nothing_of
             raise ConnectionError("the database is away at 10.0.0.7")
 
     async def scenario() -> None:
-        with pytest.raises(GateUnavailable, match="^the child gate could not be read$") as failure:
+        with pytest.raises(GateUnavailable, match="^the learner gate could not be read$") as failure:
             async with GatePermits(Down()).permit():  # type: ignore[arg-type]
                 raise AssertionError("a permit was given although no transaction could begin")
         assert isinstance(failure.value.__cause__, ConnectionError)

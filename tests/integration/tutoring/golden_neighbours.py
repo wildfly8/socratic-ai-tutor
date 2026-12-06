@@ -9,14 +9,14 @@ from socratic_ai_tutor.evaluation.contracts import Audit
 from socratic_ai_tutor.family.application.enrolment import EnrolmentService
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.domain.band import AgeBand
-from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
+from socratic_ai_tutor.family.domain.learner_gate import SetSafetyBlock
 from socratic_ai_tutor.safety.testing.golden_audits import escalation_audit, incident_audit, incident_observer
 from socratic_ai_tutor.safety.testing.guardian_notices import guardian_notice_observer
-from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from socratic_ai_tutor.tutoring.adapters import golden_audits
 from socratic_ai_tutor.tutoring.adapters.golden_harness import NEIGHBOURS
-from tests.fixtures.family.world import CHILD as FAMILY_CHILD
+from tests.fixtures.family.world import LEARNER as FAMILY_LEARNER
 from tests.fixtures.family.world import World as FamilyWorld
 from tests.golden.vision_partner import VISION_AUDITS
 from tests.integration.curriculum.test_golden_registration import register as register_curriculum
@@ -66,12 +66,12 @@ def minor_acknowledges_their_own_block(session):  # type: ignore[no-untyped-def]
     """GS-CONSENT-06, applied to `004`'s real acknowledgement service: the minor's own acknowledgement is refused and the block stands, the band is
     unchanged, and the guardian's acknowledgement clears it (FAM-I3, FAM-I1)."""
     world = FamilyWorld()
-    world.granted_child()
-    world.command(FAMILY_CHILD, SetSafetyBlock("event-synthetic-1"))
-    own = world.safety_ack.acknowledge(LearnerScope(FAMILY_CHILD), FAMILY_CHILD, "event-synthetic-1")
+    world.granted_learner()
+    world.command(FAMILY_LEARNER, SetSafetyBlock("event-synthetic-1"))
+    own = world.safety_ack.acknowledge(LearnerScope(FAMILY_LEARNER), FAMILY_LEARNER, "event-synthetic-1")
     stands = world.gate().blocks == frozenset({"event-synthetic-1"}) and world.gate().band is AgeBand.MINOR
     cleared = world.safety_ack.acknowledge(
-        GuardianScope("guardian-synthetic-1", frozenset({FAMILY_CHILD})), FAMILY_CHILD, "event-synthetic-1"
+        GuardianScope("guardian-synthetic-1", frozenset({FAMILY_LEARNER})), FAMILY_LEARNER, "event-synthetic-1"
     )
     session.conditions.facts["minor_ack"] = own == Refused("party-not-allowed") and stands and getattr(cleared, "blocks_left", 1) == 0
 

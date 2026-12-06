@@ -1,8 +1,8 @@
 /**
- * The child's voice, heard locally on the tablet from the frames that are about to be sent (loudness by root mean square,
+ * The learner's voice, heard locally on the tablet from the frames that are about to be sent (loudness by root mean square,
  * with a minimum stretch and a hangover). It decides nothing about the lesson: the gateway's detector decides when the
- * child has started and stopped (VOX-D14). The tablet uses it for two things only: to tell a barge-in (the gateway stopped
- * the tutor because the child spoke) from the natural end of the tutor's sentence when the tablet still holds audio that
+ * learner has started and stopped (VOX-D14). The tablet uses it for two things only: to tell a barge-in (the gateway stopped
+ * the tutor because the learner spoke) from the natural end of the tutor's sentence when the tablet still holds audio that
  * the gateway has finished sending, and to show the microphone's level. The threshold is the gateway's development
  * detector's (RMS 500 of 32768) until real tablets say otherwise (VOX-Q2).
  */

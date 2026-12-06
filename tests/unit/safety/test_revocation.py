@@ -190,7 +190,7 @@ def test_a_guard_that_cannot_read_the_revocations_blocks_and_one_with_none_is_as
 def test_the_input_guard_still_runs_under_a_revoked_version_distress_is_never_left_unheard() -> None:
     revocations = PolicyRevocations(InMemoryRevocations(), new_clock())
     revocations.revoke(POLICY.version, "found_wrong")
-    from socratic_ai_tutor.shared.childdata import Transcript
+    from socratic_ai_tutor.shared.learnerdata import Transcript
 
     verdict = guard(revocations)[0].check_input(Transcript("I want to hurt myself"), context())
     assert type(verdict).__name__ == "Escalate"

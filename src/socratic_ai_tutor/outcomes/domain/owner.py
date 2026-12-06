@@ -1,6 +1,6 @@
 """The owner's word: the explicit command value that every owner-only transition requires (AGENTS.md; specs/008-outcomes).
 
-Anything that reaches real children or families runs only on the owner's word: a pilot enrollment, locking the protocol, an
+Anything that reaches real learners or families runs only on the owner's word: a pilot enrollment, locking the protocol, an
 offer to families, an acceptance decision. This context builds the state machines, guards and records for those transitions and
 nothing that performs them: each guard here requires an `OwnerWord` for its own action, and **no production module constructs
 one**. A test constructs it; the owner's console (not built, and not in this repository's scope) will. A scan in
@@ -22,7 +22,7 @@ from socratic_ai_tutor.shared.ids import require_id
 
 class OwnerAction(Enum):
     LOCK_PROTOCOL = "lock_protocol"  # OUT-I1: the protocol is locked before the first enrollment
-    ENROLL = "enroll"  # FR-OUT-2, FR-OUT-3: a child enters the pilot
+    ENROLL = "enroll"  # FR-OUT-2, FR-OUT-3: a learner enters the pilot
     RECORD_OFFER = "record_offer"  # FR-OUT-12, OUT-D12: the paid continuation offer was made
     IMPORT_ACCEPTANCE = "import_acceptance"  # SC-OUT-11: an acceptance in the billing record is counted
     ISSUE_DECISION = "issue_decision"  # OUT-I5: the acceptance decision

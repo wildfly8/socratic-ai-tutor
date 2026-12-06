@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.machine import J, check_all, check_step, init_state, trace_case
 from tests.property.tutoring.strategies import commands, j_states, plans

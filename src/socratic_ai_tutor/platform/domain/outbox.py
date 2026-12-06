@@ -32,7 +32,7 @@ def is_code(value: object) -> bool:
 
 def failure_code(error: BaseException) -> str:
     """The code of a failure that is not one the code chose: `error:` and the lower-cased name of its type, never its message (which may
-    hold a child's words). A type whose name is no code (one with another alphabet's letters) is `error:other`."""
+    hold a learner's words). A type whose name is no code (one with another alphabet's letters) is `error:other`."""
     code = "error:" + type(error).__name__.lower()
     return code if is_code(code) else "error:other"
 

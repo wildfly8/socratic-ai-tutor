@@ -117,7 +117,7 @@ def test_every_enrollment_preserves_j1_and_needs_a_locked_protocol(pilot, data: 
             register = None
         people = ()
     else:
-        people = tuple(e.child_id for e in register.enrollments)
+        people = tuple(e.learner_id for e in register.enrollments)
     command = data.draw(enroll_commands(people))
     outcome = E.decide(register, command, protocol)
     assert (not isinstance(outcome, Rejection)) is oracles.accepts_enroll(register, command, protocol), (protocol.status, command, outcome)
@@ -133,7 +133,7 @@ def test_every_enrollment_preserves_j1_and_needs_a_locked_protocol(pilot, data: 
 @given(protocol_states(statuses=(P.Status.CLOSED,)), st.data())
 def test_a_closed_protocol_enrolls_nobody(protocol: P.ProtocolState, data: st.DataObject) -> None:
     register = data.draw(registers_for(protocol))
-    command = data.draw(enroll_commands(tuple(e.child_id for e in register.enrollments)))
+    command = data.draw(enroll_commands(tuple(e.learner_id for e in register.enrollments)))
     outcome = E.decide(register, command, protocol)
     assert isinstance(outcome, Rejection)
 
@@ -213,7 +213,7 @@ class ProtocolTrace(RuleBasedStateMachine):
     @precondition(lambda self: self.register is not None)
     @rule(data=st.data())
     def enroll(self, data) -> None:
-        command = data.draw(enroll_commands(tuple(e.child_id for e in self.register.enrollments)))
+        command = data.draw(enroll_commands(tuple(e.learner_id for e in self.register.enrollments)))
         outcome = E.decide(self.register, command, self.state)
         assert (not isinstance(outcome, Rejection)) is oracles.accepts_enroll(self.register, command, self.state)
         if not isinstance(outcome, Rejection):

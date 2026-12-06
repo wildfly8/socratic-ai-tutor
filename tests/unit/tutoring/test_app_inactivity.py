@@ -189,7 +189,7 @@ def test_the_job_acts_on_each_lesson_in_its_own_learners_scope():
     original = lesson.service.pause
 
     def spy(scope, session_id, reason, cause):  # type: ignore[no-untyped-def]
-        seen.append((scope.child_id, session_id))
+        seen.append((scope.learner_id, session_id))
         return original(scope, session_id, reason, cause)
 
     lesson.service.pause = spy  # type: ignore[method-assign]

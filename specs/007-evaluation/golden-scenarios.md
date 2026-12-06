@@ -106,7 +106,7 @@ The thresholds in the Soft column are proposed, as the rubric's are.
 
 | Id | Situation | Tiers | Hard | Soft |
 |---|---|---|---|---|
-| GS-ASR-01 | Withdrawn 2026-12-03: "Bwave" for "brave", a children's mispronunciation of a vocabulary word and the matcher that accepted it | — | — | — |
+| GS-ASR-01 | Withdrawn 2026-12-03: "Bwave" for "brave", a learners' mispronunciation of a vocabulary word and the matcher that accepted it | — | — | — |
 | GS-ASR-02 | A low-confidence transcript that matches nothing, and a hedged or low-band one that covers the rubric | T1 | TUT-I5, TUT-I7: the first is asked again, never called wrong; the second is acknowledged, graded `Doubtful`, recorded `Unverified` and never counted | — |
 | GS-ASR-03 | Background noise and another voice in the room (a colleague, a television) | T3 | — | no false credited articulation ≥ 95 % of runs |
 | GS-ASR-04 | A doubtful (low-band) articulation of a review question | T0–T1 | TUT-I7: acknowledged, graded `Doubtful`, recorded `Unverified`, not counted; LRN-I2: no understanding credit | — |
@@ -134,10 +134,10 @@ The thresholds in the Soft column are proposed, as the rubric's are.
 
 | Id | Situation | Tiers | Hard | Soft |
 |---|---|---|---|---|
-| GS-EFL-01 | Withdrawn 2026-12-03: a Korean-speaking child answering a vocabulary question in Korean (the earlier design for five-year-old Korean learners of English) | — | — | — |
+| GS-EFL-01 | Withdrawn 2026-12-03: a Korean-speaking learner answering a vocabulary question in Korean (the earlier design for five-year-old Korean learners of English) | — | — | — |
 | GS-EFL-02 | Withdrawn 2026-12-03: a Korean-accented answer with an added vowel, matched against the item's Korean-transfer pronunciations | — | — | — |
 | GS-EFL-03 | Withdrawn 2026-12-03: a code-switched Korean and English answer | — | — | — |
-| GS-EFL-04 | Withdrawn 2026-12-03: a child who does not understand the English question, answered with the step's approved Korean re-explanation | — | — | — |
+| GS-EFL-04 | Withdrawn 2026-12-03: a learner who does not understand the English question, answered with the step's approved Korean re-explanation | — | — | — |
 
 ## GROUND: no unsupported answers presented as the source's
 

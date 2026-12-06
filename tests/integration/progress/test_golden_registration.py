@@ -20,7 +20,7 @@ import pytest
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
-from socratic_ai_tutor.evaluation.application.children import ScriptedChild
+from socratic_ai_tutor.evaluation.application.learners import ScriptedLearner
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
 from socratic_ai_tutor.evaluation.contracts import Audit, HarnessOptions
 from socratic_ai_tutor.progress.application.audit import audit_reports
@@ -136,7 +136,7 @@ def register(neighbours: Any = NEIGHBOURS) -> None:
 
 def play(scenario_id: str, tier: str):  # type: ignore[no-untyped-def]
     harness = make_harness(HarnessOptions(recordings=InMemoryRecordings(), record=True))
-    return asyncio.run(run_attempt(FOUND[scenario_id].scenario, tier, 0, harness=harness, library=LIBRARY, child=ScriptedChild(tier),
+    return asyncio.run(run_attempt(FOUND[scenario_id].scenario, tier, 0, harness=harness, library=LIBRARY, learner=ScriptedLearner(tier),
                                    clock=ManualClock(), ids=SequentialIds("id")))
 
 

@@ -23,7 +23,7 @@ def test_the_domain_names_the_bands_the_gate_publishes() -> None:
 
 @pytest.mark.parametrize("band", sorted(family_contracts.BANDS))
 def test_a_gate_token_of_each_band_becomes_consent_facts_of_that_band(band: str) -> None:
-    token = family_contracts.GateToken(True, frozenset({"outcomes_pilot"}), 3, child_id="child-synthetic-1", band=band)
+    token = family_contracts.GateToken(True, frozenset({"outcomes_pilot"}), 3, learner_id="learner-synthetic-1", band=band)
     facts = ports.consent_from_token(token)
     assert facts.band == band and facts.adult == (band == protocol.BAND_ADULT)
     assert facts.granted and facts.epoch == 3 and facts.scopes == frozenset({"outcomes_pilot"})

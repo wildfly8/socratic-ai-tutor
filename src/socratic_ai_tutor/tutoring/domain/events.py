@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import ClassVar
 
-from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.ids import is_valid_id, require_id
+from socratic_ai_tutor.shared.learnerdata import RedactedText
 
 from .plan import SessionPlan
 from .values import (

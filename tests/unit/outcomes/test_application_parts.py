@@ -41,16 +41,16 @@ def test_the_streams_are_named_by_aggregate_and_owner() -> None:
 def test_a_stream_belongs_to_the_scope_that_row_level_security_reads_from_its_name() -> None:
     assert ports.scope_of("protocol:pilot-2027") == ports.scope_of("decisions:" + "a" * 64) == "cohort"  # no learner data
     assert ports.scope_of("register:register-2027") == "ops"  # it names learners
-    assert [ports.scope_of(name) for name in ("assessment:learner-1:s-1", "offer:learner-1", "survey:learner-1", "anything-else:x")] == ["child"] * 4
+    assert [ports.scope_of(name) for name in ("assessment:learner-1:s-1", "offer:learner-1", "survey:learner-1", "anything-else:x")] == ["learner"] * 4
     ports.check_scope("assessment:learner-1:s-1", "learner-1")
     ports.check_scope("protocol:pilot-2027", None)
     for stream, owner in (("assessment:learner-1:s-1", None), ("protocol:pilot-2027", "learner-1"), ("register:register-2027", "learner-1")):
-        with pytest.raises(ValueError, match="^a child's stream names its child and no other stream does$"):
+        with pytest.raises(ValueError, match="^a learner's stream names its learner and no other stream does$"):
             ports.check_scope(stream, owner)
 
 
 def test_the_gates_token_gives_the_consent_facts_the_enrollment_needs_with_the_declared_band() -> None:
-    token = GateToken(True, frozenset({"core", "research", "audio"}), 7, child_id="learner-1", consent_status="granted", band="adult")
+    token = GateToken(True, frozenset({"core", "research", "audio"}), 7, learner_id="learner-1", consent_status="granted", band="adult")
     facts = ports.consent_from_token(token)
     assert facts == E.ConsentFacts(True, frozenset({"core", "research", "audio"}), 7, "adult") and facts.covers_research() and facts.adult
     assert not ports.consent_from_token(GateToken(False, frozenset({"core", "research"}), 2, band="adult")).covers_research()

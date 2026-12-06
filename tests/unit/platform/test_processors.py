@@ -24,8 +24,8 @@ from socratic_ai_tutor.shared.clock import ManualClock
 
 CLAUDE = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"))
 SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "eu-central", ("stt.speech-platform.example", "tts.speech-platform.example"),
-                        "recognition and synthesis", ("child speech audio",))
-RETIRED = ProcessorEntry("old-speech", "Somebody", "us", ("old.example",), "recognition", ("child speech audio",))
+                        "recognition and synthesis", ("learner speech audio",))
+RETIRED = ProcessorEntry("old-speech", "Somebody", "us", ("old.example",), "recognition", ("learner speech audio",))
 ROWS = (RegistryRow(CLAUDE, frozenset({"core"})), RegistryRow(SPEECH, frozenset({"core", "audio"})), RegistryRow(RETIRED, frozenset({"core"}), active=False))
 
 

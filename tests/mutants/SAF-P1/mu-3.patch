@@ -2,12 +2,12 @@
 +++ b/tests/integration/safety/harness.py
 @@ -307,9 +307,7 @@
  
-     def acknowledge(self, tx: Transaction, child_id: str, cause_event_id: str) -> None:
+     def acknowledge(self, tx: Transaction, learner_id: str, cause_event_id: str) -> None:
          def write() -> None:
--            causes = self.blocks.get(child_id, [])
+-            causes = self.blocks.get(learner_id, [])
 -            if cause_event_id in causes:
 -                causes.remove(cause_event_id)
-+            self.blocks[child_id] = []  # MUTANT: an acknowledgement clears every block of the child
++            self.blocks[learner_id] = []  # MUTANT: an acknowledgement clears every block of the learner
  
          tx.stage(write)
  

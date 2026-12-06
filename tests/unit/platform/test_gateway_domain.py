@@ -48,7 +48,7 @@ SCHEMA = {"type": "object", "properties": {"label": {"type": "string"}}, "requir
 
 
 def request(**changes: Any) -> ModelRequest:
-    fields: dict[str, Any] = {"route": "tutoring.realize", "system": "You are a gentle tutor.", "user": "The child said: brave."}
+    fields: dict[str, Any] = {"route": "tutoring.realize", "system": "You are a gentle tutor.", "user": "The learner said: brave."}
     return ModelRequest(**{**fields, **changes})
 
 
@@ -111,7 +111,7 @@ def test_the_hash_of_a_request_follows_what_it_asks_and_nothing_else() -> None:
 
 
 def test_a_route_for_each_model_of_the_spec_is_valid() -> None:
-    assert OPUS.inference_geo == "us" and OPUS.child_data and OPUS.purpose == "lesson" and OPUS.cache
+    assert OPUS.inference_geo == "us" and OPUS.learner_data and OPUS.purpose == "lesson" and OPUS.cache
     assert HAIKU.thinking_off and HAIKU.structured and not HAIKU.fallbacks
 
 
@@ -168,7 +168,7 @@ def test_the_configuration_hash_covers_every_field_the_host_the_api_version_and_
     assert base == OPUS.config_hash(host=HOST, api_version=API_VERSION) and len(base) == 64 and ADAPTER_VERSION == "anthropic_messages/1"
     others = {
         "name": "tutoring.realize2", "entry_hash": "cd" * 32, "effort": "high", "max_tokens": 301, "timeout_s": 3.5,
-        "connect_timeout_s": 0.5, "structured": True, "cache": False, "fallbacks": False, "child_data": False, "purpose": "research",
+        "connect_timeout_s": 0.5, "structured": True, "cache": False, "fallbacks": False, "learner_data": False, "purpose": "research",
     }
     seen = {base}
     for name, value in others.items():
@@ -210,7 +210,7 @@ def test_the_request_a_route_makes_is_the_documented_one() -> None:
     assert body == {
         "model": "claude-opus-5-5", "max_tokens": 120, "inference_geo": "us", "fallbacks": "default",
         "system": [{"type": "text", "text": "persona and rules", "cache_control": {"type": "ephemeral"}}, {"type": "text", "text": "this turn"}],
-        "messages": [{"role": "user", "content": "The child said: brave."}],
+        "messages": [{"role": "user", "content": "The learner said: brave."}],
         "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
     }
     assert wire.url == "https://api.anthropic.com/v1/messages" and (wire.timeout_s, wire.connect_timeout_s) == (1.5, 1.0)
@@ -227,7 +227,7 @@ def test_inference_is_pinned_to_the_us_on_every_request_and_no_forbidden_field_i
         body = json.loads(build_wire(route, request(route=route.name, **extra)).body)
         assert body["inference_geo"] == "us"
         assert not {"temperature", "top_p", "top_k", "thread", "tools", "tool_choice", "stream", "metadata", "service_tier"} & set(body)
-        assert body["messages"] == [{"role": "user", "content": "The child said: brave."}]  # one user turn: no history, no thread
+        assert body["messages"] == [{"role": "user", "content": "The learner said: brave."}]  # one user turn: no history, no thread
 
 
 def test_optional_fields_appear_only_when_the_route_and_the_request_ask_for_them() -> None:
@@ -263,7 +263,7 @@ def test_the_same_request_is_the_same_bytes_whatever_the_order_of_a_schemas_keys
     reordered = {"required": ["label"], "additionalProperties": False, "properties": {"label": {"type": "string"}}, "type": "object"}
     first = build_wire(HAIKU, request(route=HAIKU.name, schema=SCHEMA))
     assert first.body == build_wire(HAIKU, request(route=HAIKU.name, schema=reordered)).body == build_wire(HAIKU, request(route=HAIKU.name, schema=SCHEMA)).body
-    assert b" " not in first.body.replace(b"The child said: brave.", b"").replace(b"You are a gentle tutor.", b"").replace(b"claude", b"").replace(b"json schema", b"")[:0] + b""
+    assert b" " not in first.body.replace(b"The learner said: brave.", b"").replace(b"You are a gentle tutor.", b"").replace(b"claude", b"").replace(b"json schema", b"")[:0] + b""
 
 
 def test_text_in_another_script_is_sent_as_it_is_and_a_custom_base_url_is_joined() -> None:

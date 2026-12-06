@@ -3,7 +3,7 @@
 Every metric is computed from rows (`rows.py`): event logs, assessment records, survey responses, reviews, incidents and the cost
 exports, never from telemetry. A share is an exact `Fraction` of one; a share without a denominator is `None` (no data is not zero, and
 a threshold is not met by a number that does not exist: `decision.met`). The willingness-to-pay measures (SC-OUT-11, 11b), the share of
-starts from a child's screen (SC-OUT-5b) and the offer's rows are withdrawn (OUT-D12, 2026-12-03).
+starts from a learner's screen (SC-OUT-5b) and the offer's rows are withdrawn (OUT-D12, 2026-12-03).
 
 The learning endpoints SC-OUT-4, 4b and 4c, and the intervals, are the pinned analysis' (`analysis/`); `compute` gives every other
 endpoint. `dashboard` is the descriptive view for the pilot's weeks (plan.md): completion, resumption, return, independent articulation,

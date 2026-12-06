@@ -146,7 +146,7 @@ def test_every_outbox_that_a_contexts_migration_makes_carries_the_standard_grant
 
 
 def test_a_failure_is_known_by_the_name_of_its_type_and_never_by_what_it_said() -> None:
-    assert failure_code(ValueError("a child's words")) == "error:valueerror"
+    assert failure_code(ValueError("a learner's words")) == "error:valueerror"
     assert failure_code(ConnectionError()) == "error:connectionerror" and failure_code(KeyboardInterrupt()) == "error:keyboardinterrupt"
 
     class Local(Exception):  # a nested class has its own name

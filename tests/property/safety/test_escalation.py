@@ -28,7 +28,7 @@ from socratic_ai_tutor.safety.domain.notice import (
     new_notice,
     render_notice,
 )
-from socratic_ai_tutor.shared.childdata import GuardianContact
+from socratic_ai_tutor.shared.learnerdata import GuardianContact
 from tests.property.safety.oracles import GUARDIAN_ADDRESS, SUPPORT_ADDRESS, expected_kind, p1, p1_start, party_for
 from tests.property.safety.world import LEARNERS, PORTAL, EscalationWorld
 

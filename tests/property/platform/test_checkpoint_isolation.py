@@ -148,20 +148,20 @@ def test_the_cases_of_the_counterexamples_in_a_fixed_order(emptied: CheckpointDe
     """The same thread id under two learners, a key that another learner holds, a caller that fails half way, deletes, reads and the connection that no
     lease holds, in an order that always runs: the property above draws from these."""
     with system_of(emptied) as system:
-        system.write("child-a", "thread-1")
-        system.write("child-b", "thread-1")  # the same thread id: a key and not a credential, and rows of its own
+        system.write("learner-a", "thread-1")
+        system.write("learner-b", "thread-1")  # the same thread id: a key and not a credential, and rows of its own
         system.outside_a_lease()
-        system.read_thread("child-b", "thread-1")
-        system.read_thread("child-c", "thread-1")  # a learner with no row of the thread reads nothing of it
-        system.read_everything("child-a")
-        system.write_over_the_key_of_another("child-b", 0)  # refused or skipped, and nothing of child-a's is changed
-        system.write_over_the_writes_of_another("child-c", 1)
-        system.write_then_fail("child-a", "thread-2")  # nothing is left of a lease that failed half way
-        system.write("child-c", "thread-2")
+        system.read_thread("learner-b", "thread-1")
+        system.read_thread("learner-c", "thread-1")  # a learner with no row of the thread reads nothing of it
+        system.read_everything("learner-a")
+        system.write_over_the_key_of_another("learner-b", 0)  # refused or skipped, and nothing of learner-a's is changed
+        system.write_over_the_writes_of_another("learner-c", 1)
+        system.write_then_fail("learner-a", "thread-2")  # nothing is left of a lease that failed half way
+        system.write("learner-c", "thread-2")
         system.outside_a_lease()
-        system.delete("child-b", "thread-1")  # child-b's rows go and child-a's, under the same thread id, stay
-        system.read_thread("child-a", "thread-1")
-        system.read_thread("child-b", "thread-1")
+        system.delete("learner-b", "thread-1")  # learner-b's rows go and learner-a's, under the same thread id, stay
+        system.read_thread("learner-a", "thread-1")
+        system.read_thread("learner-b", "thread-1")
         system.outside_a_lease()
         assert system.served == set(LEARNERS) and len(system.backends) == 1  # one connection served three learners in turn
         assert system.model.rows["checkpoints"] and system.model.rows["checkpoint_blobs"] and system.model.rows["checkpoint_writes"]
@@ -179,7 +179,7 @@ class SessionScopedLeases:
     @contextmanager
     def lease(self, scope: LearnerScope) -> Iterator[Any]:
         with self._pool.connection() as connection:
-            connection.execute("SELECT set_config('app.child_id', %s, false)", (scope.child_id,))
+            connection.execute("SELECT set_config('app.learner_id', %s, false)", (scope.learner_id,))
             yield connection
 
 
@@ -195,28 +195,28 @@ class ConfusedLeases:
 
 def test_the_oracles_find_a_scope_that_outlives_its_lease(emptied: CheckpointDeployment) -> None:
     with system_of(emptied, wrap=lambda _leases, pool: SessionScopedLeases(pool)) as system:
-        system.write("child-a", "thread-1")  # inside the lease everything looks right
+        system.write("learner-a", "thread-1")  # inside the lease everything looks right
         with pytest.raises(AssertionError, match="outlived its lease|saw rows"):
-            system.outside_a_lease()  # the next user of the connection has child-a's scope
+            system.outside_a_lease()  # the next user of the connection has learner-a's scope
 
 
 def test_the_oracles_find_a_lease_that_takes_its_learner_from_somewhere_else(emptied: CheckpointDeployment) -> None:
     with (
         system_of(emptied, wrap=lambda leases, _pool: ConfusedLeases(leases)) as system,
-        pytest.raises(AssertionError, match="a row of child-a appeared in a lease of child-b"),
+        pytest.raises(AssertionError, match="a row of learner-a appeared in a lease of learner-b"),
     ):
-        system.write("child-b", "thread-1")
+        system.write("learner-b", "thread-1")
 
 
 def test_the_oracles_find_another_learners_words_a_changed_row_and_a_missing_row(emptied: CheckpointDeployment) -> None:
     with system_of(emptied) as system:
-        system.write("child-a", "thread-1")
-        system.write("child-b", "thread-2")
+        system.write("learner-a", "thread-1")
+        system.write("learner-b", "thread-2")
         system.check()
-        words = next(canary for canary, who in system.model.canaries.items() if who == "child-a")
+        words = next(canary for canary, who in system.model.canaries.items() if who == "learner-a")
         rows = {table: dict(held) for table, held in system.model.rows.items()}
-        key = next(k for k, (who, _) in rows["checkpoint_blobs"].items() if who == "child-b")
-        rows["checkpoint_blobs"][key] = ("child-b", "planted " + words)  # child-a's words in a row of child-b, as the tables would show it
+        key = next(k for k, (who, _) in rows["checkpoint_blobs"].items() if who == "learner-b")
+        rows["checkpoint_blobs"][key] = ("learner-b", "planted " + words)  # learner-a's words in a row of learner-b, as the tables would show it
         system.model.rows["checkpoint_blobs"][key] = rows["checkpoint_blobs"][key]
         with pytest.raises(AssertionError, match="holds the words of another learner"):
             system.check(rows)
@@ -224,11 +224,11 @@ def test_the_oracles_find_another_learners_words_a_changed_row_and_a_missing_row
             v for k, v in snapshot(system.owner)["checkpoint_blobs"].items() if k == key
         )  # back to what the table holds
         system.check()
-        system.owner.execute(f"UPDATE {SCHEMA}.checkpoint_writes SET task_path = 'changed' WHERE learner_id = 'child-a'")
+        system.owner.execute(f"UPDATE {SCHEMA}.checkpoint_writes SET task_path = 'changed' WHERE learner_id = 'learner-a'")
         with pytest.raises(AssertionError, match="were changed"):
             system.check()
-        system.owner.execute(f"UPDATE {SCHEMA}.checkpoint_writes SET task_path = '' WHERE learner_id = 'child-a'")
+        system.owner.execute(f"UPDATE {SCHEMA}.checkpoint_writes SET task_path = '' WHERE learner_id = 'learner-a'")
         system.check()
-        system.owner.execute(f"DELETE FROM {SCHEMA}.checkpoint_blobs WHERE learner_id = 'child-b'")
+        system.owner.execute(f"DELETE FROM {SCHEMA}.checkpoint_blobs WHERE learner_id = 'learner-b'")
         with pytest.raises(AssertionError, match="missing"):
             system.check()

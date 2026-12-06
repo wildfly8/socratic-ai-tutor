@@ -38,7 +38,7 @@ from socratic_ai_tutor.platform.adapters.pg_scoped_connection import PoolSource,
 from socratic_ai_tutor.platform.application.scope import RlsNotEnforced
 from socratic_ai_tutor.platform.application.thread_lease import LeaseStartupFailed, PooledThreadLeases
 from socratic_ai_tutor.platform.domain.thread_schema import connection_options
-from socratic_ai_tutor.shared.ids import ChildId
+from socratic_ai_tutor.shared.ids import LearnerId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.integration.platform.checkpoint_pg import (
     METADATA,
@@ -72,7 +72,7 @@ def emptied(deployment: CheckpointDeployment) -> CheckpointDeployment:
     return emptied_deployment(deployment)
 
 
-A, B, C = (LearnerScope(ChildId(name)) for name in ("child-a", "child-b", "child-c"))
+A, B, C = (LearnerScope(LearnerId(name)) for name in ("learner-a", "learner-b", "learner-c"))
 CANARY_A, CANARY_B = "ZQ0931 mulberry fountain", "ZQ0932 copper lighthouse"
 
 
@@ -112,7 +112,7 @@ def backend_of(connection: psycopg.Connection[object]) -> int:
 
 
 def setting_of(connection: psycopg.Connection[object]) -> str | None:
-    row = connection.execute("SELECT current_setting('app.child_id', true) AS value").fetchone()
+    row = connection.execute("SELECT current_setting('app.learner_id', true) AS value").fetchone()
     assert row is not None
     return row["value"]  # type: ignore[index,no-any-return]
 
@@ -129,10 +129,10 @@ def test_the_application_login_passes_the_startup_check_and_its_connection_opens
         assert isinstance(connection, psycopg.Connection)  # the library tests this with isinstance
         assert connection.autocommit and connection.prepare_threshold == 0
         row = connection.execute(
-            "SELECT current_user AS who, current_setting('search_path') AS path, current_setting('app.child_id') AS child, "
+            "SELECT current_user AS who, current_setting('search_path') AS path, current_setting('app.learner_id') AS learner, "
             "(SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) AS powerful"
         ).fetchone()
-        assert row == {"who": emptied.login, "path": SCHEMA, "child": "child-a", "powerful": False}
+        assert row == {"who": emptied.login, "path": SCHEMA, "learner": "learner-a", "powerful": False}
 
 
 def test_a_dsn_that_sets_its_own_options_cannot_widen_the_path(emptied: CheckpointDeployment) -> None:
@@ -205,7 +205,7 @@ def test_the_libraries_own_operations_run_in_a_lease_and_store_the_learner_of_th
             assert [t.checkpoint["id"] for t in PostgresSaver(connection).list(config("thread-1"))] == [stored["configurable"]["checkpoint_id"]]
     with emptied.owner() as owner:
         assert counts(owner) == {"checkpoints": 1, "checkpoint_blobs": 1, "checkpoint_writes": 1}
-        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["child-a"] for t in TABLES}  # the library never names it: the lease does
+        assert {t: learners_of(owner, t) for t in TABLES} == {t: ["learner-a"] for t in TABLES}  # the library never names it: the lease does
 
 
 def test_a_threads_rows_are_deleted_by_the_library_in_a_lease_of_its_learner(emptied: CheckpointDeployment) -> None:
@@ -251,7 +251,7 @@ def test_another_learners_write_under_a_thread_id_that_exists_is_a_row_of_its_ow
             seen_by_b = [t.checkpoint["channel_values"] for t in PostgresSaver(connection).list(config("thread-1"))]
     assert seen_by_a == [{"note": CANARY_A}] and seen_by_b == [{"note": CANARY_B}]
     with emptied.owner() as owner:
-        assert learners_of(owner, "checkpoints") == ["child-a", "child-b"]
+        assert learners_of(owner, "checkpoints") == ["learner-a", "learner-b"]
 
 
 def test_another_learners_write_with_the_key_of_an_existing_checkpoint_is_refused_and_leaves_that_row_as_it_was(emptied: CheckpointDeployment) -> None:
@@ -286,13 +286,13 @@ def test_another_learners_blob_under_the_key_of_an_existing_blob_is_skipped_and_
     with emptied.owner() as owner:
         blobs = [bytes(r["blob"]) for r in owner.execute(f"SELECT blob FROM {SCHEMA}.checkpoint_blobs")]
         assert len(blobs) == 1 and CANARY_A.encode() in blobs[0] and CANARY_B.encode() not in blobs[0]
-        assert learners_of(owner, "checkpoint_blobs") == ["child-a"] and learners_of(owner, "checkpoints") == ["child-a", "child-b"]
+        assert learners_of(owner, "checkpoint_blobs") == ["learner-a"] and learners_of(owner, "checkpoints") == ["learner-a", "learner-b"]
 
 
 def test_a_row_named_for_another_learner_is_refused_whatever_the_statement(emptied: CheckpointDeployment) -> None:
     with leases_of(emptied) as leases, pytest.raises(errors.InsufficientPrivilege), leases.lease(A) as connection:
         connection.execute(
-            f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('thread-1', 'x', '{{}}', 'child-b')"
+            f"INSERT INTO {SCHEMA}.checkpoints (thread_id, checkpoint_id, checkpoint, learner_id) VALUES ('thread-1', 'x', '{{}}', 'learner-b')"
         )
     with emptied.owner() as owner:
         assert counts(owner)["checkpoints"] == 0
@@ -307,18 +307,18 @@ def test_one_connection_serving_two_learners_in_turn_carries_nothing_of_the_firs
         backends = set()
         for n in range(rounds):
             for scope, canary in ((A, CANARY_A), (B, CANARY_B)):
-                thread = f"thread-{scope.child_id}"
+                thread = f"thread-{scope.learner_id}"
                 with leases.lease(scope) as connection:
                     backends.add(backend_of(connection))
-                    assert setting_of(connection) == scope.child_id
+                    assert setting_of(connection) == scope.learner_id
                     save(connection, thread, note=f"{canary} {n}")
                 with leases.lease(scope) as connection:
                     seen = [t.checkpoint["channel_values"]["note"] for t in PostgresSaver(connection).list(config(thread))]
-                    other = [t for t in PostgresSaver(connection).list(config(f"thread-{(B if scope is A else A).child_id}"))]
+                    other = [t for t in PostgresSaver(connection).list(config(f"thread-{(B if scope is A else A).learner_id}"))]
                 assert len(seen) == n + 1 and all(s.startswith(canary) for s in seen) and other == []
         assert len(backends) == 1, "the test is about one connection serving both learners"
     with emptied.owner() as owner:
-        assert counts(owner)["checkpoints"] == 2 * rounds and learners_of(owner, "checkpoints") == ["child-a", "child-b"]
+        assert counts(owner)["checkpoints"] == 2 * rounds and learners_of(owner, "checkpoints") == ["learner-a", "learner-b"]
 
 
 def test_a_connection_used_outside_a_lease_sees_and_writes_nothing_also_right_after_a_lease(emptied: CheckpointDeployment) -> None:
@@ -363,7 +363,7 @@ def test_a_lease_whose_operation_failed_leaves_no_row_and_no_setting_and_the_con
         with pytest.raises(errors.UndefinedTable), leases.lease(A) as connection:
             connection.execute("SELECT * FROM no_such_table")  # an error inside the transaction: the transaction is aborted, then rolled back
         with leases.lease(B) as connection:
-            assert backend_of(connection) == lease_backend and setting_of(connection) == "child-b"  # the same connection, and only B's scope
+            assert backend_of(connection) == lease_backend and setting_of(connection) == "learner-b"  # the same connection, and only B's scope
             assert PostgresSaver(connection).get_tuple(config("thread-1")) is None
         with pool.connection() as bare:
             assert setting_of(bare) in (None, "")
@@ -378,7 +378,7 @@ def test_a_connection_that_the_server_dropped_during_a_lease_is_replaced_and_the
             owner.execute("SELECT pg_terminate_backend(%s)", (dropped,))
             connection.execute("SELECT 1")
         with leases.lease(B) as connection:
-            assert backend_of(connection) != dropped and setting_of(connection) == "child-b"
+            assert backend_of(connection) != dropped and setting_of(connection) == "learner-b"
             save(connection, "thread-1", note=CANARY_B)
         with leases.lease(B) as connection:
             assert PostgresSaver(connection).get_tuple(config("thread-1")) is not None
@@ -387,12 +387,12 @@ def test_a_connection_that_the_server_dropped_during_a_lease_is_replaced_and_the
 def test_two_leases_at_once_hold_two_connections_each_scoped_to_its_own_learner(emptied: CheckpointDeployment) -> None:
     with leases_of(emptied, max_size=2) as leases, leases.lease(A) as first, leases.lease(B) as second:
         assert backend_of(first) != backend_of(second)
-        assert (setting_of(first), setting_of(second)) == ("child-a", "child-b")
+        assert (setting_of(first), setting_of(second)) == ("learner-a", "learner-b")
         save(first, "thread-a", note=CANARY_A)
         save(second, "thread-b", note=CANARY_B)
     with emptied.owner() as owner:
         rows = {r["thread_id"]: r["learner_id"] for r in owner.execute(f"SELECT thread_id, learner_id FROM {SCHEMA}.checkpoints")}
-    assert rows == {"thread-a": "child-a", "thread-b": "child-b"}
+    assert rows == {"thread-a": "learner-a", "thread-b": "learner-b"}
 
 
 def test_leases_held_by_several_threads_at_once_keep_every_learner_apart(emptied: CheckpointDeployment) -> None:
@@ -401,19 +401,19 @@ def test_leases_held_by_several_threads_at_once_keep_every_learner_apart(emptied
     with leases_of(emptied, max_size=4) as leases:
 
         def worker(scope: LearnerScope, n: int) -> None:
-            thread = f"thread-{scope.child_id}-{n}"
+            thread = f"thread-{scope.learner_id}-{n}"
             try:
                 for i in range(8):
                     with leases.lease(scope) as connection:
-                        save(connection, thread, note=f"{scope.child_id} {n} {i}", words=[f"{scope.child_id} {n} {i}"])
+                        save(connection, thread, note=f"{scope.learner_id} {n} {i}", words=[f"{scope.learner_id} {n} {i}"])
                     with leases.lease(scope) as connection:
                         saver = PostgresSaver(connection)
                         mine = list(saver.list(config(thread)))
                         everything = list(saver.list(None))
-                    if len(mine) != i + 1 or any(not t.checkpoint["channel_values"]["note"].startswith(scope.child_id) for t in everything):
-                        problems.append(f"{scope.child_id} {n} {i}: saw {len(mine)} of its own, {len(everything)} in all")
+                    if len(mine) != i + 1 or any(not t.checkpoint["channel_values"]["note"].startswith(scope.learner_id) for t in everything):
+                        problems.append(f"{scope.learner_id} {n} {i}: saw {len(mine)} of its own, {len(everything)} in all")
             except Exception as error:  # noqa: BLE001  (the point is to see what a worker thread raised)
-                problems.append(f"{scope.child_id} {n}: {type(error).__name__}: {str(error)[:80]}")
+                problems.append(f"{scope.learner_id} {n}: {type(error).__name__}: {str(error)[:80]}")
 
         workers = [threading.Thread(target=worker, args=(scope, n)) for scope in scopes for n in range(2)]
         for w in workers:
@@ -423,7 +423,7 @@ def test_leases_held_by_several_threads_at_once_keep_every_learner_apart(emptied
         assert not any(w.is_alive() for w in workers), "a worker did not finish"
     assert problems == []
     with emptied.owner() as owner:
-        assert counts(owner)["checkpoints"] == len(scopes) * 2 * 8 and learners_of(owner, "checkpoints") == ["child-a", "child-b", "child-c"]
+        assert counts(owner)["checkpoints"] == len(scopes) * 2 * 8 and learners_of(owner, "checkpoints") == ["learner-a", "learner-b", "learner-c"]
         for row in owner.execute(f"SELECT thread_id, learner_id FROM {SCHEMA}.checkpoints"):
             assert row["thread_id"].startswith(f"thread-{row['learner_id']}-")
 
@@ -437,7 +437,7 @@ def test_the_application_login_can_neither_change_the_schema_nor_empty_a_table_n
             f"CREATE TABLE {SCHEMA}.checkpoint_extras (thread_id text)",
             f"ALTER TABLE {SCHEMA}.checkpoints DISABLE ROW LEVEL SECURITY",
             f"ALTER TABLE {SCHEMA}.checkpoints NO FORCE ROW LEVEL SECURITY",
-            f"DROP POLICY by_child ON {SCHEMA}.checkpoints",
+            f"DROP POLICY by_learner ON {SCHEMA}.checkpoints",
             f"TRUNCATE {SCHEMA}.checkpoints",  # TRUNCATE ignores row-level security: the role has no right to it
             f"SELECT * FROM {SCHEMA}.checkpoint_migrations",
             f"DROP TABLE {SCHEMA}.checkpoints",
@@ -492,7 +492,7 @@ def swept(d: CheckpointDeployment, canaries: dict[str, list[str]]) -> list[Sweep
 
 
 def where(findings: list[SweepFinding]) -> set[tuple[str, str | None, str, str | None]]:
-    return {(f.table, f.column, f.canary_owner, f.row_child) for f in findings}
+    return {(f.table, f.column, f.canary_owner, f.row_learner) for f in findings}
 
 
 def test_the_sweep_finds_a_learners_words_in_the_bytea_columns_where_the_library_keeps_them(emptied: CheckpointDeployment) -> None:
@@ -506,14 +506,14 @@ def test_the_sweep_finds_a_learners_words_in_the_bytea_columns_where_the_library
         for table in ("checkpoint_blobs", "checkpoint_writes"):  # the row's text form shows a bytea as hexadecimal: text alone cannot see the words
             row = owner.execute(f"SELECT count(*) AS n FROM {SCHEMA}.{table} t WHERE t::text LIKE %s", (f"%{CANARY_A}%",)).fetchone()
             assert row == {"n": 0}
-    findings = swept(emptied, {"child-a": [CANARY_A, KOREAN_A], "child-b": [CANARY_B]})
+    findings = swept(emptied, {"learner-a": [CANARY_A, KOREAN_A], "learner-b": [CANARY_B]})
     assert [f for f in findings if f.foreign] == []
     assert where(findings) == {
-        ("tutoring_cp.checkpoint_blobs", "learner_id", "child-a", "child-a"),
-        ("tutoring_cp.checkpoint_writes", "learner_id", "child-a", "child-a"),
-        ("tutoring_cp.checkpoint_blobs", "learner_id", "child-b", "child-b"),
+        ("tutoring_cp.checkpoint_blobs", "learner_id", "learner-a", "learner-a"),
+        ("tutoring_cp.checkpoint_writes", "learner_id", "learner-a", "learner-a"),
+        ("tutoring_cp.checkpoint_blobs", "learner_id", "learner-b", "learner-b"),
     }
-    assert swept(emptied, {"child-a": ["ZQ0999 a canary that nobody wrote"]}) == []
+    assert swept(emptied, {"learner-a": ["ZQ0999 a canary that nobody wrote"]}) == []
 
 
 def test_a_learners_words_in_a_blob_of_another_learner_are_a_foreign_finding(emptied: CheckpointDeployment) -> None:
@@ -523,13 +523,13 @@ def test_a_learners_words_in_a_blob_of_another_learner_are_a_foreign_finding(emp
             ("checkpoint_writes", "checkpoint_id, task_id, idx, channel, type, blob", "'c1', 't1', 0, 'words', 'bytes'"),
         ):
             owner.execute(  # a planted leak: A's words in a row of B
-                f"INSERT INTO {SCHEMA}.{table} (thread_id, checkpoint_ns, {columns}, learner_id) VALUES ('thread-x', '', {values}, %s, 'child-b')",
+                f"INSERT INTO {SCHEMA}.{table} (thread_id, checkpoint_ns, {columns}, learner_id) VALUES ('thread-x', '', {values}, %s, 'learner-b')",
                 (b"\x00\xa8" + CANARY_A.encode() + b"\xc0",),
             )
-    leaks = [f for f in swept(emptied, {"child-a": [CANARY_A], "child-b": [CANARY_B]}) if f.foreign]
+    leaks = [f for f in swept(emptied, {"learner-a": [CANARY_A], "learner-b": [CANARY_B]}) if f.foreign]
     assert where(leaks) == {
-        ("tutoring_cp.checkpoint_blobs", "learner_id", "child-a", "child-b"),
-        ("tutoring_cp.checkpoint_writes", "learner_id", "child-a", "child-b"),
+        ("tutoring_cp.checkpoint_blobs", "learner_id", "learner-a", "learner-b"),
+        ("tutoring_cp.checkpoint_writes", "learner_id", "learner-a", "learner-b"),
     }
 
 
@@ -538,9 +538,9 @@ def test_a_learners_words_in_a_bytea_column_of_a_table_that_names_no_learner_are
         owner.execute("CREATE TABLE public.sweep_probe_blobs (id integer, payload bytea, other_payload bytea)")
         try:
             owner.execute("INSERT INTO public.sweep_probe_blobs VALUES (1, %s, %s)", (b"no words", b"\x01" + KOREAN_A.encode() + b"\x02"))
-            findings = swept(emptied, {"child-a": [CANARY_A, KOREAN_A]})
+            findings = swept(emptied, {"learner-a": [CANARY_A, KOREAN_A]})
         finally:
             owner.execute("DROP TABLE public.sweep_probe_blobs")
-    assert [(f.table, f.column, f.canary_owner, f.row_child, f.foreign) for f in findings] == [
-        ("public.sweep_probe_blobs", None, "child-a", None, True)
+    assert [(f.table, f.column, f.canary_owner, f.row_learner, f.foreign) for f in findings] == [
+        ("public.sweep_probe_blobs", None, "learner-a", None, True)
     ]

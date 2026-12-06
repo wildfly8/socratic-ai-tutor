@@ -71,9 +71,9 @@ from socratic_ai_tutor.safety.contracts import (
 )
 from socratic_ai_tutor.safety.contracts import Audience as SafetyAudience
 from socratic_ai_tutor.safety.contracts import VerdictRef as SafetyVerdictRef
-from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.ids import is_valid_id
+from socratic_ai_tutor.shared.learnerdata import RedactedText, Transcript
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.domain import (
     Band,
@@ -661,7 +661,7 @@ class TurnNodes:
         stored, s = self._read(scope, state["session_id"])
         assert s is not None
         prompt = s.last_prompt
-        with self._p.permits.for_learner(scope.child_id).transaction() as permit:
+        with self._p.permits.for_learner(scope.learner_id).transaction() as permit:
             context = GuardContext(
                 audience=SafetyAudience(s.plan.audience.value),
                 move_type=prompt.move.value if prompt is not None else None,
@@ -695,7 +695,7 @@ class TurnNodes:
             _, s = self._read(scope, state["session_id"])
             assert s is not None
             view = _view(s)
-        with self._p.permits.for_learner(scope.child_id).transaction() as permit:
+        with self._p.permits.for_learner(scope.learner_id).transaction() as permit:
             understood = self._p.understanding.understand(heard, view, permit)
         return {
             "label": understood.label.value,
@@ -829,7 +829,7 @@ class TurnNodes:
         assert s is not None
         intent = MoveIntent.from_json(state["intent"])
         context = self._context(scope, s, stored, intent, named=True)
-        with self._p.permits.for_learner(scope.child_id).transaction() as permit:
+        with self._p.permits.for_learner(scope.learner_id).transaction() as permit:
             made = self._p.realizer.realize(intent, context, timeout_s=self._p.config.realize_timeout_s, permit=permit)
         if isinstance(made, RealizationFailure):
             return self._failed(state, s, intent) if made.retryable else self._fallback(s, intent.move)
@@ -867,7 +867,7 @@ class TurnNodes:
         assert s is not None
         draft, intent = state["draft"], MoveIntent.from_json(state["intent"])
         context = self._context(scope, s, stored, intent, named=False)
-        with self._p.permits.for_learner(scope.child_id).transaction() as permit:
+        with self._p.permits.for_learner(scope.learner_id).transaction() as permit:
             verdict = self._p.guard.check_output(draft["text"], guard_context(intent, context, permit))
         if isinstance(verdict, Allow) and verdict.ref.text_hash == text_hash(draft["text"]) and verdict.ref.kind.value in SPEAKABLE_KINDS:
             return {"output_verdict": verdict_json(verdict.ref), "goto": "commit_move"}

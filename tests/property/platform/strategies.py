@@ -16,7 +16,7 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.childdata import Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
 
 ENGLISH = ("I want to eat a brave apple", "dinosaurs and how they became birds", "can you ask me the next question please")
 ACCENTED_LATIN = ("Voilà un café crème, très déçu, señor Núñez", "Über naïve Ärger, façade, Łódź, Škoda, œuvre, ångström")

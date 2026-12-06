@@ -18,10 +18,10 @@ from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 HASH = "ab" * 32
 ROUTE = Route("tutoring.realize", "claude-opus-5-5", HASH, effort="low")
 CONFIG = "c" * 64
-A, B = LearnerScope("child-synthetic-1"), LearnerScope("child-synthetic-2")
+A, B = LearnerScope("learner-synthetic-1"), LearnerScope("learner-synthetic-2")
 
 
-# --- the reference model of a child-data table ----------------------------------------------------------------------------------------------
+# --- the reference model of a learner-data table ----------------------------------------------------------------------------------------------
 
 
 def test_a_scope_reads_its_rows_of_a_kind_by_key_whatever_the_order_they_were_written_in() -> None:
@@ -29,11 +29,11 @@ def test_a_scope_reads_its_rows_of_a_kind_by_key_whatever_the_order_they_were_wr
     for key in ("k-3", "k-1", "k-2"):
         rows.put(A, "word", key, f"value of {key}")
     rows.put(A, "other", "k-0", "elsewhere")
-    rows.put(B, "word", "k-9", "another child's")
+    rows.put(B, "word", "k-9", "another learner's")
     assert rows.read(A, "word") == [("k-1", "value of k-1"), ("k-2", "value of k-2"), ("k-3", "value of k-3")]
-    assert rows.read(B, "word") == [("k-9", "another child's")] and rows.read(A, "nothing") == []
-    guardian = GuardianScope("guardian-synthetic-1", frozenset({"child-synthetic-1"}))
-    assert [k for k, _ in rows.read_for_guardian(guardian, "child-synthetic-1", "word")] == ["k-1", "k-2", "k-3"]
+    assert rows.read(B, "word") == [("k-9", "another learner's")] and rows.read(A, "nothing") == []
+    guardian = GuardianScope("guardian-synthetic-1", frozenset({"learner-synthetic-1"}))
+    assert [k for k, _ in rows.read_for_guardian(guardian, "learner-synthetic-1", "word")] == ["k-1", "k-2", "k-3"]
 
 
 def test_a_kind_and_a_key_are_short_identifiers_and_say_which_of_them_is_not() -> None:
@@ -88,12 +88,12 @@ def test_a_recorded_reply_that_has_no_geography_is_a_reply_a_recording_can_hold(
 # --- the loops that go on past what is no concern of theirs ----------------------------------------------------------------------------------
 
 
-def test_the_lint_goes_on_to_the_tables_after_one_that_names_no_child() -> None:
+def test_the_lint_goes_on_to_the_tables_after_one_that_names_no_learner() -> None:
     plain = TableFacts("a", "plain", frozenset({"id"}), False, False)  # sorts first, and is nobody's data
-    exposed = TableFacts("b", "exposed", frozenset({"child_id"}), False, False)
+    exposed = TableFacts("b", "exposed", frozenset({"learner_id"}), False, False)
     assert lint_tables([plain, exposed], {}) == (Finding("b.exposed", "rls-not-enabled"),)
-    scoped = PolicyFacts("by_child", "all", frozenset(), True)
-    safe = TableFacts("b", "safe", frozenset({"child_id"}), True, True, (scoped,))
+    scoped = PolicyFacts("by_learner", "all", frozenset(), True)
+    safe = TableFacts("b", "safe", frozenset({"learner_id"}), True, True, (scoped,))
     assert lint_tables([plain, safe, exposed], {}) == (Finding("b.exposed", "rls-not-enabled"),)
 
 

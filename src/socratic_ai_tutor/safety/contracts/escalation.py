@@ -26,7 +26,7 @@ _BAD = Rejection("bad_escalation", "the escalation message does not decode")
 @dataclass(frozen=True)
 class Escalation:
     session_id: str
-    learner_id: str  # `004-family`'s learner id (pseudonymous; `ChildId` in its code until the rename)
+    learner_id: str  # `004-family`'s learner id (pseudonymous; `LearnerId` in its code until the rename)
     event_id: str  # the `ResponseRecorded(Unsafe)` event: one incident per event
     verdict_id: str  # the input verdict that escalated
     category: EscalationCategory
@@ -66,7 +66,7 @@ def decode_escalation(payload: object) -> Ok[Escalation] | Err[Rejection]:
 
 
 class BlockRefused(Exception):
-    """The learner gate refused the safety block (`family.contracts.GateRefusal`: `unknown-child` for a learner that has no gate,
+    """The learner gate refused the safety block (`family.contracts.GateRefusal`: `unknown-learner` for a learner that has no gate,
     `invalid-request` for a cause that is no id). The unsafe response must not commit without its block (SAF-P1 S1), so the recording
     fails in the caller's transaction, which rolls back, and no outbox row is written. `code` is the gate's, a fixed word."""
 
@@ -76,7 +76,7 @@ class BlockRefused(Exception):
 
 
 class EscalationRecording(Protocol):
-    """Called by `001`'s commit, inside its transaction (the `Tx` the child gate takes), right after it appends the unsafe response's
+    """Called by `001`'s commit, inside its transaction (the `Tx` the learner gate takes), right after it appends the unsafe response's
     event. Raises `BlockRefused` when the gate will not set the block."""
 
     def record(self, tx: Tx, escalation: Escalation) -> None: ...

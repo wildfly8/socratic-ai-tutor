@@ -16,16 +16,16 @@ def run(coroutine):
 
 
 @pytest.mark.invariant("PLT-P2", "unit")
-def test_a_transaction_sets_the_childs_setting_for_that_transaction_only_and_commits() -> None:
+def test_a_transaction_sets_the_learners_setting_for_that_transaction_only_and_commits() -> None:
     connection = FakeConnection()
 
     async def scenario() -> None:
-        async with scoped_transaction(connection, LearnerScope("child-a1")) as inside:
+        async with scoped_transaction(connection, LearnerScope("learner-a1")) as inside:
             assert inside is connection and connection.open
             await inside.execute("SELECT 1")
 
     run(scenario())
-    assert connection.log == [("begin",), ("execute", "SELECT set_config($1, $2, true)", "app.child_id", "child-a1"), ("execute", "SELECT 1"), ("commit",)]
+    assert connection.log == [("begin",), ("execute", "SELECT set_config($1, $2, true)", "app.learner_id", "learner-a1"), ("execute", "SELECT 1"), ("commit",)]
     assert connection.outcome == "commit" and not connection.open
 
 
@@ -34,7 +34,7 @@ def test_a_guardian_transaction_sets_the_guardians_setting() -> None:
     connection = FakeConnection()
 
     async def scenario() -> None:
-        async with scoped_transaction(connection, GuardianScope("guardian-a1", frozenset({"child-a1"}))):
+        async with scoped_transaction(connection, GuardianScope("guardian-a1", frozenset({"learner-a1"}))):
             pass
 
     run(scenario())
@@ -45,7 +45,7 @@ def test_a_transaction_that_raises_rolls_back_and_the_error_goes_on() -> None:
     connection = FakeConnection()
 
     async def scenario() -> None:
-        async with scoped_transaction(connection, LearnerScope("child-a1")):
+        async with scoped_transaction(connection, LearnerScope("learner-a1")):
             raise ValueError("boom")
 
     with pytest.raises(ValueError, match="boom"):
@@ -57,7 +57,7 @@ def test_a_scope_that_is_not_one_opens_no_transaction() -> None:
     connection = FakeConnection()
 
     async def scenario() -> None:
-        async with scoped_transaction(connection, "child-a1"):  # type: ignore[arg-type]
+        async with scoped_transaction(connection, "learner-a1"):  # type: ignore[arg-type]
             pass
 
     with pytest.raises(ScopeError):

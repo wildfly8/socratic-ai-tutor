@@ -110,6 +110,6 @@ def test_the_key_of_a_recording_is_the_sha256_of_the_request_as_the_spec_states_
     request = ModelRequest("judge", "claude-opus-5-5", "the system prompt", "the user turn", "judge_score", "high")
     text = '{"effort":"high","model":"claude-opus-5-5","route":"judge","schema":"judge_score","system":"the system prompt","user":"the user turn"}'
     assert request_hash(request) == hashlib.sha256(text.encode("utf-8")).hexdigest()
-    bare = ModelRequest("simulator", "m", "s", "ü", "child_utterance")
+    bare = ModelRequest("simulator", "m", "s", "ü", "learner_utterance")
     assert request_hash(bare) == hashlib.sha256(
-        '{"effort":null,"model":"m","route":"simulator","schema":"child_utterance","system":"s","user":"ü"}'.encode()).hexdigest()
+        '{"effort":null,"model":"m","route":"simulator","schema":"learner_utterance","system":"s","user":"ü"}'.encode()).hexdigest()

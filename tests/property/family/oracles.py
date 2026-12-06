@@ -10,11 +10,11 @@ whatever invariant the check belongs to.
 
 from __future__ import annotations
 
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     AcknowledgeSafety,
     AcquireLease,
-    ChildGate,
     GrantConsent,
+    LearnerGate,
     PurgeGate,
     ReleaseLease,
     RequestDeletion,
@@ -45,7 +45,7 @@ HOLDER = {"minor": "guardian", "adult": "self"}
 LIMIT_BOUNDS = {"minor": (600, 3600), "adult": (600, 14400)}
 DEFAULT_LIMIT = {"minor": 1200, "adult": 3600}
 # What a refused party is told (FAM-D35): not a guardian of this learner, the learner's own scope of another learner, or the wrong kind.
-PARTY_CODES = frozenset({"party-not-allowed", "not-a-guardian-of-this-child", "wrong-child"})
+PARTY_CODES = frozenset({"party-not-allowed", "not-a-guardian-of-this-learner", "wrong-learner"})
 
 
 def names(events) -> list[str]:
@@ -55,17 +55,17 @@ def names(events) -> list[str]:
 # --- the account holder ------------------------------------------------------------------------------------------------------
 
 
-def kind_of(g: ChildGate, by) -> str | None:
+def kind_of(g: LearnerGate, by) -> str | None:
     """`kind(by)`: `guardian` for a `GuardianScope` that covers this learner, `self` for the learner's own `LearnerScope`, and
     nothing for any other party (a guardian of another learner, another learner's scope, no party at all)."""
-    if isinstance(by, GuardianScope) and g.child_id in by.child_ids:
+    if isinstance(by, GuardianScope) and g.learner_id in by.learner_ids:
         return "guardian"
-    if isinstance(by, LearnerScope) and by.child_id == g.child_id:
+    if isinstance(by, LearnerScope) and by.learner_id == g.learner_id:
         return "self"
     return None
 
 
-def is_holder(g: ChildGate, by) -> bool:
+def is_holder(g: LearnerGate, by) -> bool:
     """`kind(by) = holder(band)`: the party is the account holder, a guardian of this learner for a minor and the learner
     themselves for an adult."""
     return kind_of(g, by) == HOLDER[g.band.value]
@@ -74,25 +74,25 @@ def is_holder(g: ChildGate, by) -> bool:
 # --- the model's derived quantities ----------------------------------------------------------------------------------
 
 
-def limit_of(g: ChildGate, day) -> int:
+def limit_of(g: LearnerGate, day) -> int:
     """`dayLimit(day)`: the captured limit, `limitSetting` when the day has no ledger entry yet."""
     return next((e.limit_s for e in g.ledger if e.day == day), g.limit_setting_s)
 
 
-def used_of(g: ChildGate, day) -> int:
+def used_of(g: LearnerGate, day) -> int:
     return next((e.used_s for e in g.ledger if e.day == day), 0)
 
 
-def reserved_on(g: ChildGate, day) -> int:
+def reserved_on(g: LearnerGate, day) -> int:
     return g.lease.reserved_s if g.lease is not None and g.lease.day == day else 0
 
 
-def remaining(g: ChildGate, day) -> int:
+def remaining(g: LearnerGate, day) -> int:
     """`remaining(day) = dayLimit(day) − used(day) − (lease.reserved if lease.day = day else 0)`."""
     return limit_of(g, day) - used_of(g, day) - reserved_on(g, day)
 
 
-def basis_of(g: ChildGate) -> str | None:
+def basis_of(g: LearnerGate) -> str | None:
     return None if g.basis is None else g.basis.value
 
 
@@ -100,7 +100,7 @@ def needs_a_party(c) -> bool:
     return isinstance(c, (GrantConsent, UpdateConsent, AcknowledgeSafety, SetDailyLimit))
 
 
-def state_guard(g: ChildGate, c) -> bool:
+def state_guard(g: LearnerGate, c) -> bool:
     """The guard of the model section for this command in this state, **without** the party: what the state and the
     command's own arguments say."""
     status = g.consent.value
@@ -129,7 +129,7 @@ def state_guard(g: ChildGate, c) -> bool:
     raise AssertionError("not a command")
 
 
-def acceptance(g: ChildGate, c) -> bool:
+def acceptance(g: LearnerGate, c) -> bool:
     """Whether the guard of the model section holds for this command in this state: the state's guard, and for a command that
     carries a party, `kind(by) = holder(band)`."""
     return state_guard(g, c) and (not needs_a_party(c) or is_holder(g, c.by))
@@ -138,7 +138,7 @@ def acceptance(g: ChildGate, c) -> bool:
 # --- FAM-I1 ----------------------------------------------------------------------------------------------------------
 
 
-def status_from_log(g: ChildGate) -> str | None:
+def status_from_log(g: LearnerGate) -> str | None:
     """The consent status the log's consent events lead to along `TRANSITIONS`, or None if a move is illegal."""
     status = "none"
     for name in names(g.log):
@@ -149,33 +149,33 @@ def status_from_log(g: ChildGate) -> str | None:
     return status
 
 
-def i1_a(g: ChildGate) -> bool:
+def i1_a(g: LearnerGate) -> bool:
     """(a) the consent history is legal and the consent field is where it leads (`Deleted` absorbs: no move leaves it)"""
     return status_from_log(g) == g.consent.value
 
 
-def i1_b(g: ChildGate) -> bool:
+def i1_b(g: LearnerGate) -> bool:
     """(b) `Granted` ⇒ `core ∈ scopes` ∧ `vpcRef` verified ∧ `basis = holder(band)`; and `basis = ⊥` unless `Granted`"""
     if g.consent.value == "granted":
         return "core" in g.scopes and g.vpc_ref is not None and basis_of(g) == HOLDER[g.band.value]
     return g.basis is None
 
 
-def i1_c(g: ChildGate) -> bool:
+def i1_c(g: LearnerGate) -> bool:
     """(c) `epoch` equals the number of consent events in `log`"""
     return g.epoch == sum(1 for n in names(g.log) if n in CONSENT_NAMES)
 
 
-def i1_e(g: ChildGate) -> bool:
+def i1_e(g: LearnerGate) -> bool:
     """(e) `band ∈ {minor, adult}` (that it never changes is a property of the steps: `check_i1_step`)"""
     return g.band.value in BANDS
 
 
-def j1(g: ChildGate) -> bool:
+def j1(g: LearnerGate) -> bool:
     return i1_a(g) and i1_b(g) and i1_c(g) and i1_e(g)
 
 
-def check_common(old: ChildGate, new: ChildGate, events: tuple, command, rejection: Rejection | None) -> None:
+def check_common(old: LearnerGate, new: LearnerGate, events: tuple, command, rejection: Rejection | None) -> None:
     """What every command does in every state: it is accepted exactly when its guard holds, a refusal changes nothing,
     and an accepted command appends exactly its events to the log. A command whose state guard holds and whose party is not
     the account holder is refused with a party code, whatever the order in which the guards are tried."""
@@ -185,11 +185,11 @@ def check_common(old: ChildGate, new: ChildGate, events: tuple, command, rejecti
         if state_guard(old, command) and needs_a_party(command):
             assert rejection.code in PARTY_CODES, f"a party that is not the account holder was refused with {rejection.code}"
     else:
-        assert new.log == old.log + tuple(events) and new.child_id == old.child_id
+        assert new.log == old.log + tuple(events) and new.learner_id == old.learner_id
         assert new.band == old.band, "FAM-I1 (e): the band changed"
 
 
-def check_i1_step(old: ChildGate, new: ChildGate, events: tuple, command, rejection: Rejection | None) -> None:
+def check_i1_step(old: LearnerGate, new: LearnerGate, events: tuple, command, rejection: Rejection | None) -> None:
     check_common(old, new, events, command, rejection)
     consent_events = [n for n in names(events) if n in CONSENT_NAMES]
     assert len(consent_events) <= 1, "one command made two consent moves"
@@ -222,7 +222,7 @@ def check_i1_step(old: ChildGate, new: ChildGate, events: tuple, command, reject
 # --- FAM-I2 ----------------------------------------------------------------------------------------------------------
 
 
-def j2(g: ChildGate) -> bool:
+def j2(g: LearnerGate) -> bool:
     """P: for every day `used(d) + (lease.reserved if lease.day = d) ≤ dayLimit(d)`; S1: every day with a ledger entry
     or the lease has its limit captured (unique ledger days, and the lease's day is among them)."""
     ledger_days = [e.day for e in g.ledger]
@@ -233,7 +233,7 @@ def j2(g: ChildGate) -> bool:
     return all(e.used_s + reserved_on(g, e.day) <= e.limit_s for e in g.ledger)
 
 
-def check_i2_step(old: ChildGate, new: ChildGate, events: tuple, command, rejection: Rejection | None) -> None:
+def check_i2_step(old: LearnerGate, new: LearnerGate, events: tuple, command, rejection: Rejection | None) -> None:
     check_common(old, new, events, command, rejection)
     if isinstance(command, PurgeGate) and rejection is None:
         assert new.ledger == () and new.lease is None
@@ -270,7 +270,7 @@ def check_i2_step(old: ChildGate, new: ChildGate, events: tuple, command, reject
 # --- FAM-I3 ----------------------------------------------------------------------------------------------------------
 
 
-def check_i3_step(old: ChildGate, new: ChildGate, events: tuple, command, rejection: Rejection | None) -> None:
+def check_i3_step(old: LearnerGate, new: LearnerGate, events: tuple, command, rejection: Rejection | None) -> None:
     check_common(old, new, events, command, rejection)
     acquired = [e for e in events if type(e).__name__ == "LeaseAcquired"]
     assert len(acquired) <= 1, "two leases from one command"
@@ -297,5 +297,5 @@ def check_i3_step(old: ChildGate, new: ChildGate, events: tuple, command, reject
     if rejection is None and isinstance(command, AcknowledgeSafety):
         (acknowledged,) = events
         assert acknowledged.party.value == HOLDER[old.band.value] and acknowledged.cause == command.cause
-        expected_id = command.by.guardian_id if isinstance(command.by, GuardianScope) else old.child_id
+        expected_id = command.by.guardian_id if isinstance(command.by, GuardianScope) else old.learner_id
         assert acknowledged.party_id == expected_id, "the acknowledgement does not name who acknowledged"

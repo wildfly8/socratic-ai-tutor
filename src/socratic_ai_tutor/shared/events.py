@@ -1,7 +1,7 @@
 """The event envelope every event store stores (`009-platform`; constitution, Domain Modelling Rules).
 
 Events are immutable and versioned (`Type@vN`). The envelope carries the stream, the position in it, the time, and the
-payload the invariants are stated over. Its `repr` never shows the payload, which may hold a child's words.
+payload the invariants are stated over. Its `repr` never shows the payload, which may hold a learner's words.
 """
 
 from __future__ import annotations

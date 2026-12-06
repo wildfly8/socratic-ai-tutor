@@ -4,8 +4,8 @@
      seq = register.next_seq
      if seq > len(content.randomization):
          return Rejection("randomization_list_exhausted", "the locked list has no entry for the next number")
--    return (Enrolled(seq, command.child_id, command.participant_key, content.randomization[seq - 1], command.stratum,
-+    return (Enrolled(seq, command.child_id, command.participant_key, ("A" if sum(e.arm == "A" for e in register.enrollments) <= sum(e.arm == "B" for e in register.enrollments) else "B"), command.stratum,
+-    return (Enrolled(seq, command.learner_id, command.participant_key, content.randomization[seq - 1], command.stratum,
++    return (Enrolled(seq, command.learner_id, command.participant_key, ("A" if sum(e.arm == "A" for e in register.enrollments) <= sum(e.arm == "B" for e in register.enrollments) else "B"), command.stratum,
                       command.consent.epoch, command.assent_at, reference, command.at),)
  
  

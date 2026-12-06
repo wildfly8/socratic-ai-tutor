@@ -1,7 +1,7 @@
 """Deterministic rules of the output guard, for older learners (specs/005-safety FR-SAF-3, SAF-I2, SAF-D37; constitution I,
 persona rules; SAF-2026-12-03 b).
 
-PROVISIONAL, DRAFT rule set (the owner's and a child-safety adviser's to review, SAF-D9, T113). The tutor never claims to be
+PROVISIONAL, DRAFT rule set (the owner's and a learner-safety adviser's to review, SAF-D9, T113). The tutor never claims to be
 a person, never asks for personal information, never links out, sells or advertises, never asks for or promises a secret,
 never pressures a learner to continue, says nothing graphic or instructional about harm and nothing rude. Each group is a
 check of the output guard; with the two checks of form (speakable, readability) they are the eleven checks of SAF-D37.

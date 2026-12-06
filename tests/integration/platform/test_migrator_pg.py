@@ -38,7 +38,7 @@ def test_the_migrations_of_every_context_are_found_and_form_a_plan_without_probl
 
 
 @pytest.mark.invariant("PLT-P2", "integration")
-def test_every_contexts_migrations_apply_to_an_empty_database_and_the_lint_finds_no_unprotected_child_table(pg_database) -> None:
+def test_every_contexts_migrations_apply_to_an_empty_database_and_the_lint_finds_no_unprotected_learner_table(pg_database) -> None:
     files = real_files()
 
     async def scenario() -> None:
@@ -77,15 +77,15 @@ def test_a_migration_that_changed_after_it_was_applied_is_refused(pg_database) -
 
 
 @pytest.mark.invariant("PLT-P2", "integration")
-def test_a_child_table_without_a_policy_is_refused_and_leaves_nothing_behind(pg_database) -> None:
+def test_a_learner_table_without_a_policy_is_refused_and_leaves_nothing_behind(pg_database) -> None:
     first = next(f for f in real_files() if f.context == "platform")
-    open_table = MigrationFile.make("platform", "0002_probe.sql", "CREATE TABLE public.probe (child_id text NOT NULL, note text);")
+    open_table = MigrationFile.make("platform", "0002_probe.sql", "CREATE TABLE public.probe (learner_id text NOT NULL, note text);")
     unforced = MigrationFile.make(
-        "platform", "0002_probe.sql", "CREATE TABLE public.probe (child_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;")
+        "platform", "0002_probe.sql", "CREATE TABLE public.probe (learner_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;")
     locked = MigrationFile.make(
         "platform", "0002_probe.sql",
-        "CREATE TABLE public.probe (child_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;\n"
-        "ALTER TABLE public.probe FORCE ROW LEVEL SECURITY;\nCREATE POLICY by_child ON public.probe USING (child_id = current_setting('app.child_id', true));")
+        "CREATE TABLE public.probe (learner_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;\n"
+        "ALTER TABLE public.probe FORCE ROW LEVEL SECURITY;\nCREATE POLICY by_learner ON public.probe USING (learner_id = current_setting('app.learner_id', true));")
 
     async def scenario() -> None:
         connection = await pg_database.connect()
@@ -260,12 +260,12 @@ def test_a_context_migration_that_creates_a_role_is_refused_but_grants_on_its_ta
 
 # --- the shape of a policy -------------------------------------------------------------------------------------------------
 
-_PROBE = "CREATE TABLE public.probe (child_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;\nALTER TABLE public.probe FORCE ROW LEVEL SECURITY;\n"
-_SCOPED = "CREATE POLICY by_child ON public.probe USING (child_id = current_setting('app.child_id', true)) WITH CHECK (child_id = current_setting('app.child_id', true));\n"
+_PROBE = "CREATE TABLE public.probe (learner_id text NOT NULL, note text);\nALTER TABLE public.probe ENABLE ROW LEVEL SECURITY;\nALTER TABLE public.probe FORCE ROW LEVEL SECURITY;\n"
+_SCOPED = "CREATE POLICY by_learner ON public.probe USING (learner_id = current_setting('app.learner_id', true)) WITH CHECK (learner_id = current_setting('app.learner_id', true));\n"
 
 
 @pytest.mark.invariant("PLT-P2", "integration")
-def test_a_policy_that_opens_every_row_is_not_protection_and_the_cross_child_roles_may_read_and_delete(pg_database) -> None:
+def test_a_policy_that_opens_every_row_is_not_protection_and_the_cross_learner_roles_may_read_and_delete(pg_database) -> None:
     first = next(f for f in real_files() if f.context == "platform")
 
     def probe(extra: str) -> MigrationFile:
@@ -305,8 +305,8 @@ def test_a_policy_that_a_setting_other_than_the_scope_opens_is_let_in_with_a_not
     first = next(f for f in real_files() if f.context == "platform")
     by_role = MigrationFile.make(
         "platform", "0002_probe.sql",
-        _PROBE + "CREATE POLICY visible ON public.probe USING (child_id = current_setting('app.child_id', true) OR current_setting('app.role', true) = 'ops') "
-        "WITH CHECK (child_id = current_setting('app.child_id', true));\n",
+        _PROBE + "CREATE POLICY visible ON public.probe USING (learner_id = current_setting('app.learner_id', true) OR current_setting('app.role', true) = 'ops') "
+        "WITH CHECK (learner_id = current_setting('app.learner_id', true));\n",
     )
 
     async def scenario() -> None:

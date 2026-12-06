@@ -1,14 +1,14 @@
 """The `GateReader` of the vision route over `004-family`'s gate (specs/010-vision T043, VIS-D11; specs/004-family
 contracts/gate-port.md, "Replacing the stand-ins").
 
-`GateView` stays in the vision domain, which cannot import `family`: this adapter builds it from `ChildGate.token` (consent,
+`GateView` stays in the vision domain, which cannot import `family`: this adapter builds it from `LearnerGate.token` (consent,
 scopes, the consent epoch), the deployment's flag and `001`'s lesson epoch, each asked at every read. The token is bound to the
 transaction that read it and permits nothing after it ends (FAM-P1 S2), so it is not handed on with the view: the view is read in
 a transaction of the gate's own that ends at once and leaves no lock, and a partner call gets its own token through `permit()`,
 for the length of the call (the gate row is held shared meanwhile: a revocation, which takes it exclusively, waits for the call).
 
 The family calls are synchronous (the gate's co-transactions run in the caller's transaction, FAM-D3) and the route is not: each runs
-in a thread, so that a lock that has to be waited for never stops the loop. `begin(child_id)` gives a transaction as a context
+in a thread, so that a lock that has to be waited for never stops the loop. `begin(learner_id)` gives a transaction as a context
 manager that yields a `Tx`, in the learner's scope where the platform's unit of work names one (the family storage's `Database.begin`,
 with the lock timeout the composition root chooses); nothing here reads `family`'s tables.
 
@@ -22,29 +22,29 @@ import threading
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractContextManager, asynccontextmanager
 
-from socratic_ai_tutor.family.contracts import ChildGate, GateToken, Tx
+from socratic_ai_tutor.family.contracts import GateToken, LearnerGate, Tx
 
 from ..application.ports import GateUnavailable
 from ..domain.session import GateView
 
-UNAVAILABLE = "the child gate could not be read"
+UNAVAILABLE = "the learner gate could not be read"
 
 
 class FamilyGateReader:
     def __init__(
         self,
-        gate: ChildGate,
+        gate: LearnerGate,
         begin: Callable[[str], AbstractContextManager[Tx]],
-        child_id: str,
+        learner_id: str,
         *,
         gate_open: Callable[[], bool],
-        lesson_epoch: Callable[[], int],
+        session_epoch: Callable[[], int],
         max_hold_s: float = 10.0,
     ) -> None:
         if not max_hold_s > 0:
             raise ValueError("the longest hold of a permit is positive")
-        self._gate, self._begin, self._child_id = gate, begin, child_id
-        self._gate_open, self._lesson_epoch, self._max_hold_s = gate_open, lesson_epoch, max_hold_s
+        self._gate, self._begin, self._learner_id = gate, begin, learner_id
+        self._gate_open, self._session_epoch, self._max_hold_s = gate_open, session_epoch, max_hold_s
 
     async def read(self) -> GateView:
         try:
@@ -56,12 +56,12 @@ class FamilyGateReader:
             consent_granted=token.consent_granted,
             scopes=token.scopes,
             consent_epoch=token.consent_epoch,
-            lesson_epoch=self._lesson_epoch(),
+            session_epoch=self._session_epoch(),
         )
 
     def _read_once(self) -> GateToken:
-        with self._begin(self._child_id) as tx:
-            return self._gate.token(tx, self._child_id)
+        with self._begin(self._learner_id) as tx:
+            return self._gate.token(tx, self._learner_id)
 
     @asynccontextmanager
     async def permit(self) -> AsyncIterator[GateToken]:
@@ -86,8 +86,8 @@ class FamilyGateReader:
 
     def _hold(self, ready: concurrent.futures.Future[GateToken], release: threading.Event) -> None:
         try:
-            with self._begin(self._child_id) as tx:
-                ready.set_result(self._gate.token(tx, self._child_id))
+            with self._begin(self._learner_id) as tx:
+                ready.set_result(self._gate.token(tx, self._learner_id))
                 release.wait(self._max_hold_s)
         except BaseException as problem:  # noqa: BLE001  (given to the caller that waits for the token; nobody reads a thread's failure)
             if not ready.done():

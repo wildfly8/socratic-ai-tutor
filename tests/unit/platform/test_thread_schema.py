@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from socratic_ai_tutor.platform.domain.roles import CROSS_CHILD, ROLES
-from socratic_ai_tutor.platform.domain.scoped import APP_CHILD
+from socratic_ai_tutor.platform.domain.roles import CROSS_LEARNER, ROLES
+from socratic_ai_tutor.platform.domain.scoped import APP_LEARNER
 from socratic_ai_tutor.platform.domain.thread_schema import (
     APPLICATION_ROLE,
     ROLE_FACTS_SQL,
@@ -34,12 +34,12 @@ def test_the_scope_is_set_for_the_transaction_only() -> None:
     assert SCOPE_SQL == "SELECT set_config(%s, %s, true)"  # the third argument: local to the transaction (A12)
 
 
-def test_the_application_role_is_a_role_of_the_registry_and_not_a_cross_child_one() -> None:
-    assert APPLICATION_ROLE == "socratic_ai_tutor_app" and APPLICATION_ROLE in ROLES and APPLICATION_ROLE not in CROSS_CHILD
+def test_the_application_role_is_a_role_of_the_registry_and_not_a_cross_learner_one() -> None:
+    assert APPLICATION_ROLE == "socratic_ai_tutor_app" and APPLICATION_ROLE in ROLES and APPLICATION_ROLE not in CROSS_LEARNER
 
 
 def test_the_setting_a_lease_makes_is_the_learners_name_in_the_one_constant() -> None:
-    assert APP_CHILD == "app.child_id"
+    assert APP_LEARNER == "app.learner_id"
 
 
 def test_only_a_registered_thread_schema_is_one() -> None:

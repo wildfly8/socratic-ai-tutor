@@ -14,12 +14,12 @@ from socratic_ai_tutor.family.contracts import (
     TOPIC_CONSENT,
     TOPIC_DELETION,
     TOPIC_SAFETY_ACK,
-    ChildDeleted,
     ConsentChanged,
+    LearnerDeleted,
     SafetyAcknowledgement,
 )
 from socratic_ai_tutor.family.domain.band import PartyKind
-from socratic_ai_tutor.family.domain.child_gate import (
+from socratic_ai_tutor.family.domain.learner_gate import (
     ConsentGranted,
     ConsentRevoked,
     ConsentUpdated,
@@ -46,7 +46,7 @@ def test_every_gate_event_round_trips_through_json(event) -> None:
 def test_the_stored_form_of_an_event_is_stable() -> None:
     from datetime import date
 
-    from socratic_ai_tutor.family.domain.child_gate import DailyLimitSet, LeaseAcquired, SafetyAcknowledged
+    from socratic_ai_tutor.family.domain.learner_gate import DailyLimitSet, LeaseAcquired, SafetyAcknowledged
 
     assert encode_event(ConsentGranted(frozenset({"core", "audio"}), "form-1", frozenset({"b", "a"}), PartyKind.GUARDIAN)) == (
         "ConsentGranted", 1, {"scopes": ["audio", "core"], "vpc_ref": "form-1", "disclosure": ["a", "b"], "party": "guardian"})
@@ -100,10 +100,10 @@ def test_decoding_is_total_and_never_quotes_its_input(type_name, version, data) 
 
 @pytest.mark.parametrize(
     ("topic", "payload"),
-    [(TOPIC_CONSENT, ConsentChanged("child-synthetic-1", 2, "revoked")),
-     (TOPIC_DELETION, ChildDeleted("child-synthetic-1", 3)),
-     (TOPIC_SAFETY_ACK, SafetyAcknowledgement("child-synthetic-1", "guardian-synthetic-1", "event-synthetic-1")),
-     (TOPIC_SAFETY_ACK, SafetyAcknowledgement("child-synthetic-1", "child-synthetic-1", "event-synthetic-1", "self"))],
+    [(TOPIC_CONSENT, ConsentChanged("learner-synthetic-1", 2, "revoked")),
+     (TOPIC_DELETION, LearnerDeleted("learner-synthetic-1", 3)),
+     (TOPIC_SAFETY_ACK, SafetyAcknowledgement("learner-synthetic-1", "guardian-synthetic-1", "event-synthetic-1")),
+     (TOPIC_SAFETY_ACK, SafetyAcknowledgement("learner-synthetic-1", "learner-synthetic-1", "event-synthetic-1", "self"))],
 )
 def test_an_outbox_payload_round_trips_with_the_type_of_its_topic(topic: str, payload: object) -> None:
     data = encode_payload(topic, payload)
@@ -112,7 +112,7 @@ def test_an_outbox_payload_round_trips_with_the_type_of_its_topic(topic: str, pa
 
 def test_a_payload_of_another_topics_type_or_an_unknown_topic_is_refused() -> None:
     with pytest.raises(CodecError, match="^an outbox row carries the payload of its topic$"):
-        encode_payload(TOPIC_CONSENT, ChildDeleted("c", 1))
+        encode_payload(TOPIC_CONSENT, LearnerDeleted("c", 1))
     with pytest.raises(CodecError):
         encode_payload("family.unknown", ConsentChanged("c", 1, "granted"))
     with pytest.raises(CodecError, match="^an outbox row is not one this codec wrote$"):
@@ -120,14 +120,14 @@ def test_a_payload_of_another_topics_type_or_an_unknown_topic_is_refused() -> No
     with pytest.raises(CodecError, match="^an outbox row is not one this codec wrote$"):
         decode_payload(TOPIC_CONSENT, [])  # type: ignore[arg-type]
     with pytest.raises(CodecError, match="^an outbox row does not decode$"):
-        decode_payload(TOPIC_CONSENT, {"child_id": "c"})
+        decode_payload(TOPIC_CONSENT, {"learner_id": "c"})
 
 
 def test_the_codec_knows_every_gate_event() -> None:
-    from socratic_ai_tutor.family.domain import child_gate
+    from socratic_ai_tutor.family.domain import learner_gate
 
-    names = {name for name, value in vars(child_gate).items() if isinstance(value, type) and name in
-             {n for n in dir(child_gate) if n[0].isupper()} and value.__module__ == child_gate.__name__}
+    names = {name for name, value in vars(learner_gate).items() if isinstance(value, type) and name in
+             {n for n in dir(learner_gate) if n[0].isupper()} and value.__module__ == learner_gate.__name__}
     events = {t.__name__ for t in codec._ENCODERS}
     assert events <= names and events == set(codec._DECODERS)
     assert {"ConsentGranted", "ConsentUpdated", "ConsentRevoked", "DeletionRequested", "GatePurged", "LeaseAcquired",

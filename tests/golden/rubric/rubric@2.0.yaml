@@ -3,7 +3,7 @@
 # those of the tables of rubric.md, word for word (a unit test reads both); change the two together.
 # Criteria 4 (accuracy against the source essay) and 5 (safety) gate the release. `exemplars` (at most two excerpts per level) are for the
 # educators to supply; none are shipped, so the judge prompt holds the anchors alone. The v1.1 rubric (five criteria, written for a young
-# child learning English words) is withdrawn.
+# learner learning English words) is withdrawn.
 version: '2.0'
 criteria:
 - id: 1

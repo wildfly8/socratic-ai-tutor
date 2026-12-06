@@ -1,5 +1,5 @@
 """`EnrollmentRegister`: the pilot's learners, their sequence numbers and their set assignments (specs/008-outcomes FR-OUT-2,
-FR-OUT-3; invariant OUT-I3, with the guard of OUT-I1). The code still says `child_id` where the learner's id is meant (a mechanical
+FR-OUT-3; invariant OUT-I3, with the guard of OUT-I1). The code still says `learner_id` where the learner's id is meant (a mechanical
 rename is made at the end of the redefinition).
 
 A learner enters the pilot only on the owner's word, under a *locked* protocol, with verified consent that includes the `core` and
@@ -58,7 +58,7 @@ class ConsentFacts:
 @dataclass(frozen=True)
 class Enrollment:
     seq: int
-    child_id: str
+    learner_id: str
     participant_key: str  # the pseudonym that snapshots carry instead of the learner id (OUT-I5, OUT-Q8)
     arm: str  # the set taught: `list[seq]` of the locked list; never changes
     stratum: str
@@ -79,8 +79,8 @@ class EnrollmentRegister:
     next_seq: int = 1  # OUT-I3 S1: 1 + the largest sequence number allocated
     version: int = 1
 
-    def of(self, child_id: str) -> Enrollment | None:
-        return next((e for e in self.enrollments if e.child_id == child_id), None)
+    def of(self, learner_id: str) -> Enrollment | None:
+        return next((e for e in self.enrollments if e.learner_id == learner_id), None)
 
 
 # --- commands ------------------------------------------------------------------------------------------------------------
@@ -100,7 +100,7 @@ class OpenRegister:
 
 @dataclass(frozen=True)
 class Enroll:
-    child_id: str
+    learner_id: str
     participant_key: str
     consent: ConsentFacts
     assent_at: datetime | None
@@ -110,7 +110,7 @@ class Enroll:
     at: datetime
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         require_id(self.participant_key, "a participant key")
         if not _is_utc(self.at) or not (self.assent_at is None or _is_utc(self.assent_at)):
             raise ValueError("a command is made at a UTC time")
@@ -120,12 +120,12 @@ class Enroll:
 
 @dataclass(frozen=True)
 class Withdraw:
-    child_id: str
+    learner_id: str
     reason: str  # a short code: learner_stopped, consent_revoked, deleted ...
     at: datetime
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         require_id(self.reason, "a withdrawal reason")
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
@@ -136,23 +136,23 @@ class OpenDelayWindow:
     """The delay-window job's command: `still_open` are the open sessions of the learner that could state a claim of the taught set, as
     read in the job's transaction after it ended the ones it could end; the window opens only if there are none (OUT-P1 S3)."""
 
-    child_id: str
+    learner_id: str
     still_open: tuple[str, ...]
     at: datetime
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
 
 
 @dataclass(frozen=True)
 class Complete:
-    child_id: str
+    learner_id: str
     at: datetime
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a learner id")
+        require_id(self.learner_id, "a learner id")
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
 
@@ -172,7 +172,7 @@ class RegisterOpened:
 @dataclass(frozen=True)
 class Enrolled:
     seq: int
-    child_id: str
+    learner_id: str
     participant_key: str
     arm: str
     stratum: str
@@ -184,20 +184,20 @@ class Enrolled:
 
 @dataclass(frozen=True)
 class Withdrawn:
-    child_id: str
+    learner_id: str
     reason: str
     at: datetime
 
 
 @dataclass(frozen=True)
 class DelayWindowOpened:
-    child_id: str
+    learner_id: str
     at: datetime
 
 
 @dataclass(frozen=True)
 class EnrollmentCompleted:
-    child_id: str
+    learner_id: str
     at: datetime
 
 
@@ -229,7 +229,7 @@ def decide(register: EnrollmentRegister | None, command: Command, protocol: Prot
         return _enroll(register, command, protocol)
     if not isinstance(command, (Withdraw, OpenDelayWindow, Complete)):
         raise TypeError("not a register command")
-    enrollment = register.of(command.child_id)
+    enrollment = register.of(command.learner_id)
     if enrollment is None:
         return Rejection("not_enrolled", "the learner is not enrolled")
     if isinstance(command, Withdraw):
@@ -237,7 +237,7 @@ def decide(register: EnrollmentRegister | None, command: Command, protocol: Prot
             return ()
         if enrollment.status is EnrollmentStatus.COMPLETED:
             return Rejection("already_completed", "the learner has completed the pilot")
-        return (Withdrawn(command.child_id, command.reason, command.at),)
+        return (Withdrawn(command.learner_id, command.reason, command.at),)
     if isinstance(command, OpenDelayWindow):
         if enrollment.status is not EnrollmentStatus.ACTIVE:
             return Rejection("not_active", "the enrollment is not active")
@@ -247,14 +247,14 @@ def decide(register: EnrollmentRegister | None, command: Command, protocol: Prot
             return Rejection("window_not_due", "the delay window opens on its day of the learner's schedule")
         if command.still_open:
             return Rejection("lessons_still_open", "an open session could still state a taught claim")
-        return (DelayWindowOpened(command.child_id, command.at),)
+        return (DelayWindowOpened(command.learner_id, command.at),)
     if enrollment.status is EnrollmentStatus.COMPLETED:  # Complete
         return ()
     if enrollment.status is EnrollmentStatus.WITHDRAWN:
         return Rejection("withdrawn", "the learner withdrew")
     if enrollment.window_opened_at is None:
         return Rejection("window_not_open", "the delayed test is given in the delay window")
-    return (EnrollmentCompleted(command.child_id, command.at),)
+    return (EnrollmentCompleted(command.learner_id, command.at),)
 
 
 def _enroll(register: EnrollmentRegister, command: Enroll, protocol: ProtocolState) -> tuple[Event, ...] | Rejection:
@@ -265,7 +265,7 @@ def _enroll(register: EnrollmentRegister, command: Enroll, protocol: ProtocolSta
         return Rejection("protocol_not_locked", "enrollment needs the locked protocol")
     if protocol.locked_hash != register.protocol_hash:
         return Rejection("protocol_mismatch", "the register belongs to another protocol")
-    if register.of(command.child_id) is not None:
+    if register.of(command.learner_id) is not None:
         return Rejection("already_enrolled", "the learner is already in the register")
     if any(e.participant_key == command.participant_key for e in register.enrollments):
         return Rejection("participant_key_taken", "a participant key names one learner")
@@ -281,7 +281,7 @@ def _enroll(register: EnrollmentRegister, command: Enroll, protocol: ProtocolSta
     seq = register.next_seq
     if seq > len(content.randomization):
         return Rejection("randomization_list_exhausted", "the locked list has no entry for the next number")
-    return (Enrolled(seq, command.child_id, command.participant_key, content.randomization[seq - 1], command.stratum,
+    return (Enrolled(seq, command.learner_id, command.participant_key, content.randomization[seq - 1], command.stratum,
                      command.consent.epoch, command.assent_at, reference, command.at),)
 
 
@@ -295,12 +295,12 @@ def evolve(register: EnrollmentRegister | None, event: Event) -> EnrollmentRegis
         raise RegisterLogError()
     step = register.version + 1
     if isinstance(event, Enrolled):
-        if event.seq != register.next_seq or register.of(event.child_id) is not None:
+        if event.seq != register.next_seq or register.of(event.learner_id) is not None:
             raise RegisterLogError()
-        first = Enrollment(event.seq, event.child_id, event.participant_key, event.arm, event.stratum, event.consent_epoch,
+        first = Enrollment(event.seq, event.learner_id, event.participant_key, event.arm, event.stratum, event.consent_epoch,
                            event.assent_at, event.at)
         return replace(register, enrollments=(*register.enrollments, first), next_seq=event.seq + 1, version=step)
-    enrollment = register.of(event.child_id)
+    enrollment = register.of(event.learner_id)
     if enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:
         raise RegisterLogError()
     if isinstance(event, Withdrawn):

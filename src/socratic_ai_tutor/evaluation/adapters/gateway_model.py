@@ -1,6 +1,6 @@
 """The evaluation's `ModelPort` over the platform's model gateway (specs/007-evaluation EVL-D10, FR-EVL-6; specs/009-platform FR-PLT-5).
 
-The judges and the child simulator never call a model any other way: they are handed a `ModelPort` of this context (a request that names a
+The judges and the learner simulator never call a model any other way: they are handed a `ModelPort` of this context (a request that names a
 route, the system prompt, the user turn and the name of the structured output) and this adapter turns it into a call on `009`'s gateway:
 
 * the route is `evaluation.<route>` (`evaluation.judge`, `evaluation.simulator`); the gateway's configuration of that route says which
@@ -10,7 +10,7 @@ route, the system prompt, the user turn and the name of the structured output) a
   `invalid` (asked again once by the callers), never a half-trusted dictionary;
 * a failure of the gateway becomes one of this context's kinds (`timeout`, `refusal`, `invalid`, `recording_missing`, `rejected`,
   `unavailable`); nothing of the provider's message is kept;
-* a route that carries a pilot lesson passes the child gate's permit (`permit`), without which the gateway sends nothing (FAM-P2).
+* a route that carries a pilot lesson passes the learner gate's permit (`permit`), without which the gateway sends nothing (FAM-P2).
 """
 
 from __future__ import annotations

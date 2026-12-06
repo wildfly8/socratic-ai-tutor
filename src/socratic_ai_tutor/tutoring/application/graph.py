@@ -48,7 +48,7 @@ from langgraph.types import Command, interrupt
 
 from socratic_ai_tutor.platform.contracts import NullTelemetry, TelemetryPort
 from socratic_ai_tutor.platform.contracts.telemetry import SpanPort
-from socratic_ai_tutor.shared.ids import ChildId, is_valid_id
+from socratic_ai_tutor.shared.ids import LearnerId, is_valid_id
 from socratic_ai_tutor.shared.scope import LearnerScope
 
 from .nodes import END, NODES, OBSERVE, TurnPorts, Update, checkpoint_cursor
@@ -471,7 +471,7 @@ class TurnGraph:
             return False
         if self._usable is None:
             return True
-        return self._usable(snapshot.values, LearnerScope(ChildId(learner_id)), session_id)
+        return self._usable(snapshot.values, LearnerScope(LearnerId(learner_id)), session_id)
 
     # --- reading the thread ---------------------------------------------------------------------------------------------------------
 
@@ -523,7 +523,7 @@ def _scope_of(config: RunnableConfig) -> LearnerScope:
     learner = (config.get("configurable") or {}).get(LEARNER_KEY)
     if not is_valid_id(learner):
         raise _fixed("a run names the learner it is for")
-    return LearnerScope(ChildId(str(learner)))
+    return LearnerScope(LearnerId(str(learner)))
 
 
 def _count(value: object) -> int:

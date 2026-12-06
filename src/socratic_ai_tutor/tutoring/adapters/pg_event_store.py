@@ -5,10 +5,10 @@ checkpoints are LangGraph's: `checkpointer.py`). It satisfies the same tests as 
 
 It works through a *database* of the shape the family context's `PgDatabase` has (`begin(lock_timeout_s, *, scope, role)` giving a
 transaction with synchronous `execute`, `fetch`, `fetchrow` and `fetchval`, `commit` and `rollback`), and in production through that very
-object: the child gate's co-transactions (`acquire_for_start`, `check_for_commit`, `set_safety_block`, `release`; FAM-D3) take the
+object: the learner gate's co-transactions (`acquire_for_start`, `check_for_commit`, `set_safety_block`, `release`; FAM-D3) take the
 transaction a `StoreTx` exposes as `.tx`, so the gate's `FOR SHARE` lock, the events, the index row and the outbox rows commit together
-or not at all. **Every transaction is opened in the child's scope** (`set_config('app.child_id', ..., true)`, which the database does for
-`begin(scope=...)`): without it the gate fails closed (`unknown-child`) and the row-level policies show no row (PLT-P2 S2, A3).
+or not at all. **Every transaction is opened in the learner's scope** (`set_config('app.learner_id', ..., true)`, which the database does
+for `begin(scope=...)`): without it the gate fails closed (`unknown-learner`) and the row-level policies show no row (PLT-P2 S2, A3).
 
 A writer that lost a race, a command id that is already stored and a deadlock are one thing to the committer, `StoreConflict`: it decides
 again on fresh state or finds its id applied (TUT-D3, S-P2.2). Nothing here reads a clock, draws an id or logs a word of a lesson: the
@@ -33,12 +33,12 @@ from socratic_ai_tutor.tutoring.domain import SessionClosed
 
 T = TypeVar("T")
 LOCK_TIMEOUT_S = 5.0  # a call that leaves the process has a timeout (constitution IV)
-SWEEP_ROLE = "socratic_ai_tutor_purge"  # the platform's cross-child role: the jobs read the index of every child through its policy
+SWEEP_ROLE = "socratic_ai_tutor_purge"  # the platform's cross-learner role: the jobs read the index of every learner through its policy
 CONFLICTS = (pg_errors.UniqueViolationError, pg_errors.DeadlockDetectedError, pg_errors.SerializationError)
 
 
 class Unit(Protocol):
-    """One transaction of the database (`family.adapters.pg_family.PgTx` is one): it is also the child gate's `Tx`."""
+    """One transaction of the database (`family.adapters.pg_family.PgTx` is one): it is also the learner gate's `Tx`."""
 
     @property
     def tx_id(self) -> str: ...
@@ -82,7 +82,7 @@ def _json(value: Any) -> dict[str, Any]:
 def _stored(session_id: str, row: Any) -> StoredEvent:
     event = decode_event(row["type_ref"], row["cmd_id"], row["at"], _json(row["payload"]))
     if isinstance(event, Undecodable):
-        raise RuntimeError("the store holds an event that the codec cannot read")  # never the payload: it is a child's lesson
+        raise RuntimeError("the store holds an event that the codec cannot read")  # never the payload: it is a learner's lesson
     return StoredEvent(session_id, row["version"], row["event_id"], event)
 
 
@@ -99,7 +99,7 @@ _INDEX = (
 
 
 class PgStoreTx:
-    """A transaction of the child's scope: `load`, `append`, `set_index` and `add_outbox` write nothing until `commit`; the block that
+    """A transaction of the learner's scope: `load`, `append`, `set_index` and `add_outbox` write nothing until `commit`; the block that
     holds it commits when it ends, and rolls back when it raises or when `rollback()` was called inside."""
 
     def __init__(self, unit: Unit, scope: LearnerScope) -> None:
@@ -113,8 +113,8 @@ class PgStoreTx:
         return tuple(_stored(session_id, row) for row in self._unit.fetch(_EVENTS, session_id))
 
     def append(self, session_id: str, learner_id: str, expected_version: int, events: Sequence[NewEvent]) -> tuple[StoredEvent, ...]:
-        if learner_id != self._scope.child_id:
-            raise PermissionError("a row is written for the scope's child only")
+        if learner_id != self._scope.learner_id:
+            raise PermissionError("a row is written for the scope's learner only")
         last = self._unit.fetchrow(
             "SELECT version, type_ref FROM tutoring.events WHERE session_id = $1 ORDER BY version DESC LIMIT 1", session_id
         )
@@ -173,13 +173,13 @@ class PgStoreTx:
 
 
 class PgSessionStore:
-    """`SessionStore` over PostgreSQL: a transaction per command in the child's scope, and reads in a short one of its own."""
+    """`SessionStore` over PostgreSQL: a transaction per command in the learner's scope, and reads in a short one of its own."""
 
     def __init__(self, db: Database, lock_timeout_s: float | None = LOCK_TIMEOUT_S) -> None:
         self._db, self._lock_timeout_s = db, lock_timeout_s
 
     def begin(self, scope: LearnerScope) -> PgStoreTx:
-        """A transaction in the child's scope that waits for a row lock (the child gate's) at most `lock_timeout_s`: the database's own
+        """A transaction in the learner's scope that waits for a row lock (the learner gate's) at most `lock_timeout_s`: the database's own
         lock timeout is raised to the caller as the database object does (the family context's `LockTimeout`), and the turn graph reads a
         failure of a node as `stuck`, to be run again."""
         return PgStoreTx(self._db.begin(self._lock_timeout_s, scope=scope), scope)
@@ -190,7 +190,7 @@ class PgSessionStore:
 
 
 class PgSessionIndex:
-    """`SessionIndex` for the jobs that scan the sessions of every child: it reads through the cross-child role's policy, and only reads."""
+    """`SessionIndex` for the jobs that scan the sessions of every learner: it reads through the cross-learner role's policy, read only."""
 
     def __init__(self, db: Database, role: str = SWEEP_ROLE) -> None:
         self._db, self._role = db, role
@@ -208,7 +208,7 @@ class PgSessionIndex:
 
 class PgOutbox:
     """The outbox of this context as `005-safety`'s escalation commit and other co-transactions write to it: a row in the transaction of
-    the caller (`tx` is the database's transaction, the child gate's `Tx`), relayed at least once (`add(tx, topic, payload)`)."""
+    the caller (`tx` is the database's transaction, the learner gate's `Tx`), relayed at least once (`add(tx, topic, payload)`)."""
 
     def add(self, tx: Any, topic: str, payload: Mapping[str, Any]) -> None:
         tx.execute("INSERT INTO tutoring.outbox (topic, payload) VALUES ($1, $2)", topic, json.loads(json.dumps(dict(payload))))

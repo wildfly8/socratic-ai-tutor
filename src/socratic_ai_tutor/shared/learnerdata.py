@@ -1,9 +1,9 @@
 """Learner data that refuses to become text by accident (`009-platform` PLT-P1 S2, `004-family` section 7: what is personal data).
 
 What a learner said or typed, a nickname, an account's contact, a declared jurisdiction or time zone, a camera frame never
-reaches a log line, a span attribute or an exception message through `str()`, an f-string or a `%s`: those raise `ChildDataError`,
+reaches a log line, a span attribute or an exception message through `str()`, an f-string or a `%s`: those raise `LearnerDataError`,
 `repr` shows only a size, and pickling is refused. Reading the value is one explicit call, `reveal()`, which a reviewer can grep for.
-The module and its names (`childdata`, `ChildValue`, `ChildDataError`, `GuardianContact`) are the earlier product's; the mechanical
+The module and its names (`learnerdata`, `LearnerValue`, `LearnerDataError`, `GuardianContact`) are the earlier product's; the mechanical
 rename (009 T103) takes them to the learner's.
 """
 
@@ -12,11 +12,11 @@ from __future__ import annotations
 from typing import Any, NoReturn
 
 
-class ChildDataError(Exception):
-    """Child data was about to become text."""
+class LearnerDataError(Exception):
+    """Learner data was about to become text."""
 
 
-class ChildValue:
+class LearnerValue:
     """A value that is personal data of a learner. A subclass defines `_check` (and `_size` where `len` is not what a log may say) and
     declares `__slots__`; `004` derives a learner's jurisdiction and time zone from it. A subclass defines none of the methods that would
     let the value out (its own `__str__`, `__repr__`, pickling, iteration, a conversion): `tests/architecture/test_learner_data_types.py`
@@ -24,7 +24,7 @@ class ChildValue:
 
     __slots__ = ("_value",)
     _value: Any
-    _what = "child data"
+    _what = "learner data"
 
     def __init__(self, value: Any) -> None:
         self._check(value)
@@ -40,13 +40,13 @@ class ChildValue:
         return self._value
 
     def __setattr__(self, name: str, value: Any) -> None:
-        raise AttributeError("child data is immutable")
+        raise AttributeError("learner data is immutable")
 
     def __str__(self) -> str:
-        raise ChildDataError(f"{type(self).__name__} cannot be turned into text; reveal() it where it is needed")
+        raise LearnerDataError(f"{type(self).__name__} cannot be turned into text; reveal() it where it is needed")
 
     def __format__(self, spec: str) -> str:
-        raise ChildDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
+        raise LearnerDataError(f"{type(self).__name__} cannot be formatted; reveal() it where it is needed")
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self._size()}>"
@@ -61,7 +61,7 @@ class ChildValue:
         return hash((type(self).__name__, self._value))
 
 
-class _Text(ChildValue):
+class _Text(LearnerValue):
     __slots__ = ()
     _max = 2000
 
@@ -101,7 +101,7 @@ class GuardianContact(_Text):
     _max = 254
 
 
-class Interests(ChildValue):
+class Interests(LearnerValue):
     """Leaving: `004` keeps no interests (FR-FAM-1, FAM-D1), and the type goes, with its entries in the tests, when the last importer does
     (009 T112)."""
 
@@ -116,7 +116,7 @@ class Interests(ChildValue):
         return f"count={len(self._value)}"
 
 
-class Frame(ChildValue):
+class Frame(LearnerValue):
     """One downscaled camera image (`010-vision` VIS-I2): never stored, never logged."""
 
     __slots__ = ()

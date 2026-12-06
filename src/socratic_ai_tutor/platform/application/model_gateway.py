@@ -1,6 +1,6 @@
 """The model gateway: the only way a context calls a model (specs/009-platform FR-PLT-5, T012, T016; PLT-D4, PLT-D11, PLT-D15).
 
-A call is: find the route; check that the guardian's disclosure covers the route's processor if the route carries a child's data
+A call is: find the route; check that the guardian's disclosure covers the route's processor if the route carries a learner's data
 (FAM-P2: no permit, nothing is sent); build the request (`domain.wire`); send it with a timeout through a transport; turn what came back
 into a `ModelReply` or a typed `ModelFailure`; count it. Nothing raises: an unexpected defect is a failure of kind `INTERNAL`, summarised
 in telemetry without its message. There are no retries here: a turn's attempts and its pre-approved fallback belong to its caller
@@ -196,7 +196,7 @@ def _permitted(permit: Permit | None, spec: RouteSpec) -> bool:
 
 
 def prepare(routes: Routes, request: ModelRequest, permit: Permit | None) -> Prepared | ModelFailure:
-    """Everything before the call: the route, the guardian's permit for a route that carries a child's data, the request on the wire."""
+    """Everything before the call: the route, the guardian's permit for a route that carries a learner's data, the request on the wire."""
     spec = routes.get(request.route)
     if spec is None:
         return ModelFailure(FailureKind.UNKNOWN_ROUTE, request.route)
@@ -204,7 +204,7 @@ def prepare(routes: Routes, request: ModelRequest, permit: Permit | None) -> Pre
     config = routes.config_hash(route.name)
     if route.structured != (request.schema is not None):  # a structured route needs its schema and a free-text route takes none: a defect
         return ModelFailure(FailureKind.REJECTED, route.name, config)
-    if route.child_data and not _permitted(permit, spec):
+    if route.learner_data and not _permitted(permit, spec):
         return ModelFailure(FailureKind.NOT_PERMITTED, route.name, config)
     return Prepared(spec, config, build_wire(route, request, base_url=routes.base_url))
 
