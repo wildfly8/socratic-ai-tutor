@@ -84,6 +84,12 @@ describe('the page runs only what it shipped', () => {
   it('builds no code from text and no markup from strings', () => {
     expect(scan(/\beval\s*\(|\bnew\s+Function\b|\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|\bdangerouslySetInnerHTML\b|\bdocument\.write\b|\bsetTimeout\s*\(\s*['"`]|\bsetInterval\s*\(\s*['"`]/)).toEqual([]);
   });
+  it('is English only: no Korean text and no locale or language picker anywhere in the web client', () => {
+    const every = [...FILES, ...sourceFiles(join(ROOT, 'src', 'i18n'))];
+    const text = every.map((file) => ({ file: rel(file), body: readFileSync(file, 'utf8') }));
+    expect(text.filter((f) => /\p{Script=Hangul}/u.test(f.body)).map((f) => f.file)).toEqual([]);
+    expect(text.filter((f) => /\b(pickLocale|Locale|navigator\.languages?)\b/.test(f.body)).map((f) => f.file)).toEqual([]);
+  });
   it('has a page with one script, of the module kind, from the portal’s own entry, and no inline script, style or event attribute', () => {
     const html = readFileSync(join(ROOT, 'portal.html'), 'utf8');
     const scripts = html.match(/<script\b[^>]*>/gi) ?? [];

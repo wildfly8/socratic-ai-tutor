@@ -4,8 +4,8 @@
  * labels are plain words, the states are named for the eye and for a screen reader alike, and the tutor's own words appear
  * only in the transcript, which the learner chooses to show (VOX-D24, VOX-D25).
  *
- * `Locale` and `pickLocale` are not the talk screen's: the family portal (004) still has two languages and takes its locale
- * type and its picker from here until it has its own. The talk screen speaks English only.
+ * There is no locale and no picker: the talk screen and the family portal (004, its own catalog in `src/portal/i18n`) are
+ * English only (the owner's decisions of 2026-12-03).
  */
 
 export const MESSAGE_KEYS = [
@@ -86,17 +86,3 @@ export const en: Catalog = {
 
 /** The only catalog of the talk screen. */
 export const catalog: Catalog = en;
-
-// --- for the family portal (004), which has not yet its own ---------------------------------------------------------------
-
-export type Locale = 'ko' | 'en';
-
-/** Korean, unless the first language of the browser that the portal has a catalog for is English. */
-export function pickLocale(languages: readonly string[] | undefined): Locale {
-  for (const language of languages ?? []) {
-    const primary = language.toLowerCase().split('-')[0];
-    if (primary === 'ko') return 'ko';
-    if (primary === 'en') return 'en';
-  }
-  return 'ko';
-}

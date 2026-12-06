@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MESSAGE_KEYS, catalog, en, pickLocale } from '../../src/i18n/messages';
+import { MESSAGE_KEYS, catalog, en } from '../../src/i18n/messages';
 
 /** Hangul, in every block it is written in: the talk screen is English only (VOX-D25). */
 const HANGUL = /\p{Script=Hangul}/u;
@@ -30,18 +30,5 @@ describe('the message catalog', () => {
   });
   it('states the limit of a typed message as the gateway keeps it', () => {
     expect(en.typeTooLong).toContain('2,000');
-  });
-});
-
-describe('pickLocale (kept for the family portal, which has two languages until it has its own picker)', () => {
-  it('is Korean unless the first language of the browser that the portal understands is English', () => {
-    expect(pickLocale(['ko-KR', 'en-US'])).toBe('ko');
-    expect(pickLocale(['en-US', 'ko-KR'])).toBe('en');
-    expect(pickLocale(['EN-gb'])).toBe('en');
-    expect(pickLocale(['fr-FR', 'en-US'])).toBe('en');
-    expect(pickLocale(['fr-FR'])).toBe('ko');
-    expect(pickLocale([])).toBe('ko');
-    expect(pickLocale(undefined)).toBe('ko');
-    expect(pickLocale(['', 'en'])).toBe('en');
   });
 });
