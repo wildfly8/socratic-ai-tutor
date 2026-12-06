@@ -1,5 +1,7 @@
 # Voice platform comparison for the Socratic AI Tutor
 
+> **Update 2026-12-05**: the owner asked for a free, open source stack; it is chosen in [voice-stack-decision.md](./voice-stack-decision.md) (VOX-D26). This note stays as the research behind it.
+
 **Status**: research note for the owner's decision, written 2026-12-03 (Pacific). Nothing here is decided and no code changes with
 it. It answers decision 3 of `docs/socratic-pivot-2026-12-03.md` ("compare LiveKit with Zoom, Google Meet and Teams before
 choosing") and open question 1 there.
