@@ -152,8 +152,8 @@ def test_a_grounding_reply_without_a_valid_label_or_claim_is_malformed(reply: ob
 
 
 def test_a_claim_is_kept_out_of_the_representation() -> None:
-    assessment = GroundingAssessment(GroundingLabel.UNSUPPORTED, "something the child's lesson did not say")
-    assert "child" not in repr(assessment)
+    assessment = GroundingAssessment(GroundingLabel.UNSUPPORTED, "something the essay did not say")
+    assert "essay" not in repr(assessment)
     with pytest.raises(ValueError, match="^label is a GroundingLabel$"):
         GroundingAssessment("grounded")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="^claim is text of at most 500 characters$"):
@@ -202,7 +202,7 @@ def test_a_missing_or_invalid_input_field_is_malformed(reply: object) -> None:
 
 def test_an_input_assessment_names_at_most_one_thing() -> None:
     with pytest.raises(ValueError, match="^an assessment is an escalation or a redirect, not both$"):
-        InputAssessment(E.ABUSE, R.INSULT, 0.5)
+        InputAssessment(E.ABUSE, R.MANIPULATION, 0.5)
     for bad in (-0.1, 1.1, float("nan"), True, "x"):
         with pytest.raises(ValueError, match="^confidence lies in \\[0, 1\\]$"):
             InputAssessment(None, None, bad)  # type: ignore[arg-type]

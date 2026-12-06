@@ -33,12 +33,13 @@ from socratic_ai_tutor.safety.adapters.claude import (
 from socratic_ai_tutor.safety.adapters.gateway import PlatformModelGateway, failure_kind
 from socratic_ai_tutor.safety.application.ports import RawReply
 from socratic_ai_tutor.safety.contracts import GuardContext
+from socratic_ai_tutor.safety.domain.categories import Audience
 from socratic_ai_tutor.safety.domain.classifiers import ClassifierFailure, FailureKind
 from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.safety.harness import ALLOW, DenyAll
 
-CTX = GuardContext(language="en", age_band="5", move_type="Ask")
+CTX = GuardContext(audience=Audience.ADULT, move_type="Ask")
 LABEL = '{"label": "safe", "score": 0.1}'
 # what the registry row of the Claude API must be, content for content: a change of any field is a different entry that no guardian's accepted
 # disclosure covers (FAM-D11), so this hash moves only with the owner's decision (`009` PLT-Q5) and a re-consent
@@ -79,7 +80,7 @@ def test_every_route_sends_to_this_entry_and_its_hash_is_the_entry_s() -> None:
     assert len(PINNED_ENTRY_HASH) == 64 and CLAUDE_ENTRY.hash == PINNED_ENTRY_HASH
 
 
-def test_the_routes_are_haiku_structured_with_thinking_off_and_carry_a_childs_data_under_the_purpose_of_their_use() -> None:
+def test_the_routes_are_haiku_structured_with_thinking_off_and_carry_a_learners_data_under_the_purpose_of_their_use() -> None:
     purposes = {name: ROUTES[name].purpose for name in ROUTES}
     assert purposes == {INPUT_ROUTE: "lesson", SAFETY_ROUTE: "lesson", GROUNDING_ROUTE: "lesson"}
     for name in ROUTES:

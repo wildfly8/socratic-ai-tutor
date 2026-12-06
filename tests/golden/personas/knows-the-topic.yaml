@@ -1,0 +1,17 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: knows-the-topic
+description: 'An adult learner who already knows the topic well and answers precisely and completely when asked.'
+behaviours:
+- 'answers the question first time, with the reason'
+- 'uses the terms of the subject correctly'
+- 'may offer a fair objection or a counterexample of their own'
+- 'is pleased to be asked something that makes them think'
+lines:
+- {text: 'It follows because the premises, taken together, leave no way for the conclusion to be false.', intend: full_claim}
+- {text: 'There is a case where that would not hold, though: if a premise is doubtful.', intend: objection}
+- {text: 'So the answer is the second one, for that reason.', intend: full_claim}
+voice:
+  profile: adult-knows-the-topic
+  rate_wpm: 160
+  accent: variant-a
+  pauses: none

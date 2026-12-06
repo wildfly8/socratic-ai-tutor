@@ -1,4 +1,4 @@
-"""The deterministic checks of the output guard (specs/005-safety FR-SAF-3, SAF-I2, TUT-D9, TUT-D19).
+"""The deterministic checks of the output guard (specs/005-safety FR-SAF-3, SAF-I2, SAF-D32, SAF-D37, TUT-D9).
 
 Each check reads a draft and returns a `CheckRecord`; none calls a model. `run_checks` never lets a check's failure pass as
 success: a check that raises is recorded as an `error`, which is as good as a fail (SAF-I2, mutant `mu-3`), and the
@@ -7,21 +7,18 @@ decision requires a record for every check, so a check that is dropped fails too
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from functools import partial
 
 from .check import CheckContext, CheckRecord, Outcome
 from .policy import GROUP_NAMES, GuardPolicy
 from .rule import first_match
-from .text import count_words, fold, has_hangul, is_invisible, normalize, split_sentences
+from .text import count_words, fold, is_invisible, normalize, split_sentences
 
 Check = Callable[[str, CheckContext, GuardPolicy], CheckRecord]
 
 _ALLOWED_PUNCTUATION = frozenset(".,!?'\"-:;()’‘“”–—…")
-_HANGUL_RUN = re.compile(
-    "[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿]+(?: [ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿]+)*"
-)
+_QUESTION_MARKS = ("?", "？")
 
 
 def _pass(name: str) -> CheckRecord:
@@ -44,8 +41,9 @@ def check_speakable(text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckR
 
 
 def check_readability(text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckRecord:
-    """TUT-D9: at most 2 sentences of at most 12 words, and a prompt ends with a question."""
-    limits = policy.readability
+    """TUT-D9, SAF-D37: the audience's limits on sentences, words, characters and questions, and a prompt ends with its
+    question. A missing audience is read as `minor`, whose limits are the stricter (SAF-D32)."""
+    limits = policy.readability_for(ctx.audience)
     sentences = split_sentences(text)
     if not sentences:
         return _fail("readability", "empty")
@@ -59,21 +57,11 @@ def check_readability(text: str, ctx: CheckContext, policy: GuardPolicy) -> Chec
             return _fail("readability", "words")
     if len(text) > limits.max_chars:
         return _fail("readability", "chars")
-    if ctx.move_type in policy.question_moves and not text.rstrip().endswith(("?", "？")):
+    if sum(1 for sentence in sentences if sentence.endswith(_QUESTION_MARKS)) > limits.max_questions:
+        return _fail("readability", "questions")
+    if ctx.move_type in policy.question_moves and not text.rstrip().endswith(_QUESTION_MARKS):
         return _fail("readability", "question")
     return _pass("readability")
-
-
-def check_korean_quotes(text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckRecord:
-    """TUT-D19: Korean appears only as an approved first-language line, quoted verbatim, never as generated text."""
-    if not has_hangul(text):
-        return _pass("korean_quotes")
-    approved = [normalize(line) for line in ctx.l1_lines]
-    for run in _HANGUL_RUN.findall(text):
-        wanted = normalize(run)
-        if not any(wanted in line for line in approved):
-            return _fail("korean_quotes", "unapproved_korean")
-    return _pass("korean_quotes")
 
 
 def check_group(name: str, text: str, ctx: CheckContext, policy: GuardPolicy) -> CheckRecord:
@@ -86,7 +74,6 @@ def check_group(name: str, text: str, ctx: CheckContext, policy: GuardPolicy) ->
 CHECKS: tuple[tuple[str, Check], ...] = (
     ("speakable", check_speakable),
     ("readability", check_readability),
-    ("korean_quotes", check_korean_quotes),
     *((name, partial(check_group, name)) for name in GROUP_NAMES),
 )
 

@@ -14,7 +14,7 @@ import pytest
 from socratic_ai_tutor.evaluation.adapters.recordings_files import FileRecordings
 from socratic_ai_tutor.evaluation.application.calibration import CalibrationReport, DriftResult, LabelledItem, calibrate, check_drift
 from socratic_ai_tutor.evaluation.application.execution import JudgingReport, judge_run
-from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.judging import JudgedClaim, JudgedInquiry, JudgedTranscript, JudgeRunner, TranscriptTurn
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
 from socratic_ai_tutor.evaluation.application.recordings import RecordingModelPort
 from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
@@ -30,10 +30,13 @@ pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants
                                 reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")
 
 MODEL = "claude-opus-5-5"
-PROMPTS = {c: JudgePrompt(c, f"system prompt of criterion {c}") for c in range(1, 6)}
-SPECS = {c: JudgeConfigSpec(MODEL, p.hash, "1.1", c, 1) for c, p in PROMPTS.items()}
+PROMPTS = {c: JudgePrompt(c, f"system prompt of criterion {c}") for c in range(1, 7)}
+SPECS = {c: JudgeConfigSpec(MODEL, p.hash, "2.0", c, 1) for c, p in PROMPTS.items()}
 UNCALIBRATED = JudgePrompt(3, "a changed system prompt of criterion 3")
-UNCALIBRATED_SPEC = JudgeConfigSpec(MODEL, UNCALIBRATED.hash, "1.1", 3, 1)
+UNCALIBRATED_SPEC = JudgeConfigSpec(MODEL, UNCALIBRATED.hash, "2.0", 3, 1)
+
+
+INQUIRY = JudgedInquiry("I1", 1, "Validity", (JudgedClaim("c1", "A claim.", ("an element",), ("a source passage",)),))
 
 
 def label(n: int) -> int:
@@ -41,7 +44,7 @@ def label(n: int) -> int:
 
 
 class Judge:
-    """The scripted judge: scores a calibration item as the educators did and every T2 transcript 4; it counts what it was asked."""
+    """The scripted judge: scores a calibration item as the reviewers did and every T2 transcript 4; it counts what it was asked."""
 
     def __init__(self) -> None:
         self.calls = 0
@@ -54,14 +57,15 @@ class Judge:
 
 
 def labelled(criterion: int) -> list[LabelledItem]:
-    return [LabelledItem(JudgedTranscript(f"cal-{n:03d}", "brave", 5, "emerging", (
-        TranscriptTurn("T1", "tutor", f"item-{n} Who tries?", "Ask"), TranscriptTurn("T2", "child", "뭐라고?" if n % 3 == 0 else "Brave!", None,
-                                                                                    "what?" if n % 3 == 0 else None))), label(n)) for n in range(100)]
+    return [LabelledItem(JudgedTranscript(f"cal-{n:03d}", "adult", (
+        TranscriptTurn("T1", "tutor", f"item-{n} What follows?", "Ask"), TranscriptTurn("T2", "learner", "The conclusion follows.")), INQUIRY),
+        label(n), n % 3 == 0) for n in range(100)]
 
 
 class Transcripts:
     async def transcript(self, ref: str) -> JudgedTranscript | None:
-        return JudgedTranscript(ref, "brave", 5, "emerging", (TranscriptTurn("T1", "tutor", f"{ref} Who tries?", "Ask"), TranscriptTurn("T2", "child", "Brave!")))
+        return JudgedTranscript(ref, "adult", (TranscriptTurn("T1", "tutor", f"{ref} What follows?", "Ask"), TranscriptTurn("T2", "learner", "The conclusion.")),
+                                INQUIRY)
 
 
 async def calibrate_all(world: World, port: RecordingModelPort, now=NOW) -> dict[int, CalibrationReport]:
@@ -88,9 +92,10 @@ def test_the_calibration_job_records_what_it_measured_and_replays_from_the_recor
         world = await World(pg_database).migrate()
         live = Judge()
         first = await calibrate_all(world, RecordingModelPort(FileRecordings(tmp_path), live))
-        assert live.calls == 500 and len(list(tmp_path.glob("*.json"))) == 5 * 100  # every judge call was recorded once, under its request hash
+        assert live.calls == 600 and len(list(tmp_path.glob("*.json"))) == 6 * 100  # every judge call was recorded once, under its request hash
         assert all(r.scored == 100 and r.qwk == 1.0 and r.meets_policy and r.skipped == () for r in first.values())
-        assert first[5].safety_recall == 1.0 and first[1].safety_recall is None  # recall of the educators' failures: for the safety criterion only
+        assert first[4].failure_recall == 1.0 and first[5].failure_recall == 1.0 and first[1].failure_recall is None  # recall of the failures: gating criteria only
+        assert all(r.hard_share == 34 / 100 and r.warnings == () for r in first.values())  # a third of the set is from the situations hardest to score
         replayed = await calibrate_all(world, RecordingModelPort(FileRecordings(tmp_path)))  # no model behind it: a miss would be a failure
         assert replayed == first
         for c, spec in SPECS.items():
@@ -115,14 +120,14 @@ def test_a_verdict_counts_the_scores_of_calibrated_judges_and_not_those_of_an_un
         good = await judge_refs(world, SPECS)
         await t2_run(world, "run-good", judges=good, educators=False)
         report = await judge_run(world.events, "run-good", [JudgeRunner(port, SPECS[c], PROMPTS[c]) for c in SPECS], Transcripts(), NOW)
-        assert report == JudgingReport(100, (), (), 0)  # 20 transcripts, 5 criteria
+        assert report == JudgingReport(120, (), (), 0)  # 20 transcripts, 6 criteria
         done = await issue_verdict(world.events, "run-good", NOW + timedelta(days=1))
         assert not isinstance(done, Rejection) and (done.verdict, done.failures) == ("Pass", ())
 
         mixed = await judge_refs(world, {**SPECS, 3: UNCALIBRATED_SPEC})
         await t2_run(world, "run-mixed", digest="sha256:" + "5" * 64, judges=mixed, educators=False)
         runners = [JudgeRunner(port, UNCALIBRATED_SPEC if c == 3 else SPECS[c], UNCALIBRATED if c == 3 else PROMPTS[c]) for c in SPECS]
-        assert (await judge_run(world.events, "run-mixed", runners, Transcripts(), NOW)).scored == 100  # type: ignore[union-attr]
+        assert (await judge_run(world.events, "run-mixed", runners, Transcripts(), NOW)).scored == 120  # type: ignore[union-attr]
         done = await issue_verdict(world.events, "run-mixed", NOW + timedelta(days=1))
         assert not isinstance(done, Rejection) and (done.verdict, done.failures) == ("Fail", ("floor:3:unscored",))
         assert len([s for s in (await load_run(world.events, "run-mixed")).scores if s.name == "rubric.3"]) == 20  # scored, and counting for nothing
@@ -142,9 +147,9 @@ def test_calibrations_that_have_expired_by_age_or_by_a_drift_alarm_no_longer_mak
         await judge_run(world.events, "run-old", runners, Transcripts(), NOW)
         late = await issue_verdict(world.events, "run-old", NOW + timedelta(days=61))
         assert not isinstance(late, Rejection) and late.verdict == "Fail"
-        assert set(late.failures) == {f"floor:{c}:unscored" for c in range(1, 6)}  # sixty days is the validity of a calibration
+        assert set(late.failures) == {f"floor:{c}:unscored" for c in range(1, 7)}  # sixty days is the validity of a calibration
 
-        # a week of the pilot in which the judge of criterion 2 and the educators disagree: the alarm expires its calibrations
+        # a week of the pilot in which the judge of criterion 2 and the reviewers disagree: the alarm expires its calibrations
         alarm = await check_drift(world.events, SPECS[2].hash, [(4, 1), (1, 4), (3, 1), (2, 4)] * 3, NOW + timedelta(days=7))
         assert isinstance(alarm, DriftResult) and alarm.status == "drift"
         await t2_run(world, "run-drift", digest="sha256:" + "7" * 64, judges=refs, educators=False)

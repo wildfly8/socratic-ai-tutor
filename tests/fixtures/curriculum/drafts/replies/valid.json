@@ -1,0 +1,66 @@
+{
+  "title": "Why a small sample can speak for many",
+  "concepts": [
+    {"id": "sampling", "label": "Random sampling"},
+    {"id": "bias", "label": "Selection bias"}
+  ],
+  "claims": [
+    {
+      "id": "chance-selection",
+      "concepts": ["sampling"],
+      "statement": "A small sample describes a large group when every member had the same chance of being chosen.",
+      "rubric": [
+        {"id": "equal-chance", "description": "Says each person has the same chance of being asked.",
+         "accepts": [{"forms": ["equal chance", "same chance", "same opportunity"]}]}
+      ],
+      "concealed": [{"forms": ["equal chance", "same chance", "same opportunity"]}],
+      "misconceptions": [
+        {"id": "bigger-is-better", "description": "Thinks only the size of the sample matters.",
+         "trigger": {"forms": ["big enough", "more people"]},
+         "probe": "What would you learn from a hundred thousand answers that all came from one place?",
+         "challenge": "A poll of one magazine's readers can be enormous and still describe only those readers."}
+      ]
+    },
+    {
+      "id": "selection-error",
+      "concepts": ["bias"],
+      "statement": "Size shrinks the error of chance but does nothing for the error of selection.",
+      "rubric": [
+        {"id": "size-limit", "description": "Says a larger sample does not repair a bad selection.",
+         "accepts": [{"forms": ["selection error", "biased sample"], "allow_patterns": ["sample selection"]}]}
+      ],
+      "concealed": [{"forms": ["selection error", "biased sample"]}]
+    }
+  ],
+  "questions": [
+    {"id": "q-chance", "claim": "chance-selection", "usage": "teaching",
+     "text": "When a thousand people stand in for millions, what must be true of how they were found?",
+     "ladder": {"l1": "Think about who could have been asked and who could not.",
+                "l2": "Picture the way the thousand were picked, step by step.",
+                "l3": "What would make the picking fair to everyone in the country?",
+                "l4": "Say it as a rule about how each person ends up in the group."},
+     "explanation": "Every member had the same chance of being chosen, so the errors of choosing cancel out.",
+     "acknowledge": "Yes, that is the heart of it.",
+     "redirect": "Let us come back to how the thousand were found."},
+    {"id": "q-selection", "claim": "selection-error", "usage": "teaching",
+     "text": "Why can a huge poll still describe almost nobody?",
+     "ladder": {"l1": "Look at who answered.", "l2": "Look at who was never asked.",
+                "l3": "Does a bigger crowd fix who is missing?", "l4": "Compare the size of the crowd with its makeup."},
+     "explanation": "Size shrinks the error of chance, not the selection error of a biased sample.",
+     "acknowledge": "Exactly.", "redirect": "Back to who was in the poll."},
+    {"id": "a-choice", "claim": "chance-selection", "usage": "assessment", "format": "choice",
+     "text": "Which sample best describes a country?",
+     "options": [{"id": "o1", "text": "A thousand people chosen by chance", "correct": true},
+                 {"id": "o2", "text": "A hundred thousand readers of one magazine", "correct": false}]},
+    {"id": "a-explain", "claim": "selection-error", "usage": "assessment", "format": "explain",
+     "text": "Explain in your own words why a bigger sample does not fix a biased one."}
+  ],
+  "materials": [
+    {"id": "m-magazine", "question": "q-selection", "usage": "scaffold", "kind": "example",
+     "text": "A poll that asks only the readers of one magazine.", "locator": "paragraph 2"}
+  ],
+  "prerequisites": [],
+  "fallbacks": {"frame": "Today we look at how a few can speak for many.", "probe": "What makes you say that?",
+                "summarise": "So far you have said how a sample should be chosen.", "wrap_up": "That is the idea in your own words.",
+                "re_engage": "Shall we pick up where we left off?"}
+}

@@ -1,0 +1,47 @@
+{
+  "description": "A question the tutor explained: outcome and evidence both say Explained, and there is no grade.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0004",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-4",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
+      },
+      "concepts": [
+        "c-fallacy"
+      ],
+      "step": 4,
+      "review": false,
+      "outcome": "Explained",
+      "evidence": "Explained",
+      "ladder": 4,
+      "follow": 0,
+      "frus": 2
+    }
+  },
+  "expect": {
+    "evidence": [
+      {
+        "concept_id": "c-fallacy",
+        "outcome": "explained"
+      }
+    ],
+    "claim": {
+      "inquiry_id": "inq-synthetic-logic",
+      "version": 3,
+      "claim_id": "claim-valid-argument"
+    },
+    "local_day": {
+      "UTC": "2027-01-18",
+      "America/Los_Angeles": "2027-01-17",
+      "Pacific/Auckland": "2027-01-18"
+    }
+  }
+}

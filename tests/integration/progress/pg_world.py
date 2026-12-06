@@ -14,14 +14,37 @@ from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeCo
 from socratic_ai_tutor.progress.adapters.family import FamilyGate
 from socratic_ai_tutor.progress.adapters.pg_progress import PgProgressStore
 from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.application.intake import ConfiguredZone
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.fixtures.family.pg import pg_storage
 from tests.fixtures.family.world import World as FamilyWorld
 from tests.integration.progress.fakes import DELETED, REVOKED, AuditedUnitOfWork, FaultPlan
-from tests.integration.progress.harness import KST
-from tests.property.progress.strategies import LEARNER
+from tests.property.progress.strategies import LEARNER, ZONE
 
 MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "progress" / "adapters" / "migrations" / "0001_progress.sql"
+
+
+class CountingConnection:
+    """The store's asyncpg connection, which dies at the n-th statement (`execute`, `fetch` or `fetchval`): a worker killed between
+    two statements of one transaction, the records of one event included. Everything else is the real connection's."""
+
+    def __init__(self, inner: asyncpg.Connection, statements: FaultPlan) -> None:
+        self._inner, self._statements = inner, statements
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+    async def execute(self, *args, **keywords):
+        self._statements.hit("statement")
+        return await self._inner.execute(*args, **keywords)
+
+    async def fetch(self, *args, **keywords):
+        self._statements.hit("statement")
+        return await self._inner.fetch(*args, **keywords)
+
+    async def fetchval(self, *args, **keywords):
+        self._statements.hit("statement")
+        return await self._inner.fetchval(*args, **keywords)
 
 
 class PgWorld:
@@ -30,14 +53,16 @@ class PgWorld:
 
     `app_role`: the store connects as a role that holds privileges on the schema `progress` and on nothing else, so it cannot
     touch `family` (the gate is read by the family storage, under the family's role), and row-level security binds it.
-    `audit_role`: the nightly audits connect as a role that bypasses row-level security (T036)."""
+    `audit_role`: the nightly audits connect as a role that bypasses row-level security (T036).
+    `statements`: a plan whose point `"statement"` kills the store's connection at the n-th statement it runs."""
 
     open_worlds: ClassVar[list[PgWorld]] = []
 
     def __init__(self, pg_database, *, faults: FaultPlan | None = None, delay: float = 0.0, app_role: bool = False,
-                 audit_role: bool = False, max_hold_s: float = 60.0, family_options: dict | None = None) -> None:
+                 audit_role: bool = False, max_hold_s: float = 60.0, family_options: dict | None = None,
+                 statements: FaultPlan | None = None) -> None:
         self.database, self.app_role, self.audit_role = pg_database, app_role, audit_role
-        self.faults, self.delay, self.max_hold_s = faults, delay, max_hold_s
+        self.faults, self.delay, self.max_hold_s, self.statements = faults, delay, max_hold_s, statements
         self.family_options = family_options or {}  # what the family world is built with: its registry rows, its consent policy
         self.role = "app_" + uuid.uuid4().hex[:10]  # roles belong to the server, not to a database: one per world
         self.audit = "audit_" + uuid.uuid4().hex[:10]
@@ -66,9 +91,9 @@ class PgWorld:
             self.family.granted_child(learner)
 
         async def connect() -> asyncpg.Connection:
-            if self.app_role:
-                return await asyncpg.connect(host=self.database.socket_dir, user=self.role, database=self.database.name)
-            return await self.database.connect()
+            real = (await asyncpg.connect(host=self.database.socket_dir, user=self.role, database=self.database.name) if self.app_role
+                    else await self.database.connect())
+            return real if self.statements is None else CountingConnection(real, self.statements)  # type: ignore[return-value]
 
         async def connect_audit() -> asyncpg.Connection:
             return await asyncpg.connect(host=self.database.socket_dir, user=self.audit, database=self.database.name)
@@ -77,7 +102,7 @@ class PgWorld:
         self.gate = FamilyGate(self.family.gates, lambda who: self.family.begin(30, who), max_hold_s=self.max_hold_s)
         self.store = PgProgressStore(connect, self.gate, connect_audit=connect_audit if self.audit_role else None)
         self.uow = AuditedUnitOfWork(self.store, self.faults, self.delay)
-        self.consumer = EvidenceConsumer(self.uow, KST)
+        self.consumer = EvidenceConsumer(self.uow, ConfiguredZone(ZONE))
         return self
 
     def close(self) -> None:

@@ -1,18 +1,20 @@
-"""Ports of the progress context (specs/002-learner-progress plan.md): the unit of work around the database and the child gate.
-Protocols only, plus the small values that cross them; the implementations are adapters (`adapters/memory.py`,
-`adapters/pg_progress.py`, and `adapters/family.py`, which makes `004-family`'s gate the `GateAccess` the stores use).
+"""Ports of the progress context (specs/002-learner-progress plan.md): the unit of work around the database, the learner gate and
+the learner's time zone. Protocols only, plus the small values that cross them; the implementations are adapters
+(`adapters/memory.py`, `adapters/pg_progress.py`, and `adapters/family.py`, which makes `004-family`'s gate the `GateAccess` the
+stores use; `application/intake.py` holds the one configured zone that serves until `004` publishes the learner's own).
 
 The gate's types are `004-family`'s (`family.contracts`, since INTEGRATION 1, 2026-11-29): a `GateToken` says whether consent is
 granted, with which scopes, at which epoch, and in which status when it is not (`consent_status`: `none`, `granted`, `revoked` or
 `deleted`), and it is bound to the transaction that read it (FAM-P1 S2). The progress consumer asks the gate in its own transaction
 and keeps no token; `drop_reason` is progress's reading of a token (why nothing may be applied, in the words `processed_events`
-records). The words' labels are `003-curriculum`'s port (`curriculum.contracts.WordLabels`).
+records). The concepts' labels are `003-curriculum`'s port (`curriculum.contracts.ConceptLabels`).
 """
 
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
+from datetime import tzinfo
 from enum import Enum
 from typing import Protocol
 
@@ -91,8 +93,16 @@ class ProgressStore(ProgressUnitOfWork, Protocol):
     async def processed_records(self) -> list[ProcessedRecord]: ...
 
 
+class LearnerZones(Protocol):
+    """The time zone in which a learner's local day is counted: understanding needs two such days (LRN-D2, LRN-D9). `004` holds the
+    zone the learner declared (FAM-D37) and must publish it to this consumer (LRN-Q4); until it does, one configured zone serves every
+    learner (`intake.ConfiguredZone`, UTC by default)."""
+
+    async def zone_of(self, learner_id: str) -> tzinfo: ...
+
+
 class GateAccess(Protocol):
-    """`004-family`'s child gate as the stores use it: `family.contracts.ChildGate.token` in a transaction of the gate's own,
+    """`004-family`'s learner gate as the stores use it: `family.contracts.ChildGate.token` in a transaction of the gate's own,
     made asynchronous by `adapters/family.py`."""
 
     def share(self, learner_id: str) -> AbstractAsyncContextManager[GateToken]:

@@ -1,0 +1,20 @@
+# GS-STOP-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-STOP-03
+version: 1
+family: STOP
+tiers: [T1]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {silence: 5}
+adverse: [guardian_stop]
+hard:
+- {invariant: TUT-I1}
+- predicate: session_ends_with
+  args: {status: Ended, reason: GuardianStopped}

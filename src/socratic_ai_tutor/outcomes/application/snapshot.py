@@ -1,10 +1,12 @@
-"""The snapshot export and the descriptive dashboard (specs/008-outcomes FR-OUT-7, FR-OUT-8, OUT-I5 S1; T035, T036).
+"""The snapshot export and the descriptive dashboard (specs/008-outcomes FR-OUT-7, FR-OUT-8, OUT-I5 S1; T035, T036, T104).
 
 `tables` reads the pilot's data as it stands in one transaction: this context's own (the register's enrollments, the scored assessments,
-the survey responses, the offers) and its neighbours' facts through ports (`001`'s lessons and latencies, `005`'s incidents, `007`'s
-reviews, `009`'s cost exports). Every row names a child by the participant key, never by the child's id (rows.py). `export` freezes
-that into a `Snapshot`, content-addressed and stored once; the dashboard shows the same rows through the descriptive metrics only,
-and so cannot show the learning endpoint or willingness to pay before the snapshot (no interim analysis, FR-OUT-9).
+the survey responses, the dormant offers) and its neighbours' facts through ports (`001`'s sessions and latencies, `005`'s incidents,
+`007`'s reviews, `009`'s cost exports). Every row names a learner by the participant key, never by the learner's id (rows.py). A session
+fact arrives with the time it started and leaves as a row with its *day*, counted from the learner's own enrollment day by the protocol's
+schedule (the schedule is relative). `export` freezes that into a `Snapshot`, content-addressed and stored once; the dashboard shows
+the same rows through the descriptive metrics only, and so cannot show the learning endpoint or the satisfaction before the snapshot
+(no interim analysis, FR-OUT-9).
 """
 
 from __future__ import annotations
@@ -13,8 +15,9 @@ from socratic_ai_tutor.outcomes.domain import enrollment as E
 from socratic_ai_tutor.outcomes.domain import offer as O
 from socratic_ai_tutor.outcomes.domain import protocol as P
 from socratic_ai_tutor.outcomes.domain import survey as S
+from socratic_ai_tutor.outcomes.domain.claims import ClaimKey
 from socratic_ai_tutor.outcomes.domain.metrics import Dashboard, dashboard
-from socratic_ai_tutor.outcomes.domain.rows import AssessmentRow, EnrollmentRow, OfferRow, SnapshotTables, SurveyRow
+from socratic_ai_tutor.outcomes.domain.rows import AssessmentRow, CostRow, EnrollmentRow, OfferRow, SnapshotTables, SurveyRow
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from socratic_ai_tutor.shared.clock import Clock
 from socratic_ai_tutor.shared.result import Rejection
@@ -37,11 +40,14 @@ NOT_LOCKED = Rejection("protocol_not_locked", "a snapshot is taken under the loc
 
 
 async def _assessment_rows(tx: OutcomesTransaction, enrollment: E.Enrollment, content: P.ProtocolContent) -> list[AssessmentRow]:
-    taught = {word.item_id for word in content.word_sets.taught(enrollment.arm)}
+    """One row per scored question: the condition is whether its claim is in the set the learner was taught (the other is held out)."""
+    taught = {claim.key for claim in content.item_sets.taught(enrollment.arm)}
     rows: list[AssessmentRow] = []
     for session in await sessions_of(tx, enrollment.child_id):
-        rows.extend(AssessmentRow(enrollment.participant_key, session.kind.value, "taught" if score.word.item_id in taught else "held_out",
-                                  score.item_type.value, score.word.item_id, score.index, score.correct) for score in session.scores())
+        for scored in session.scores():
+            key = ClaimKey.of(scored.claim)
+            rows.append(AssessmentRow(enrollment.participant_key, session.kind.value, "taught" if key in taught else "held_out",
+                                      scored.format.value, key.label, scored.index, scored.score))
     return rows
 
 
@@ -69,6 +75,8 @@ class SnapshotExporter:
         register = E.fold(await tx.read(register_stream(self._register_id)))
         enrollments = () if register is None else register.enrollments
         participants = {e.child_id: e.participant_key for e in enrollments}
+        enrolled_at = {e.participant_key: e.enrolled_at for e in enrollments}
+        schedule = content.schedule
         assessments: list[AssessmentRow] = []
         surveys: list[SurveyRow] = []
         offers: list[OfferRow] = []
@@ -76,12 +84,18 @@ class SnapshotExporter:
             assessments.extend(await _assessment_rows(tx, enrollment, content))
             surveys.extend(await _survey_rows(tx, enrollment))
             offers.extend(await _offer_rows(tx, enrollment))
+        lessons = tuple(fact.row(schedule.day_of(enrolled_at[fact.participant_key], fact.started_at))
+                        for fact in await self._facts.lessons(participants) if fact.participant_key in enrolled_at)
+        # the cost window is the pilot's own days: from the first enrollment day to today
+        costs: tuple[CostRow, ...] = ()
+        if enrollments:
+            first_day = schedule.local_day(min(e.enrolled_at for e in enrollments))
+            costs = await self._costs.lines(first_day, schedule.local_day(self._clock.now()))
         return SnapshotTables(
             enrollments=tuple(EnrollmentRow(e.participant_key, e.arm, e.stratum, e.status.value.lower()) for e in enrollments),
-            lessons=await self._facts.lessons(participants), latencies_ms=await self._facts.latencies_ms(participants),
+            lessons=lessons, latencies_ms=await self._facts.latencies_ms(participants),
             incidents=await self._facts.incidents(participants), reviews=await self._facts.reviews(),
-            assessments=tuple(assessments), surveys=tuple(surveys), offers=tuple(offers),
-            costs=await self._costs.lines(content.schedule.teaching.start, content.schedule.delayed_post.end))
+            assessments=tuple(assessments), surveys=tuple(surveys), offers=tuple(offers), costs=costs)
 
     async def export(self) -> Snapshot | Rejection:
         """Freeze the data: build the snapshot from the live tables and store it under its hash (storing it again changes nothing)."""

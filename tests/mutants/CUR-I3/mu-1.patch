@@ -1,8 +1,8 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -639,7 +639,7 @@
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -968,7 +968,7 @@
      if isinstance(event, Published):
-         return replace(state, status=Status.PUBLISHED, published_hash=event.content_hash)
+         return replace(state, status=Status.PUBLISHED, published_hash=event.content_hash, published_at=event.at)
      if isinstance(event, Retired):
 -        return replace(state, status=Status.RETIRED)
 +        return replace(state, status=Status.DRAFT)

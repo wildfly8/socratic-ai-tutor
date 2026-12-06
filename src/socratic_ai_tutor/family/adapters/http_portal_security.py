@@ -41,7 +41,9 @@ SESSION_COOKIE = "__Host-ark_portal_session"
 CSRF_COOKIE = "__Host-ark_portal_csrf"
 CSRF_HEADER = "x-csrf-token"
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-CSRF_EXEMPT = frozenset({("POST", "/api/session")})  # a sign-in has no session yet: the origin and the content type still apply
+# Sign-ins and enrolments have no session yet: the origin and the content type still apply.
+CSRF_EXEMPT = frozenset({("POST", "/api/session"), ("POST", "/api/self/session"), ("POST", "/api/self/session/invitation"),
+                         ("POST", "/api/enrol/adult"), ("POST", "/api/enrol/household")})
 MAX_BODY_BYTES = 8 * 1024
 
 CONTENT_SECURITY_POLICY = "; ".join(
@@ -280,7 +282,7 @@ class AccessLogMiddleware:
 
 
 def _route_label(scope: MutableMapping[str, Any]) -> str:
-    """The template of the route that answered (`/api/children/{child_id}`), never the path: a path holds a child's id."""
+    """The template of the route that answered (`/api/learners/{child_id}`), never the path: a path holds a child's id."""
     route = scope.get("route")
     template = getattr(route, "path_format", None)
     if isinstance(template, str):

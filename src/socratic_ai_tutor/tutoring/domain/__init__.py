@@ -1,8 +1,9 @@
 """Domain of the tutoring context: the standard library and socratic_ai_tutor.shared only (constitution, Dependency Rules).
 
-The lesson aggregate of specs/001-tutoring (data-model.md): `LessonSession` is event-sourced and pure.
+The inquiry-session aggregate of specs/001-tutoring (data-model.md): `LessonSession` is event-sourced and pure.
 
-- `decide(state, command) -> events | Rejection` and `evolve(state, event) -> state` (`session`), `rehydrate(events)`.
+- `decide(state, command) -> events | Rejection` and `evolve(state, event) -> state` (`session`), `rehydrate(events)`, and
+  `read_response` (the reading of a contribution, data-model §5a) with its `Findings`.
 - The commands (`commands`) and events (`events`); the state (`state`); the frozen plan and WF1 to WF5 (`plan`).
 - The envelope `allowed(s)`, `forbidden(s, move)`, the policy and the plan's `fallback_for(s, move)` (`envelope`); `resume(s)` and
   `next_step(s)` (`resume`).
@@ -35,20 +36,25 @@ from .events import (
     SessionResumed,
     SessionStarted,
 )
-from .plan import Fallback, L1Lines, PlanParams, PlanRef, Problem, SessionPlan, Step, Word, problems
+from .plan import Claim, Element, Fallback, HeldOut, Misconception, PlanParams, Problem, SessionPlan, Source, Step, problems
 from .resume import Next, NextKind, ResumeContext, next_step, resume
-from .session import decide, evolve, rehydrate
+from .session import Findings, decide, evolve, read_response, rehydrate
 from .state import LessonSession, Prompt, Question, Response
 from .values import (
-    Classification,
+    Audience,
+    Band,
+    ClaimRef,
     EndReason,
+    Evidence,
     Grade,
+    InquiryRef,
+    Label,
     MoveType,
-    ObjectiveId,
     OutcomeKind,
     PauseReason,
     Phase,
     PhaseKind,
+    Reading,
     Status,
     StepKind,
     VerdictRef,
@@ -57,34 +63,42 @@ from .values import (
 __all__ = [
     "COMMANDS",
     "EVENT_TYPES",
+    "Audience",
+    "Band",
     "Choice",
-    "Classification",
+    "Claim",
+    "ClaimRef",
     "Command",
     "CommitMove",
+    "Element",
     "EndReason",
     "EndSession",
     "Event",
+    "Evidence",
     "Fallback",
+    "Findings",
     "Grade",
-    "L1Lines",
+    "HeldOut",
+    "InquiryRef",
+    "Label",
     "LessonSession",
+    "Misconception",
     "MoveCommitted",
     "MoveMeta",
     "MoveType",
     "Next",
     "NextKind",
-    "ObjectiveId",
     "OutcomeKind",
     "PauseReason",
     "PauseSession",
     "Phase",
     "PhaseKind",
     "PlanParams",
-    "PlanRef",
     "Problem",
     "Prompt",
     "Question",
     "QuestionResolved",
+    "Reading",
     "RecordResponse",
     "Response",
     "ResponseMeta",
@@ -96,12 +110,12 @@ __all__ = [
     "SessionPlan",
     "SessionResumed",
     "SessionStarted",
+    "Source",
     "StartSession",
     "Status",
     "Step",
     "StepKind",
     "VerdictRef",
-    "Word",
     "allowed",
     "decide",
     "evolve",
@@ -110,6 +124,7 @@ __all__ = [
     "next_step",
     "policy",
     "problems",
+    "read_response",
     "rehydrate",
     "resume",
 ]

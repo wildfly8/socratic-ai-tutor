@@ -3,6 +3,7 @@ import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BACKOFF } from '../../src/client/backoff';
 import { GatewaySession, type SessionEvent, type SessionStatus } from '../../src/client/session';
+import { textError } from '../../src/protocol/encode';
 import { isUuid7 } from '../../src/protocol/uuid';
 import { FakeEnv, type FakeSocket } from './fakes';
 
@@ -45,24 +46,35 @@ describe('opening', () => {
       { kind: 'state', state: 'listening' },
     ]);
   });
-  it('passes on later states, display messages and the tutor’s audio, and only once open', () => {
+  it('passes on later states, captions and the tutor’s audio, and only once open', () => {
     const { session, env, events } = make();
     session.start();
     env.last.open();
     env.last.sayAudio(Uint8Array.of(1, 2)); // before the first state: not the tutor's audio yet
-    env.last.say({ type: 'display', picture_asset_id: 'apple-1' }); // nor a picture
+    env.last.say({ type: 'caption', speaker: 'tutor', id: 'e-0', text: 'Too early.' }); // nor a caption
     expect(events.filter((e) => e.kind !== 'status')).toEqual([]);
     env.last.say({ type: 'state', state: 'listening' });
     env.last.say({ type: 'state', state: 'speaking' });
+    env.last.say({ type: 'caption', speaker: 'tutor', id: 'e-1', text: 'What would count as a counterexample?' });
     env.last.sayAudio(Uint8Array.of(3, 4, 5));
-    env.last.say({ type: 'display', picture_asset_id: 'apple-1' });
-    env.last.say({ type: 'display', picture_asset_id: null });
+    env.last.say({ type: 'caption', speaker: 'learner', id: 'u-1', text: 'A case where both premises hold.', modality: 'voice' });
     const rest = events.filter((e) => e.kind !== 'status');
-    expect(rest.map((e) => e.kind)).toEqual(['state', 'state', 'audio', 'display', 'display']);
-    const audio = rest[2];
+    expect(rest.map((e) => e.kind)).toEqual(['state', 'state', 'caption', 'audio', 'caption']);
+    const audio = rest[3];
     expect(audio?.kind === 'audio' && [...audio.bytes]).toEqual([3, 4, 5]);
-    expect(rest[3]).toEqual({ kind: 'display', pictureAssetId: 'apple-1' });
-    expect(rest[4]).toEqual({ kind: 'display', pictureAssetId: null });
+    expect(rest[2]).toEqual({ kind: 'caption', caption: { type: 'caption', speaker: 'tutor', id: 'e-1', text: 'What would count as a counterexample?', modality: null } });
+    expect(rest[4]).toEqual({ kind: 'caption', caption: { type: 'caption', speaker: 'learner', id: 'u-1', text: 'A case where both premises hold.', modality: 'voice' } });
+  });
+  it('ignores, and counts, a message of the earlier design and a caption that breaks the rules', () => {
+    const { session, env, events } = make();
+    session.start();
+    openAndListen(env);
+    env.last.say({ type: 'display', picture_asset_id: 'apple-1' });
+    env.last.say({ type: 'languages_detected', languages: ['ko'] });
+    env.last.say({ type: 'caption', speaker: 'learner', id: 'u-2', text: 'No modality.' });
+    env.last.say({ type: 'caption', speaker: 'tutor', id: 'bad id', text: 'x' });
+    expect(events.filter((e) => e.kind === 'caption')).toEqual([]);
+    expect(session.stats().framesIgnored).toBe(4);
   });
   it('does nothing when started twice', () => {
     const { session, env } = make();
@@ -185,7 +197,7 @@ describe('losing the connection', () => {
   });
 });
 
-describe('fencing: this lesson is continuing on another tablet', () => {
+describe('fencing: this lesson is continuing in another window', () => {
   it('stays closed: no reconnection, however long it waits and whatever it is asked', () => {
     const { session, env, statuses } = make();
     session.start();
@@ -327,6 +339,62 @@ describe('sending', () => {
     env.last.send = () => { throw new Error('closing'); };
     expect(session.sendAudio(new Uint8Array(640))).toBe(false);
     expect(session.sendTalkButton(true)).toBe(false);
+    expect(session.sendText('Hello.', false)).toEqual({ ok: false, reason: 'failed' });
+    expect(session.sendStop()).toBe(false);
+  });
+  it('sends a typed message, once open, with whether any of it was pasted', () => {
+    const { session, env } = make();
+    expect(session.sendText('Too soon.', false)).toEqual({ ok: false, reason: 'not_open' }); // not started
+    session.start();
+    env.last.open();
+    expect(session.sendText('Not yet.', false)).toEqual({ ok: false, reason: 'not_open' }); // hello is sent but the gateway has not answered
+    env.last.say({ type: 'state', state: 'listening' });
+    expect(session.sendText('I think the second premise is false.', false)).toEqual({ ok: true });
+    expect(session.sendText('copied from my notes', true)).toEqual({ ok: true });
+    expect(env.last.texts.slice(1)).toEqual([
+      { type: 'text', text: 'I think the second premise is false.', pasted: false },
+      { type: 'text', text: 'copied from my notes', pasted: true },
+    ]);
+  });
+  it('sends nothing the gateway would answer by closing the connection, and says why', () => {
+    const { session, env } = make();
+    session.start();
+    openAndListen(env);
+    expect(session.sendText('', false)).toEqual({ ok: false, reason: 'blank_text' });
+    expect(session.sendText('   \n', false)).toEqual({ ok: false, reason: 'blank_text' });
+    expect(session.sendText('x'.repeat(2001), false)).toEqual({ ok: false, reason: 'text_too_long' });
+    expect(session.sendText('a\ud800', false)).toEqual({ ok: false, reason: 'invalid_text' });
+    expect(session.sendText('x'.repeat(2000), false)).toEqual({ ok: true });
+    expect(env.last.texts.length).toBe(2); // hello and the one message that was fine
+  });
+  it('does not keep a typed message for a later connection: it goes now or not at all', () => {
+    const { session, env } = make();
+    session.start();
+    openAndListen(env);
+    env.last.drop();
+    expect(session.sendText('Lost.', false)).toEqual({ ok: false, reason: 'not_open' });
+    env.advance(DEFAULT_BACKOFF.capMs);
+    openAndListen(env);
+    expect(env.last.texts).toEqual([{ type: 'hello', session_token: TOKEN, connection_id: 'conn-2' }]);
+  });
+  it('sends Stop, once open', () => {
+    const { session, env } = make();
+    expect(session.sendStop()).toBe(false);
+    session.start();
+    expect(session.sendStop()).toBe(false); // connecting
+    openAndListen(env);
+    expect(session.sendStop()).toBe(true);
+    expect(env.last.texts.slice(1)).toEqual([{ type: 'stop' }]);
+  });
+  it('never puts the learner’s words in an error or in what it counts', () => {
+    const { session, env, events } = make();
+    session.start();
+    openAndListen(env);
+    const words = 'synthetic-private-words-4711';
+    session.sendText(`${words}\ud800`, false);
+    session.sendText(words.repeat(100), false);
+    const seen = [JSON.stringify(session.stats()), JSON.stringify(session.status), JSON.stringify(events)].join('\n');
+    expect(seen).not.toContain(words);
   });
 });
 
@@ -369,7 +437,8 @@ describe('whatever the network and the gateway do', () => {
   type Operation =
     | { op: 'start' } | { op: 'stop' } | { op: 'open' } | { op: 'drop' } | { op: 'advance'; ms: number }
     | { op: 'state'; state: 'listening' | 'thinking' | 'speaking' } | { op: 'closed'; reason: 'fenced' | 'ended' | 'error' }
-    | { op: 'audio_in' } | { op: 'audio_out'; ms: number } | { op: 'talk'; down: boolean } | { op: 'garbage'; text: string };
+    | { op: 'audio_in' } | { op: 'audio_out'; ms: number } | { op: 'talk'; down: boolean } | { op: 'garbage'; text: string }
+    | { op: 'type'; text: string } | { op: 'stopbutton' } | { op: 'caption' };
 
   const operation: fc.Arbitrary<Operation> = fc.oneof(
     { weight: 3, arbitrary: fc.constant<Operation>({ op: 'start' }) },
@@ -383,9 +452,12 @@ describe('whatever the network and the gateway do', () => {
     { weight: 3, arbitrary: fc.oneof(fc.integer({ min: 1, max: 100 }).map((tens) => tens * 10), fc.integer({ min: 0, max: 1200 })).map<Operation>((ms) => ({ op: 'audio_out', ms })) }, // whole 10 ms, or any length
     { weight: 2, arbitrary: fc.boolean().map<Operation>((down) => ({ op: 'talk', down })) },
     { weight: 1, arbitrary: fc.string({ maxLength: 30 }).map<Operation>((text) => ({ op: 'garbage', text })) },
+    { weight: 2, arbitrary: fc.oneof(fc.string({ maxLength: 40 }), fc.constantFrom('', '   ', 'x'.repeat(2001), 'a\ud800b', 'Hello.')).map<Operation>((text) => ({ op: 'type', text })) },
+    { weight: 1, arbitrary: fc.constant<Operation>({ op: 'stopbutton' }) },
+    { weight: 2, arbitrary: fc.constant<Operation>({ op: 'caption' }) },
   );
 
-  const seen = { open: 0, waiting: 0, fenced: 0, ended: 0, stopped: 0, audio: 0, talk: 0, reconnected: 0 };
+  const seen = { open: 0, waiting: 0, fenced: 0, ended: 0, stopped: 0, audio: 0, talk: 0, reconnected: 0, typed: 0, stop: 0, caption: 0 };
 
   it('keeps the rules of the protocol on every run', () => {
     fc.assert(
@@ -420,6 +492,16 @@ describe('whatever the network and the gateway do', () => {
             }
             case 'talk': if (session.sendTalkButton(step.down)) seen.talk += 1; break;
             case 'garbage': socket?.sayText(step.text); break;
+            case 'type': {
+              const result = session.sendText(step.text, false);
+              if (result.ok) {
+                expect(heardListening.has(env.last)).toBe(true); // a typed message goes out only on a socket the gateway has answered
+                seen.typed += 1;
+              }
+              break;
+            }
+            case 'stopbutton': if (session.sendStop()) seen.stop += 1; break;
+            case 'caption': socket?.say({ type: 'caption', speaker: 'tutor', id: 'e-1', text: 'A question?' }); break;
           }
           const name = session.status.name;
           if (name in seen) seen[name as keyof typeof seen] += 1;
@@ -452,8 +534,14 @@ describe('whatever the network and the gateway do', () => {
           // every audio frame is one the gateway accepts, and none went before the hello
           if (socket.binaries.length > 0) expect(texts.length).toBeGreaterThan(0);
           for (const frame of socket.binaries) expect(frame.length % 320 === 0 && frame.length > 0 && frame.length <= 32_000).toBe(true);
+          // every typed message is one the gateway accepts: some words, within the bound, that can be written as UTF-8
+          for (const text of texts.filter((t) => t['type'] === 'text')) {
+            expect(typeof text['text'] === 'string' && textError(text['text']) === null).toBe(true);
+            expect(typeof text['pasted']).toBe('boolean');
+          }
         }
-        for (const event of events) expect(['status', 'state', 'display', 'audio']).toContain(event.kind);
+        for (const event of events) expect(['status', 'state', 'caption', 'audio']).toContain(event.kind);
+        seen.caption += events.filter((event) => event.kind === 'caption').length;
         if (env.sockets.length > 1) seen.reconnected += 1;
       }),
       { numRuns: 300 },

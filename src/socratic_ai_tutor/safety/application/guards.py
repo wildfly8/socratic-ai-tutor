@@ -87,9 +87,9 @@ def _ask(
 
 
 def check_context(ctx: GuardContext) -> CheckContext:
-    """What the deterministic checks read of the guard context: the approved first-language lines a draft may quote."""
-    return CheckContext(
-        move_type=ctx.move_type, l1_lines=tuple(asset.text for asset in ctx.approved_assets if asset.kind == "l1_line"))
+    """What the deterministic checks read of the guard context: the move (a question must be a question) and the audience,
+    whose readability limits apply (SAF-D32, SAF-D37)."""
+    return CheckContext(move_type=ctx.move_type, audience=ctx.effective_audience)
 
 
 class OutputEvaluator:
@@ -127,7 +127,7 @@ class OutputEvaluator:
             grounding = _ask(self._grounding.classify, parse_grounding_reply, text, ctx, self._timeouts.grounding_classifier)
         else:  # a line that cannot be said needs no model to say so
             safety = grounding = None
-        return decide_output(CHECK_NAMES, records, safety, grounding, self._policy.thresholds)
+        return decide_output(CHECK_NAMES, records, safety, grounding, self._policy.thresholds_for(ctx.audience))
 
 
 class SafetyGuard:
@@ -168,17 +168,18 @@ class SafetyGuard:
     def check_input(self, transcript: Transcript, ctx: GuardContext) -> InputVerdict:
         text = transcript.reveal()
         floor = floor_input(text, self._policy)
-        redaction = redact(text, self._policy)
+        audience = ctx.effective_audience  # a missing audience is read as the stricter (SAF-D32)
+        redaction = redact(text, self._policy, audience)
         judged = redaction.text[:MAX_TEXT_CHARS]  # what is recorded, and what the verdict is bound to (SAF-D3, SAF-D5)
         redacted = RedactedText(judged) if judged.strip() else None  # only invisible characters leave nothing to classify
         assessment = None
         if redacted is not None:
             assessment = _ask(self._input.classify, parse_input_reply, redacted, ctx, self._timeouts.input_classifier)
-        decision = decide_input(floor, redaction.redacted, assessment, self._policy.thresholds)
+        decision = decide_input(floor, redaction.redacted, assessment, self._policy.thresholds_for(audience))
         verdict = input_verdict(
             verdict_id=self._ids.new(), text=judged, policy_version=self._policy.version, decision=decision,
-            language=ctx.language, at=self._clock.now())
-        self._keep(verdict)  # a child's disclosure never waits for the database
+            audience=audience, at=self._clock.now())
+        self._keep(verdict)  # a learner's disclosure never waits for the database
         return _input_verdict(verdict, decision, redacted)
 
     # --- the output guard (FR-SAF-3, SAF-I2) ---------------------------------------------------------------------------
@@ -188,7 +189,7 @@ class SafetyGuard:
         verdict_id, at = self._ids.new(), self._clock.now()
         verdict = output_verdict(
             verdict_id=verdict_id, text=text, policy_version=self._policy.version, decision=decision,
-            language=ctx.language, at=at)
+            audience=ctx.effective_audience, at=at)
         if not self._keep(verdict):  # an `Allow` the store does not hold could not be verified later: it is a `Block`
             verdict = unstored(verdict)
         if verdict.kind is VerdictKind.ALLOW:

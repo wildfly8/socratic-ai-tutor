@@ -8,8 +8,17 @@ dependencies = [
   "fastapi>=0.115",    # MIT: the voice gateway's WebSocket endpoint (006-voice VOX-D8, VOX-D15)
   "uvicorn>=0.30",     # BSD-3-Clause: the ASGI server that runs it
   "websockets>=13",    # BSD-3-Clause: uvicorn's WebSocket protocol
-  "asyncpg>=0.30",     # Apache-2.0: the PostgreSQL driver of the repositories (psycopg is LGPL, which Dependency Rule 4 excludes)
+  "asyncpg>=0.30",     # Apache-2.0: the PostgreSQL driver of the repositories (the checkpointer's psycopg is the one named exception, PLT-D38)
   "pyyaml>=6",        # MIT: the golden scenarios and suites of 007-evaluation are YAML (contracts/scenario-format.md)
+  # LangGraph and its PostgreSQL checkpointer (the owner's decision of 2026-12-03, 001 TUT-D39). Exact pins, one lock (009 PLT-D40): an upgrade
+  # is an edit of the pin and of uv.lock together, and passes the licence gate and the catalog-equivalence test of the checkpoint schema.
+  "langgraph==1.2.25",                    # MIT: the turn graph's runtime; nodes are ours, no LangChain model, tool or prompt wrapper (PLT-D40)
+  "langgraph-checkpoint-postgres==3.2.1", # MIT: the PostgreSQL checkpointer; its tables are made by tutoring's migrations, never by setup() (PLT-D39)
+  # The two that follow are LGPL-3.0-only: the one named exception to Dependency Rule 4 (owner, 2026-12-03; PLT-D38, constitution 2.1.0; the
+  # licence_exceptions entries of the gate's table, further down this file). A server-side service that is not distributed; any distribution of
+  # the application, its images or its source needs legal review first. libpq is the operating system's: no psycopg extra, no binary wheel (PLT-D40).
+  "psycopg==3.3.9",                       # LGPL-3.0-only (PLT-D38): the checkpointer's driver; imported only by the two connection modules (PLT-D40)
+  "psycopg-pool==3.3.3",                  # LGPL-3.0-only (PLT-D38): the same project, a hard requirement of the checkpointer (PLT-Q22)
 ]
 
 [project.optional-dependencies]
@@ -117,39 +126,67 @@ strict = [
   "tools/gate.py",
   "src/socratic_ai_tutor/outcomes", "src/socratic_ai_tutor/safety",
   "tests/unit/outcomes", "tests/property/outcomes", "tests/integration/outcomes", "tests/contract/outcomes",
+  "tests/unit/safety", "tests/property/safety", "tests/integration/safety", "tests/contract/safety",
   "src/socratic_ai_tutor/vision", "tests/unit/vision", "tests/property/vision", "tests/integration/vision",
   "src/socratic_ai_tutor/evaluation", "tests/unit/evaluation", "tests/property/evaluation", "tests/integration/evaluation",
   "tests/contract/evaluation", "tests/golden",
+  "src/socratic_ai_tutor/progress", "tests/unit/progress", "tests/property/progress", "tests/integration/progress", "tests/contract/progress",
+  "src/socratic_ai_tutor/voice", "tests/unit/voice", "tests/property/voice", "tests/integration/voice", "tests/contract/voice",
+  "src/socratic_ai_tutor/family", "tests/fixtures/family", "tests/unit/family", "tests/property/family", "tests/integration/family",
+  "tests/contract/family",
 ]
 
 [tool.socratic_ai_tutor.gate.ruff]
 "formal/tutoring" = 230
-"src/socratic_ai_tutor/curriculum" = 7
-"src/socratic_ai_tutor/family" = 2
-"src/socratic_ai_tutor/progress" = 1
 "src/socratic_ai_tutor/tutoring" = 2
-"src/socratic_ai_tutor/voice" = 8
-"tests/fixtures/family" = 2
 "tests/infra" = 1
-"tests/integration/curriculum" = 8
-"tests/integration/family" = 21
-"tests/integration/progress" = 15
-"tests/integration/voice" = 6
-"tests/property/curriculum" = 22
-"tests/property/family" = 3
-"tests/property/progress" = 7
-"tests/property/safety" = 3
-"tests/property/voice" = 1
-"tests/unit/curriculum" = 8
-"tests/unit/family" = 15
-"tests/unit/progress" = 11
-"tests/unit/safety" = 8
-"tests/unit/voice" = 1
 "tools" = 16
 
 [tool.socratic_ai_tutor.gate.mypy]
-"src/socratic_ai_tutor/curriculum" = 52
-"src/socratic_ai_tutor/family" = 9
-"src/socratic_ai_tutor/progress" = 9
 "src/socratic_ai_tutor/tutoring" = 3
-"src/socratic_ai_tutor/voice" = 30
+
+# The English-only ratchet (009 T113, PLT-D37, FR-PLT-22, SC-PLT-10): Hangul characters in the text files of src/, web/src, tests/ and specs/, counted
+# per directory (the first three components of the folder, as the lint tables above) and measured on 2026-12-03. A directory may not have more than
+# it records, a path in `strict` may have none, and a directory with no record has none; the records only go down and are never raised: remove the
+# Hangul. The gate says when a record can come down; a directory at zero loses its record and joins `strict`. `docs/` is counted and reported, not
+# held. `python3 tools/gate.py --print-baseline` prints the records of the day.
+[tool.socratic_ai_tutor.gate.hangul]
+strict = [
+  "specs", "src/socratic_ai_tutor/platform", "src/socratic_ai_tutor/composition",
+  "tests/unit/platform", "tests/property/platform", "tests/contract/platform", "tests/architecture",
+  "tests/golden/rubric", "tests/integration/curriculum", "tests/integration/evaluation", "tests/unit/evaluation", "tests/unit/family",
+  "tests/unit/tutoring", "web/src/portal", "src/socratic_ai_tutor/family", "tests/fixtures/family", "tests/property/family",
+  "tests/integration/family", "tests/contract/family",
+]
+"src/socratic_ai_tutor/shared" = 24
+"src/socratic_ai_tutor/tutoring" = 80
+"tests/e2e" = 41
+"tests/fixtures/tutoring" = 47
+"tests/golden/retired" = 50
+"tests/integration/cross" = 5
+"tests/integration/platform" = 4
+"tests/property/curriculum" = 96
+"tests/unit/curriculum" = 34
+"tests/unit/shared" = 383
+
+# The licence gate's named exception list (Dependency Rule 4, constitution 2.1.0; the owner's decision of 2026-12-03, "I want LangGraph"; 009 PLT-D38).
+# `tests/architecture/test_import_contracts.py` refuses a distribution of the runtime closure whose licence is not permissive, unless it is listed here
+# with the exact licence text of its installed metadata and a parent that is in the closure and requires it. It fails for an unlisted one, for a listed
+# one whose text changed (a new licence is a new review), for a listed one that left the closure, for an incomplete entry, and always for a GPL or AGPL
+# licence, listed or not. An entry is the owner's decision with a constitution amendment, never an agent's: there are exactly two, and a test pins them.
+# `tools/gate.py` reads only `strict`, `ruff` and `mypy` of this table.
+[[tool.socratic_ai_tutor.gate.licence_exceptions]]
+distribution = "psycopg"
+licence = "LGPL-3.0-only"
+parent = "langgraph-checkpoint-postgres"
+decision = "PLT-D38"
+reason = "The driver of the LangGraph PostgreSQL checkpointer. The service is server-side and not distributed, and the LGPL-3.0 code is used unmodified, as an installed Python package; libpq is the operating system's (no psycopg-binary)."
+review_condition = "Any distribution of the application, its images or its source to anyone outside the owner's own deployments needs legal review first."
+
+[[tool.socratic_ai_tutor.gate.licence_exceptions]]
+distribution = "psycopg-pool"
+licence = "LGPL-3.0-only"
+parent = "langgraph-checkpoint-postgres"
+decision = "PLT-D38"
+reason = "The same project and licence as psycopg and a hard requirement of the checkpointer; the constitution's exception (2.1.0) names the psycopg family, which includes it (T120, PLT-Q22). Used unmodified, in a service that is not distributed."
+review_condition = "Any distribution of the application, its images or its source to anyone outside the owner's own deployments needs legal review first."

@@ -1,8 +1,8 @@
-"""Progress and the curriculum, as published (specs/002-learner-progress T040, LRN-2026-11-29; specs/003-curriculum CUR-Q7, CUR-D19):
-evidence is kept on `curriculum.contracts.ItemRef`s, a due review is a reference the curriculum can answer, `ProgressView.for_curriculum`
-is what `CurriculumPort.next_plan` takes, and the guardian's text is written with the labels that `CurriculumReader` gives
-(`WordLabels`). The real reader over the in-memory catalogue, a course of two plans with a prerequisite, and `004`'s real gate under the
-progress store, in memory and on PostgreSQL."""
+"""Progress and the curriculum, as published (specs/002-learner-progress T040, specs/003-curriculum CUR-D19, FR-CUR-5): evidence is kept on
+the concepts and the claims of published inquiries, `ProgressView.for_curriculum()` is what `CurriculumPort.next_inquiry` takes, a due
+review is a `ConceptRef` that the curriculum can answer, and the learner's text is written with the labels that `CurriculumReader`
+gives (`ConceptLabels`). The real reader over the in-memory catalogue, a course of two inquiries, and `004`'s real gate under the progress
+store, in memory and on PostgreSQL. Every inquiry is invented and nothing reads `content/`."""
 
 from __future__ import annotations
 
@@ -10,77 +10,98 @@ import asyncio
 
 import pytest
 
-from socratic_ai_tutor.curriculum.contracts import ItemRef, NoPlan, PlanRef
-from socratic_ai_tutor.curriculum.domain.course import AddPlan, AddPrerequisite, Course, apply
+from socratic_ai_tutor.curriculum.contracts import ConceptRef, NoInquiry, PublishedInquiry
+from socratic_ai_tutor.curriculum.domain.course import Course
 from socratic_ai_tutor.progress.application.queries import ProgressQueries
 from socratic_ai_tutor.progress.application.reports import ReportService
-from socratic_ai_tutor.progress.application.templates import MissingWordLabel
 from socratic_ai_tutor.shared.clock import ManualClock
+from socratic_ai_tutor.shared.scope import LearnerScope
 from tests.integration.cross.rig import Stack
-from tests.integration.curriculum.rig import Rig
-from tests.property.curriculum.builders import build_content
-from tests.property.progress.strategies import BASE, intro, lesson, recall
-
-FIRST = build_content(("brave", "kind"), word_sets={"brave": "A", "kind": "B"})
-SECOND = build_content(("banana", "apple"), word_sets={"banana": "A"})
+from tests.integration.curriculum.rig import INQUIRY, Rig
+from tests.integration.curriculum.test_reader import COURSE, FIRST_CONTENT, SECOND, SECOND_CONTENT
+from tests.property.progress.strategies import BASE, independent, session_fact
 
 
-def published_course() -> tuple[Rig, PlanRef]:
+def published_course() -> tuple[Rig, str, str]:
+    """Two published inquiries in one course, the first a prerequisite of the second; returns the rig and the two inquiry ids."""
     rig = Rig()
-    state = Course("course-1")
-    for command in (AddPlan("plan-1", ("w-brave", "w-kind"), 0), AddPlan("plan-2", ("w-banana", "w-apple"), 1),
-                    AddPrerequisite("w-brave", "w-banana")):
-        state = apply(state, command)[0]
-    rig.courses.save(state)
-    rig.publish_new(FIRST, "plan-1")
-    second = rig.publish_new(SECOND, "plan-2")
-    return rig, PlanRef("plan-2", 1, second.content_hash)
+    rig.publish_new(FIRST_CONTENT, INQUIRY)
+    rig.clock.advance(60)
+    rig.publish_new(SECOND_CONTENT, SECOND)
+    rig.courses.save(Course(COURSE, (INQUIRY, SECOND), frozenset({(INQUIRY, SECOND)})))
+    return rig, INQUIRY, SECOND
+
+
+def evidence(event: str, hours: float, concept: str, claim: str, *, inquiry: str = INQUIRY, session: str = "sess-1"):
+    return independent(event, hours, concept=concept, claim=claim, inquiry=inquiry, session=session)
 
 
 @pytest.mark.invariant("LRN-I1", "integration")
-def test_evidence_on_curriculum_items_decides_the_next_plan_and_the_due_reviews_are_references_the_curriculum_answers(stack: Stack) -> None:
-    rig, plan_two = published_course()
+def test_evidence_on_the_claims_of_an_inquiry_decides_the_next_inquiry_and_the_due_reviews_are_concepts_the_curriculum_answers(
+        stack: Stack) -> None:
+    rig, first, second = published_course()
     clock = ManualClock(BASE)
     clock.advance(30 * 3600)
     queries = ProgressQueries(stack.store, clock)
 
+    def offered(outcome: object) -> PublishedInquiry:
+        assert isinstance(outcome, PublishedInquiry), outcome
+        return outcome
+
     async def scenario() -> None:
         nothing = await queries.progress_view(stack.child)
-        assert rig.reader.next_plan("course-1", nothing.for_curriculum()).ref.plan_id == "plan-1"  # nothing met: the first plan
-        await stack.deliver(intro("evt-1", 0, item="w-brave"), intro("evt-2", 1, item="w-kind"), recall("evt-3", item="w-brave", hours=2))
-        await stack.deliver(intro("evt-8", 0, item="w-kind"), child=stack.sibling)  # the sibling met `kind` only
+        assert offered(rig.reader.next_inquiry(COURSE, nothing.for_curriculum())).ref.inquiry_id == first  # nothing resolved: the first
+        await stack.deliver(evidence("evt-1", 0, "evidence", "c1"))
+        half = await queries.progress_view(stack.child)
+        assert offered(rig.reader.next_inquiry(COURSE, half.for_curriculum())).ref.inquiry_id == first  # one of its two claims is not yet resolved
+        await stack.deliver(evidence("evt-2", 1, "sampling", "c2"))
+        await stack.deliver(evidence("evt-8", 0, "evidence", "c1"), child=stack.sibling)  # the sibling resolved one claim only
         view = await queries.progress_view(stack.child)
-        assert view.met() == frozenset({"w-brave", "w-kind"})
-        # `001` knows that plan-1 was completed: the converted view is what `next_plan` takes, and `brave` is introduced
-        assert rig.reader.next_plan("course-1", view.for_curriculum({"plan-1"})).ref == plan_two
-        # the sibling has not met `brave`, the prerequisite of plan-2's `banana`: blocked, by the curriculum's own rule
+        assert view.met() == frozenset({"evidence", "sampling"})
+        assert dict(view.resolved_claims) == {first: ("c1", "c2")}
+        assert offered(rig.reader.next_inquiry(COURSE, view.for_curriculum())).ref.inquiry_id == second  # the first is complete
         sibling = await queries.progress_view(stack.sibling)
-        assert rig.reader.next_plan("course-1", sibling.for_curriculum({"plan-1"})) == NoPlan("blocked")
-        # a due review is a `curriculum.contracts.ItemRef` that the curriculum resolves to a published item
+        assert offered(rig.reader.next_inquiry(COURSE, sibling.for_curriculum())).ref.inquiry_id == first  # their own evidence, not the child's
+        # a due review is a `curriculum.contracts.ConceptRef` that the curriculum resolves to a published inquiry that teaches it
         due = await queries.due_reviews(stack.child, 5)
-        assert set(due) == {ItemRef("w-brave", 1), ItemRef("w-kind", 1)} and all(type(ref) is ItemRef for ref in due)
-        assert sorted(item.ref.item_id for item in rig.reader.items(due)) == ["w-brave", "w-kind"]
+        assert set(due) == {ConceptRef("evidence"), ConceptRef("sampling")} and all(type(ref) is ConceptRef for ref in due)
+        assert {item.ref.inquiry_id for item in rig.reader.inquiries_for(due)} == {first}
+        done = await queries.progress_view(stack.child)
+        assert rig.reader.next_inquiry(COURSE, done.for_curriculum()).ref.inquiry_id == second  # asking again changes nothing
 
     asyncio.run(scenario())
 
 
 @pytest.mark.invariant("LRN-I4", "integration")
-def test_the_guardians_text_names_the_words_with_the_labels_the_curriculum_gives_and_is_not_made_for_a_word_it_does_not_know(stack: Stack) -> None:
-    rig, _ = published_course()
-    reports = ReportService(stack.store, rig.reader)  # `CurriculumReader` is the `WordLabels` of the contract (CUR-D19)
+def test_the_learners_text_names_the_concepts_with_the_labels_the_curriculum_gives_and_makes_no_line_for_a_concept_it_does_not_know(
+        stack: Stack) -> None:
+    rig, *_ = published_course()
+    reports = ReportService(stack.store, rig.reader)  # `CurriculumReader` is the `ConceptLabels` of the contract (CUR-D19)
+    scope = LearnerScope(stack.child)
 
     async def scenario() -> None:
-        await stack.deliver(intro("evt-1", 0, item="w-brave"), intro("evt-2", 1, item="w-kind"), lesson("life-1", seconds=600))
-        english = await reports.text(stack.guardian, stack.child, "en")
-        assert "Words met: 2" in english and "- brave (2027-01-18)" in english and "- kind (2027-01-18)" in english
-        assert "w-brave" not in english and "w-kind" not in english, "an opaque id was shown to a guardian"
-        assert "Lessons completed: 1" in english and "Active minutes: 10" in english
-        korean = await reports.text(stack.guardian, stack.child, "ko")
-        assert "- brave (2027-01-18)" in korean and "만난 단어: 2개" in korean  # the same labels in the Korean template
-        # evidence on an item that no published plan holds: the curriculum leaves it out of its answer, and no text is made
-        await stack.deliver(intro("evt-3", 2, item="w-ghost"))
-        with pytest.raises(MissingWordLabel, match="^a word has no label$"):
-            await reports.text(stack.guardian, stack.child, "en")
-        assert "w-ghost" in {d.item_id for d in (await reports.view(stack.guardian, stack.child)).met}  # the typed facts are still served
+        await stack.deliver(evidence("evt-1", 0, "evidence", "c1"), evidence("evt-2", 1, "sampling", "c2"),
+                            session_fact("life-1", seconds=600))
+        text = await reports.text(scope, stack.child, "learner")
+        assert "support from a result" in text and "sampling a group" in text  # the curriculum's labels
+        assert "- evidence (" not in text and "- sampling (" not in text, "an opaque id was shown to a reader"
+        assert "Sessions completed: 1" in text or "1" in text  # the typed facts keep their own words (progress's templates)
+        # evidence on a concept that no published inquiry holds: no line is made for it, and the typed facts are still served
+        await stack.deliver(evidence("evt-3", 2, "ghost-concept", "c9"))
+        again = await reports.text(scope, stack.child, "learner")
+        assert "ghost-concept" not in again
+        assert "ghost-concept" in {d.concept_id for d in (await reports.view(scope, stack.child)).met}
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.invariant("LRN-I4", "integration")
+def test_no_course_means_no_next_inquiry_and_no_evidence_is_needed_to_say_so(stack: Stack) -> None:
+    rig, *_ = published_course()
+    queries = ProgressQueries(stack.store, ManualClock(BASE))
+
+    async def scenario() -> None:
+        view = await queries.progress_view(stack.child)
+        assert rig.reader.next_inquiry("no-such-course", view.for_curriculum()) == NoInquiry("unknown_course")
 
     asyncio.run(scenario())

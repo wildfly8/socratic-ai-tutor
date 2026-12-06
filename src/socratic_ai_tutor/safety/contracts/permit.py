@@ -1,4 +1,4 @@
-"""The processor and the permit a call that sends a child's words out of the service carries (`004-family` FAM-P2, FAM-D11).
+"""The processor and the permit a call that sends a learner's words out of the service carries (`004-family` FAM-P2, FAM-D11).
 
 `ProcessorEntry` and `ProcessorPermit` are `family.contracts`' own types. The permit is asked **with a purpose**:
 `permits(entry, purpose)` (FAM-P2, `009` PLT-D4: a consent scope covers a purpose, not a processor alone), so a lesson's classifier
@@ -26,8 +26,8 @@ def permitted(permit: ProcessorPermit | None, entry: ProcessorEntry, purpose: st
 
 
 class ContentOnlyPermit:
-    """The permit of a call that carries no child's data: a text that educators wrote and a person approved is content, not a child's words,
-    so the processor disclosure of a guardian does not apply (FAM-P2 is about a child's data), whatever the purpose. Used only to
+    """The permit of a call that carries no learner's data: a text that educators wrote and a person approved is content, not a
+    learner's words, so the processor disclosure does not apply (FAM-P2 is about a learner's data), whatever the purpose. Used only to
     pre-approve authored content."""
 
     def permits(self, entry: ProcessorEntry, purpose: str) -> bool:

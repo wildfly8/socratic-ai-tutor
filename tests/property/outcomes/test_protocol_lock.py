@@ -1,7 +1,7 @@
 """OUT-I1: after the lock the protocol never changes, and enrollment needs the lock (specs/008-outcomes invariants.md).
 
 pt-init: a drafted protocol satisfies J. pt-step: from every protocol that satisfies J (a draft, a locked or a closed protocol, with
-amendments, with or without a register of enrolled children) and nothing else, every command, valid or not, leaves a state that
+amendments, with or without a register of enrolled learners) and nothing else, every command, valid or not, leaves a state that
 satisfies J, and is accepted exactly when the spec says it may be. pt-trace: random runs from Init with a ghost record of the hash at
 the lock; rehydration (O4) folds the log back to the same state.
 """
@@ -58,7 +58,7 @@ def test_a_drafted_protocol_satisfies_j1(content: P.ProtocolContent) -> None:
 
 @pytest.mark.invariant("OUT-I1", "pt-init")
 def test_the_draft_of_the_pilot_protocol_md_is_a_draft_that_cannot_be_locked() -> None:
-    """The real protocol content stays a draft that the code treats as unlocked: unratified thresholds, no words, no list."""
+    """The real protocol content stays a draft that the code treats as unlocked: unratified thresholds, no claims, no list, no price."""
     state, _ = apply(None, P.Draft("pilot-2027", draft_content()))
     assert state is not None and state.status is P.Status.DRAFT and oracles.j1(state)
     assert not oracles.lockable(state.content)
@@ -115,10 +115,10 @@ def test_every_enrollment_preserves_j1_and_needs_a_locked_protocol(pilot, data: 
     if register is None:
         if protocol.status is P.Status.DRAFT:  # an empty register may exist under a draft: no enrollment does
             register = None
-        children = ()
+        people = ()
     else:
-        children = tuple(e.child_id for e in register.enrollments)
-    command = data.draw(enroll_commands(children))
+        people = tuple(e.child_id for e in register.enrollments)
+    command = data.draw(enroll_commands(people))
     outcome = E.decide(register, command, protocol)
     assert (not isinstance(outcome, Rejection)) is oracles.accepts_enroll(register, command, protocol), (protocol.status, command, outcome)
     if not isinstance(outcome, Rejection):

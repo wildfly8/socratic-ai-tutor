@@ -4,7 +4,7 @@ A report lists each failed hard assertion with where it happened (scenario, tier
 failure of its attempt and the checkpoint to replay from; the distribution of rubric levels over the T2 transcripts, from the scores that
 count (an educator's, or an eligible judge's, EVL-I4); the agreement between the judges and the educators where both scored a transcript
 (quadratic weighted kappa per criterion); and the trend against the previous release's report. It is built from the run and the evidence
-alone and holds no text of a lesson: ids, codes, counts and the labels of events (`5:MoveCommitted:Hint`).
+alone and holds no text of a lesson: ids, codes, counts and the labels of events (`5:MoveCommitted:Scaffold`).
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from socratic_ai_tutor.evaluation.domain.agreement import quadratic_weighted_kap
 from socratic_ai_tutor.evaluation.domain.gate import counts, effective_score
 from socratic_ai_tutor.evaluation.domain.judge import DEFAULT_POLICY, Calibration, EligibilityPolicy
 from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
+from socratic_ai_tutor.evaluation.domain.suite import CRITERIA
 
-CRITERIA = (1, 2, 3, 4, 5)
 LEVELS = (1, 2, 3, 4)
 
 

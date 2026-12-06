@@ -1,11 +1,14 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -340,7 +340,7 @@
+@@ -266,6 +266,11 @@
+     events: list[Event] = [move]
+     if q is not None:
+         events.append(_resolved(s, q, cmd, OutcomeKind.UNFINISHED, q.frus, None, None))
++    if cmd.move is MoveType.SAFE_RESPONSE:
++        from .values import PauseReason
++
++        events.append(SessionPaused(cmd.cmd_id, cmd.now, PauseReason.GUARDIAN_PAUSED))
++        return tuple(events)
+     events.append(SessionClosed(cmd.cmd_id, cmd.now, status, why, _active_s(s, cmd.now)))
+     return tuple(events)
  
- 
- def _on_closed(s: LessonSession, e: SessionClosed) -> LessonSession:
--    return replace(s, status=e.status, end_reason=e.reason)
-+    return replace(s, status=Status.PAUSED if e.reason is EndReason.SAFETY else e.status, end_reason=e.reason)
- 
- 
- _EFFECTS: dict[type[Event], Callable[[LessonSession, Any], LessonSession]] = {

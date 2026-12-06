@@ -44,8 +44,10 @@ pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants
 
 MIGRATION = Path(pg_family.MIGRATIONS[0])  # the family's only migration: its tables and their row-level security together
 
-HOUSEHOLDS = {"house-1": ("guardian-1a", "guardian-1b"), "house-2": ("guardian-2a",)}
-CHILDREN = {"child-1a": "house-1", "child-1b": "house-1", "child-2a": "house-2"}  # two siblings, and a child of another family
+HOUSEHOLDS = {"house-1": ("guardian-1a", "guardian-1b"), "house-2": ("guardian-2a",), "adult-1": (), "adult-2": ()}
+CHILDREN = {"child-1a": "house-1", "child-1b": "house-1", "child-2a": "house-2",  # two siblings, and a child of another family
+            "adult-1": "adult-1", "adult-2": "adult-2"}  # two adults, each the household itself and with no guardian
+ADULTS = frozenset({"adult-1", "adult-2"})
 GUARDIAN_OF = {guardian: house for house, guardians in HOUSEHOLDS.items() for guardian in guardians}
 CHILD_KEYED = ("child_gate", "gate_ledger", "gate_log", "consent_records", "entitlements", "reconsent_requests", "purge_jobs",
                "purge_done")  # the tables a child's scope sees by `child_id`
@@ -60,23 +62,27 @@ def run(coroutine):
 
 
 async def seed(owner: asyncpg.Connection) -> None:
-    """Two households, one with a second guardian and siblings, one row of every table for every child (the owner's connection is
-    a superuser's: this is how the data got there, not what a request may do)."""
+    """Two households of minors, one with a second guardian and siblings, two adults' own accounts, and one row of every table for
+    every learner (the owner's connection is a superuser's: this is how the data got there, not what a request may do)."""
     for house, guardians in HOUSEHOLDS.items():
         await owner.execute("INSERT INTO family.households (household_id, guardian_ids) VALUES ($1, $2)", house, list(guardians))
         for position, guardian in enumerate(guardians):
             await owner.execute("INSERT INTO family.guardians (guardian_id, household_id, position, channel, contact) "
                                 "VALUES ($1, $2, $3, 'sms', 'guardian@synthetic.example')", guardian, house, position)
     for position, (child, house) in enumerate(CHILDREN.items()):
-        await owner.execute("INSERT INTO family.children (child_id, household_id, position, nickname, age_band) "
-                            "VALUES ($1, $2, $3, 'kid', 5)", child, house, position)
-        await owner.execute("INSERT INTO family.child_gate (child_id, consent, scopes, vpc_ref, epoch) "
-                            "VALUES ($1, 'granted', '{core}', 'vpc-synthetic-1', 1)", child)
+        adult = child in ADULTS
+        await owner.execute("INSERT INTO family.children (child_id, household_id, position, nickname, age_band, jurisdiction, channel, contact) "
+                            "VALUES ($1, $2, $3, 'kid', $4, 'US', $5, $6)", child, house, position, "adult" if adult else "minor",
+                            "email" if adult else None, "adult@synthetic.example" if adult else None)
+        await owner.execute("INSERT INTO family.child_gate (child_id, band, consent, scopes, vpc_ref, epoch, limit_setting_s, basis) "
+                            "VALUES ($1, $2, 'granted', '{core}', 'vpc-synthetic-1', 1, $3, $4)", child,
+                            "adult" if adult else "minor", 3600 if adult else 1200, "self" if adult else "guardian")
         await owner.execute("INSERT INTO family.gate_ledger (child_id, day, limit_s) VALUES ($1, '2027-01-18', 1200)", child)
         await owner.execute("INSERT INTO family.gate_log (child_id, seq, event_type, occurred_at, data) "
                             "VALUES ($1, 0, 'ConsentGranted', now(), '{}')", child)
-        await owner.execute("INSERT INTO family.consent_records (child_id, epoch, kind, guardian_id, at, scopes, disclosure) "
-                            "VALUES ($1, 1, 'granted', $2, now(), '{core}', '{}')", child, HOUSEHOLDS[house][0])
+        await owner.execute("INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure) "
+                            "VALUES ($1, 1, 'granted', $2, $3, now(), '{core}', '{}')", child, "self" if adult else "guardian",
+                            child if adult else HOUSEHOLDS[house][0])
         await owner.execute("INSERT INTO family.entitlements (child_id, kind, since) VALUES ($1, 'pilot', now())", child)
         await owner.execute("INSERT INTO family.reconsent_requests (child_id, missing, asked_at) VALUES ($1, '{entry-1}', now())", child)
         await owner.execute("INSERT INTO family.purge_jobs (child_id, requested_at, due_at) "
@@ -138,8 +144,8 @@ async def visible(app: asyncpg.Connection, table: str, *, role: str = APP, **sco
 
 
 async def visibility_problems(f: Fixture) -> list[str]:
-    """What a scope sees: a child its own rows (and no guardian, no household), a guardian its household's profiles (and no gate),
-    no scope nothing."""
+    """What a scope sees: a minor its own rows (and no guardian, no household), an adult its own rows and the account that is theirs (and
+    no guardian), a guardian its household's profiles (and no gate, and no adult's account), no scope nothing."""
     problems: list[str] = []
 
     async def expect(table: str, who: str, **scope) -> None:
@@ -164,6 +170,8 @@ def shown(table: str, *, child: str | None = None, guardian: str | None = None) 
     wanted: set[str] = set()
     if child is not None and table in ("children", *CHILD_KEYED):
         wanted |= {child}
+    if child in ADULTS and table == "households":
+        wanted |= {child}  # an adult's account is the adult's own rows, the household included
     if guardian is not None:
         house = GUARDIAN_OF[guardian]
         wanted |= {"households": {house}, "guardians": set(HOUSEHOLDS[house]),
@@ -176,7 +184,7 @@ async def fresh_session_problems(f: Fixture) -> list[str]:
     without `missing_ok` would fail where it should show nothing. The first transaction of a new connection, in each kind of scope,
     shows exactly what that scope shows."""
     problems: list[str] = []
-    for scope in ({}, {"child": "child-1a"}, {"guardian": "guardian-1a"}):
+    for scope in ({}, {"child": "child-1a"}, {"child": "adult-1"}, {"guardian": "guardian-1a"}):
         connection = await connect_as(f.database, f.login)
         try:
             for table in PROTECTED:
@@ -189,6 +197,10 @@ async def fresh_session_problems(f: Fixture) -> list[str]:
                     status = await attempt(connection, sql, **scope)
                     if status.startswith("ERROR"):
                         problems.append(f"in scope {scope or 'none'} a new connection fails on {sql}: {status}")
+            # ... and so do the policies of an insert (a household of strangers is refused to every scope, in a session with no setting)
+            status = await attempt(connection, HOUSEHOLD_ROW.format(house="house-9", members="{guardian-9}"), **scope)
+            if status != "DENIED":
+                problems.append(f"in scope {scope or 'none'} a new connection is not refused a household of strangers: {status}")
         finally:
             await connection.close()
     return problems
@@ -202,8 +214,8 @@ async def reset_scope_problems(f: Fixture) -> list[str]:
     await f.owner.execute("INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-empty', ARRAY[''])")
     await f.owner.execute("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
                           "VALUES ('guardian-empty', 'house-empty', 'sms', 'x@synthetic.example')")
-    await f.owner.execute("INSERT INTO family.children (child_id, household_id, nickname, age_band) "
-                          "VALUES ('child-empty', 'house-empty', 'kid', 5)")
+    await f.owner.execute("INSERT INTO family.children (child_id, household_id, nickname, age_band, jurisdiction) "
+                          "VALUES ('child-empty', 'house-empty', 'kid', 'minor', 'US')")
     try:
         async with acting(f.app, APP, guardian="guardian-1a"):
             pass  # the connection has now served a guardian's scope
@@ -212,6 +224,12 @@ async def reset_scope_problems(f: Fixture) -> list[str]:
                 got = await visible(f.app, table, **scope)
                 if got == "DENIED" or key in got:
                     problems.append(f"scope {scope or 'none'} sees the household of an empty id in {table}: {got}")
+        for sql in (HOUSEHOLD_ROW.format(house="house-empty-2", members='{""}'),  # ... nor can it be made, nor can a household be made it
+                    "UPDATE family.households SET guardian_ids = ARRAY['']"):
+            for scope in ({}, {"child": "child-1a"}, {"guardian": "guardian-2a"}):
+                status = await attempt(f.app, sql, **scope)
+                if not refused(status):
+                    problems.append(f"scope {scope or 'none'} could run {sql} with a reset setting: {status}")
     finally:
         await f.owner.execute("DELETE FROM family.households WHERE household_id = 'house-empty'")  # its guardians and children go with it
     return problems
@@ -238,11 +256,11 @@ async def membership_problems(f: Fixture) -> list[str]:
 
 def _insert(table: str) -> str:
     return {
-        "child_gate": "INSERT INTO family.child_gate (child_id) VALUES ($1)",
+        "child_gate": "INSERT INTO family.child_gate (child_id, band, limit_setting_s) VALUES ($1, 'minor', 1200)",
         "gate_ledger": "INSERT INTO family.gate_ledger (child_id, day, limit_s) VALUES ($1, '2027-02-01', 1200)",
         "gate_log": "INSERT INTO family.gate_log (child_id, seq, event_type, occurred_at, data) VALUES ($1, 5, 'X', now(), '{}')",
-        "consent_records": ("INSERT INTO family.consent_records (child_id, epoch, kind, guardian_id, at, scopes, disclosure) "
-                            "VALUES ($1, 9, 'granted', 'guardian-1a', now(), '{core}', '{}')"),
+        "consent_records": ("INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure) "
+                            "VALUES ($1, 9, 'granted', 'guardian', 'guardian-1a', now(), '{core}', '{}')"),
         "entitlements": "INSERT INTO family.entitlements (child_id, kind, since) VALUES ($1, 'pilot', now())",
         "reconsent_requests": "INSERT INTO family.reconsent_requests (child_id, missing, asked_at) VALUES ($1, '{h}', now())",
         "purge_jobs": "INSERT INTO family.purge_jobs (child_id, requested_at, due_at) VALUES ($1, now(), now() + interval '7 days')",
@@ -252,6 +270,16 @@ def _insert(table: str) -> str:
 
 # For each table, the child a statement names when it is NOT the scope's: a child that exists where a foreign key needs one.
 _FOREIGN = {"child_gate": "child-9z", "entitlements": "child-9z", "reconsent_requests": "child-9z", "purge_jobs": "child-9z"}
+
+MINOR_PROFILE = ("INSERT INTO family.children (child_id, household_id, nickname, age_band, jurisdiction) "
+                 "VALUES ('{child}', '{house}', 'kid', 'minor', 'US')")
+ADULT_PROFILE = ("INSERT INTO family.children (child_id, household_id, nickname, age_band, jurisdiction, channel, contact) "
+                 "VALUES ('{child}', '{house}', 'kid', 'adult', 'US', 'email', 'x@synthetic.example')")
+GUARDIAN_ROW = ("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
+                "VALUES ('{guardian}', '{house}', 'sms', 'x@synthetic.example')")
+HOUSEHOLD_ROW = "INSERT INTO family.households (household_id, guardian_ids) VALUES ('{house}', '{members}')"
+GATE_ROW = "INSERT INTO family.child_gate (child_id, band, limit_setting_s, consent, scopes, vpc_ref, basis) " \
+           "VALUES ('{child}', '{band}', 1200, 'granted', '{{core}}', 'v', '{basis}')"
 
 
 async def write_problems(f: Fixture) -> list[str]:
@@ -269,34 +297,35 @@ async def write_problems(f: Fixture) -> list[str]:
         if status != wanted:
             problems.append(f"{who} could not do its own: {sql.split(' VALUES')[0].split(' WHERE')[0]} -> {status}")
 
-    # A child's scope: another child's rows (the sibling's and a stranger's) cannot be written, read for update or deleted.
-    for victim in ("child-1b", "child-2a"):
-        who = f"child-1a on {victim}"
-        for table in CHILD_KEYED:
-            await must_refuse(who, _insert(table), _FOREIGN.get(table, victim), child="child-1a")
-            if table in ("child_gate", "gate_ledger", "entitlements", "reconsent_requests", "purge_jobs", "purge_done"):
-                await must_refuse(who, f"UPDATE family.{table} SET child_id = child_id WHERE child_id = $1", victim, child="child-1a")
-            if table in ("gate_ledger", "reconsent_requests"):
-                await must_refuse(who, f"DELETE FROM family.{table} WHERE child_id = $1", victim, child="child-1a")
-        await must_refuse(who, "UPDATE family.child_gate SET child_id = $2 WHERE child_id = $1", victim, "child-1a", child="child-1a")
-        await must_refuse(who, "DELETE FROM family.children WHERE child_id = $1", victim, child="child-1a")
-        await must_refuse(who, "UPDATE family.children SET nickname = 'x' WHERE child_id = $1", victim, child="child-1a")
-    await must_refuse("child-1a", ("INSERT INTO family.children (child_id, household_id, nickname, age_band) "
-                                   "VALUES ('child-1c', 'house-1', 'kid', 5)"), child="child-1a")
-    # A child's own profile is the guardians' to change: a child's scope cannot rename itself, give itself another household (the
-    # notifier would then reach the guardians of strangers), or make itself a profile it does not have.
+    # A learner's scope, a minor's or an adult's: another learner's rows (the sibling's, a stranger's, an adult's) cannot be written, read
+    # for update or deleted.
+    for scoped, victims in (("child-1a", ("child-1b", "child-2a", "adult-2")), ("adult-1", ("adult-2", "child-1a", "child-2a"))):
+        for victim in victims:
+            who = f"{scoped} on {victim}"
+            for table in CHILD_KEYED:
+                await must_refuse(who, _insert(table), _FOREIGN.get(table, victim), child=scoped)
+                if table in ("child_gate", "gate_ledger", "entitlements", "reconsent_requests", "purge_jobs", "purge_done"):
+                    await must_refuse(who, f"UPDATE family.{table} SET child_id = child_id WHERE child_id = $1", victim, child=scoped)
+                if table in ("gate_ledger", "reconsent_requests"):
+                    await must_refuse(who, f"DELETE FROM family.{table} WHERE child_id = $1", victim, child=scoped)
+            await must_refuse(who, "UPDATE family.child_gate SET child_id = $2 WHERE child_id = $1", victim, scoped, child=scoped)
+            await must_refuse(who, "DELETE FROM family.children WHERE child_id = $1", victim, child=scoped)
+            await must_refuse(who, "UPDATE family.children SET nickname = 'x' WHERE child_id = $1", victim, child=scoped)
+    await must_refuse("child-1a", MINOR_PROFILE.format(child="child-1c", house="house-1"), child="child-1a")
+    # A minor's own profile is the guardians' to change: a minor's scope cannot rename itself, give itself another household (the
+    # notifier would then reach the guardians of strangers), make itself a profile it does not have, or become an adult.
     for sql in ("UPDATE family.children SET nickname = 'x' WHERE child_id = 'child-1a'",
                 "UPDATE family.children SET household_id = 'house-2' WHERE child_id = 'child-1a'",
                 "UPDATE family.children SET nickname = 'x'"):
         await must_refuse("child-1a", sql, child="child-1a")
-    await must_refuse("child-9z", "INSERT INTO family.children (child_id, household_id, nickname, age_band) "
-                                  "VALUES ('child-9z', 'house-1', 'kid', 5)", child="child-9z")
-    await must_refuse("child-1a", "INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-9', '{guardian-1a}')",
-                      child="child-1a")
-    await must_refuse("child-1a", ("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
-                                   "VALUES ('guardian-9', 'house-1', 'sms', 'x@synthetic.example')"), child="child-1a")
+    await must_refuse("child-9z", MINOR_PROFILE.format(child="child-9z", house="house-1"), child="child-9z")
+    await must_refuse("child-9z", ADULT_PROFILE.format(child="child-9z", house="house-1"), child="child-9z")  # an adult's, in a household
+    await must_refuse("child-9z", MINOR_PROFILE.format(child="child-9z", house="child-9z"), child="child-9z")  # a minor's, alone
+    await must_refuse("child-1a", HOUSEHOLD_ROW.format(house="house-9", members="{guardian-1a}"), child="child-1a")
+    await must_refuse("child-1a", GUARDIAN_ROW.format(guardian="guardian-9", house="house-1"), child="child-1a")
     await must_refuse("child-1a", "UPDATE family.households SET guardian_ids = guardian_ids WHERE household_id = 'house-1'", child="child-1a")
-    # ... and the child can change what is its own (a scope that is refused everything proves nothing).
+    await must_refuse("child-1a", "DELETE FROM family.households", child="child-1a")
+    # ... and the learner can change what is its own (a scope that is refused everything proves nothing).
     own = "child-1a"
     for sql, wanted in (
         ("UPDATE family.child_gate SET epoch = epoch + 1 WHERE child_id = $1", "UPDATE 1"),
@@ -308,17 +337,62 @@ async def write_problems(f: Fixture) -> list[str]:
         ("DELETE FROM family.reconsent_requests WHERE child_id = $1", "DELETE 1"),
         ("UPDATE family.purge_jobs SET completed_at = now() WHERE child_id = $1", "UPDATE 1"),
         ("INSERT INTO family.purge_done (child_id, schema_name, done_at) VALUES ($1, 'x', now())", "INSERT 0 1"),
-        ("DELETE FROM family.children WHERE child_id = $1", "DELETE 1"),
+        ("DELETE FROM family.children WHERE child_id = $1", "DELETE 1"),  # the purge, in the learner's scope
     ):
         await must_allow(own, sql, wanted, own, child=own)
 
-    # A guardian's scope: the household's guardians and children, and no other household's; nobody joins a household by saying so.
+    # An adult's scope: its own account (the household that is the adult itself, and the profile in it) and no other. No guardian is
+    # put into it and no minor is made in it; the adult's own gate and records are the learner's rows like a minor's, above.
+    adult = "adult-1"
+    for sql in (
+        "UPDATE family.households SET guardian_ids = guardian_ids WHERE household_id IN ('adult-2', 'house-1', 'house-2')",
+        "UPDATE family.households SET guardian_ids = '{guardian-1a}' WHERE household_id = 'adult-1'",  # a guardian in the adult's account
+        "UPDATE family.households SET guardian_ids = array_append(guardian_ids, 'adult-1') WHERE household_id = 'house-1'",
+        HOUSEHOLD_ROW.format(house="adult-1x", members="{}"),  # a household that is not the adult's
+        HOUSEHOLD_ROW.format(house="adult-1x", members="{guardian-1a}"),
+        HOUSEHOLD_ROW.format(house="adult-1", members="{guardian-1a}"),
+        "DELETE FROM family.households WHERE household_id <> 'adult-1'",
+        "UPDATE family.children SET nickname = 'x' WHERE child_id <> 'adult-1'",
+        "DELETE FROM family.children WHERE child_id <> 'adult-1'",
+        MINOR_PROFILE.format(child="child-9m", house="adult-1"),  # a minor in the adult's account
+        MINOR_PROFILE.format(child="adult-1x", house="adult-1"),
+        ADULT_PROFILE.format(child="adult-1x", house="adult-1"),  # another adult's profile
+        ADULT_PROFILE.format(child="adult-1x", house="house-1"),
+        GUARDIAN_ROW.format(guardian="guardian-9", house="adult-1"),  # a guardian of the adult
+        "UPDATE family.guardians SET channel = 'email'",
+        "DELETE FROM family.guardians",
+    ):
+        await must_refuse(f"{adult} (an adult)", sql, child=adult)
+    for sql, wanted in (
+        ("UPDATE family.households SET guardian_ids = guardian_ids WHERE household_id = 'adult-1'", "UPDATE 1"),
+        ("UPDATE family.children SET nickname = 'renamed', time_zone = 'Asia/Tokyo' WHERE child_id = 'adult-1'", "UPDATE 1"),
+        ("UPDATE family.children SET channel = 'sms', contact = '+10000000001' WHERE child_id = 'adult-1'", "UPDATE 1"),
+        ("DELETE FROM family.children WHERE child_id = 'adult-1'", "DELETE 1"),  # the purge, in the learner's scope
+        ("DELETE FROM family.households WHERE household_id = 'adult-1'", "DELETE 1"),  # ... and the account that is theirs
+    ):
+        await must_allow(f"{adult} (an adult)", sql, wanted, child=adult)
+    # An adult who opens an account has no household yet: the household, the profile and the gate, in one transaction of their scope.
+    try:
+        async with acting(app, APP, child="adult-9") as c:
+            await c.execute(HOUSEHOLD_ROW.format(house="adult-9", members="{}"))
+            await c.execute(ADULT_PROFILE.format(child="adult-9", house="adult-9"))
+            await c.execute(GATE_ROW.format(child="adult-9", band="adult", basis="self"))
+            seen = [await c.fetchval(f"SELECT count(*) FROM family.{table}") for table in ("households", "children", "child_gate")]
+            if seen != [1, 1, 1]:
+                problems.append(f"a new adult sees {seen} households, profiles and gates, wanted only their own")
+            raise _Undo
+    except _Undo:
+        pass
+    except pg.InsufficientPrivilegeError as refused_signup:
+        problems.append(f"an adult could not open an account: {refused_signup}")
+
+    # A guardian's scope: the household's guardians and children, and no other household's; nobody joins a household by saying so; and
+    # no adult's account is a household of theirs.
     guardian = "guardian-1a"
     for sql in (
-        ("INSERT INTO family.children (child_id, household_id, nickname, age_band) VALUES ('child-2c', 'house-2', 'kid', 5)"),
-        ("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
-         "VALUES ('guardian-2c', 'house-2', 'sms', 'x@synthetic.example')"),
-        "INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-9', '{guardian-2a}')",
+        MINOR_PROFILE.format(child="child-2c", house="house-2"),
+        GUARDIAN_ROW.format(guardian="guardian-2c", house="house-2"),
+        HOUSEHOLD_ROW.format(house="house-9", members="{guardian-2a}"),
         "UPDATE family.children SET nickname = 'x' WHERE household_id = 'house-2'",
         "UPDATE family.guardians SET channel = 'email' WHERE household_id = 'house-2'",
         "DELETE FROM family.children WHERE household_id = 'house-2'",
@@ -327,27 +401,31 @@ async def write_problems(f: Fixture) -> list[str]:
         "UPDATE family.children SET household_id = 'house-1' WHERE child_id = 'child-2a'",  # taking a stranger's child in
         "UPDATE family.children SET household_id = 'house-2' WHERE child_id = 'child-1a'",  # giving a child to a stranger
         "UPDATE family.households SET guardian_ids = '{}' WHERE household_id = 'house-1'",  # leaving the household one is in
-        "INSERT INTO family.child_gate (child_id) VALUES ('child-1a')",  # a guardian's scope is not a child's
+        "DELETE FROM family.households WHERE household_id = 'house-1'",  # a guardian never deletes a household
+        "INSERT INTO family.child_gate (child_id, band, limit_setting_s) VALUES ('child-1a', 'minor', 1200)",  # not a child's scope
         "UPDATE family.child_gate SET epoch = 99 WHERE child_id = 'child-1a'",
         "DELETE FROM family.gate_ledger WHERE child_id = 'child-1a'",
+        "UPDATE family.households SET guardian_ids = array_append(guardian_ids, 'guardian-1a') WHERE household_id = 'adult-1'",  # an adult's
+        "UPDATE family.children SET nickname = 'x' WHERE household_id = 'adult-1'",
+        "DELETE FROM family.children WHERE household_id = 'adult-1'",
+        "DELETE FROM family.households WHERE household_id = 'adult-1'",
+        GUARDIAN_ROW.format(guardian="guardian-9", house="adult-1"),
     ):
         await must_refuse(f"{guardian} (house-1)", sql, guardian=guardian)
     for sql, wanted in (
-        ("INSERT INTO family.children (child_id, household_id, nickname, age_band) VALUES ('child-1c', 'house-1', 'kid', 5)", "INSERT 0 1"),
-        ("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
-         "VALUES ('guardian-1c', 'house-1', 'sms', 'x@synthetic.example')", "INSERT 0 1"),
+        (MINOR_PROFILE.format(child="child-1c", house="house-1"), "INSERT 0 1"),
+        (GUARDIAN_ROW.format(guardian="guardian-1c", house="house-1"), "INSERT 0 1"),
         ("UPDATE family.households SET guardian_ids = array_append(guardian_ids, 'guardian-1c') WHERE household_id = 'house-1'", "UPDATE 1"),
         ("UPDATE family.children SET nickname = 'renamed' WHERE child_id = 'child-1b'", "UPDATE 1"),
         ("UPDATE family.guardians SET channel = 'email' WHERE guardian_id = 'guardian-1b'", "UPDATE 1"),
-        ("INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-3', '{guardian-1a}')", "INSERT 0 1"),
+        (HOUSEHOLD_ROW.format(house="house-3", members="{guardian-1a}"), "INSERT 0 1"),
     ):
         await must_allow(guardian, sql, wanted, guardian=guardian)
     # A guardian who signs up has no household yet: the household, then the guardian, in one transaction of the guardian's scope.
     try:
         async with acting(app, APP, guardian="guardian-3a") as c:
-            await c.execute("INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-3', '{guardian-3a}')")
-            await c.execute("INSERT INTO family.guardians (guardian_id, household_id, channel, contact) "
-                            "VALUES ('guardian-3a', 'house-3', 'sms', 'x@synthetic.example')")
+            await c.execute(HOUSEHOLD_ROW.format(house="house-3", members="{guardian-3a}"))
+            await c.execute(GUARDIAN_ROW.format(guardian="guardian-3a", house="house-3"))
             seen = await c.fetchval("SELECT count(*) FROM family.guardians")
             if seen != 1:
                 problems.append(f"a new guardian sees {seen} guardians, wanted only themself")
@@ -360,9 +438,12 @@ async def write_problems(f: Fixture) -> list[str]:
     # No scope at all: nothing can be written.
     for table in CHILD_KEYED:
         await must_refuse("a transaction with no scope", _insert(table), "child-1a" if table in ("gate_ledger", "gate_log", "consent_records", "purge_done") else "child-9z")
-    await must_refuse("a transaction with no scope", "INSERT INTO family.households (household_id, guardian_ids) VALUES ('house-9', '{}')")
+    await must_refuse("a transaction with no scope", HOUSEHOLD_ROW.format(house="house-9", members="{}"))
+    await must_refuse("a transaction with no scope", HOUSEHOLD_ROW.format(house="adult-9", members="{}"))
+    await must_refuse("a transaction with no scope", ADULT_PROFILE.format(child="adult-9", house="adult-9"))
     await must_refuse("a transaction with no scope", "UPDATE family.child_gate SET epoch = 99")
     await must_refuse("a transaction with no scope", "DELETE FROM family.children")
+    await must_refuse("a transaction with no scope", "DELETE FROM family.households")
     return problems
 
 
@@ -413,7 +494,7 @@ async def lock_problems(f: Fixture) -> list[str]:
 DML = ("SELECT", "INSERT", "UPDATE", "DELETE")
 PRIVILEGES = (*DML, "TRUNCATE", "REFERENCES", "TRIGGER")
 GRANTED = {
-    APP: {"households": {"SELECT", "INSERT"}, "guardians": set(DML), "children": set(DML),
+    APP: {"households": {"SELECT", "INSERT", "DELETE"}, "guardians": set(DML), "children": set(DML),
           "child_gate": {"SELECT", "INSERT", "UPDATE"}, "gate_ledger": set(DML), "gate_log": {"SELECT", "INSERT"},
           "consent_records": {"SELECT", "INSERT"}, "entitlements": {"SELECT", "INSERT", "UPDATE"},
           "reconsent_requests": set(DML), "purge_jobs": {"SELECT", "INSERT", "UPDATE"},
@@ -518,9 +599,24 @@ async def lint_problems(f: Fixture) -> list[str]:
     return problems
 
 
+# What the owner is held to the policies under: a minor's scope with its guardian's (the rows of a household), and an adult's (the
+# account that is the adult's own, which a policy for the adult reaches and the guardian's never does), each with what it might insert.
+OWNER_SCOPES = (
+    ({"app.child_id": "child-1a", "app.guardian_id": "guardian-1a"}, "child-1a",
+     (HOUSEHOLD_ROW.format(house="house-9", members="{guardian-1a}"), GUARDIAN_ROW.format(guardian="guardian-9", house="house-1"),
+      MINOR_PROFILE.format(child="child-1c", house="house-1"))),
+    ({"app.child_id": "adult-1"}, "adult-1",
+     (HOUSEHOLD_ROW.format(house="adult-1", members="{}"), ADULT_PROFILE.format(child="adult-1", house="adult-1"))),
+)
+# A constant on the right-hand side reads no column, so the statement needs no SELECT policy and only the policy for UPDATE is asked.
+OWNER_REWRITES = ("UPDATE family.households SET guardian_ids = ARRAY['guardian-1a']", "UPDATE family.households SET guardian_ids = ARRAY[]::text[]",
+                  "UPDATE family.children SET nickname = 'x'", "UPDATE family.guardians SET channel = 'email'")
+
+
 async def owner_problems(f: Fixture) -> list[str]:
     """`FORCE`: the owner of the tables is held to the policies too. The tables go to a login that is not a superuser, and no policy
-    names it, so it sees no row and writes none; without `FORCE` it would see them all."""
+    names it, so it sees no row and writes none; without `FORCE` it would see them all, and a policy without a `TO` clause (which is
+    one for PUBLIC) would give it the rows of a scope: a minor's with its guardian's, and an adult's."""
     problems: list[str] = []
     owner_login = await login_role(f.owner)
     await f.owner.execute(f"ALTER SCHEMA family OWNER TO {owner_login}")
@@ -532,17 +628,12 @@ async def owner_problems(f: Fixture) -> list[str]:
             seen = await connection.fetchval(f"SELECT count(*) FROM family.{table}")
             if seen:
                 problems.append(f"the owner reads {seen} rows of {table}")
-        async with connection.transaction():
-            await connection.execute("SELECT set_config('app.child_id', 'child-1a', true), set_config('app.guardian_id', 'guardian-1a', true)")
-            for table in PROTECTED:
-                if await connection.fetchval(f"SELECT count(*) FROM family.{table}"):
-                    problems.append(f"the owner reads {table} under a scope")
 
-        async def owner_attempt(sql: str) -> str:  # in the scope of a child and a guardian, rolled back whatever it did
+        async def owner_attempt(sql: str, scope: dict[str, str]) -> str:  # in the scope, rolled back whatever it did
             try:
                 async with connection.transaction():
-                    await connection.execute("SELECT set_config('app.child_id', 'child-1a', true), "
-                                             "set_config('app.guardian_id', 'guardian-1a', true)")
+                    for name, value in scope.items():
+                        await connection.execute("SELECT set_config($1, $2, true)", name, value)
                     raise _Undo(await connection.execute(sql))
             except _Undo as undone:
                 return str(undone)
@@ -551,16 +642,31 @@ async def owner_problems(f: Fixture) -> list[str]:
             except pg.PostgresError as problem:
                 return f"ERROR {type(problem).__name__}"
 
-        for table in PROTECTED:  # a policy for PUBLIC, or for a command that the SELECT probe does not use, would give the owner these
-            key = KEY.get(table, "child_id")
-            for sql in (f"UPDATE family.{table} SET {key} = {key}", f"DELETE FROM family.{table}"):
-                status = await owner_attempt(sql)
-                if status not in ("UPDATE 0", "DELETE 0"):
-                    problems.append(f"the owner could run {sql} under a scope: {status}")
-        for table in CHILD_KEYED:
-            status = await owner_attempt(_insert(table).replace("$1", "'child-1a'"))
-            if status != "DENIED":
-                problems.append(f"the owner could insert into {table} under a scope: {status}")
+        for scope, child, inserts in OWNER_SCOPES:
+            async with connection.transaction():
+                for name, value in scope.items():
+                    await connection.execute("SELECT set_config($1, $2, true)", name, value)
+                for table in PROTECTED:
+                    if await connection.fetchval(f"SELECT count(*) FROM family.{table}"):
+                        problems.append(f"the owner reads {table} under the scope of {child}")
+            for table in PROTECTED:  # a policy for PUBLIC, or for a command that the SELECT probe does not use, would give the owner these
+                key = KEY.get(table, "child_id")
+                for sql in (f"UPDATE family.{table} SET {key} = {key}", f"DELETE FROM family.{table}"):
+                    status = await owner_attempt(sql, scope)
+                    if status not in ("UPDATE 0", "DELETE 0"):
+                        problems.append(f"the owner could run {sql} under the scope of {child}: {status}")
+            for sql in OWNER_REWRITES:
+                status = await owner_attempt(sql, scope)
+                if status != "UPDATE 0":
+                    problems.append(f"the owner could run {sql} under the scope of {child}: {status}")
+            for table in CHILD_KEYED:
+                status = await owner_attempt(_insert(table).replace("$1", f"'{child}'"), scope)
+                if status != "DENIED":
+                    problems.append(f"the owner could insert into {table} under the scope of {child}: {status}")
+            for sql in inserts:
+                status = await owner_attempt(sql, scope)
+                if status != "DENIED":
+                    problems.append(f"the owner could run {sql.split(' VALUES')[0]} under the scope of {child}: {status}")
     finally:
         await connection.close()
     return problems
@@ -722,9 +828,20 @@ GUARDIAN_POLICY = """CREATE POLICY by_household ON family.guardians TO socratic_
     WITH CHECK (household_id IN (SELECT h.household_id FROM family.households h
                                   WHERE NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)));
 """
-HOUSEHOLD_POLICY = """CREATE POLICY by_guardian ON family.households TO socratic_ai_tutor_app
+HOUSEHOLD_READ_POLICY = """CREATE POLICY by_guardian ON family.households FOR SELECT TO socratic_ai_tutor_app
+    USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
+"""
+HOUSEHOLD_UPDATE_POLICY = """CREATE POLICY by_guardian_update ON family.households FOR UPDATE TO socratic_ai_tutor_app
     USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))
     WITH CHECK (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
+"""
+ADULT_HOUSEHOLD_POLICY = """CREATE POLICY by_adult ON family.households TO socratic_ai_tutor_app
+    USING (household_id = current_setting('app.child_id', true) AND cardinality(guardian_ids) = 0)
+    WITH CHECK (household_id = current_setting('app.child_id', true) AND cardinality(guardian_ids) = 0);
+"""
+ADULT_PROFILE_POLICY = """CREATE POLICY by_adult ON family.children TO socratic_ai_tutor_app
+    USING (child_id = current_setting('app.child_id', true) AND age_band = 'adult' AND household_id = child_id)
+    WITH CHECK (child_id = current_setting('app.child_id', true) AND age_band = 'adult' AND household_id = child_id);
 """
 ENTITLEMENT_POLICY = """CREATE POLICY by_child ON family.entitlements TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true))
@@ -753,8 +870,15 @@ MUTANTS = {
     "every guardian sees every household's guardians": (GUARDIAN_POLICY, GUARDIAN_POLICY.replace(
         "USING (household_id IN (SELECT h.household_id FROM family.households h\n                             WHERE "
         "NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)))", "USING (true)")),
-    "a guardian can put themself into any household": (HOUSEHOLD_POLICY, HOUSEHOLD_POLICY.replace(
+    "a guardian can put themself into any household": (HOUSEHOLD_UPDATE_POLICY, HOUSEHOLD_UPDATE_POLICY.replace(
         "USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))", "USING (true)")),
+    "every learner sees and changes every adult's account": (ADULT_HOUSEHOLD_POLICY, ADULT_HOUSEHOLD_POLICY.replace(
+        "household_id = current_setting('app.child_id', true) AND cardinality(guardian_ids) = 0", "cardinality(guardian_ids) = 0")),
+    "a guardian can be put into an adult's account": (ADULT_HOUSEHOLD_POLICY, ADULT_HOUSEHOLD_POLICY.replace(
+        " AND cardinality(guardian_ids) = 0", "")),
+    "a learner may write a minor's profile as an adult's": (ADULT_PROFILE_POLICY, ADULT_PROFILE_POLICY.replace(" AND age_band = 'adult'", "")),
+    "an adult may write another adult's profile": (ADULT_PROFILE_POLICY, ADULT_PROFILE_POLICY.replace(
+        "child_id = current_setting('app.child_id', true) AND age_band", "age_band")),
     "a child's scope may not change its own entitlement": (ENTITLEMENT_POLICY, """CREATE POLICY by_child ON family.entitlements FOR SELECT TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true));
 """),
@@ -778,7 +902,7 @@ MUTANTS = {
         "current_setting('app.child_id', true)", "current_setting('app.child_id')")),
     # The same guard in the policies of `guardians` and `children` is redundant for the application's role: their sub-select reads
     # `households` under that table's own policy, which has it. Those two mutants are equivalent, so there are none for them.
-    "a household's member list is read without the guard against a setting that was reset": (HOUSEHOLD_POLICY, HOUSEHOLD_POLICY.replace(
+    "a household's member list is read without the guard against a setting that was reset": (HOUSEHOLD_READ_POLICY, HOUSEHOLD_READ_POLICY.replace(
         "NULLIF(current_setting('app.guardian_id', true), '')", "current_setting('app.guardian_id', true)")),
 }
 

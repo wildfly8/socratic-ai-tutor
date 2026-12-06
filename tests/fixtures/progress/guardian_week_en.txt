@@ -1,12 +1,13 @@
-Mina's English progress
+Mina's progress
 Period: 2027-01-18 to 2027-01-24
-Words met: 2
-- brave (2027-01-18)
-- calm (2027-01-19)
-Words recalled on their own: 1
-- brave (2027-01-18)
-Words mastered: 1
-- brave
-Lessons completed: 2
+Concepts met: 2
+- modus ponens (2027-01-18)
+- valid argument (2027-01-19)
+Concepts Mina put into their own words: 1
+- modus ponens (2027-01-18)
+Concepts understood: 1
+- modus ponens
+A concept counts as understood after it was put into words, independently, in two sessions on two different days.
+Sessions completed: 2
 Active minutes: 20
-This shows only what the lessons recorded.
+This shows only what the sessions recorded.

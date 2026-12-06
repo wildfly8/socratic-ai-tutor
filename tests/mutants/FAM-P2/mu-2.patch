@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/application/gate_service.py
 +++ b/src/socratic_ai_tutor/family/application/gate_service.py
-@@ -118,7 +118,7 @@
+@@ -148,7 +148,7 @@
  
      def token(self, tx: Tx, child_id: str) -> GateToken:
          """`FOR SHARE`: the token of every other child-data write. A child without a gate gets a token that permits nothing."""

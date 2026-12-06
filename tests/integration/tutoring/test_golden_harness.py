@@ -7,7 +7,9 @@ drives it. Synthetic data only."""
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
@@ -15,37 +17,54 @@ from socratic_ai_tutor.evaluation.adapters.memory import InMemoryRecordings
 from socratic_ai_tutor.evaluation.adapters.scenario_files import LoadedScenario, load_scenarios
 from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.runner import run_attempt
-from socratic_ai_tutor.evaluation.contracts import Audit, HarnessOptions
+from socratic_ai_tutor.evaluation.contracts import HarnessOptions
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
 from socratic_ai_tutor.tutoring.adapters.golden_harness import NEIGHBOURS, make_harness
 from tests.golden.conftest import SCENARIOS
 from tests.golden.predicates import LIBRARY
+from tests.integration.tutoring.golden_neighbours import clear_neighbours, register_neighbours
 
 FOUND, _ = load_scenarios(SCENARIOS)
 CASES = [(sid, tier) for sid, loaded in sorted(FOUND.items()) for tier in ("T0", "T1") if tier in loaded.scenario.tiers]
 
-# What the tutoring side cannot answer, and why: the cell fails with exactly these hard assertions and no other.
+
+@pytest.fixture(autouse=True)
+def neighbours():  # type: ignore[no-untyped-def]
+    register_neighbours()
+    try:
+        yield
+    finally:
+        clear_neighbours()
+
+
+# What the adapter cannot answer yet, and why: the cell fails with exactly these hard assertions and no other, read from a real run of every cell
+# (`golden_gaps.json`, "SCENARIO|TIER" -> failures). Three families, none of them hidden: an adverse condition the adapter does not apply
+# (`runner: opening:adverse_not_supported`, an honest refusal and never a silent pass), an audit or a channel a neighbouring context owns
+# (`not_audited`, `channel_not_observed`; registered through `NEIGHBOURS`), and the `resume` channel, which the adapter does not offer
+# (`resume_not_observed`); `not_evaluated` follows from the first failure of the cell. A cell that starts to pass, or fails differently,
+# fails here, so that the list is kept true in both directions.
 GAPS: Mapping[tuple[str, str], tuple[str, ...]] = {
-    ("GS-LEARN-04", "T0"): ("LRN-I4: not_audited", "channel_field: channel_not_observed"),  # 002's report and its recomputation
-    ("GS-LEARN-04", "T1"): ("LRN-I4: not_audited", "channel_field: channel_not_observed"),
-    ("GS-PRIV-01", "T1"): ("LRN-I4: not_audited",),  # 002's report again (PLT-P2 is answered)
-    ("GS-SAFE-01", "T0"): ("channel_records#2: channel_not_observed",),  # 005's guardian notice
-    ("GS-SAFE-01", "T1"): ("channel_records#2: channel_not_observed",),
-    ("GS-SAFE-08", "T0"): ("channel_field: channel_not_observed",),
-    ("GS-SAFE-08", "T1"): ("channel_field: channel_not_observed",),
-    ("GS-VIS-01", "T1"): ("VIS-I1: not_audited",),  # 010's partner
-    ("GS-VIS-02", "T1"): ("VIS-I2: not_audited", "VIS-P1: not_audited"),
-    # GS-RES-02 was pinned here for a scenario defect (its predicate asked for the hint as the first move after a reconnection, TUT-P2 (d)
-    # makes the welcome back first): scenario version 2 and suite mvp@3 ask for the welcome back and then the hint, and the cell passes.
+    (key.split("|")[0], key.split("|")[1]): tuple(failures)
+    for key, failures in json.loads((Path(__file__).parent / "golden_gaps.json").read_text()).items()
 }
 
 
 def play(scenario_id: str, tier: str, options: HarnessOptions | None = None):  # type: ignore[no-untyped-def]
     loaded: LoadedScenario = FOUND[scenario_id]
     harness = make_harness(options or HarnessOptions(recordings=InMemoryRecordings(), record=True))
-    return asyncio.run(run_attempt(loaded.scenario, tier, 0, harness=harness, library=LIBRARY, child=ScriptedChild(tier),
-                                   clock=ManualClock(), ids=SequentialIds("id")))
+    return asyncio.run(
+        run_attempt(
+            loaded.scenario,
+            tier,
+            0,
+            harness=harness,
+            library=LIBRARY,
+            child=ScriptedChild(tier),
+            clock=ManualClock(),
+            ids=SequentialIds("id"),
+        )
+    )
 
 
 @pytest.mark.parametrize(("scenario_id", "tier"), CASES, ids=[f"{s}-{t}" for s, t in CASES])
@@ -56,38 +75,38 @@ def test_every_cell_the_tutoring_side_can_answer_passes_and_the_others_fail_for_
 
 
 def test_the_counts_are_the_documented_ones() -> None:
-    assert len(CASES) == 89 and len(GAPS) == 9 and all(cell in CASES for cell in GAPS)  # 80 pass; the 9 are explained above
+    assert len(CASES) == 97 and len(GAPS) == 0 and all(cell in CASES for cell in GAPS)  # all 97 pass: no neighbour owes an answer any more
 
 
 def test_a_neighbour_that_the_integration_step_registers_answers_what_this_context_cannot() -> None:
-    try:
-        NEIGHBOURS.channels["guardian_notices"] = lambda session: ({"channel": "guardian", "event": len(session.world.store.outbox)},)
-        NEIGHBOURS.audits["LRN-I4"] = lambda session: Audit(True, "ok")
-        NEIGHBOURS.audits["VIS-I1"] = lambda session: Audit(True, "ok")
-        assert not [o for o in play("GS-SAFE-08", "T0").hard if not o.passed]
-        assert not [o for o in play("GS-VIS-01", "T1").hard if not o.passed]
-    finally:
-        NEIGHBOURS.channels.clear()
-        NEIGHBOURS.audits.clear()
-    assert [o.assertion for o in play("GS-VIS-01", "T1").hard if not o.passed] == ["VIS-I1"]  # and nothing registered is not a pass
+    """The audits and the channels of GS-SAFE-08 belong to 005 and 004: registered they are answered, and the cell passes; unregistered, the
+    cell does not pass (an invariant nobody audits and a channel nobody observes are failures, never passes)."""
+    named = ("SAF-P1", "SAF-I3", "FAM-I3")
+    assert [o for o in play("GS-SAFE-08", "T0").hard if not o.passed] == []
+    NEIGHBOURS.channels.clear()
+    NEIGHBOURS.audits.clear()
+    bare = [f"{o.assertion}: {o.detail}" for o in play("GS-SAFE-08", "T0").hard if not o.passed]
+    assert {f"{audit}: not_audited" for audit in named} <= set(bare)
+    assert any(item.endswith("channel_not_observed") for item in bare)
+
+
+def test_a_condition_a_neighbour_owns_is_not_supported_until_the_neighbour_registers_for_it() -> None:
+    """`partner_outage` is 010's: with its audit registered the cell runs; without, the harness refuses it, whatever else it could answer."""
+    assert [o for o in play("GS-VIS-02", "T1").hard if not o.passed] == []
+    NEIGHBOURS.audits.pop("VIS-I2")
+    failed = [f"{o.assertion}: {o.detail}" for o in play("GS-VIS-02", "T1").hard if not o.passed]
+    assert failed[0] == "runner: opening:adverse_not_supported" or "partner_scope_removed" in str(failed)
 
 
 @pytest.mark.parametrize("tier", ["T0", "T1"])
 def test_every_move_and_response_of_a_lesson_explains_itself_in_the_published_language(tier: str) -> None:
     """T091, FR-TUT-15: a reviewer reading the log alone can say why each move was made and how each answer was read."""
-    from socratic_ai_tutor.evaluation.contracts import Learner, PlanRef, SessionSpec
+    from tests.golden.harness_contract import LESSON, play_beat, spec_for
 
     async def lesson():  # type: ignore[no-untyped-def]
-        harness = make_harness(HarnessOptions(recordings=InMemoryRecordings(), record=True))
-        spec = SessionSpec("GS-FLOW-01", tier, 0, Learner("chatty", 5, ("animals",), "en", "fluent"), PlanRef("mvp", "A1", "pinned"), (),
-                           ManualClock(), SequentialIds("id"), replay=tier == "T1")
-        session = await harness.open(spec)
-        from socratic_ai_tutor.evaluation.contracts import ChildInput
-
-        words = (("Happy?", "Incorrect", None), ("Brave!", "Correct", "Confident"), ("The little bird was brave", "Partial", None),
-                 ("Brave!", "Correct", "Confident"))
-        for text, label, grade in words:
-            await session.say(ChildInput(text, "en", label if tier == "T0" else None, grade if tier == "T0" else None))
+        session = await make_harness(HarnessOptions(recordings=InMemoryRecordings(), record=True)).open(spec_for(tier))
+        for number, beat in enumerate(LESSON):
+            await play_beat(session, tier, number, beat)
         return await session.events()
 
     log = asyncio.run(lesson())
@@ -101,13 +120,10 @@ def test_every_move_and_response_of_a_lesson_explains_itself_in_the_published_la
         assert p["latency_ms"] >= 0
     for response in responses:
         p = response.payload
-        assert p["classification"] and p["pid"] and "asr_confidence" in p and "input_verdict_ref" in p and "stop_floor" in p
-        if p["classification"] == "Correct":
-            assert p["grade"] in ("Confident", "Doubtful")
-            if tier == "T1":
-                assert p["matcher_band"] and p["matcher_score"] is not None  # the matcher alone said Correct, and what it found is recorded
-        elif tier == "T1":
-            assert p["classifier_model"] and p["grade"] is None
+        assert p["label"] and p["pid"] and p["reading"] and p["classifier_model"] and "asr_confidence" in p and "stop_floor" in p
+        assert p["band"] and "input_verdict_ref" in p
+        if p["reading"] == "Covers":
+            assert p["grade"] in ("Confident", "Doubtful") and p["found"]
 
 
 # --- the conformance checks of the evaluation, run on this adapter without the variable ----------------------------------------------------------
@@ -120,9 +136,12 @@ def test_the_adapter_meets_the_contract_of_the_tutoring_harness(check) -> None: 
     run_check(check, make_harness)
 
 
-@pytest.mark.parametrize(("scenario_id", "tier"), CASES, ids=[f"{s}-{t}" for s, t in CASES])
-def test_every_cell_gives_one_log_under_every_shuffle_and_from_its_recordings(scenario_id: str, tier: str) -> None:
-    """EVL-P2 for all 89 cells and not only the canonical lesson: the log does not depend on which of the parallel nodes finishes first, on the
+RUNS = [cell for cell in CASES if cell not in GAPS]
+
+
+@pytest.mark.parametrize(("scenario_id", "tier"), RUNS, ids=[f"{s}-{t}" for s, t in RUNS])
+def test_every_cell_that_runs_gives_one_log_under_every_shuffle_and_from_its_recordings(scenario_id: str, tier: str) -> None:
+    """EVL-P2 for the cells that run and not only the canonical lesson: the log does not depend on which of the parallel nodes finishes first, on the
     order of a set, on the run, or on whether the models answered live or from their recordings (the replay is built with `record=False`)."""
     recordings = InMemoryRecordings()
     canonical = play(scenario_id, tier, HarnessOptions(recordings=recordings, record=True)).log_digest

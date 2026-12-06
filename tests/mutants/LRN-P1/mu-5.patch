@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/progress/adapters/family.py
 +++ b/src/socratic_ai_tutor/progress/adapters/family.py
-@@ -59,6 +59,8 @@
+@@ -60,6 +60,8 @@
          token: GateToken | None = None
          try:
              token = await asyncio.wrap_future(ready)  # what the family storage raised (a lock timeout, a lost connection) passes up

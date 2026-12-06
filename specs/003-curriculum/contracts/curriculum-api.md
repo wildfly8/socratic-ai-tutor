@@ -1,10 +1,8 @@
 # Contract: curriculum published language and retrieval
 
-**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-12-03 (CUR-2026-12-03 b: the inquiry language replaces the word and lesson-plan language, the importer's contract has its own file; before it CUR-2026-12-03: the removals of the owner's scope change; CUR-2026-11-29: how `002` builds `ProgressView`; CUR-2026-11-28: the contract as built)
+**Owner**: `003-curriculum` · **Consumers**: `001-tutoring`, `002-learner-progress`, `007-evaluation`, `008-outcomes` · **Last amended**: 2026-12-05 (status: built) and 2026-12-03 (CUR-2026-12-03 b: the inquiry language replaces the word and lesson-plan language, the importer's contract has its own file; before it CUR-2026-12-03: the removals of the owner's scope change; CUR-2026-11-29: how `002` builds `ProgressView`; CUR-2026-11-28: the contract as built)
 
-**Status**: proposed. The module `curriculum.contracts` on disk still holds the earlier language (`ItemRef`, `PlanRef`, `PublishedPlan`, `PublishedItem`, `WordLabels`, `AssessmentAssets`); it is
-replaced by the types below in phase 8 of [tasks.md](./../tasks.md). The shape follows what `001`'s data model (§1, §2) reads of a published inquiry and what `002` needs to keep progress per concept; where this
-file names something that `001`, `002` or `008` must adopt, their owners confirm the names in their own amendments.
+**Status**: built 2026-12-05 (phase 8, T114): `curriculum.contracts` holds the types and ports below and replaced the earlier language (`ItemRef`, `PlanRef`, `PublishedPlan`, `PublishedItem`, `WordLabels`, `AssessmentAssets`, `NoPlan`, `L1Lines`, `PlanParams`). The shape follows what `001`'s data model (§1, §2) reads of a published inquiry and what `002` needs to keep progress per concept; `001`, `002` and `008` adopt the names in their own amendments, and their code that still imports the earlier names is theirs to migrate. `Ladder.at` refuses a level that is not an int from 1 to 4 with `ValueError`.
 
 ## Published language (`curriculum.contracts`)
 
@@ -101,7 +99,7 @@ source:
     content_hash: "sha256:<64 hex digits>"      # of the essay's body (contracts/knowledge-base-importer.md)
 authorship: ai-drafted               # of the whole file as imported; a unit may say `person`
 draft_ref:                           # of the model call, when ai-drafted
-  route: curriculum.draft
+  route: curriculum.draft            # a draft written in an assistant's session: route assistant-session and both hashes `none` (CUR-D39)
   config_hash: "<the reply's configuration hash>"
   request_hash: "<platform.contracts.model.request_hash of the request>"
 concepts:

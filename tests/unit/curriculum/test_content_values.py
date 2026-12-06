@@ -1,295 +1,217 @@
-"""Canonical hashing, content value objects, the licence table and readability (003-curriculum FR-CUR-3, FR-CUR-8, CUR-D9).
+"""The values an inquiry is made of, and the licence table (specs/003-curriculum data-model.md §1, FR-CUR-8, CUR-D12, CUR-D39).
 
-Every message is pinned. The words are the spec's examples and invented ones; there is no child data.
+A draft may be incomplete, so a value an author or the drafting step may leave out or get wrong is not refused here (the checks of publication say
+what is missing); what is refused is what no author can mean. Everything below is invented: there is no learner and no essay in it.
 """
 
 from __future__ import annotations
 
-import hashlib
-import math
-from dataclasses import dataclass
-from enum import Enum
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from socratic_ai_tutor.curriculum.domain.canonical import canonical_json, content_hash, sha256_hex
+from socratic_ai_tutor.curriculum.domain.canonical import sha256_hex
 from socratic_ai_tutor.curriculum.domain.content import (
-    GRADED,
-    AgeBand,
-    Asset,
-    AssetKind,
-    Language,
-    PlanParams,
+    ALLOWED_USAGES,
+    ASSISTANT_ROUTE,
+    IN_HOUSE,
+    NO_HASH,
+    ORIGIN_SYSTEM,
+    PROVIDERS,
+    Authorship,
+    DraftRef,
+    Format,
+    MaterialKind,
+    Provenance,
+    QuestionUsage,
     Source,
-    StepKind,
     Usage,
-    hint_move,
-    session_moves,
-    step_moves,
+    is_slug,
+    is_unit_id,
+    is_utc,
+    provenance_ok,
+    require_slug,
+    require_text,
 )
-from socratic_ai_tutor.curriculum.domain.licence import admits
-from socratic_ai_tutor.curriculum.domain.readability import readable, sentences, word_count
+from socratic_ai_tutor.curriculum.domain.licence import COMMERCIAL, NONCOMMERCIAL, OWNED, admits
 
-OWN_CARD = Source("in-house", "in-house", external_id="card-17")
-OWN = Source("in-house", "in-house")
+GOOD_HASH = "sha256:" + sha256_hex("an essay body")
+WHEN = datetime(2026, 11, 2, 18, 4, tzinfo=UTC)
 
 
-# --- canonical json and hashes ---------------------------------------------------------------------------------------
+def provenance(**changes: object) -> Provenance:
+    fields: dict[str, object] = {"system": "onto-kb", "document_id": "doc-1", "name": "essay.md", "modified_at": WHEN, "content_hash": GOOD_HASH}
+    fields.update(changes)
+    return Provenance(**fields)  # type: ignore[arg-type]
 
 
-class Colour(Enum):
-    RED = "red"
+# --- ids -----------------------------------------------------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Box:
-    name: str
-    parts: tuple[int, ...]
-    tags: frozenset[str]
-    colour: Colour
+@pytest.mark.parametrize("value", ["a", "0", "c1", "a-b", "a.b", "a_b", "q1.2", "x" * 100, "9lives"])
+def test_a_slug_starts_with_a_lower_case_letter_or_digit_and_goes_on_with_letters_digits_dot_underscore_and_hyphen(value: str) -> None:
+    assert is_slug(value) and require_slug(value) == value
 
 
-def test_canonical_json_is_sorted_compact_and_keeps_korean() -> None:
-    assert canonical_json({"b": 1, "a": [1, 2], "c": "용감한"}) == '{"a":[1,2],"b":1,"c":"용감한"}'
-    assert canonical_json(None) == "null" and canonical_json(True) == "true" and canonical_json(1.5) == "1.5"
+@pytest.mark.parametrize("value", ["", "A", "a b", "-a", ".a", "_a", "a/b", "aé", "x" * 101, "a\n", " a", None, 3, b"a", ["a"]])
+def test_what_is_not_a_slug(value: object) -> None:
+    assert not is_slug(value)
+    with pytest.raises(ValueError, match="slug"):
+        require_slug(value, "a claim id")
 
 
-def test_canonical_json_turns_dataclasses_enums_tuples_and_sets_into_plain_data() -> None:
-    box = Box("x", (3, 1), frozenset({"b", "a", "c"}), Colour.RED)
-    assert canonical_json(box) == '{"colour":"red","name":"x","parts":[3,1],"tags":["a","b","c"]}'
+def test_the_message_of_a_refused_slug_names_what_was_being_checked() -> None:
+    with pytest.raises(ValueError, match="a claim id is a slug"):
+        require_slug("Bad", "a claim id")
 
 
-def test_canonical_json_orders_sets_of_structures_by_their_own_form() -> None:
-    first = canonical_json(frozenset({Box("b", (), frozenset(), Colour.RED), Box("a", (), frozenset(), Colour.RED)}))
-    assert first.index('"name":"a"') < first.index('"name":"b"')
+@pytest.mark.parametrize("value", ["title", "fallback.frame", "q1.l2", "q1.option.o1", "claim.c1", "misconception.c1.m1", "x" * 300, "structure"])
+def test_a_unit_id_is_a_slug_that_may_be_up_to_300_characters_long(value: str) -> None:
+    assert is_unit_id(value)
 
 
-@pytest.mark.parametrize(
-    ("value", "error", "message"),
-    [
-        (object(), TypeError, "^cannot hash a value of type object$"),
-        ({1: "a"}, TypeError, "^a mapping key is a string$"),
-        (math.nan, ValueError, "^a number is finite$"),
-        (math.inf, ValueError, "^a number is finite$"),
-    ],
-)
-def test_canonical_json_refuses_what_it_cannot_state_exactly(value: object, error: type, message: str) -> None:
-    with pytest.raises(error, match=message):
-        canonical_json(value)
+@pytest.mark.parametrize("value", ["", "Title", "a b", "x" * 301, "-x", None, 5])
+def test_what_is_not_a_unit_id(value: object) -> None:
+    assert not is_unit_id(value)
 
 
-def test_sha256_hex_is_the_hash_of_the_utf8_text() -> None:
-    assert sha256_hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    assert sha256_hex("용감한") == hashlib.sha256("용감한".encode()).hexdigest()
+def test_a_text_may_be_empty_a_draft_that_lacks_it_is_incomplete_not_malformed() -> None:
+    assert require_text("") == "" and require_text("words") == "words"
+    for bad in (None, 3, b"x", ["x"]):
+        with pytest.raises(ValueError, match="a note is a string"):
+            require_text(bad, "a note")
 
 
-def test_content_hash_does_not_depend_on_the_order_a_set_was_built_in() -> None:
-    one = Box("x", (1,), frozenset(["a", "b", "c"]), Colour.RED)
-    two = Box("x", (1,), frozenset(["c", "b", "a"]), Colour.RED)
-    assert content_hash(one) == content_hash(two) == sha256_hex(canonical_json(one))
-    assert content_hash(one) != content_hash(Box("x", (2,), frozenset(["a", "b", "c"]), Colour.RED))
+def test_a_utc_time_is_a_datetime_with_a_zero_offset() -> None:
+    assert is_utc(WHEN) and is_utc(datetime(2026, 1, 1, tzinfo=timezone(timedelta(0))))
+    assert not is_utc(datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=1))))
+    assert not is_utc(datetime(2026, 1, 1))  # naive
+    assert not is_utc("2026-01-01T00:00:00Z") and not is_utc(None)
 
 
-# --- sources and assets ----------------------------------------------------------------------------------------------
+# --- enumerations --------------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("build", "message"),
-    [
-        (lambda: Source("elsewhere", "in-house"), "a source's provider is in-house"),
-        (lambda: Source("in-house", ""), "a licence is a name"),
-        (lambda: Source("in-house", 5), "a licence is a name"),
-        (lambda: Source("in-house", "in-house", external_id=""), "an external id is a non-empty text"),
-        (lambda: Source("in-house", "in-house", external_id=7), "an external id is a non-empty text"),
-    ],
-)
-def test_an_invalid_source_cannot_be_built(build, message: str) -> None:
-    with pytest.raises(ValueError, match=f"^{message}$"):
-        build()
+def test_the_enumerations_have_the_values_the_files_and_the_stores_use() -> None:
+    assert [a.value for a in Authorship] == ["ai-drafted", "person"]
+    assert [u.value for u in Usage] == ["scaffold", "explanation", "assessment"]
+    assert [u.value for u in QuestionUsage] == ["teaching", "assessment"]
+    assert [f.value for f in Format] == ["explain", "choice"]
+    assert [k.value for k in MaterialKind] == ["excerpt", "example", "analogy", "counter_example"]
 
 
-def asset(asset_id: str = "a-1", content: str = "The bird was scared.", **changes) -> Asset:
-    fields = dict(asset_id=asset_id, kind=AssetKind.TEXT, usage=Usage.TEACHING, language=Language.EN, source=OWN_CARD,
-                  content=content)
-    return Asset(**{**fields, **changes})
+def test_retrieval_allows_the_scaffold_before_the_explanation_and_never_the_assessment() -> None:
+    assert ALLOWED_USAGES == {"pre": (Usage.SCAFFOLD,), "explain": (Usage.SCAFFOLD, Usage.EXPLANATION)}
+    assert all(Usage.ASSESSMENT not in usages for usages in ALLOWED_USAGES.values())
+    assert set(ALLOWED_USAGES) == {"pre", "explain"}
 
 
-def test_an_asset_hash_covers_content_source_usage_kind_and_language_but_not_its_id_or_tags() -> None:
-    base = asset()
-    assert len(base.content_hash) == 64 and base.content_hash == asset("other-id").content_hash
-    assert base.content_hash == asset(tags=frozenset({"robots"})).content_hash
-    for changed in (
-        asset(content="The bird was brave."), asset(source=OWN), asset(source=Source("in-house", "other-licence")),
-        asset(source=Source("in-house", "in-house", external_id="card-18")),
-        asset(usage=Usage.ASSESSMENT), asset(kind=AssetKind.PICTURE), asset(content="새가 무서웠어요.", language=Language.KO),
-    ):
-        assert changed.content_hash != base.content_hash
+# --- the draft reference (CUR-D31, CUR-D39) ------------------------------------------------------------------------------------------
 
 
-def test_a_text_asset_has_a_text_hash_that_is_the_sha256_of_its_text_and_a_picture_has_none() -> None:
-    assert asset().text_hash == hashlib.sha256("The bird was scared.".encode()).hexdigest()
-    assert asset(kind=AssetKind.PICTURE, content="media/bird-01.png").text_hash is None
+def test_a_reference_to_a_model_call_holds_a_route_and_two_hashes() -> None:
+    ref = DraftRef("curriculum.draft", "c" * 64, "r" * 64)
+    assert (ref.route, ref.config_hash, ref.request_hash) == ("curriculum.draft", "c" * 64, "r" * 64)
+    assert DraftRef("curriculum.draft", "config-1", "request-1") == DraftRef("curriculum.draft", "config-1", "request-1")
 
 
-@pytest.mark.parametrize(
-    ("build", "message"),
-    [
-        (lambda: asset(asset_id="has space"), "an asset id is a short identifier"),
-        (lambda: asset(content=""), "an asset has content"),
-        (lambda: asset(content="   "), "an asset has content"),
-        (lambda: asset(content=5), "an asset has content"),
-        (lambda: asset(kind="text"), "kind, usage and language are of their enumerations"),
-        (lambda: asset(usage="teaching"), "kind, usage and language are of their enumerations"),
-        (lambda: asset(language="en"), "kind, usage and language are of their enumerations"),
-        (lambda: asset(source="in-house"), "an asset's source is a Source"),
-        (lambda: asset(tags=frozenset({""})), "tags are non-empty texts in a frozenset"),
-        (lambda: asset(tags={"robots"}), "tags are non-empty texts in a frozenset"),
-        (lambda: asset(content="용감한", language=Language.EN), "an English text has no Hangul and a Korean text has some"),
-        (lambda: asset(content="brave", language=Language.KO), "an English text has no Hangul and a Korean text has some"),
-    ],
-)
-def test_an_invalid_asset_cannot_be_built(build, message: str) -> None:
-    with pytest.raises(ValueError, match=f"^{message}$"):
-        build()
+def test_a_draft_written_in_an_assistants_session_names_no_recorded_call() -> None:
+    ref = DraftRef(ASSISTANT_ROUTE, NO_HASH, NO_HASH)
+    assert (ref.route, ref.config_hash, ref.request_hash) == ("assistant-session", "none", "none")
 
 
-def test_a_picture_is_a_locator_in_english_and_is_not_checked_for_hangul() -> None:
-    picture = asset(kind=AssetKind.PICTURE, content="media/bird-01.png")
-    assert picture.kind is AssetKind.PICTURE and picture.language is Language.EN
-    assert asset(content="용감한 새예요.", language=Language.KO).language is Language.KO
+@pytest.mark.parametrize("fields", [
+    ("", "a", "b"), ("r", "", "b"), ("r", "a", ""), ("  ", "a", "b"), ("r", " ", "b"), ("r", "a", "\n"), (None, "a", "b"), ("r", 1, "b"), ("r", "a", None),
+])
+def test_a_reference_is_three_non_empty_strings(fields: tuple[object, ...]) -> None:
+    with pytest.raises(ValueError, match="three non-empty strings"):
+        DraftRef(*fields)  # type: ignore[arg-type]
 
 
-# --- age bands and plan parameters -----------------------------------------------------------------------------------
+@pytest.mark.parametrize("hashes", [("none", "x"), ("x", "none"), ("none", "none")])
+def test_none_is_not_a_hash_of_a_model_call(hashes: tuple[str, str]) -> None:
+    with pytest.raises(ValueError, match="assistant-session route only"):
+        DraftRef("curriculum.draft", *hashes)
 
 
-def test_an_age_band_contains_another_that_lies_inside_it() -> None:
-    assert AgeBand(4, 7).contains(AgeBand(5, 5)) and AgeBand(5, 5).contains(AgeBand(5, 5))
-    assert not AgeBand(5, 5).contains(AgeBand(4, 5)) and not AgeBand(5, 6).contains(AgeBand(5, 7))
+@pytest.mark.parametrize("hashes", [("a", "none"), ("none", "b"), ("a", "b"), ("None", "none"), ("none", "NONE")])
+def test_the_assistant_route_takes_the_hashes_none_and_no_others(hashes: tuple[str, str]) -> None:
+    with pytest.raises(ValueError, match="both hashes are none"):
+        DraftRef(ASSISTANT_ROUTE, *hashes)
 
 
-@pytest.mark.parametrize("bounds", [(2, 5), (5, 4), (5, 13), (True, 5), (5.0, 6)])
-def test_an_age_band_is_two_ages_between_three_and_twelve_in_order(bounds: tuple) -> None:
-    with pytest.raises(ValueError, match="^an age band is two ages from 3 to 12, the first not above the second$"):
-        AgeBand(*bounds)
+def test_a_draft_reference_is_immutable_and_hashable() -> None:
+    ref = DraftRef("curriculum.draft", "a", "b")
+    with pytest.raises(AttributeError):
+        ref.route = "other"  # type: ignore[misc]
+    assert len({ref, DraftRef("curriculum.draft", "a", "b")}) == 1
 
 
-def test_plan_parameters_default_to_the_tutoring_defaults() -> None:
-    params = PlanParams()
-    assert (params.hint_levels, params.redirects, params.frustration_threshold) == (3, 2, 3)
-    assert (params.budget_s, params.wrap_up_reserve_s, params.discard_gap_s, params.l1_support) == (720, 60, 30, "none")
+# --- provenance (CUR-D30, WF10) ------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "changes",
-    [{"hint_levels": 0}, {"hint_levels": 4}, {"redirects": -1}, {"frustration_threshold": 0}, {"budget_s": 60},
-     {"budget_s": 30}, {"wrap_up_reserve_s": -1}, {"discard_gap_s": -1}, {"l1_support": "all"}, {"hint_levels": True},
-     {"redirects": 1.5}],
-)
-def test_invalid_plan_parameters_cannot_be_built(changes: dict) -> None:
-    with pytest.raises(ValueError, match="^plan parameters: hint levels 1 to 3, redirects at least 0, frustration threshold"
-                                         " at least 1, a budget above the wrap-up reserve, l1 support none or hints$"):
-        PlanParams(**changes)
+def test_a_provenance_holds_the_file_id_the_name_the_modified_time_and_the_hash_of_the_body() -> None:
+    value = provenance()
+    assert (value.system, value.document_id, value.name, value.modified_at, value.content_hash) == ("onto-kb", "doc-1", "essay.md", WHEN, GOOD_HASH)
+    assert provenance_ok(value) and ORIGIN_SYSTEM == "onto-kb"
 
 
-def test_the_boundary_values_of_the_plan_parameters_are_valid() -> None:
-    assert PlanParams(hint_levels=1, redirects=0, frustration_threshold=1, budget_s=61, wrap_up_reserve_s=60,
-                      discard_gap_s=0, l1_support="hints").l1_support == "hints"
-    assert PlanParams(hint_levels=3, budget_s=61, wrap_up_reserve_s=60).budget_s == 61  # the budget is strictly above
+def test_a_provenance_that_is_not_well_formed_can_still_be_held_by_a_draft_but_does_not_pass_wf10() -> None:
+    for changes in ({"system": "other"}, {"document_id": " "}, {"name": ""}, {"modified_at": datetime(2026, 11, 2, 18, 4, tzinfo=timezone(timedelta(hours=2)))},
+                    {"content_hash": ""}, {"content_hash": "sha256:short"}, {"content_hash": GOOD_HASH.upper()}, {"content_hash": GOOD_HASH + "0"}):
+        assert not provenance_ok(provenance(**changes)), changes
 
 
-# --- moves -----------------------------------------------------------------------------------------------------------
+def test_a_draft_may_leave_the_hash_for_the_importer_to_complete() -> None:
+    assert provenance(content_hash="").content_hash == "" and not provenance_ok(provenance(content_hash=""))
 
 
-def test_the_moves_each_kind_of_step_can_produce() -> None:
-    params = PlanParams()
-    assert step_moves(StepKind.NARRATE, params) == ("narrate",)
-    assert step_moves(StepKind.RECAP, params) == ("recap",)
-    assert step_moves(StepKind.ASK_OPEN, params) == ("ask_open", "acknowledge")
-    expected = ("ask", "hint1", "hint2", "hint3", "redirect", "reveal", "confirm", "acknowledge")
-    assert step_moves(StepKind.ELICIT, params) == step_moves(StepKind.CHECK, params) == expected
+def test_a_missing_provenance_does_not_pass_wf10() -> None:
+    assert not provenance_ok(None)
 
 
-def test_a_plan_with_fewer_hint_levels_or_no_redirects_needs_fewer_moves() -> None:
-    assert step_moves(StepKind.ELICIT, PlanParams(hint_levels=1, redirects=0)) == (
-        "ask", "hint1", "reveal", "confirm", "acknowledge")
+@pytest.mark.parametrize("changes", [{"system": 1}, {"document_id": None}, {"name": 2}, {"content_hash": None}, {"modified_at": "2026-11-02"}, {"modified_at": None}])
+def test_what_no_author_can_mean_is_refused(changes: dict[str, object]) -> None:
+    with pytest.raises(ValueError):
+        provenance(**changes)
 
 
-def test_hint_moves_are_numbered_and_session_moves_are_fixed() -> None:
-    assert hint_move(2) == "hint2" and session_moves() == ("wrap_up", "re_engage")
-    assert GRADED == frozenset({StepKind.ELICIT, StepKind.CHECK})
+# --- the source (CUR-D12) ----------------------------------------------------------------------------------------------------------
 
 
-# --- the licence table (FR-CUR-8) --------------------------------------------------------------------------------------
+def test_a_source_is_the_products_own_and_the_licence_a_text() -> None:
+    assert PROVIDERS == {IN_HOUSE} == {"in-house"}
+    source = Source("in-house", "in-house", provenance())
+    assert (source.provider, source.licence, source.origin) == ("in-house", "in-house", provenance())
+    assert Source("in-house", "").origin is None  # an empty licence is held; it admits nothing
 
 
-@pytest.mark.parametrize(
-    ("licence", "use", "expected"),
-    [
-        ("in-house", "commercial", True), ("in-house", "noncommercial", True), ("in-house", "resale", False),
-        ("unknown-licence", "commercial", False), ("unknown-licence", "noncommercial", False), ("", "commercial", False),
-        ("In-House", "commercial", False),
-    ],
-)
-def test_the_licence_table(licence: str, use: str, expected: bool) -> None:
-    assert admits(licence, use) is expected
+@pytest.mark.parametrize("provider", ["", "partner", "In-House", None, 3])
+def test_a_provider_that_is_not_the_products_own_is_refused(provider: object) -> None:
+    with pytest.raises(ValueError, match="provider is in-house"):
+        Source(provider, "in-house")  # type: ignore[arg-type]
 
 
-# --- readability (FR-CUR-3) ------------------------------------------------------------------------------------------
+def test_the_licence_must_be_text_and_the_origin_a_provenance() -> None:
+    with pytest.raises(ValueError, match="a licence is a string"):
+        Source("in-house", None)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="origin is a Provenance"):
+        Source("in-house", "in-house", {"document_id": "x"})  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [("Hello!", ["Hello!"]), ("Hello! How are you? Fine.", ["Hello!", "How are you?", "Fine."]),
-     ("Wow... really?", ["Wow...", "really?"]), ("It costs 3.5 coins.", ["It costs 3.5 coins."]),
-     ("  Spaces   around.  ", ["Spaces   around."]), ("", []), ("...", []), ("새가 무서웠어요. 그래도 했어요!", ["새가 무서웠어요.", "그래도 했어요!"]),
-     ("One\ntwo. Three", ["One\ntwo.", "Three"])],
-)
-def test_sentences(text: str, expected: list[str]) -> None:
-    assert sentences(text) == expected
+# --- the licence table (S4) ----------------------------------------------------------------------------------------------------------
 
 
-def test_word_count_counts_words_with_a_letter_or_digit() -> None:
-    assert word_count("The little bird sat.") == 4 and word_count("a - b") == 2 and word_count("...") == 0
-    assert word_count("브레이브는 용감한 뜻이에요") == 3 and word_count("") == 0 and word_count("3 coins") == 2
+def test_the_products_own_licence_admits_commercial_and_noncommercial_use() -> None:
+    assert {"in-house"} == OWNED and (COMMERCIAL, NONCOMMERCIAL) == ("commercial", "noncommercial")
+    assert admits("in-house", COMMERCIAL) and admits("in-house", NONCOMMERCIAL)
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [("The little bird was scared but tried again.", True), ("One. Two.", True), ("One. Two. Three.", False),
-     (" ".join(["word"] * 12) + ".", True), (" ".join(["word"] * 13) + ".", False),
-     (" ".join(["word"] * 12) + ". " + " ".join(["word"] * 12) + ".", True),
-     (" ".join(["word"] * 12) + ". " + " ".join(["word"] * 13) + ".", False), ("", False), ("...", False),
-     ("새가 무서웠어요. 그래도 했어요!", True)],
-)
-def test_readable_means_one_or_two_sentences_of_at_most_twelve_words(text: str, expected: bool) -> None:
-    assert readable(text) is expected
+@pytest.mark.parametrize("licence", ["", "CC-BY-4.0", "In-House", "in-house ", "partner", "all-rights-reserved"])
+def test_a_licence_that_is_not_in_the_table_admits_nothing(licence: str) -> None:
+    assert not admits(licence, COMMERCIAL) and not admits(licence, NONCOMMERCIAL)
 
 
-def test_the_values_of_the_enumerations_are_the_words_of_the_published_language() -> None:
-    from socratic_ai_tutor.curriculum.domain.plan import Status
-
-    assert [kind.value for kind in StepKind] == ["narrate", "ask_open", "elicit", "check", "recap"]
-    assert [language.value for language in Language] == ["en", "ko"]
-    assert [kind.value for kind in AssetKind] == ["text", "picture"]
-    assert [usage.value for usage in Usage] == ["teaching", "assessment"]
-    assert [status.value for status in Status] == ["draft", "in_review", "published", "retired"]
-
-
-def test_the_boundary_ages_are_valid_and_the_boundary_parameters_are_valid() -> None:
-    assert AgeBand(3, 3).min_age == 3 and AgeBand(12, 12).max_age == 12 and AgeBand(3, 12).contains(AgeBand(7, 8))
-    assert PlanParams(wrap_up_reserve_s=0).wrap_up_reserve_s == 0
-    assert "redirect" in step_moves(StepKind.CHECK, PlanParams(redirects=1))
-    assert "redirect" not in step_moves(StepKind.CHECK, PlanParams(redirects=0))
-
-
-def test_a_move_named_with_an_invalid_asset_id_is_refused_by_its_message() -> None:
-    from socratic_ai_tutor.curriculum.domain.plan import Step
-
-    with pytest.raises(ValueError, match="^an asset id is a short identifier$"):
-        Step(StepKind.NARRATE, fallbacks=(("narrate", "has space"),))
-    from socratic_ai_tutor.curriculum.domain.content import as_pairs
-
-    with pytest.raises(ValueError, match="^an asset id is a short identifier$"):
-        as_pairs({"ask": "has space"}, "fallbacks")
-    with pytest.raises(KeyError):
-        step_moves(None, PlanParams())  # a kind it does not know is not a graded one by default
+@pytest.mark.parametrize("use", ["", "Commercial", "research", "any", None])
+def test_a_use_that_is_not_in_the_table_is_admitted_by_no_licence(use: object) -> None:
+    assert not admits("in-house", use)  # type: ignore[arg-type]

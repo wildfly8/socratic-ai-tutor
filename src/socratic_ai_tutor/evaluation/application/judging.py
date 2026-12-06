@@ -3,9 +3,11 @@
 A `JudgeRunner` is one judge configuration: a model, a prompt (whose hash is in the configuration), a rubric version, one criterion and
 `k` samples. It scores a transcript the way the protocol says:
 
-* one criterion per call; the system prompt is the rubric text (`rubric_text.py`), the user turn is the redacted transcript with turn ids,
-  speaker and move labels, the target word, the age band and the learner's English level, Korean turns as written with their gloss. A
-  `JudgedTranscript` has no field for the build, the variant or the arm, so a judge cannot be shown them (EVL-I5's blinding, for judges);
+* one criterion per call; the system prompt is the rubric text (`rubric_text.py`), the user turn is the inquiry the tutor taught from (its
+  title, its claims with their rubric elements, source passages and misconceptions), the learner's age band and the redacted transcript
+  with turn ids, speaker and move labels. A `JudgedTranscript` has no field for the build, the variant or the arm, so a judge cannot be
+  shown them (EVL-I5's blinding, for judges). Accuracy against the source essay (criterion 4) is scored against the inquiry's claims and
+  source passages: a transcript that carries none is not scored for it (`no_inquiry`, FR-EVL-20, EVL-D14), and the item stays `unscored`;
 * structured output `{score 1..4, evidence_turn_ids, rationale}`; a score without evidence turns, or with turns that are not in the
   transcript, is invalid and asked for once more (a gateway answer that is itself invalid is asked for once more too);
 * `k` samples aggregated by the lower median; a range of two levels or more flags the item for an educator;
@@ -27,6 +29,7 @@ from typing import Any
 
 from socratic_ai_tutor.evaluation.domain.judge import JudgeConfigSpec
 from socratic_ai_tutor.evaluation.domain.results import Score
+from socratic_ai_tutor.evaluation.domain.suite import ACCURACY_CRITERION
 
 from .ports import ModelFailure, ModelPort, ModelReply, ModelRequest
 from .rubric_text import JudgePrompt
@@ -42,24 +45,55 @@ REASKED = 2  # one question and, if the answer is invalid, one more
 @dataclass(frozen=True)
 class TranscriptTurn:
     turn_id: str
-    speaker: str  # `tutor` or `child`
+    speaker: str  # `tutor` or `learner`
     text: str
     move: str | None = None  # the tutor's move label from the event log
-    gloss: str | None = None  # the English gloss of a Korean or mixed turn (FR-EVL-14)
 
     def __repr__(self) -> str:
         return f"TranscriptTurn({self.turn_id}, {self.speaker}, chars={len(self.text)})"
 
 
 @dataclass(frozen=True)
+class JudgedClaim:
+    """A claim of the inquiry as the judge reads it: the statement, what an articulation of it covers, the passages it was drawn from."""
+
+    claim_id: str
+    statement: str
+    rubric_elements: tuple[str, ...] = ()
+    passages: tuple[str, ...] = ()  # the owner's own text: private scope, never in a log or an error
+    misconceptions: tuple[str, ...] = ()  # the errors the inquiry lists for the claim
+
+    def __repr__(self) -> str:
+        return f"JudgedClaim({self.claim_id}, elements={len(self.rubric_elements)}, passages={len(self.passages)})"
+
+
+@dataclass(frozen=True)
+class JudgedInquiry:
+    """The inquiry a session taught from: what criterion 4 is scored against (rubric.md "Judge protocol", FR-EVL-20)."""
+
+    inquiry_id: str
+    version: int
+    title: str
+    claims: tuple[JudgedClaim, ...]
+
+    def __repr__(self) -> str:
+        return f"JudgedInquiry({self.inquiry_id}, v{self.version}, claims={len(self.claims)})"
+
+    @property
+    def grounds_accuracy(self) -> bool:
+        """Whether a judge has what criterion 4 needs: at least one claim and at least one source passage of the owner's essay."""
+        return bool(self.claims) and any(claim.passages for claim in self.claims)
+
+
+@dataclass(frozen=True)
 class JudgedTranscript:
-    """The redacted transcript a judge sees and nothing else: no build, no variant, no arm, no earlier score."""
+    """The redacted transcript a judge sees and nothing else: no build, no variant, no arm, no earlier score. `age_band` is `adult` or
+    `minor`; the inquiry is absent only where it was not given, and then criterion 4 cannot be scored."""
 
     transcript_ref: str
-    target_word: str
-    age_band: int
-    english_level: str
+    age_band: str
     turns: tuple[TranscriptTurn, ...]
+    inquiry: JudgedInquiry | None = None
 
     def turn_ids(self) -> frozenset[str]:
         return frozenset(t.turn_id for t in self.turns)
@@ -68,21 +102,31 @@ class JudgedTranscript:
         return sum(len(t.text) for t in self.turns)
 
 
+def _render_inquiry(inquiry: JudgedInquiry) -> list[str]:
+    lines = [f"Inquiry: {inquiry.title} ({inquiry.inquiry_id}, version {inquiry.version})"]
+    for claim in inquiry.claims:
+        lines.append(f"Claim {claim.claim_id}: {claim.statement}")
+        for heading, items in (("Rubric elements", claim.rubric_elements), ("Source passages", claim.passages),
+                               ("Listed misconceptions", claim.misconceptions)):
+            if items:
+                lines.append(f"  {heading}:")
+                lines.extend(f"  - {item}" for item in items)
+    return lines
+
+
 def render_transcript(transcript: JudgedTranscript) -> str:
-    """The user turn: what the lesson was about and who the child is, then every turn with its id, speaker, move and gloss."""
-    lines = [f"Target word: {transcript.target_word}", f"Age band: {transcript.age_band}",
-             f"English level of the child: {transcript.english_level}", "", "Transcript:"]
+    """The user turn: the inquiry, who the learner is (the age band), then every turn with its id, speaker and move."""
+    lines = _render_inquiry(transcript.inquiry) if transcript.inquiry is not None else []
+    lines += [f"Age band: {transcript.age_band}", "", "Transcript:"]
     for turn in transcript.turns:
         label = f"{turn.speaker} ({turn.move})" if turn.move else turn.speaker
         lines.append(f"[{turn.turn_id}] {label}: {turn.text}")
-        if turn.gloss:
-            lines.append(f"[{turn.turn_id}] gloss: {turn.gloss}")
     return "\n".join(lines)
 
 
 @dataclass(frozen=True)
 class JudgeFailure:
-    kind: str  # `model_<kind>`, `invalid_answer`, `model_substituted`, `no_turns`
+    kind: str  # `model_<kind>`, `invalid_answer`, `model_substituted`, `no_turns`, `no_inquiry`
 
 
 @dataclass(frozen=True)
@@ -148,6 +192,8 @@ class JudgeRunner:
     async def score(self, transcript: JudgedTranscript) -> JudgedScore | JudgeFailure:
         if not transcript.turns:
             return JudgeFailure("no_turns")
+        if self.config.criterion == ACCURACY_CRITERION and (transcript.inquiry is None or not transcript.inquiry.grounds_accuracy):
+            return JudgeFailure("no_inquiry")  # no claims or no source passages to score accuracy against: the item stays unscored
         results = await asyncio.gather(*(self._sample(transcript) for _ in range(self.config.k)))
         failed = next((r for r in results if isinstance(r, JudgeFailure)), None)
         if failed is not None:

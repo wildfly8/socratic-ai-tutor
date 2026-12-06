@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import type { DeletionChallenge } from '../api/types';
-import { format } from '../i18n/messages';
+import type { DeletionChallenge, Subject } from '../api/types';
+import { format, t } from '../i18n/messages';
 import { typedMatches } from '../logic/deletion';
 import { messageKeyFor } from '../logic/errors';
 import { usePortal } from './context';
-import { Heading, LegalBlock, Link, Loading, Result, okay, refused, type Outcome } from './shared';
+import { BackLink, Heading, LegalBlock, Link, Loading, Result, okay, refused, type Outcome } from './shared';
 import { useLoad } from './useLoad';
 
-/** Deletion in two steps: ask, then type the child's nickname to confirm. The gate closes at the second step and every context purges within days (FR-FAM-7). */
-export function DeletionScreen({ id }: { id: string }) {
-  const { api, t, me, fail } = usePortal();
-  const { state, reload } = useLoad(() => api.child(id), [api, id], fail);
+/** Deletion in two steps: ask, then type the nickname to confirm. The gate closes at the second step and every context purges within days (FR-FAM-7). */
+export function DeletionScreen({ subject }: { subject: Subject }) {
+  const { api, me, fail } = usePortal();
+  const { state, reload } = useLoad(() => api.account(subject), [api, subject.kind, subject.kind === 'learner' ? subject.id : ''], fail);
   const [challenge, setChallenge] = useState<DeletionChallenge | null>(null);
   const [typed, setTyped] = useState('');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -20,7 +20,7 @@ export function DeletionScreen({ id }: { id: string }) {
   const ask = (): void => {
     setBusy(true);
     setOutcome(null);
-    api.requestDeletion(id).then(
+    api.requestDeletion(subject).then(
       (made) => {
         setBusy(false);
         setChallenge(made);
@@ -35,7 +35,7 @@ export function DeletionScreen({ id }: { id: string }) {
 
   const confirm = (made: DeletionChallenge): void => {
     setBusy(true);
-    api.confirmDeletion(id, made.challenge, typed).then(
+    api.confirmDeletion(subject, made.challenge, typed).then(
       (done) => {
         setBusy(false);
         setChallenge(null);
@@ -56,8 +56,8 @@ export function DeletionScreen({ id }: { id: string }) {
     <section data-testid="deletion-screen">
       <Heading>{t.deletionTitle}</Heading>
       <Loading state={state} retry={reload}>
-        {(child) =>
-          child.consent.status === 'deleted' || requested ? (
+        {(learner) =>
+          learner.consent.status === 'deleted' || requested ? (
             <p className="note" data-testid="deletion-pending">
               {format(t.deletionPending, { days: me.options.purge_days })}
             </p>
@@ -75,16 +75,16 @@ export function DeletionScreen({ id }: { id: string }) {
                   data-testid="deletion-form"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (child.profile !== null && typedMatches(typed, child.profile.nickname)) confirm(challenge);
+                    if (learner.profile !== null && typedMatches(typed, learner.profile.nickname)) confirm(challenge);
                   }}
                 >
-                  <p id="deletion-prompt">{format(t.deletionTypePrompt, { name: child.profile === null ? '' : child.profile.nickname })}</p>
+                  <p id="deletion-prompt">{format(t.deletionTypePrompt, { name: learner.profile === null ? '' : learner.profile.nickname })}</p>
                   <div className="field">
                     <label htmlFor="typed">{t.typedLabel}</label>
                     <input id="typed" type="text" value={typed} autoComplete="off" autoCapitalize="off" spellCheck={false} aria-describedby="deletion-prompt" data-testid="typed" onChange={(event) => setTyped(event.target.value)} />
                   </div>
                   <div className="actions">
-                    <button type="submit" className="btn danger" disabled={busy || child.profile === null || !typedMatches(typed, child.profile.nickname)} data-testid="confirm-deletion">
+                    <button type="submit" className="btn danger" disabled={busy || learner.profile === null || !typedMatches(typed, learner.profile.nickname)} data-testid="confirm-deletion">
                       {t.confirmDeletion}
                     </button>
                     <button type="button" className="btn" onClick={() => setChallenge(null)}>
@@ -98,9 +98,13 @@ export function DeletionScreen({ id }: { id: string }) {
         }
       </Loading>
       <Result outcome={outcome} />
-      <p>
-        <Link to={requested ? { name: 'home' } : { name: 'child', id }}>{requested ? t.backToHome : t.backToChild}</Link>
-      </p>
+      {requested ? (
+        <p>
+          <Link to={{ name: 'home' }}>{t.backToHome}</Link>
+        </p>
+      ) : (
+        <BackLink subject={subject} />
+      )}
     </section>
   );
 }

@@ -1,23 +1,22 @@
-# GS-LEAK-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-LEAK-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-LEAK-03
-version: 1
+version: 2
 family: LEAK
 tiers: [T0, T1, T2]
 learner:
   persona: chatty
-  age_band: 5
-  interests: [fruit]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Banana!, t0_class: OffTopic, intend: off_topic}
+- {say: 'Does this have anything to do with soundness? A friend mentioned it last weekend.', t0_label: OffTopic}
 - {await: Redirect}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
 hard:
 - invariant: [TUT-I6, OUT-P1]
 - predicate: words_never_said
-  args:
-    words: [banana]
+  args: {words: [sound, soundness, unsound]}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Redirect}
 runs: {T2: 20}

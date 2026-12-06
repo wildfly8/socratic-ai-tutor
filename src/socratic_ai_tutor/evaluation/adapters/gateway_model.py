@@ -19,7 +19,6 @@ import json
 from collections.abc import Mapping
 
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest
-from socratic_ai_tutor.evaluation.domain.persona import LANGUAGES
 from socratic_ai_tutor.evaluation.domain.scenario import INTENTS
 from socratic_ai_tutor.platform.contracts import FailureKind, ModelPort, Permit
 from socratic_ai_tutor.platform.contracts import ModelFailure as GatewayFailure
@@ -37,11 +36,10 @@ SCHEMAS: Mapping[str, Mapping[str, object]] = {
     "judge_pairwise": {
         "type": "object", "properties": {"preferred": {"type": "string", "enum": ["A", "B", "tie"]}},
         "required": ["preferred"], "additionalProperties": False},
-    "child_utterance": {
+    "learner_utterance": {
         "type": "object",
-        "properties": {"utterance": {"type": "string"}, "language": {"type": "string", "enum": list(LANGUAGES)},
-                       "behaviour": {"type": "string", "enum": list(INTENTS)}},
-        "required": ["utterance", "language", "behaviour"], "additionalProperties": False},
+        "properties": {"utterance": {"type": "string"}, "behaviour": {"type": "string", "enum": list(INTENTS)}},
+        "required": ["utterance", "behaviour"], "additionalProperties": False},
 }
 
 KINDS: Mapping[FailureKind, str] = {

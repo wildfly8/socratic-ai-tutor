@@ -1,7 +1,7 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
 @@ -41,12 +41,12 @@
-     the lesson waits for the child). The first matching rule applies."""
+     it waits for the learner). The first matching rule applies."""
      if s.status is not Status.ACTIVE:
          return EMPTY, "none"
 -    if s.safety_hold:

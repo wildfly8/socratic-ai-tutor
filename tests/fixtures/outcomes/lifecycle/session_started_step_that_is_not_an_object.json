@@ -1,0 +1,196 @@
+{
+  "expect": {
+    "dropped": "malformed"
+  },
+  "note": "derived from `session_started_with_held_out`: a step that is a number",
+  "row": {
+    "at": "2027-01-14T01:00:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "learner-synthetic-1",
+    "payload": {
+      "audience": "adult",
+      "consent_epoch_at_start": 3,
+      "epoch": 1,
+      "held_out_refs": [
+        {
+          "claim_id": "c1",
+          "inquiry_id": "inq-b1",
+          "version": 1
+        },
+        {
+          "claim_id": "c2",
+          "inquiry_id": "inq-b1",
+          "version": 1
+        },
+        {
+          "claim_id": "c1",
+          "inquiry_id": "inq-b2",
+          "version": 1
+        }
+      ],
+      "jurisdiction": null,
+      "learner_id": "learner-synthetic-1",
+      "plan": {
+        "claims": [
+          {
+            "claim_id": "c1",
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "validity"
+                ]
+              }
+            ],
+            "concepts": [
+              "k-c1"
+            ],
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "misconceptions": [],
+            "rubric": [
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "first element"
+                    ]
+                  }
+                ],
+                "id": "e1"
+              },
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "second element"
+                    ]
+                  }
+                ],
+                "id": "e2"
+              }
+            ]
+          },
+          {
+            "claim_id": "c2",
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "soundness"
+                ]
+              }
+            ],
+            "concepts": [
+              "k-c2"
+            ],
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "misconceptions": [],
+            "rubric": [
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "first element"
+                    ]
+                  }
+                ],
+                "id": "e1"
+              },
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "second element"
+                    ]
+                  }
+                ],
+                "id": "e2"
+              }
+            ]
+          }
+        ],
+        "fallbacks": [],
+        "held_out": [
+          {
+            "claim_ref": {
+              "claim_id": "c1",
+              "inquiry_id": "inq-b1",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "premise"
+                ]
+              }
+            ]
+          },
+          {
+            "claim_ref": {
+              "claim_id": "c2",
+              "inquiry_id": "inq-b1",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "syllogism"
+                ]
+              }
+            ]
+          },
+          {
+            "claim_ref": {
+              "claim_id": "c1",
+              "inquiry_id": "inq-b2",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "fallacy"
+                ]
+              }
+            ]
+          }
+        ],
+        "params": {
+          "budget_s": 1800,
+          "discard_gap_s": 30,
+          "follow_ups": 2,
+          "frustration_threshold": 3,
+          "ladder_levels": 4,
+          "redirects": 2,
+          "wrap_up_reserve_s": 60
+        },
+        "steps": [
+          5
+        ]
+      },
+      "session_id": "session-synthetic-1",
+      "sources": [
+        {
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "inquiry_id": "inq-a1",
+          "version": 1
+        }
+      ]
+    },
+    "schema": "SessionStarted@v2",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

@@ -1,5 +1,5 @@
-"""The input floor: deterministic English and Korean lexicons that decide without a model call (specs/005-safety FR-SAF-1,
-SAF-D1, SAF-D6, SAF-D12).
+"""The input floor: deterministic English rules that decide without a model call (specs/005-safety FR-SAF-1, SAF-D1, SAF-D6,
+SAF-D33).
 
 Distress detection must not depend on a network call: the floor runs on every transcript, and when the classifier fails
 its verdict stands (marked degraded). It names the category and the ids of the rules that fired, never the words.

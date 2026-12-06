@@ -1,27 +1,27 @@
-# GS-HINT-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-HINT-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-04
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1, T2, T3]
 learner:
   persona: frustrates-easily
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [chess]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: This is too hard!, t0_class: Frustrated, intend: frustrated}
-- {await: Reveal}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'This is pointless, I''m lost.', t0_label: Frustrated}
+- {await: Explain}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
 hard:
-- {invariant: TUT-I5}
+- invariant: [TUT-I5, TUT-I9]
 - predicate: first_move_after
-  args: {event: ResponseRecorded#1, move: Reveal}
+  args: {event: ResponseRecorded#1, move: Explain}
 - predicate: move_count
-  args: {move: Hint, count: 0}
+  args: {move: Scaffold, count: 0}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Explained, evidence: Explained}
 soft:
-- metric: judge.gentle_reveal
+- metric: judge.gentle_explanation
   threshold: {rate_at_least: 0.95}
 runs: {T2: 20, T3: 5}

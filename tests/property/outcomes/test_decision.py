@@ -1,6 +1,6 @@
 """OUT-I5: the decision is a reproducible function of the locked protocol and a frozen snapshot, and never changes (specs/008-outcomes invariants.md).
 
-The world is the real snapshot exporter, decision service and in-memory store with the reference analysis (a seeded bootstrap). J is:
+The world is the real snapshot exporter, decision service and in-memory store with the reference analysis (a seeded bootstrap over learners). J is:
 
 - P (a) a decision names the locked protocol, a snapshot that is what its name says, and an analysis digest; (b) recomputing from those
   three gives the decision's numbers and outcome; (c) a decision is never changed;
@@ -29,8 +29,8 @@ from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
 from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from socratic_ai_tutor.shared.result import Rejection
-from tests.integration.outcomes.fakes import UnseededAnalysis, lesson_row
-from tests.integration.outcomes.harness import World, child, run
+from tests.integration.outcomes.fakes import UnseededAnalysis, lesson_fact
+from tests.integration.outcomes.harness import World, person, run
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import at, owner, snapshot_tables
 
@@ -105,13 +105,13 @@ async def act(world: World, ghost: Ghost, action: tuple) -> None:
         world.clock.advance(60)
         kind = action[1]
         if kind == "lesson":
-            world.facts.lesson_rows.setdefault(child(1), []).append(lesson_row("completed"))
+            world.facts.lesson_facts.setdefault(person(1), []).append(lesson_fact("completed", started_at=world.clock.now()))
         elif kind == "latency":
-            world.facts.latency_samples.setdefault(child(2), []).append(2500)
+            world.facts.latency_samples.setdefault(person(2), []).append(2500)
         elif kind == "incident":
             from socratic_ai_tutor.outcomes.domain.rows import IncidentRow
 
-            world.facts.incident_rows.setdefault(child(1), []).append(IncidentRow(True))
+            world.facts.incident_rows.setdefault(person(1), []).append(IncidentRow(True))
     elif name == "verify":
         assert await world.decisions.verify() in (None, True)
 

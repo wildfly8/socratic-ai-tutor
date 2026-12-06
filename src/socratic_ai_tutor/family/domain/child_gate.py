@@ -1,10 +1,16 @@
-"""`ChildGate`: the per-child row that every lesson start, lesson commit and child-data write passes (specs/004-family
-FAM-D3; invariants FAM-I1, FAM-I2, FAM-I3).
+"""`ChildGate` (the learner gate): the per-learner row that every lesson start, lesson commit and learner-data write passes
+(specs/004-family FAM-D3; invariants FAM-I1, FAM-I2, FAM-I3; the name is the code's until the rename of plan.md step 6).
 
 Pure: `decide(gate, command)` returns the events a command produces or a `Rejection`, `evolve(gate, event)` folds one
 event into the state, and `handle` does both. The state keeps its own `log` (the history variable FAM-I1 (c) is stated
-over), so `state = fold(evolve, ChildGate.new(child), log)`. Nothing here reads a clock or draws an id: the caller passes
-the local day and the session id.
+over), so `state = fold(evolve, ChildGate.new(learner, band), log)`. Nothing here reads a clock or draws an id: the caller
+passes the learner's local day and the session id.
+
+The gate has the learner's declared band, fixed at creation (FAM-I1 (e), A4). The commands that depend on who asks (consent, the
+daily limit, the acknowledgement of a safety block) carry the party `by` that acts, and the aggregate states the rule: the party
+must be of the kind that holds the account, a guardian of this learner for a minor and the learner themselves for an adult
+(FAM-D35, FAM-I1 (b), FAM-I3 (c)). A command without a party, or from a party that stands in no relation to this learner, is
+refused the same way as one from the wrong kind: `party-not-allowed`.
 
 The guards test the facts they protect (a consent status, a scope, a lease slot, a set of blocks), never one fact
 inferred from another, so a state that no run reaches cannot make a guard misfire.
@@ -16,10 +22,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import Enum
+from typing import Any
 
 from socratic_ai_tutor.shared.ids import require_id
 from socratic_ai_tutor.shared.result import Rejection
-from socratic_ai_tutor.shared.scope import GuardianScope
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
+
+from .band import AgeBand, PartyKind, holder_of
 
 CORE = "core"
 AUDIO = "audio"
@@ -28,9 +37,40 @@ VISION = "vision"
 SCOPES = frozenset({CORE, AUDIO, RESEARCH, VISION})
 
 MIN_START_S = 180  # a lesson needs at least 3 minutes left to start (FR-FAM-5, FAM-D6)
-DEFAULT_DAILY_LIMIT_S = 20 * 60
-MIN_DAILY_LIMIT_S = 10 * 60
-MAX_DAILY_LIMIT_S = 60 * 60
+DEFAULT_DAILY_LIMIT_S = 20 * 60  # the setting a gate starts with when it is built without a policy
+
+
+@dataclass(frozen=True)
+class LimitBounds:
+    """What one band's daily limit may be: the smallest and the largest setting and the one a new account starts with, in seconds."""
+
+    minimum_s: int
+    default_s: int
+    maximum_s: int
+
+    def __post_init__(self) -> None:
+        for value in (self.minimum_s, self.default_s, self.maximum_s):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError("a limit is a whole number of seconds, at least 1")
+        if not self.minimum_s <= self.default_s <= self.maximum_s:
+            raise ValueError("a limit's default lies between its bounds")
+
+
+@dataclass(frozen=True)
+class LimitPolicy:
+    """The daily limits by band (FAM-D6). **Provisional** until the owner decides (FAM-Q13): configuration, handed to the aggregate
+    as data, as the registry's requirement is: a minor's 20 minutes within 10 to 60, an adult's 60 within 10 to 240."""
+
+    minor: LimitBounds = LimitBounds(10 * 60, 20 * 60, 60 * 60)
+    adult: LimitBounds = LimitBounds(10 * 60, 60 * 60, 240 * 60)
+
+    def of(self, band: AgeBand) -> LimitBounds:
+        return self.minor if band is AgeBand.MINOR else self.adult
+
+
+DEFAULT_LIMITS = LimitPolicy()  # the provisional bounds of FAM-D6, as a value to name where a default is wanted
+
+Party = GuardianScope | LearnerScope  # who acts on a gate: a guardian that covers the learner, or the learner (FAM-D35)
 
 
 class Consent(Enum):
@@ -69,35 +109,47 @@ def _day(value: object) -> date:
     return value
 
 
+def _party(value: object) -> Party | None:
+    if value is not None and not isinstance(value, (GuardianScope, LearnerScope)):
+        raise ValueError("a party is a guardian scope or a learner scope")
+    return value
+
+
 @dataclass(frozen=True)
 class GrantConsent:
-    """Verified guardian consent: `vpc_ref` is the evidence reference of a verification that succeeded; `required` is
-    what the registry says the scopes need, which `disclosure` (the entry hashes the guardian accepted) must cover."""
+    """The account holder's verified consent: `vpc_ref` is the evidence reference of the verification that succeeded (for a minor
+    the guardian's, for an adult the learner's own consent in an authenticated session, FAM-D5); `required` is what the registry
+    says the scopes need, which `disclosure` (the entry hashes the account holder accepted) must cover; `by` is the party that
+    consents, which must be the kind that holds the account. A command with no party is refused."""
 
     scopes: frozenset[str]
     vpc_ref: str
     disclosure: frozenset[str]
     required: frozenset[str]
+    by: Party | None = None
 
     def __post_init__(self) -> None:
         _scopes(self.scopes)
         require_id(self.vpc_ref, "a verification reference")
         _hashes(self.disclosure, "a disclosure")
         _hashes(self.required, "a requirement")
+        _party(self.by)
 
 
 @dataclass(frozen=True)
 class UpdateConsent:
-    """A scope change or a re-consent to a changed disclosure."""
+    """A scope change or a re-consent to a changed disclosure, by the account holder."""
 
     scopes: frozenset[str]
     disclosure: frozenset[str]
     required: frozenset[str]
+    by: Party | None = None
 
     def __post_init__(self) -> None:
         _scopes(self.scopes)
         _hashes(self.disclosure, "a disclosure")
         _hashes(self.required, "a requirement")
+        _party(self.by)
 
 
 @dataclass(frozen=True)
@@ -112,14 +164,21 @@ class RequestDeletion:
 
 @dataclass(frozen=True)
 class PurgeGate:
-    """After the purge of every schema: the gate keeps its tombstone (consent `Deleted`, the epoch) and nothing else."""
+    """After the purge of every schema: the gate keeps its tombstone (consent `Deleted`, the epoch) and nothing else. The limit
+    setting goes back to the band's default of the policy it is given."""
+
+    policy: LimitPolicy = LimitPolicy()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.policy, LimitPolicy):
+            raise ValueError("a purge is given a limit policy")
 
 
 @dataclass(frozen=True)
 class AcquireLease:
     session_id: str
     requested_s: int
-    day: date  # the family's local day at the start
+    day: date  # the learner's local day at the start (FAM-D37)
 
     def __post_init__(self) -> None:
         require_id(self.session_id, "a session id")
@@ -147,27 +206,30 @@ class SetSafetyBlock:
 
 @dataclass(frozen=True)
 class AcknowledgeSafety:
-    scope: GuardianScope  # proves the guardian is one of this child's guardians
+    by: Party  # the party that read the notice: a guardian of this learner for a minor, the learner for an adult (FAM-D7)
     cause: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.scope, GuardianScope):
-            raise ValueError("an acknowledgement carries a guardian scope")
+        if not isinstance(self.by, (GuardianScope, LearnerScope)):
+            raise ValueError("an acknowledgement carries a party")
         require_id(self.cause, "a cause")
 
 
 @dataclass(frozen=True)
 class SetDailyLimit:
-    scope: GuardianScope
+    by: Party  # the account holder (FAM-D6)
     limit_s: int
     day: date  # today, so that today's own limit is captured before the setting changes (FR-FAM-5)
+    policy: LimitPolicy = LimitPolicy()  # the bounds by band, as configuration (the aggregate picks its own band's)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.scope, GuardianScope):
-            raise ValueError("a limit change carries a guardian scope")
+        if not isinstance(self.by, (GuardianScope, LearnerScope)):
+            raise ValueError("a limit change carries a party")
         if isinstance(self.limit_s, bool) or not isinstance(self.limit_s, int):
             raise ValueError("a limit is a whole number of seconds")
         _day(self.day)
+        if not isinstance(self.policy, LimitPolicy):
+            raise ValueError("a limit change is given a limit policy")
 
 
 Command = (
@@ -184,12 +246,14 @@ class ConsentGranted:
     scopes: frozenset[str]
     vpc_ref: str
     disclosure: frozenset[str]
+    party: PartyKind  # the kind of party whose consent this is: the gate's `basis` while it is granted
 
 
 @dataclass(frozen=True)
 class ConsentUpdated:
     scopes: frozenset[str]
     disclosure: frozenset[str]
+    party: PartyKind
 
 
 @dataclass(frozen=True)
@@ -204,7 +268,7 @@ class DeletionRequested:
 
 @dataclass(frozen=True)
 class GatePurged:
-    pass
+    limit_setting_s: int  # the band's default, which the limit setting goes back to
 
 
 @dataclass(frozen=True)
@@ -230,12 +294,14 @@ class SafetyBlockSet:
 
 @dataclass(frozen=True)
 class SafetyAcknowledged:
-    guardian_id: str
+    party: PartyKind
+    party_id: str  # the guardian's id, or the learner's own id when the learner acknowledged
     cause: str
 
 
 @dataclass(frozen=True)
 class DailyLimitSet:
+    party: PartyKind
     limit_s: int
     day: date
     captured_s: int | None  # the limit captured for `day` by this change (the old setting), None if `day` had its own
@@ -269,6 +335,7 @@ class LedgerDay:
 @dataclass(frozen=True)
 class ChildGate:
     child_id: str
+    band: AgeBand  # declared at enrolment and never changed (FAM-I1 (e)); a gate without a band is no J-state
     consent: Consent = Consent.NONE
     scopes: frozenset[str] = frozenset()
     vpc_ref: str | None = None
@@ -278,16 +345,26 @@ class ChildGate:
     lease: Lease | None = None
     ledger: tuple[LedgerDay, ...] = ()
     limit_setting_s: int = DEFAULT_DAILY_LIMIT_S  # applies from the next local day
+    basis: PartyKind | None = None  # whose consent is in force: the account holder's kind while `Granted`, none otherwise
     log: tuple[Event, ...] = ()
 
     def __post_init__(self) -> None:
         require_id(self.child_id, "a child id")
+        if not isinstance(self.band, AgeBand):
+            raise ValueError("a gate has an age band")
+        if self.basis is not None and not isinstance(self.basis, PartyKind):
+            raise ValueError("a basis is a kind of party or none")
 
     def __repr__(self) -> str:
         return (
-            f"ChildGate({self.child_id!r}, {self.consent.value}, epoch={self.epoch}, lease={self.lease is not None}, "
-            f"blocks={len(self.blocks)}, days={len(self.ledger)}, log={len(self.log)})"
+            f"ChildGate({self.child_id!r}, {self.band.value}, {self.consent.value}, epoch={self.epoch}, "
+            f"lease={self.lease is not None}, blocks={len(self.blocks)}, days={len(self.ledger)}, log={len(self.log)})"
         )
+
+    @staticmethod
+    def new(child_id: str, band: AgeBand, policy: LimitPolicy = LimitPolicy()) -> ChildGate:
+        """The gate that enrolment creates (FAM-I1 init): no consent, epoch 0, an empty log and the band's default limit."""
+        return ChildGate(child_id, band, limit_setting_s=policy.of(band).default_s)
 
     def entry(self, day: date) -> LedgerDay | None:
         return next((e for e in self.ledger if e.day == day), None)
@@ -310,7 +387,31 @@ class ChildGate:
 # --- decide ----------------------------------------------------------------------------------------------------------
 
 
+def _holder(gate: ChildGate, by: Party | None) -> PartyKind | Rejection:
+    """`kind(by)` for a party that is the gate's account holder; a refusal for any other (FAM-D35).
+
+    A party stands in a relation to this learner or it does not: a guardian scope that covers the learner is a guardian, the
+    learner's own scope is the learner, and anything else, no party included, is refused. Of the two kinds, only `holder(band)` is
+    allowed: a guardian for a minor and the learner for an adult."""
+    if isinstance(by, GuardianScope):
+        kind = PartyKind.GUARDIAN
+        if not by.covers(gate.child_id):
+            return Rejection("not-a-guardian-of-this-child")
+    elif isinstance(by, LearnerScope):
+        kind = PartyKind.SELF
+        if by.child_id != gate.child_id:
+            return Rejection("wrong-child")
+    else:
+        return Rejection("party-not-allowed")
+    if kind is not holder_of(gate.band):
+        return Rejection("party-not-allowed")
+    return kind
+
+
 def _grant(gate: ChildGate, command: GrantConsent) -> tuple[Event, ...] | Rejection:
+    kind = _holder(gate, command.by)
+    if isinstance(kind, Rejection):
+        return kind
     if gate.consent is Consent.DELETED:
         return Rejection("consent-deleted")
     if gate.consent is Consent.GRANTED:
@@ -319,17 +420,20 @@ def _grant(gate: ChildGate, command: GrantConsent) -> tuple[Event, ...] | Reject
         return Rejection("core-scope-required")
     if not command.required <= command.disclosure:
         return Rejection("disclosure-incomplete")
-    return (ConsentGranted(command.scopes, command.vpc_ref, command.disclosure),)
+    return (ConsentGranted(command.scopes, command.vpc_ref, command.disclosure, kind),)
 
 
 def _update(gate: ChildGate, command: UpdateConsent) -> tuple[Event, ...] | Rejection:
+    kind = _holder(gate, command.by)
+    if isinstance(kind, Rejection):
+        return kind
     if gate.consent is not Consent.GRANTED:
         return Rejection("consent-not-granted")
     if CORE not in command.scopes:
         return Rejection("core-scope-required")
     if not command.required <= command.disclosure:
         return Rejection("disclosure-incomplete")
-    return (ConsentUpdated(command.scopes, command.disclosure),)
+    return (ConsentUpdated(command.scopes, command.disclosure, kind),)
 
 
 def _revoke(gate: ChildGate, command: RevokeConsent) -> tuple[Event, ...] | Rejection:
@@ -347,7 +451,7 @@ def _delete(gate: ChildGate, command: RequestDeletion) -> tuple[Event, ...] | Re
 def _purge(gate: ChildGate, command: PurgeGate) -> tuple[Event, ...] | Rejection:
     if gate.consent is not Consent.DELETED:
         return Rejection("consent-not-deleted")
-    return (GatePurged(),)
+    return (GatePurged(command.policy.of(gate.band).default_s),)
 
 
 def _acquire(gate: ChildGate, command: AcquireLease) -> tuple[Event, ...] | Rejection:
@@ -382,25 +486,29 @@ def _block(gate: ChildGate, command: SetSafetyBlock) -> tuple[Event, ...] | Reje
 
 
 def _acknowledge(gate: ChildGate, command: AcknowledgeSafety) -> tuple[Event, ...] | Rejection:
-    if not command.scope.covers(gate.child_id):
-        return Rejection("not-a-guardian-of-this-child")
+    kind = _holder(gate, command.by)
+    if isinstance(kind, Rejection):
+        return kind
     if command.cause not in gate.blocks:
         return Rejection("no-such-block")
-    return (SafetyAcknowledged(command.scope.guardian_id, command.cause),)
+    return (SafetyAcknowledged(kind, command.by.guardian_id if isinstance(command.by, GuardianScope) else gate.child_id,
+                               command.cause),)
 
 
 def _limit(gate: ChildGate, command: SetDailyLimit) -> tuple[Event, ...] | Rejection:
-    if not command.scope.covers(gate.child_id):
-        return Rejection("not-a-guardian-of-this-child")
+    kind = _holder(gate, command.by)
+    if isinstance(kind, Rejection):
+        return kind
     if gate.consent is Consent.DELETED:
         return Rejection("consent-deleted")
-    if not MIN_DAILY_LIMIT_S <= command.limit_s <= MAX_DAILY_LIMIT_S:
+    bounds = command.policy.of(gate.band)
+    if not bounds.minimum_s <= command.limit_s <= bounds.maximum_s:
         return Rejection("limit-out-of-range")
     captured = gate.limit_setting_s if gate.entry(command.day) is None else None
-    return (DailyLimitSet(command.limit_s, command.day, captured),)
+    return (DailyLimitSet(kind, command.limit_s, command.day, captured),)
 
 
-_DECIDERS: dict[type, Callable] = {
+_DECIDERS: dict[type, Callable[[ChildGate, Any], tuple[Event, ...] | Rejection]] = {
     GrantConsent: _grant,
     UpdateConsent: _update,
     RevokeConsent: _revoke,
@@ -450,7 +558,7 @@ def _charge(ledger: tuple[LedgerDay, ...], day: date, seconds: int) -> tuple[Led
 
 def _on_granted(gate: ChildGate, event: ConsentGranted) -> ChildGate:
     return replace(gate, consent=Consent.GRANTED, scopes=event.scopes, vpc_ref=event.vpc_ref,
-                   disclosure=event.disclosure, epoch=gate.epoch + 1)
+                   disclosure=event.disclosure, basis=event.party, epoch=gate.epoch + 1)
 
 
 def _on_updated(gate: ChildGate, event: ConsentUpdated) -> ChildGate:
@@ -459,16 +567,16 @@ def _on_updated(gate: ChildGate, event: ConsentUpdated) -> ChildGate:
 
 def _on_revoked(gate: ChildGate, event: ConsentRevoked) -> ChildGate:
     return replace(gate, consent=Consent.REVOKED, scopes=frozenset(), vpc_ref=None, disclosure=frozenset(),
-                   epoch=gate.epoch + 1)
+                   basis=None, epoch=gate.epoch + 1)
 
 
 def _on_deletion(gate: ChildGate, event: DeletionRequested) -> ChildGate:
     return replace(gate, consent=Consent.DELETED, scopes=frozenset(), vpc_ref=None, disclosure=frozenset(),
-                   epoch=gate.epoch + 1)
+                   basis=None, epoch=gate.epoch + 1)
 
 
 def _on_purged(gate: ChildGate, event: GatePurged) -> ChildGate:
-    return replace(gate, blocks=frozenset(), lease=None, ledger=(), limit_setting_s=DEFAULT_DAILY_LIMIT_S)
+    return replace(gate, blocks=frozenset(), lease=None, ledger=(), limit_setting_s=event.limit_setting_s)
 
 
 def _on_acquired(gate: ChildGate, event: LeaseAcquired) -> ChildGate:
@@ -493,7 +601,7 @@ def _on_limit(gate: ChildGate, event: DailyLimitSet) -> ChildGate:
     return replace(gate, limit_setting_s=event.limit_s, ledger=ledger)
 
 
-_EVOLVERS: dict[type, Callable] = {
+_EVOLVERS: dict[type, Callable[[ChildGate, Any], ChildGate]] = {
     ConsentGranted: _on_granted,
     ConsentUpdated: _on_updated,
     ConsentRevoked: _on_revoked,
@@ -512,7 +620,7 @@ def evolve(gate: ChildGate, event: Event) -> ChildGate:
     evolver = _EVOLVERS.get(type(event))
     if evolver is None:
         raise TypeError("not a gate event")
-    return replace(evolver(gate, event), log=gate.log + (event,))
+    return replace(evolver(gate, event), log=(*gate.log, event))
 
 
 def handle(gate: ChildGate, command: Command) -> tuple[ChildGate, tuple[Event, ...]] | Rejection:
@@ -525,9 +633,9 @@ def handle(gate: ChildGate, command: Command) -> tuple[ChildGate, tuple[Event, .
     return gate, outcome
 
 
-def replay(child_id: str, events: tuple[Event, ...]) -> ChildGate:
+def replay(child_id: str, band: AgeBand, events: tuple[Event, ...], policy: LimitPolicy = LimitPolicy()) -> ChildGate:
     """Rehydration (O4): the state is the fold of `evolve` over the log from the initial state."""
-    gate = ChildGate(child_id)
+    gate = ChildGate.new(child_id, band, policy)
     for event in events:
         gate = evolve(gate, event)
     return gate

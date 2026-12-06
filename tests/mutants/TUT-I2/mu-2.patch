@@ -1,8 +1,8 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -92,7 +92,7 @@
+@@ -151,7 +151,7 @@
      if state.status.terminal:
-         return Rejection("terminal", "the lesson is over")
+         return Rejection("terminal", "the session is over")
      expected = state.epoch + 1 if isinstance(command, ResumeSession) else state.epoch
 -    if command.epoch != expected:
 +    if command.epoch < expected:

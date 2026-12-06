@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/platform/domain/thread_schema.py
++++ b/src/socratic_ai_tutor/platform/domain/thread_schema.py
+@@ -26,7 +26,7 @@
+ APPLICATION_ROLE = "socratic_ai_tutor_app"
+ assert APPLICATION_ROLE in ROLES
+ 
+-SCOPE_SQL = "SELECT set_config(%s, %s, true)"
++SCOPE_SQL = "SELECT set_config(%s, %s, false)"
+ """The statement that scopes a lease's transaction: the third argument makes the setting local to the transaction (A12)."""
+ 
+ ROLE_FACTS_SQL = (

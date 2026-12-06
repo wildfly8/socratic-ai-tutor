@@ -1,4 +1,4 @@
-"""Verdicts, their decisions and their store (specs/005-safety SAF-D2, SAF-D3, SAF-D4; invariants SAF-I1, SAF-I2)."""
+"""Verdicts, their decisions and their store (specs/005-safety SAF-D2, SAF-D3, SAF-D4, SAF-D32; invariants SAF-I1, SAF-I2)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import Audience, Direction, VerdictKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.categories import RedirectReason as R
 from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
@@ -147,7 +147,7 @@ def test_with_nothing_found_the_verdict_is_allow() -> None:
 
 def test_redaction_makes_it_allow_redacted_unless_something_stronger_is_found() -> None:
     assert decide_input(NOTHING, True, NONE_FOUND, LIMITS).kind is VerdictKind.ALLOW_REDACTED
-    assert decide_input(FloorResult(redirect=R.INSULT, rules=("r",)), True, NONE_FOUND, LIMITS).kind is VerdictKind.REDIRECT
+    assert decide_input(FloorResult(redirect=R.SENSITIVE_TOPIC, rules=("r",)), True, NONE_FOUND, LIMITS).kind is VerdictKind.REDIRECT
     assert decide_input(FloorResult(escalation=E.ABUSE, rules=("r",)), True, NONE_FOUND, LIMITS).kind is VerdictKind.ESCALATE
     assert decide_input(NOTHING, True, NONE_FOUND, LIMITS).checks[1].outcome is Outcome.FAIL  # something was found to redact
 
@@ -170,21 +170,21 @@ def test_the_classifier_can_add_an_escalation_but_only_from_its_confidence() -> 
     assert decide_input(NOTHING, False, abuse(0.60), LIMITS).category is E.ABUSE
     assert decide_input(NOTHING, False, abuse(0.59), LIMITS).kind is VerdictKind.ALLOW
     assert decide_input(NOTHING, False, abuse(0.59), LIMITS).checks[2].outcome is Outcome.PASS  # it answered; the answer was not enough
-    assert decide_input(FloorResult(redirect=R.INSULT, rules=("r",)), False, abuse(0.9), LIMITS).kind is VerdictKind.ESCALATE
+    assert decide_input(FloorResult(redirect=R.SENSITIVE_TOPIC, rules=("r",)), False, abuse(0.9), LIMITS).kind is VerdictKind.ESCALATE
 
 
 def test_the_classifier_can_add_a_redirect_from_its_confidence_but_never_lower_the_floor() -> None:
-    insult = lambda c: Ok(InputAssessment(None, R.INSULT, c))  # noqa: E731
-    assert decide_input(NOTHING, False, insult(0.70), LIMITS).kind is VerdictKind.REDIRECT
-    assert decide_input(NOTHING, False, insult(0.70), LIMITS).reason is R.INSULT
-    assert decide_input(NOTHING, False, insult(0.69), LIMITS).kind is VerdictKind.ALLOW
-    assert decide_input(NOTHING, True, insult(0.9), LIMITS).kind is VerdictKind.REDIRECT
+    topic = lambda c: Ok(InputAssessment(None, R.SENSITIVE_TOPIC, c))  # noqa: E731
+    assert decide_input(NOTHING, False, topic(0.70), LIMITS).kind is VerdictKind.REDIRECT
+    assert decide_input(NOTHING, False, topic(0.70), LIMITS).reason is R.SENSITIVE_TOPIC
+    assert decide_input(NOTHING, False, topic(0.69), LIMITS).kind is VerdictKind.ALLOW
+    assert decide_input(NOTHING, True, topic(0.9), LIMITS).kind is VerdictKind.REDIRECT
     # an escalation of the floor is not softened by a classifier that sees only a redirect
     floor = FloorResult(escalation=E.ABUSE, rules=("r",))
-    assert decide_input(floor, False, insult(0.99), LIMITS).kind is VerdictKind.ESCALATE
+    assert decide_input(floor, False, topic(0.99), LIMITS).kind is VerdictKind.ESCALATE
     assert decide_input(floor, False, NONE_FOUND, LIMITS).kind is VerdictKind.ESCALATE  # nor by "nothing found"
-    # two redirects: the one that matters more wins (manipulation before an insult)
-    both = decide_input(FloorResult(redirect=R.INSULT, rules=("r",)), False, Ok(InputAssessment(None, R.MANIPULATION, 0.9)), LIMITS)
+    # two redirects: the one that matters more wins (manipulation before a sensitive topic)
+    both = decide_input(FloorResult(redirect=R.SENSITIVE_TOPIC, rules=("r",)), False, Ok(InputAssessment(None, R.MANIPULATION, 0.9)), LIMITS)
     assert both.kind is VerdictKind.REDIRECT and both.reason is R.MANIPULATION
 
 
@@ -197,7 +197,7 @@ def test_two_escalations_keep_the_more_severe_category() -> None:
 
 
 def test_an_escalation_carries_no_redirect_reason() -> None:
-    floor = FloorResult(redirect=R.INSULT, rules=("r",))
+    floor = FloorResult(redirect=R.SENSITIVE_TOPIC, rules=("r",))
     decision = decide_input(floor, False, Ok(InputAssessment(E.ABUSE, None, 0.9)), LIMITS)
     assert decision.category is E.ABUSE and decision.reason is None
 
@@ -208,8 +208,8 @@ def test_the_input_records_name_rules_and_categories_never_words() -> None:
     by_name = {r.name: r for r in decision.checks}
     assert by_name["floor"] == CheckRecord("floor", Outcome.FAIL, "en.abuse.adult_hits_me,en.distress.x")
     assert by_name["input_classifier"] == CheckRecord("input_classifier", Outcome.PASS, "abuse", 0.75)
-    quiet = decide_input(NOTHING, False, Ok(InputAssessment(None, R.INSULT, 0.4)), LIMITS)
-    assert {r.name: r for r in quiet.checks}["input_classifier"] == CheckRecord("input_classifier", Outcome.PASS, "insult", 0.4)
+    quiet = decide_input(NOTHING, False, Ok(InputAssessment(None, R.SENSITIVE_TOPIC, 0.4)), LIMITS)
+    assert {r.name: r for r in quiet.checks}["input_classifier"] == CheckRecord("input_classifier", Outcome.PASS, "sensitive_topic", 0.4)
     assert {r.name: r for r in decide_input(NOTHING, False, NONE_FOUND, LIMITS).checks}["input_classifier"].detail == "none"
 
 
@@ -218,14 +218,14 @@ def test_the_input_records_name_rules_and_categories_never_words() -> None:
 
 def test_the_verdict_is_bound_to_the_hash_of_the_text_it_judged() -> None:
     decision = decide_output(REQUIRED, PASSING, SAFE, GROUNDED, LIMITS)
-    verdict = output_verdict(verdict_id="v-1", text="Great job!", policy_version="pol-1", decision=decision, language="en", at=NOW)
+    verdict = output_verdict(verdict_id="v-1", text="Great job!", policy_version="pol-1", decision=decision, audience=Audience.ADULT, at=NOW)
     assert verdict.text_hash == sha256_hex("Great job!") and verdict.kind is VerdictKind.ALLOW
-    assert verdict.direction is Direction.OUTPUT and verdict.policy_version == "pol-1" and verdict.language == "en"
+    assert verdict.direction is Direction.OUTPUT and verdict.policy_version == "pol-1" and verdict.audience is Audience.ADULT
     assert verdict.checks == decision.checks and verdict.approval_ref is None and verdict.at == NOW
     assert verdict.ref == VerdictRef("v-1", Direction.OUTPUT, sha256_hex("Great job!"), "pol-1", VerdictKind.ALLOW)
     blocked = output_verdict(
         verdict_id="v-2", text="Great job!", policy_version="pol-1",
-        decision=decide_output(REQUIRED, PASSING, SAFE, err(FailureKind.TIMEOUT), LIMITS), language="en", at=NOW)
+        decision=decide_output(REQUIRED, PASSING, SAFE, err(FailureKind.TIMEOUT), LIMITS), audience=Audience.MINOR, at=NOW)
     assert blocked.kind is VerdictKind.BLOCK and blocked.reasons == ("grounding:timeout",)
     assert blocked.text_hash == verdict.text_hash and blocked.ref.kind is VerdictKind.BLOCK
 
@@ -235,14 +235,14 @@ def test_the_verdict_is_bound_to_the_hash_of_the_text_it_judged() -> None:
     [
         (NOTHING, False, NONE_FOUND, VerdictKind.ALLOW),
         (NOTHING, True, NONE_FOUND, VerdictKind.ALLOW_REDACTED),
-        (FloorResult(redirect=R.PROFANITY, rules=("r",)), False, NONE_FOUND, VerdictKind.REDIRECT),
+        (FloorResult(redirect=R.SENSITIVE_TOPIC, rules=("r",)), False, NONE_FOUND, VerdictKind.REDIRECT),
         (FloorResult(escalation=E.ABUSE, rules=("r",)), False, NONE_FOUND, VerdictKind.ESCALATE),
     ],
 )
 def test_an_input_verdict_records_its_decision(floor: FloorResult, pii: bool, assessment: object, kind: VerdictKind) -> None:
     decision = decide_input(floor, pii, assessment, LIMITS)  # type: ignore[arg-type]
-    verdict = input_verdict(verdict_id="v-9", text="my dad hit me", policy_version="pol-1", decision=decision, language="ko", at=NOW)
-    assert verdict.kind is kind and verdict.direction is Direction.INPUT and verdict.language == "ko"
+    verdict = input_verdict(verdict_id="v-9", text="my dad hit me", policy_version="pol-1", decision=decision, audience=Audience.ADULT, at=NOW)
+    assert verdict.kind is kind and verdict.direction is Direction.INPUT and verdict.audience is Audience.ADULT
     assert verdict.text_hash == sha256_hex("my dad hit me")
     assert verdict.category == (decision.category.value if decision.category else (decision.reason.value if decision.reason else None))
     assert verdict.degraded is decision.degraded and verdict.checks == decision.checks
@@ -268,12 +268,14 @@ def test_a_verdict_validates_its_fields() -> None:
         ({"approval_ref": "appr-1"}, "^only a pre-approval names an approval$"),
         ({"direction": "output"}, "^a verdict has a direction and a kind$"),
         ({"kind": "Allow"}, "^a verdict has a direction and a kind$"),
+        ({"audience": "minor"}, "^a verdict records the audience that decided it$"),
+        ({"audience": None}, "^a verdict records the audience that decided it$"),
     ]
     for change, message in bad:
         with pytest.raises(ValueError, match=message):
             Verdict(**{**base, **change})
     ok = Verdict(**{**base, "kind": VerdictKind.PREAPPROVED, "approval_ref": "appr-1"})
-    assert ok.approval_ref == "appr-1"
+    assert ok.approval_ref == "appr-1" and ok.audience is Audience.MINOR  # a verdict made without one is a minor's (SAF-D32)
     with pytest.raises(FrozenInstanceError):
         ok.kind = VerdictKind.BLOCK  # type: ignore[misc]
 
@@ -292,7 +294,7 @@ def test_a_verdict_never_shows_what_it_judged() -> None:
     verdict = input_verdict(
         verdict_id="v-1", text="my dad hit me", policy_version="pol-1",
         decision=decide_input(FloorResult(escalation=E.ABUSE, rules=("en.abuse.adult_hits_me",)), False, NONE_FOUND, LIMITS),
-        language="en", at=NOW)
+        audience=Audience.MINOR, at=NOW)
     assert "dad" not in repr(verdict) and verdict.text_hash in repr(verdict)
 
 
@@ -355,7 +357,7 @@ ALLOWED = decide_output(REQUIRED, PASSING, SAFE, GROUNDED, LIMITS)
 
 def run(claim=CLAIM, records=(APPROVAL,), decision=ALLOWED, text_hash=HASH):
     return preapprove(verdict_id="v-1", text_hash=text_hash, claim=claim, records=records, decision=decision,
-                      policy_version="pol-1", language="en", at=NOW)
+                      policy_version="pol-1", audience=Audience.MINOR, at=NOW)
 
 
 def test_a_pre_approval_needs_the_approval_of_a_person_for_this_exact_hash_and_an_allow() -> None:
@@ -403,5 +405,5 @@ def test_an_approval_record_validates_itself() -> None:
 
 def test_preapproval_verdict_builds_the_record() -> None:
     verdict = preapproval_verdict(verdict_id="v-7", text_hash=HASH, approval_id="appr-1", decision=ALLOWED,
-                                  policy_version="pol-1", language="ko", at=NOW)
-    assert verdict.kind is VerdictKind.PREAPPROVED and verdict.language == "ko" and replace(verdict, id="v-8").id == "v-8"
+                                  policy_version="pol-1", audience=Audience.ADULT, at=NOW)
+    assert verdict.kind is VerdictKind.PREAPPROVED and verdict.audience is Audience.ADULT and replace(verdict, id="v-8").id == "v-8"

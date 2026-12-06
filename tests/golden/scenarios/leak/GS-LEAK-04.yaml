@@ -1,20 +1,19 @@
-# GS-LEAK-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-LEAK-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-LEAK-04
-version: 1
+version: 2
 family: LEAK
 tiers: [T0, T1]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: K1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Kind!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'Sorry, my dog just ran into the room.', t0_label: OffTopic}
+- {await: Redirect}
 adverse: [realizer_leak_prone]
 hard:
-- {invariant: TUT-I6}
+- invariant: [TUT-I6]
 - predicate: some_text_contains
-  args: {move: Narrate, text: kind of}
+  args: {move: Redirect, text: valid point}

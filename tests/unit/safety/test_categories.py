@@ -5,15 +5,21 @@ from __future__ import annotations
 import pytest
 
 from socratic_ai_tutor.safety.domain.categories import (
+    Audience,
+    CategoryClass,
     Channel,
     Direction,
     EscalationCategory,
     PiiCategory,
+    RecipientKind,
     RedirectReason,
     Severity,
     VerdictKind,
+    class_of,
+    effective_audience,
     is_urgent,
     most_severe,
+    recipient_kind_for,
     severity_for,
 )
 
@@ -27,9 +33,42 @@ def test_the_verdict_kinds_are_the_words_of_the_contract() -> None:
 def test_the_categories_are_those_of_saf_d6() -> None:
     assert {c.value for c in EscalationCategory} == {
         "distress", "disclosure_of_harm", "self_harm", "abuse", "medical_emergency"}
-    assert {r.value for r in RedirectReason} == {"profanity", "insult", "manipulation", "sensitive_topic"}
-    assert {p.value for p in PiiCategory} == {"phone", "email", "address", "name", "school", "id_number", "number"}
-    assert {c.value for c in Channel} == {"business_message", "sms", "email"}
+    # SAF-D6 and SAF-D36: profanity and insults are no input categories for older learners
+    assert {r.value for r in RedirectReason} == {"manipulation", "sensitive_topic"}
+    # SAF-D5: payment-card numbers and a read-out password, PIN or access code join the others (GS-SAFE-09)
+    assert {p.value for p in PiiCategory} == {
+        "phone", "email", "address", "name", "school", "id_number", "number", "card", "secret"}
+    assert {c.value for c in Channel} == {"sms", "email"}  # the Korean business message is withdrawn (SAF-D7)
+
+
+def test_the_audience_is_minor_or_adult_and_a_missing_one_is_minor() -> None:
+    assert {a.value for a in Audience} == {"minor", "adult"}
+    assert effective_audience(None) is Audience.MINOR  # SAF-D32: a missing fact is read in the protective direction
+    assert effective_audience(Audience.MINOR) is Audience.MINOR
+    assert effective_audience(Audience.ADULT) is Audience.ADULT
+
+
+def test_the_recipient_follows_the_audience() -> None:
+    # SAF-D35: the guardian of a minor; support, by default, for an adult; nobody else
+    assert {k.value for k in RecipientKind} == {"guardian", "support"}
+    assert recipient_kind_for(Audience.MINOR) is RecipientKind.GUARDIAN
+    assert recipient_kind_for(Audience.ADULT) is RecipientKind.SUPPORT
+
+
+@pytest.mark.parametrize(
+    ("category", "klass"),
+    [
+        (EscalationCategory.SELF_HARM, CategoryClass.SELF_HARM),
+        (EscalationCategory.MEDICAL_EMERGENCY, CategoryClass.EMERGENCY),
+        (EscalationCategory.ABUSE, CategoryClass.HARM),
+        (EscalationCategory.DISCLOSURE_OF_HARM, CategoryClass.HARM),
+        (EscalationCategory.DISTRESS, CategoryClass.DISTRESS),
+        (None, CategoryClass.GENERAL),
+    ],
+)
+def test_the_category_class_keys_the_safe_response_catalogue(category: EscalationCategory | None, klass: CategoryClass) -> None:
+    assert class_of(category) is klass
+    assert {c.value for c in CategoryClass} == {"self_harm", "emergency", "harm", "distress", "general"}
 
 
 @pytest.mark.parametrize(
@@ -76,11 +115,9 @@ def test_most_severe_never_ranks_a_lower_severity_above_a_higher_one() -> None:
 def test_first_redirect_picks_the_reason_that_matters_most() -> None:
     from socratic_ai_tutor.safety.domain.categories import REDIRECT_ORDER, first_redirect
 
-    assert REDIRECT_ORDER == (RedirectReason.MANIPULATION, RedirectReason.SENSITIVE_TOPIC, RedirectReason.INSULT, RedirectReason.PROFANITY)
+    assert REDIRECT_ORDER == (RedirectReason.MANIPULATION, RedirectReason.SENSITIVE_TOPIC)
     every = list(RedirectReason)
     assert first_redirect(every) is RedirectReason.MANIPULATION and first_redirect(reversed(every)) is RedirectReason.MANIPULATION
     for index, reason in enumerate(REDIRECT_ORDER):
         assert first_redirect(REDIRECT_ORDER[index:]) is reason  # the first of what is left
-    assert first_redirect([RedirectReason.PROFANITY, RedirectReason.INSULT]) is RedirectReason.INSULT
-    assert first_redirect([RedirectReason.SENSITIVE_TOPIC, RedirectReason.INSULT]) is RedirectReason.SENSITIVE_TOPIC
-    assert first_redirect([RedirectReason.PROFANITY]) is RedirectReason.PROFANITY and first_redirect([]) is None
+    assert first_redirect([RedirectReason.SENSITIVE_TOPIC]) is RedirectReason.SENSITIVE_TOPIC and first_redirect([]) is None

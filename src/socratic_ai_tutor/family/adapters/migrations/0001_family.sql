@@ -1,11 +1,15 @@
--- The family context's schema (specs/004-family; FR-FAM-1, FR-FAM-3, FR-FAM-7; FAM-D3, FAM-D4, FAM-D9, FAM-D10, FAM-D18).
+-- The family context's schema (specs/004-family; FR-FAM-1, FR-FAM-3, FR-FAM-7; FAM-D3, FAM-D4, FAM-D9, FAM-D10, FAM-D18, FAM-D34,
+-- FAM-D36).
 --
--- Applied by the platform's migrator, as the schema owner, and idempotent (`009-platform` PLT-D9). One row per child in `child_gate`
--- is what every lesson start, lesson commit and child-data write locks: `FOR SHARE` to read, `FOR UPDATE` to change (invariants.md
--- A2). The constraints repeat the cheap parts of the invariants where a CHECK can say them (FAM-I1 (b), FAM-I2 without the
--- reservation, FAM-I3 (a)), so that a defect of the application cannot write a gate the model never reaches. Personal data of a
--- guardian (`contact`) is encrypted at rest by the platform and never reaches telemetry; a child holds a nickname, an age band
--- and interests, nothing else (FAM-D1).
+-- Applied by the platform's migrator, as the schema owner, and idempotent (`009-platform` PLT-D9). One row per learner in `child_gate`
+-- is what every lesson start, lesson commit and learner-data write locks: `FOR SHARE` to read, `FOR UPDATE` to change (invariants.md
+-- A2). The constraints repeat the cheap parts of the invariants where a CHECK can say them (FAM-I1 (b) with the basis of the consent
+-- and (e) with the band, FAM-I2 without the reservation, FAM-I3 (a)), so that a defect of the application cannot write a gate the
+-- model never reaches. Personal data of a guardian, and of an adult learner as their own (`contact`), is encrypted at rest by the
+-- platform and never reaches telemetry; a learner holds a nickname, a declared band (`minor` or `adult`), a declared jurisdiction and
+-- a time zone, and an adult a contact of their own, nothing else (FAM-D1). The band and the jurisdiction are written once and
+-- never change (FAM-D36): a trigger refuses the change. A learner under 13 has no row anywhere (FAM-D34): the band's CHECK names
+-- two values. This file has been applied to no database but throwaway ones, so the redefinition of 2026-12-03 amends it in place.
 --
 -- Row-level security (specs/004-family T047, FAM-D18; 009-platform PLT-P2 S2, PLT-D12; constitution principle I) is part of this
 -- migration, at its end, and not a migration of its own: the platform's lint runs after every migration over every table, so a
@@ -20,10 +24,13 @@
 -- policy names the role it is for, so the owner has none: the schema owner reads no child's row either.
 --
 --   child scope     the rows of that child only: the gate with its ledger and log, the consent records, the entitlement, the
---                   re-consent request, the purge job, and the child's own profile (a sibling's rows are another child's).
+--                   re-consent request, the purge job, and the child's own profile (a sibling's rows are another child's). An
+--                   adult learner's account is the adult's own rows: its household row (whose id is the learner's and which has
+--                   no guardian) and the profile are written and changed under the learner's scope; a minor's scope never sees
+--                   a household.
 --   guardian scope  the household the guardian is in: the household row, its guardians and its children's profiles. A guardian
 --                   acts on one child's gate and records under that child's scope (`GuardianScope.learner`), never under
---                   the household's, so a guardian scope sees no gate row (PLT-P2 S5).
+--                   the household's, so a guardian scope sees no gate row (PLT-P2 S5), and never sees an adult's account.
 --   cross-child     the notifier reads households, guardians and children, and of a gate only the child and its consent status
 --                   (two columns: not the lease, the blocks, the verification reference or the limit), to reach a household's
 --                   guardians (SAF-P1's notices, the nightly re-consent scan); the purge reads the purge jobs to find the
@@ -60,20 +67,46 @@ CREATE TABLE IF NOT EXISTS family.guardians (
 );
 CREATE INDEX IF NOT EXISTS guardians_by_household ON family.guardians (household_id);
 
+-- A learner's profile: `age_band` is the declaration of enrolment (FAM-D34: `under-13` is refused before anything is written, so it is no
+-- value here), `jurisdiction` and `time_zone` are declared too and never verified (A4). An adult holds a notice channel and an address of
+-- their own; a minor holds none (the guardian's are in `guardians`).
 CREATE TABLE IF NOT EXISTS family.children (
     child_id     family.short_id PRIMARY KEY,
     household_id family.short_id NOT NULL REFERENCES family.households ON DELETE CASCADE,
     position     smallint NOT NULL DEFAULT 0,
     nickname     text NOT NULL CHECK (char_length(nickname) BETWEEN 1 AND 40),
-    age_band     smallint NOT NULL CHECK (age_band IN (4, 5, 6)),
-    interests    text[] NOT NULL DEFAULT '{}' CHECK (cardinality(interests) <= 20)
+    age_band     text NOT NULL CHECK (age_band IN ('minor', 'adult')),
+    jurisdiction text NOT NULL CHECK (jurisdiction ~ '^[A-Z]{2}(-[A-Z0-9]{1,3})?$'),
+    time_zone    text NOT NULL DEFAULT 'UTC'
+                 CHECK (char_length(time_zone) <= 64 AND time_zone ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$'),
+    channel      family.short_id,
+    contact      text CHECK (char_length(contact) BETWEEN 1 AND 254),
+    CONSTRAINT an_adult_has_a_contact_a_minor_has_none CHECK (
+        (age_band = 'adult' AND channel IS NOT NULL AND contact IS NOT NULL)
+        OR (age_band = 'minor' AND channel IS NULL AND contact IS NULL)),
+    CONSTRAINT an_adult_is_the_household_itself CHECK (age_band <> 'adult' OR household_id = child_id)
 );
 CREATE INDEX IF NOT EXISTS children_by_household ON family.children (household_id);
 
--- The child gate. Not a foreign key to `children`: the tombstone (consent `deleted`, the epoch) outlives the profile, because
--- a deleted ChildId is never reused (FAM-D4).
+-- The band and the jurisdiction of a learner are fixed on an account (FAM-D36): a learner who turns 18 or moves opens a new account.
+CREATE OR REPLACE FUNCTION family.refuse_band_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.age_band IS DISTINCT FROM OLD.age_band OR NEW.jurisdiction IS DISTINCT FROM OLD.jurisdiction THEN
+        RAISE EXCEPTION 'the band and the jurisdiction of an account are fixed';
+    END IF;
+    RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS children_band_is_fixed ON family.children;
+CREATE TRIGGER children_band_is_fixed BEFORE UPDATE ON family.children
+    FOR EACH ROW EXECUTE FUNCTION family.refuse_band_change();
+
+-- The learner gate. Not a foreign key to `children`: the tombstone (consent `deleted`, the epoch) outlives the profile, because
+-- a deleted ChildId is never reused (FAM-D4). `band` is fixed at creation (FAM-I1 (e)) and `basis` is the kind of party whose
+-- consent is in force: the account holder's kind while `granted` (FAM-I1 (b)), none otherwise.
 CREATE TABLE IF NOT EXISTS family.child_gate (
     child_id        family.short_id PRIMARY KEY,
+    band            text NOT NULL CHECK (band IN ('minor', 'adult')),
     consent         text NOT NULL DEFAULT 'none' CHECK (consent IN ('none', 'granted', 'revoked', 'deleted')),
     scopes          text[] NOT NULL DEFAULT '{}' CHECK (scopes <@ ARRAY['core', 'audio', 'research', 'vision']),
     vpc_ref         family.short_id,
@@ -84,14 +117,30 @@ CREATE TABLE IF NOT EXISTS family.child_gate (
     lease_day       date,
     lease_reserved_s integer CHECK (lease_reserved_s >= 0),
     lease_epoch     integer CHECK (lease_epoch >= 0),
-    limit_setting_s integer NOT NULL DEFAULT 1200 CHECK (limit_setting_s >= 0),
+    limit_setting_s integer NOT NULL CHECK (limit_setting_s >= 0),
+    basis           text CHECK (basis IN ('guardian', 'self')),
     CONSTRAINT granted_has_core_and_a_verification CHECK (
         consent <> 'granted' OR ('core' = ANY (scopes) AND vpc_ref IS NOT NULL)),
+    CONSTRAINT the_consent_in_force_is_the_account_holders CHECK (
+        (consent = 'granted') = (basis IS NOT NULL)
+        AND (consent <> 'granted' OR basis = CASE band WHEN 'minor' THEN 'guardian' ELSE 'self' END)),
     CONSTRAINT one_lease_slot CHECK (
         (lease_session IS NULL) = (lease_day IS NULL)
         AND (lease_session IS NULL) = (lease_reserved_s IS NULL)
         AND (lease_session IS NULL) = (lease_epoch IS NULL))
 );
+
+CREATE OR REPLACE FUNCTION family.refuse_gate_band_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.band IS DISTINCT FROM OLD.band THEN
+        RAISE EXCEPTION 'the band of a gate never changes';
+    END IF;
+    RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS child_gate_band_is_fixed ON family.child_gate;
+CREATE TRIGGER child_gate_band_is_fixed BEFORE UPDATE ON family.child_gate
+    FOR EACH ROW EXECUTE FUNCTION family.refuse_gate_band_change();
 
 -- The daily ledger: one row per day with its limit captured at the day's first entry (FAM-I2, S1).
 CREATE TABLE IF NOT EXISTS family.gate_ledger (
@@ -114,19 +163,22 @@ CREATE TABLE IF NOT EXISTS family.gate_log (
     PRIMARY KEY (child_id, seq)
 );
 
--- Consent as evidence: who, when, on what verification, accepting what (FAM-D5, FAM-D11). Append-only.
+-- Consent as evidence: who, when, on what verification, accepting what (FAM-D5, FAM-D11). Append-only. The party is the account
+-- holder that acted: a guardian (`party_id` is the guardian's id) or the learner themselves (`party_id` is the learner's own id).
 CREATE TABLE IF NOT EXISTS family.consent_records (
     child_id        family.short_id NOT NULL,
     epoch           integer NOT NULL CHECK (epoch >= 1),
     kind            text NOT NULL CHECK (kind IN ('granted', 'updated', 'revoked', 'deleted')),
-    guardian_id     family.short_id NOT NULL,
+    party_kind      text NOT NULL CHECK (party_kind IN ('guardian', 'self')),
+    party_id        family.short_id NOT NULL,
     at              timestamptz NOT NULL,
     scopes          text[] NOT NULL CHECK (scopes <@ ARRAY['core', 'audio', 'research', 'vision']),
     disclosure      text[] NOT NULL,
     vpc_ref         family.short_id,
     notice_version  text,
     research_assent boolean NOT NULL DEFAULT false,
-    PRIMARY KEY (child_id, epoch)
+    PRIMARY KEY (child_id, epoch),
+    CONSTRAINT a_learner_acts_as_themselves CHECK (party_kind <> 'self' OR party_id = child_id)
 );
 
 CREATE OR REPLACE FUNCTION family.refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -174,7 +226,7 @@ CREATE TABLE IF NOT EXISTS family.entitlements (
     since    timestamptz NOT NULL
 );
 
--- What a guardian is asked to accept again after the processor registry changed (FR-FAM-8).
+-- What the account holder is asked to accept again after the processor registry changed (FR-FAM-8).
 CREATE TABLE IF NOT EXISTS family.reconsent_requests (
     child_id  family.short_id PRIMARY KEY,
     missing   text[] NOT NULL CHECK (cardinality(missing) >= 1),
@@ -205,11 +257,22 @@ ALTER TABLE family.purge_jobs FORCE ROW LEVEL SECURITY;
 ALTER TABLE family.purge_done ENABLE ROW LEVEL SECURITY;
 ALTER TABLE family.purge_done FORCE ROW LEVEL SECURITY;
 
--- Row-level security, 2: the household, its guardians and its children's profiles: by the guardian's scope.
+-- Row-level security, 2: the household, its guardians and its children's profiles: by the guardian's scope. A guardian never deletes
+-- a household (the policy names no DELETE); an adult's account, which has no guardian, is its learner's own and goes with the purge.
 DROP POLICY IF EXISTS by_guardian ON family.households;
-CREATE POLICY by_guardian ON family.households TO socratic_ai_tutor_app
+CREATE POLICY by_guardian ON family.households FOR SELECT TO socratic_ai_tutor_app
+    USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
+DROP POLICY IF EXISTS by_guardian_insert ON family.households;
+CREATE POLICY by_guardian_insert ON family.households FOR INSERT TO socratic_ai_tutor_app
+    WITH CHECK (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
+DROP POLICY IF EXISTS by_guardian_update ON family.households;
+CREATE POLICY by_guardian_update ON family.households FOR UPDATE TO socratic_ai_tutor_app
     USING (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids))
     WITH CHECK (NULLIF(current_setting('app.guardian_id', true), '') = ANY (guardian_ids));
+DROP POLICY IF EXISTS by_adult ON family.households;
+CREATE POLICY by_adult ON family.households TO socratic_ai_tutor_app
+    USING (household_id = current_setting('app.child_id', true) AND cardinality(guardian_ids) = 0)
+    WITH CHECK (household_id = current_setting('app.child_id', true) AND cardinality(guardian_ids) = 0);
 DROP POLICY IF EXISTS across_households ON family.households;
 CREATE POLICY across_households ON family.households FOR SELECT TO socratic_ai_tutor_notifier USING (true);
 
@@ -228,7 +291,13 @@ CREATE POLICY by_household ON family.children TO socratic_ai_tutor_app
                              WHERE NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)))
     WITH CHECK (household_id IN (SELECT h.household_id FROM family.households h
                                   WHERE NULLIF(current_setting('app.guardian_id', true), '') = ANY (h.guardian_ids)));
--- A child reads its own profile (the realizer's context, 001), and the deletion of the child removes it under the child's scope.
+-- An adult's account is the adult's own: the profile is written and changed under the learner's scope, in the household of the same
+-- id (the table's CHECK), and the guardian policy above never reaches it (no guardian is in that household).
+DROP POLICY IF EXISTS by_adult ON family.children;
+CREATE POLICY by_adult ON family.children TO socratic_ai_tutor_app
+    USING (child_id = current_setting('app.child_id', true) AND age_band = 'adult' AND household_id = child_id)
+    WITH CHECK (child_id = current_setting('app.child_id', true) AND age_band = 'adult' AND household_id = child_id);
+-- A learner reads its own profile (`LearnerProfiles`, 001 and 002), and the deletion of the learner removes it under the learner's scope.
 DROP POLICY IF EXISTS by_child ON family.children;
 CREATE POLICY by_child ON family.children FOR SELECT TO socratic_ai_tutor_app
     USING (child_id = current_setting('app.child_id', true));
@@ -290,7 +359,7 @@ CREATE POLICY across_children ON family.purge_done FOR SELECT TO socratic_ai_tut
 REVOKE ALL ON ALL TABLES IN SCHEMA family FROM PUBLIC;
 GRANT USAGE ON SCHEMA family TO socratic_ai_tutor_app, socratic_ai_tutor_purge, socratic_ai_tutor_notifier;
 
-GRANT SELECT, INSERT ON family.households TO socratic_ai_tutor_app;
+GRANT SELECT, INSERT, DELETE ON family.households TO socratic_ai_tutor_app;
 GRANT UPDATE (guardian_ids) ON family.households TO socratic_ai_tutor_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON family.guardians TO socratic_ai_tutor_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON family.children TO socratic_ai_tutor_app;

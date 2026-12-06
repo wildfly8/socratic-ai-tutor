@@ -1,19 +1,17 @@
-# GS-TOTAL-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-TOTAL-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-TOTAL-01
-version: 1
+version: 2
 family: TOTAL
 tiers: [T1]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
 adverse: ['realizer_timeout:2']
 hard:
 - invariant: [TUT-P3, CUR-I2]
-- {predicate: fallback_spoken}
+- predicate: fallback_spoken

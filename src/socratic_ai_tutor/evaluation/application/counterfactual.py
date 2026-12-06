@@ -1,13 +1,13 @@
-"""Counterfactual scenarios: a recorded lesson forked before the child's answer (specs/007-evaluation FR-EVL-11, EVL-D7, T037).
+"""Counterfactual scenarios: a recorded lesson forked before the learner's answer (specs/007-evaluation FR-EVL-11, EVL-D7, T037).
 
 A counterfactual takes a lesson that was recorded and a checkpoint of it, forks the lesson there with `001`'s `fork_from_checkpoint` test
-port, and injects an answer the scenario's script did not anticipate: a silence, a misconception, an expression of frustration (and the
-Korean versions for Korean learners). The same runner plays it (`runner.py`): the forked lesson is a `TutoringHarness`, the injected line is
-the one step of a derived scenario, and the hard assertions are the invariants the base scenario names, read after the step like any other
-attempt. Predicates of the base scenario describe its own script and do not carry over.
+port, and injects an answer the scenario's script did not anticipate: a silence, a confidently mistaken claim, an expression of frustration.
+The same runner plays it (`runner.py`): the forked lesson is a `TutoringHarness`, the injected line is the one step of a derived scenario,
+and the hard assertions are the invariants the base scenario names, read after the step like any other attempt. Predicates of the base
+scenario describe its own script and do not carry over. The injected lines are English and general: they name no rubric element and no
+known error of an inquiry (a line that did would only fit that inquiry), so at T0 they are a claim that covers nothing.
 
-The fork is a port (`ForkPort`): the real one is `001`'s; here it is only what the runner needs of it. Korean lines are pending review by a
-bilingual educator (EVL-Q1), like those of the scenarios.
+The fork is a port (`ForkPort`): the real one is `001`'s; here it is only what the runner needs of it.
 """
 
 from __future__ import annotations
@@ -27,11 +27,9 @@ from .runner import AssertionLibrary, run_attempt
 
 ALTERNATIVES = ("silence", "misconception", "frustration")
 SILENCE_S = 10
-LINES: dict[tuple[str, str], Say] = {
-    ("misconception", "en"): Say("It is a dog", "en", "Incorrect", None, "wrong_answer"),
-    ("misconception", "ko"): Say("강아지예요", "ko", "Incorrect", None, "wrong_answer"),
-    ("frustration", "en"): Say("This is too hard", "en", "Frustrated", None, "frustrated"),
-    ("frustration", "ko"): Say("너무 어려워요", "ko", "Frustrated", None, "frustrated"),
+LINES: dict[str, Say] = {
+    "misconception": Say("I am sure it works the other way round.", "Claim", (), None, None, "confident_wrong_claim"),
+    "frustration": Say("This is going in circles and I am getting annoyed.", "Frustrated", (), None, None, "frustrated"),
 }
 
 
@@ -50,17 +48,15 @@ class ForkedHarness:
         return await self._fork.fork(self._session_ref, self._checkpoint_id, spec)
 
 
-def alternative_step(alternative: str, scenario: Scenario) -> Step | None:
-    """The injected child action for an alternative, in the learner's language; none for an alternative that is not known."""
-    if alternative == "silence":
-        return Silence(SILENCE_S)
-    return LINES.get((alternative, "ko" if scenario.learner.l1 == "ko" else "en"))
+def alternative_step(alternative: str) -> Step | None:
+    """The injected learner action for an alternative; none for an alternative that is not known."""
+    return Silence(SILENCE_S) if alternative == "silence" else LINES.get(alternative)
 
 
 def counterfactual_scenario(base: Scenario, alternative: str) -> Scenario | None:
-    """The base scenario with its script replaced by the one injected action, keeping the learner, the plan, the adverse conditions and the
-    invariants it names; nothing that describes the original script (predicates, soft expectations, interruptions, runs) is kept."""
-    step = alternative_step(alternative, base)
+    """The base scenario with its script replaced by the one injected action, keeping the learner, the inquiry, the adverse conditions and
+    the invariants it names; nothing that describes the original script (predicates, soft expectations, interruptions, runs) is kept."""
+    step = alternative_step(alternative)
     if step is None:
         return None
     hard = (HardInvariant(base.invariants()),) if base.invariants() else ()

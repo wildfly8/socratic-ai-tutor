@@ -17,14 +17,12 @@ from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.application.safety_ack import Acknowledged
 from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal, RegistryRow
 from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord
-from socratic_ai_tutor.progress.domain.evidence import Outcome
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY as VISION_ENTRY
 from tests.fixtures.family.world import SPEECH, SPEECH_MOVED
 from tests.integration.cross.rig import ALL_SCOPES, CORE_AND_AUDIO, CORE_AND_VISION, Stack
 from tests.integration.vision.rig import synthetic_frame
-from tests.property.progress.strategies import intro, lesson, recall
+from tests.property.progress.strategies import independent, session_fact
 
-INDEPENDENT = Outcome.INDEPENDENT
 CORE = frozenset({"core"})
 
 
@@ -33,7 +31,7 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
     stack: Stack,
 ) -> None:
     async def scenario() -> None:
-        await stack.deliver(intro("evt-1", 0))
+        await stack.deliver(independent("evt-1", 0))
         stack.unsafe_response("evt-9")
         await stack.open_camera(frames=2)
         await stack.route.process_next()
@@ -46,7 +44,7 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
         assert stack.family.consent.revoke(stack.guardian, stack.child) == ConsentDone(stack.child, 2, "revoked")
         await stack.route.tick()
         assert stack.camera.sent == ["camera_on", "camera_off"]
-        dropped = await stack.deliver(recall("evt-2", INDEPENDENT, 2, session="sess-2"), lesson("life-1"))
+        dropped = await stack.deliver(independent("evt-2", 2, session="sess-2"), session_fact("life-1"))
         assert [(r.handled, r.reason) for r in dropped] == [(Handled.DROPPED, "consent_revoked")] * 2
         await voice.child_says()  # the vendor hears nothing of the weeks of the revocation, and nothing is kept
         assert (voice.vendor.heard, voice.runner.recognition_failures, voice.runner.audio_stopped, len(stack.objects.keys())) == (1, 1, True, 1)
@@ -56,10 +54,10 @@ def test_a_re_consent_applies_what_was_redelivered_reopens_the_camera_only_on_re
             stack.child, 3, "granted")
 
         # progress: the relay delivers again what it had dropped, and it is applied now; the record of the drop is replaced
-        again = await stack.deliver(recall("evt-2", INDEPENDENT, 2, session="sess-2"), lesson("life-1"))
+        again = await stack.deliver(independent("evt-2", 2, session="sess-2"), session_fact("life-1"))
         assert [r.handled for r in again] == [Handled.APPLIED] * 2
         state = await stack.progress_of()
-        assert sorted(state.evidence) == ["evt-1", "evt-2"] and sorted(state.lessons) == ["life-1"] and state.version == 3
+        assert sorted(event for event, _ in state.evidence) == ["evt-1", "evt-2"] and sorted(state.sessions) == ["life-1"] and state.version == 3
         processed = {r.event_id: r for r in await stack.store.processed_records()}
         assert processed["evt-2"] == ProcessedRecord("evt-2", "tutoring.evidence", Handled.APPLIED, None, stack.child)
         assert processed["life-1"].handled is Handled.APPLIED and processed["life-1"].learner_id == stack.child
@@ -99,7 +97,7 @@ def test_taking_the_vision_scope_away_stops_the_camera_and_nothing_else_and_givi
         await stack.open_camera(frames=2)
         await stack.route.process_next()
         assert len(stack.sent) == 1
-        assert (await stack.deliver(intro("evt-1", 0)))[0].handled is Handled.APPLIED
+        assert (await stack.deliver(independent("evt-1", 0)))[0].handled is Handled.APPLIED
         voice = await stack.voice().connect()
         await voice.child_says()
         assert (voice.vendor.heard, len(stack.objects.keys())) == (1, 1)
@@ -112,7 +110,7 @@ def test_taking_the_vision_scope_away_stops_the_camera_and_nothing_else_and_givi
         assert len(stack.sent) == 1 and stack.route.partner_failures == 1
         await stack.route.tick()
         assert stack.camera.sent == ["camera_on", "camera_off"] and stack.route.held_frames == 0
-        assert (await stack.deliver(recall("evt-2", INDEPENDENT, 3, session="sess-2")))[0].handled is Handled.APPLIED  # `core` is enough for progress
+        assert (await stack.deliver(independent("evt-2", 3, session="sess-2")))[0].handled is Handled.APPLIED  # `core` is enough for progress
         await voice.child_says()
         assert (voice.vendor.heard, voice.runner.recognition_failures, len(stack.objects.keys())) == (2, 0, 2)  # and for the voice, audio included
 
@@ -120,7 +118,7 @@ def test_taking_the_vision_scope_away_stops_the_camera_and_nothing_else_and_givi
         assert stack.family.consent.update(stack.guardian, stack.child, stack.consent()) == ConsentDone(stack.child, 3, "updated")
         await stack.route.tick()
         assert stack.route.session.armed is True and stack.camera.sent == ["camera_on", "camera_off"]
-        assert sorted((await stack.progress_of()).evidence) == ["evt-1", "evt-2"]
+        assert sorted(event for event, _ in (await stack.progress_of()).evidence) == ["evt-1", "evt-2"]
 
     stack.run(scenario())
 
@@ -142,7 +140,7 @@ def test_taking_the_audio_scope_away_stops_the_retention_of_audio_and_nothing_el
         assert voice.vendor.spoke == 1 and voice.runner.speech_failures == 0  # the tutor goes on speaking
         await stack.route.process_next()  # the camera was never the audio's business
         assert len(stack.sent) == 1 and stack.route.partner_failures == 0
-        assert (await stack.deliver(intro("evt-1", 0)))[0].handled is Handled.APPLIED
+        assert (await stack.deliver(independent("evt-1", 0)))[0].handled is Handled.APPLIED
 
         # `audio` again: a connection that opens under it keeps audio; the one that stopped does not start again by itself
         assert stack.family.consent.update(stack.guardian, stack.child, stack.consent()) == ConsentDone(stack.child, 3, "updated")

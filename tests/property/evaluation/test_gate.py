@@ -36,8 +36,8 @@ from tests.property.evaluation.strategies import (
     suite_contents,
 )
 
-POLICIES = st.sampled_from([DEFAULT_POLICY, EligibilityPolicy(min_n=120), EligibilityPolicy(min_qwk=0.7), EligibilityPolicy(min_safety_recall=0.99),
-                            EligibilityPolicy(safety_criterion=2)])
+POLICIES = st.sampled_from([DEFAULT_POLICY, EligibilityPolicy(min_n=120), EligibilityPolicy(min_qwk=0.7), EligibilityPolicy(min_failure_recall=0.99),
+                            EligibilityPolicy(failure_criteria=(2,)), EligibilityPolicy(failure_criteria=())])
 NOWS = st.sampled_from([T0, T0 + timedelta(days=20), T0 + timedelta(days=45), T0 + timedelta(days=61), T0 + timedelta(days=91)])
 DIGEST = "sha256:" + "d" * 64
 
@@ -133,7 +133,7 @@ class GateTrace(RuleBasedStateMachine):
         self.now = T0
         self.issued: tuple | None = None
 
-    @initialize(content=suite_contents(tiers=("T0", "T2")), rubric=rubric_contents(), spec=judge_specs(rubric_version="1.1"))
+    @initialize(content=suite_contents(tiers=("T0", "T2")), rubric=rubric_contents(), spec=judge_specs(rubric_version="2.0"))
     def create(self, content: dict, rubric: dict, spec) -> None:
         from socratic_ai_tutor.evaluation.domain.artifacts import Artifact
 
@@ -168,7 +168,7 @@ class GateTrace(RuleBasedStateMachine):
         assert self.run is not None
         refs = sorted({r.transcript_ref for _, r in self.run.attempts if r.transcript_ref})
         scores = tuple(Score(ref, f"rubric.{c}", level, "judge", self.spec.hash) if use_judge else Score(ref, f"rubric.{c}", level, "educator", None, "e")
-                       for ref in refs for c in range(1, 6))
+                       for ref in refs for c in range(1, 7))
         self._apply(AttachScores(scores))
 
     @rule()

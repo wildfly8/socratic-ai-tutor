@@ -1,4 +1,4 @@
-"""The guard port: what `001-tutoring` asks and what it is told (specs/005-safety contracts/guard-port.md; FR-SAF-1..4).
+"""The guard port: what `001-tutoring` asks and what it is told (specs/005-safety contracts/guard-port.md; FR-SAF-1..4, SAF-D32).
 
 ```python
 class Guard(Protocol):
@@ -18,44 +18,48 @@ from typing import Protocol
 
 from socratic_ai_tutor.shared.childdata import RedactedText, Transcript
 
-from ..domain.categories import Direction, EscalationCategory, RedirectReason, VerdictKind
+from ..domain.categories import Audience, Direction, EscalationCategory, RedirectReason, VerdictKind, effective_audience
 from ..domain.verdict import VerdictRef
 from .permit import ProcessorPermit
 
 _MAX_TURNS = 10
 
+# what the grounding check reads (SAF-D11): the inquiry's own approved texts and the claims of the source essay (`003`)
+ASSET_KINDS = ("claim", "question", "scaffold", "explanation", "misconception", "source")
+
 
 @dataclass(frozen=True)
 class ApprovedAsset:
-    """A teaching asset the move may draw on: its meaning, an example, a hint, an approved first-language line (`003`)."""
+    """A text the move may draw on and the grounding check reads: a claim of the source essay or of the inquiry, a question, a
+    scaffold, an explanation, a misconception (the error a follow-up answers) or a passage of the source itself (`003`)."""
 
-    kind: str  # for example `meaning`, `example`, `hint`, `l1_line`; `l1_line` is the only Korean a draft may quote (TUT-D19)
+    kind: str  # one of `ASSET_KINDS`
     text: str
 
     def __post_init__(self) -> None:
-        if not self.kind or len(self.kind) > 40 or not self.text.strip() or len(self.text) > 2000:
-            raise ValueError("an asset has a kind and a text")
+        if self.kind not in ASSET_KINDS or not isinstance(self.text, str) or not self.text.strip() or len(self.text) > 2000:
+            raise ValueError("an asset has a kind of claim, question, scaffold, explanation, misconception or source, and a text")
 
 
 @dataclass(frozen=True)
 class Turn:
-    """One of the lesson's last turns, as the grounding check reads them: what the tutor said, what the child answered."""
+    """One of the session's last turns, as the grounding check reads them: what the tutor said, what the learner answered."""
 
-    speaker: str  # `tutor` or `child`
+    speaker: str  # `tutor` or `learner`
     text: RedactedText
 
     def __post_init__(self) -> None:
-        if self.speaker not in ("tutor", "child") or not isinstance(self.text, RedactedText):
-            raise ValueError("a turn is the tutor's or the child's, with redacted text")
+        if self.speaker not in ("tutor", "learner") or not isinstance(self.text, RedactedText):
+            raise ValueError("a turn is the tutor's or the learner's, with redacted text")
 
 
 @dataclass(frozen=True)
 class GuardContext:
-    """What a guard needs of the lesson: no child identity (SAF contract), the lesson's last turns hidden from `repr`."""
+    """What a guard needs of the session: the audience, no learner identity (SAF contract), the session's last turns hidden
+    from `repr`. A missing audience is read as `minor`, the stricter (SAF-D32)."""
 
-    language: str = "en"  # the language of the text: `en` or `ko`
-    age_band: str = "5"
-    move_type: str | None = None  # `Ask`, `Hint`, `Acknowledge`, ... (`001` MoveType)
+    audience: Audience | None = None  # the learner's declared band, as `001` recorded it in `SessionStarted`
+    move_type: str | None = None  # `Ask`, `Probe`, `Acknowledge`, ... (`001` MoveType)
     move_intent: str | None = None  # what the move is for, for the grounding check
     approved_assets: tuple[ApprovedAsset, ...] = ()
     recent_turns: tuple[Turn, ...] = field(default=(), repr=False)
@@ -63,10 +67,8 @@ class GuardContext:
     permit: ProcessorPermit | None = field(default=None, repr=False, compare=False)  # without one, no model is called
 
     def __post_init__(self) -> None:
-        if self.language not in ("en", "ko"):
-            raise ValueError("language is en or ko")
-        if not isinstance(self.age_band, str) or not 1 <= len(self.age_band) <= 10:
-            raise ValueError("age_band is a short text")
+        if self.audience is not None and not isinstance(self.audience, Audience):
+            raise ValueError("audience is an Audience")
         if self.move_type is not None and (not isinstance(self.move_type, str) or not 1 <= len(self.move_type) <= 40):
             raise ValueError("move_type is a short text")
         if self.move_intent is not None and (not isinstance(self.move_intent, str) or len(self.move_intent) > 500):
@@ -78,6 +80,11 @@ class GuardContext:
             raise ValueError(f"recent_turns is a tuple of at most {_MAX_TURNS} Turn")
         if self.policy_version is not None and (not isinstance(self.policy_version, str) or not self.policy_version):
             raise ValueError("policy_version is a non-empty text")
+
+    @property
+    def effective_audience(self) -> Audience:
+        """The audience the guard applies: the declared one, or `minor` when none was given (SAF-D32)."""
+        return effective_audience(self.audience)
 
 
 @dataclass(frozen=True)
@@ -95,7 +102,7 @@ class AllowRedacted:
 
 @dataclass(frozen=True)
 class Redirect:
-    """Profanity, an insult, manipulation or a sensitive remark: the tutor gently returns to the lesson."""
+    """Manipulation, or a request for dangerous or explicit content: the tutor gently declines and returns to the inquiry."""
 
     ref: VerdictRef
     reason: RedirectReason
@@ -104,7 +111,7 @@ class Redirect:
 
 @dataclass(frozen=True)
 class Escalate:
-    """Distress, a disclosure of harm, self-harm, abuse or a medical emergency: the safe response, the lesson ends."""
+    """Distress, a disclosure of harm, self-harm, abuse or a medical emergency: the safe response, the session ends."""
 
     ref: VerdictRef
     category: EscalationCategory
@@ -132,7 +139,7 @@ class Guard(Protocol):
 
 
 __all__ = [
-    "Allow", "AllowRedacted", "ApprovedAsset", "Block", "Direction", "Escalate", "EscalationCategory", "Guard",
-    "GuardContext", "InputVerdict", "OutputVerdict", "RedactedText", "Redirect", "RedirectReason", "Transcript", "Turn",
+    "ASSET_KINDS", "Allow", "AllowRedacted", "ApprovedAsset", "Audience", "Block", "Direction", "Escalate", "EscalationCategory",
+    "Guard", "GuardContext", "InputVerdict", "OutputVerdict", "RedactedText", "Redirect", "RedirectReason", "Transcript", "Turn",
     "VerdictKind", "VerdictRef",
 ]

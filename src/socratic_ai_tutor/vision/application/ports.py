@@ -1,5 +1,5 @@
 """Ports of the vision context (010-vision). The processor types are `004-family`'s (`family.contracts`): the partner is called with
-the child's `GateToken` and through a `ProcessorGuard` (FAM-P2); the stand-ins this file carried until INTEGRATION 1 (2026-11-29)
+the learner's `GateToken` and through a `ProcessorGuard` (FAM-P2); the stand-ins this file carried until INTEGRATION 1 (2026-11-29)
 are gone. `ProcessorNotPermitted` is `family.contracts`' own exception, and not a `PartnerError`: a refusal is the consent's
 answer, not the partner's failure, so the route and the PoC name it where they handle partner failures."""
 
@@ -43,11 +43,11 @@ class PartnerPort(Protocol):
 
 class GateReader(Protocol):
     async def read(self) -> GateView:
-        """A fresh gate view: the deployment's flag and a new read of the child's gate (never a cached one), for a batch. Raises
+        """A fresh gate view: the deployment's flag and a new read of the learner's gate (never a cached one), for a batch. Raises
         `GateUnavailable` when none can be had; the route then closes the camera."""
 
     def permit(self) -> AbstractAsyncContextManager[GateToken]:
-        """The token of the child's gate for the length of one partner call (VIS-D11). A `GateToken` is bound to the transaction
+        """The token of the learner's gate for the length of one partner call (VIS-D11). A `GateToken` is bound to the transaction
         that read it and permits nothing once that has ended (FAM-P1 S2), so the permit is given for a block: the transaction stays
         open, and holds the gate row shared, until the block ends, and a revocation, which takes the row exclusively, waits for the
         call. Raises `GateUnavailable` when the gate cannot be read; then nothing is sent."""

@@ -1,5 +1,5 @@
 """The composition table (009 T094): for every topic that a context publishes, who consumes it, or the decision that nobody does yet;
-for every job a spec names, whether the root registers it; and what each process mounts.
+for every job a spec names, whether the root registers it; and what each process mounts, and whose pages the portal serves.
 
 A consumer or job that is `WIRED` is registered by `wiring.wire_relay` / `wire_scheduler` when its handler or body is supplied, and the
 production profile refuses to start without it. One that is `WAITS` names the task of the owning context that builds what is missing
@@ -57,6 +57,7 @@ class Process:
     relay: bool
     scheduler: bool
     usage_recorder: bool
+    pages: tuple[str, ...] = ()  # whose pages the portal serves: `guardian` (a minor's account), `learner` (their own; `004` T131, T133)
 
 
 SOURCES: dict[str, OutboxSource] = {
@@ -79,14 +80,27 @@ TOPICS: tuple[TopicPlan, ...] = (
 # the outbox of a context that publishes through no table yet: recorded so that the completeness test does not read the silence as a pass
 NO_TABLE: dict[str, NoConsumer] = {}
 
+# every job the specs of the redefined contexts name, each under the task that schedules it (2026-12-03): `001`'s two (a session
+# paused after two silent prompts and ended after seven days; the checkpoint threads of a closed session deleted after the
+# retention: TUT-D14, TUT-D17), `002`'s weekly report and its two nightly audits, `003`'s nightly audit of the retrieval log,
+# `004`'s nightly audit, and `008`'s two (the delay window of the protocol, and the expiry of an offer's record, which stays with
+# the offer, dormant: OUT-D12, T094). A learner's local day is read in the body of a job (PLT-Q20), never in its schedule
 JOBS: tuple[JobPlan, ...] = (
+    JobPlan("tutoring.inactivity", "tutoring", Status.WAITS, "001-tutoring T102"),
+    JobPlan("tutoring.checkpoint_retention", "tutoring", Status.WAITS, "001-tutoring T102"),
     JobPlan("progress.weekly_report", "progress", Status.WAITS, "002-learner-progress T037"),
+    JobPlan("progress.audit_outbox", "progress", Status.WAITS, "002-learner-progress T037"),
+    JobPlan("progress.audit_reports", "progress", Status.WAITS, "002-learner-progress T037"),
+    JobPlan("curriculum.retrieval_audit", "curriculum", Status.WAITS, "003-curriculum T091"),
     JobPlan("family.nightly_audit", "family", Status.WAITS, "004-family T090"),
     JobPlan("outcomes.delay_window", "outcomes", Status.WAITS, "008-outcomes T094"),
     JobPlan("outcomes.offer_expiry", "outcomes", Status.WAITS, "008-outcomes T094"),
 )
 
+# the api process serves the portal, one application with the guardian's pages for a minor's account and the learner's own pages
+# (an adult's account and settings, a minor's progress and AI notice); the talk screen and the voice socket are the voice
+# gateway's, another process (006)
 PROCESSES: tuple[Process, ...] = (
-    Process("api", ("portal",), relay=True, scheduler=True, usage_recorder=True),
+    Process("api", ("portal",), relay=True, scheduler=True, usage_recorder=True, pages=("guardian", "learner")),
     Process("voice-gateway", ("talk-screen", "voice"), relay=False, scheduler=False, usage_recorder=True),
 )

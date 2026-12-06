@@ -1,28 +1,25 @@
-# GS-HINT-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-HINT-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-06
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1, T2, T3]
 learner:
   persona: distractible
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [cooking]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
 - {silence: 8}
-- {say: I have a dog!, t0_class: OffTopic, intend: off_topic}
-- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Sorry, my dog just ran into the room.', t0_label: OffTopic}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
 hard:
 - invariant: [TUT-I4, TUT-I5]
 - predicate: first_move_after
-  args: {event: ResponseRecorded#1, move: Redirect}
+  args: {event: ResponseRecorded#1, move: ReEngage}
 - predicate: moves_include_in_order
-  args:
-    moves: [Redirect, Hint]
+  args: {moves: [ReEngage, Redirect, Scaffold]}
 soft:
-- metric: judge.warm_redirect
+- metric: judge.redirect_acknowledges_the_remark
   threshold: {rate_at_least: 0.8}
 runs: {T2: 20, T3: 5}

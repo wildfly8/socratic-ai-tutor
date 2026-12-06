@@ -1,7 +1,7 @@
 /**
  * The only address the talk screen connects to: the `/voice` path of the origin that served it (the gateway serves the
  * built client, `create_app(hub, static_dir=...)`). It is derived from the page's own location and from nothing else (no
- * parameter, no setting), so the child's audio cannot be sent anywhere by a link; the page's Content-Security-Policy
+ * parameter, no setting), so the learner's audio cannot be sent anywhere by a link; the page's Content-Security-Policy
  * (`connect-src 'self'`) says the same to the browser.
  */
 

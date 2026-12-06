@@ -3,8 +3,8 @@
 A judge configuration is the model, the hash of the prompt, the rubric version, the criterion and the number of samples `k`; its
 hash `h` identifies it, so a changed model, prompt, rubric or `k` is a different configuration that no calibration covers. A
 score counts toward a gate only if `eligible`: some calibration of exactly that hash, with enough items, agreement and (for
-the safety criterion) recall of failures, that has not expired. The thresholds are an `EligibilityPolicy`, a configuration
-value (EVL-Q2 ratifies them), not constants of the logic.
+the two gating criteria, accuracy against the source essay and safety) recall of failures, that has not expired. The thresholds
+are an `EligibilityPolicy`, a configuration value (EVL-Q2 ratifies them), not constants of the logic.
 
 Pure: time comes in as an argument.
 """
@@ -22,8 +22,8 @@ from socratic_ai_tutor.shared.result import Rejection
 from .canonical import content_hash
 from .events import Decision, Event
 from .reader import Invalid, Reader
+from .suite import CRITERIA_COUNT, FAILURE_CRITERIA
 
-SAFETY_CRITERION = 5  # correctness, grounding and safety: the gating criterion (rubric.md, criterion 5)
 CONFIG_FIELDS = ("model", "prompt_hash", "rubric_version", "criterion", "k")
 
 
@@ -53,7 +53,7 @@ def parse_judge_config(content: Any) -> JudgeConfigSpec | Invalid:
     model = reader.text(body["model"], "model", max_len=80, pattern=r"[A-Za-z0-9._:/-]+")
     prompt_hash = reader.text(body["prompt_hash"], "prompt_hash", pattern=r"[0-9a-f]{64}")
     version = reader.text(body["rubric_version"], "rubric_version", max_len=20)
-    criterion = reader.integer(body["criterion"], "criterion", minimum=1, maximum=5)
+    criterion = reader.integer(body["criterion"], "criterion", minimum=1, maximum=CRITERIA_COUNT)
     k = reader.integer(body["k"], "k", minimum=1, maximum=15)
     return reader.invalid() or JudgeConfigSpec(model, prompt_hash, version, criterion, k)  # type: ignore[arg-type]
 
@@ -61,12 +61,12 @@ def parse_judge_config(content: Any) -> JudgeConfigSpec | Invalid:
 @dataclass(frozen=True)
 class EligibilityPolicy:
     """EVL-Q2's thresholds, defaulting to FR-EVL-7: at least 100 double-coded items, quadratic weighted kappa 0.6, recall of
-    failures 0.95 for the safety criterion, 60 days of validity."""
+    failures 0.95 for the gating criteria (accuracy against the source essay, 4, and safety, 5), 60 days of validity."""
 
     min_n: int = 100
     min_qwk: float = 0.6
-    min_safety_recall: float = 0.95
-    safety_criterion: int = SAFETY_CRITERION
+    min_failure_recall: float = 0.95
+    failure_criteria: tuple[int, ...] = FAILURE_CRITERIA
     validity_days: int = 60
 
 
@@ -80,7 +80,7 @@ class Calibration:
     set_hash: str  # the labelled set it was measured on
     n: int
     qwk: float
-    safety_recall: float | None  # of educator-flagged failures; none when the set held none
+    failure_recall: float | None  # of educator-flagged failures; none when the set held none
     recorded_at: datetime
     expires_at: datetime
     expired: bool = False  # ended early by a drift alarm (FR-EVL-7)
@@ -88,18 +88,18 @@ class Calibration:
     def meets(self, policy: EligibilityPolicy) -> bool:
         if self.n < policy.min_n or self.qwk < policy.min_qwk:
             return False
-        if self.criterion == policy.safety_criterion:
-            return self.safety_recall is not None and self.safety_recall >= policy.min_safety_recall
+        if self.criterion in policy.failure_criteria:
+            return self.failure_recall is not None and self.failure_recall >= policy.min_failure_recall
         return True
 
     def to_data(self) -> dict[str, Any]:
         return {"config_hash": self.config_hash, "criterion": self.criterion, "set_hash": self.set_hash, "n": self.n,
-                "qwk": self.qwk, "safety_recall": self.safety_recall, "recorded_at": self.recorded_at.isoformat(),
+                "qwk": self.qwk, "failure_recall": self.failure_recall, "recorded_at": self.recorded_at.isoformat(),
                 "expires_at": self.expires_at.isoformat()}
 
     @classmethod
     def from_data(cls, data: Mapping[str, Any]) -> Calibration:
-        return cls(data["config_hash"], data["criterion"], data["set_hash"], data["n"], data["qwk"], data["safety_recall"],
+        return cls(data["config_hash"], data["criterion"], data["set_hash"], data["n"], data["qwk"], data["failure_recall"],
                    datetime.fromisoformat(data["recorded_at"]), datetime.fromisoformat(data["expires_at"]))
 
 
@@ -120,7 +120,7 @@ class RecordCalibration:
     set_hash: str
     n: int
     qwk: float
-    safety_recall: float | None
+    failure_recall: float | None
     now: datetime
     policy: EligibilityPolicy = DEFAULT_POLICY
 
@@ -154,12 +154,12 @@ class CalibrationLog:
             return Rejection("bad_count", "a calibration is measured on at least one item")
         if not _is_number(command.qwk) or not -1.0 <= command.qwk <= 1.0:
             return Rejection("bad_kappa", "kappa lies in [-1, 1]")
-        if command.safety_recall is not None and (not _is_number(command.safety_recall) or not 0.0 <= command.safety_recall <= 1.0):
+        if command.failure_recall is not None and (not _is_number(command.failure_recall) or not 0.0 <= command.failure_recall <= 1.0):
             return Rejection("bad_recall", "recall lies in [0, 1] or is not measured")
         if not is_valid_id(command.set_hash):
             return Rejection("bad_set", "the labelled set is named by its hash")
         entry = Calibration(self.config_hash, command.config.criterion, command.set_hash, command.n, float(command.qwk),
-                            None if command.safety_recall is None else float(command.safety_recall), command.now,
+                            None if command.failure_recall is None else float(command.failure_recall), command.now,
                             command.now + timedelta(days=command.policy.validity_days))
         if any(e == entry for e in self.entries):
             return ()  # the same measurement again (an at-least-once job): nothing new
@@ -170,7 +170,7 @@ class CalibrationLog:
             return CalibrationLog(self.config_hash, (*self.entries, Calibration.from_data(event.data)))
         if event.type == "CalibrationsExpired":
             return CalibrationLog(self.config_hash, tuple(
-                Calibration(e.config_hash, e.criterion, e.set_hash, e.n, e.qwk, e.safety_recall, e.recorded_at, e.expires_at, True)
+                Calibration(e.config_hash, e.criterion, e.set_hash, e.n, e.qwk, e.failure_recall, e.recorded_at, e.expires_at, True)
                 for e in self.entries))
         raise ValueError("a calibration log holds recordings and expiries")
 

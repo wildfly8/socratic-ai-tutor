@@ -6,7 +6,7 @@ disjoint state keys, the join is order-independent) and S3 (sets are sorted befo
 
 The subject is the reference harness (tests/golden/reference_tutor.py), whose completion order of the parallel pair and whose set iteration
 order are functions of a seed; the oracle is its canonical order. pt-init: two lessons just opened are equal whatever their seeds.
-pt-step: from every lesson reached by a random script (the prefix), one more random step (a child's line, a silence, a reconnection)
+pt-step: from every session reached by a random script (the prefix), one more random step (a learner's line, a silence, a reconnection)
 produces the same events as in the canonical order. pt-trace: two lessons, one recording its model outputs and one replaying them, fed the
 same random inputs step by step with ghost records of the inputs; at the end a third lesson built from the ghost record equals both.
 """

@@ -1,6 +1,6 @@
-"""The in-memory progress store: the semantics every `ProgressUnitOfWork` must have (invariants.md A1, A2 and the assumption of
-a lock per learner), as the PostgreSQL adapter will have them: atomic commit and rollback, the gate's share lock held for the
-whole transaction, one writer per learner at a time, a read-only snapshot."""
+"""The in-memory progress store: the semantics every `ProgressUnitOfWork` must have (invariants.md A1, A2, A4 and A5), as the PostgreSQL
+adapter has them: atomic commit and rollback of everything a transaction staged (the records of one event included), the gate's
+share lock held for the whole transaction, one writer per learner at a time, a read-only snapshot."""
 
 from __future__ import annotations
 
@@ -12,11 +12,12 @@ import pytest
 from socratic_ai_tutor.family.contracts import GateRefused
 from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
 from socratic_ai_tutor.progress.application.ports import Handled, ProcessedRecord, ReadOnlyTransaction
+from socratic_ai_tutor.progress.domain.evidence import Outcome
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from tests.integration.progress.fakes import DELETED, GRANTED, NONE, REVOKED, Crash, FakeGate, FakeTx
-from tests.property.progress.strategies import LEARNER, intro, progress_of, recall
+from tests.property.progress.strategies import LEARNER, event_records, independent, progress_of, session_fact, supported
 
-OTHER = "child-synthetic-2"
+OTHER = "learner-synthetic-2"
 
 
 def run(coroutine):
@@ -25,6 +26,10 @@ def run(coroutine):
 
 def applied(event_id: str, learner: str | None = LEARNER) -> ProcessedRecord:
     return ProcessedRecord(event_id, "tutoring.evidence", Handled.APPLIED, None, learner)
+
+
+def keys(progress: LearnerProgress) -> list[tuple[str, str]]:
+    return sorted(progress.evidence)
 
 
 def test_a_learner_the_store_has_never_seen_has_new_progress() -> None:
@@ -39,7 +44,7 @@ def test_a_learner_the_store_has_never_seen_has_new_progress() -> None:
 def test_a_committed_transaction_is_visible_to_the_next_one() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
-        state = progress_of(intro("evt-1"), recall("evt-2", hours=1))
+        state = progress_of(independent("evt-1"), supported("evt-2", hours=1), session_fact("close-1"))
         async with store.begin(LEARNER) as tx:
             await tx.save(state)
             await tx.record_processed(applied("evt-1"))
@@ -53,7 +58,7 @@ def test_a_committed_transaction_is_visible_to_the_next_one() -> None:
 def test_a_transaction_sees_its_own_writes() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
-        state = progress_of(intro("evt-1"))
+        state = progress_of(independent("evt-1"))
         async with store.begin(LEARNER) as tx:
             await tx.save(state)
             assert await tx.load() == state
@@ -61,21 +66,36 @@ def test_a_transaction_sees_its_own_writes() -> None:
     run(scenario())
 
 
-def test_a_transaction_that_raises_changes_nothing() -> None:
+def test_a_transaction_that_raises_changes_nothing_not_even_part_of_an_event() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
-        before = progress_of(intro("evt-1"))
+        before = progress_of(independent("evt-1"))
         async with store.begin(LEARNER) as tx:
             await tx.save(before)
+        two_concepts = event_records("evt-2", Outcome.SUPPORTED, ("c-valid-argument", "c-sound-argument"), hours=1)
         with pytest.raises(Crash):
             async with store.begin(LEARNER) as tx:
-                await tx.save(progress_of(intro("evt-1"), recall("evt-2", hours=1)))
+                await tx.save(progress_of(independent("evt-1"), *two_concepts))  # both records of the event
                 await tx.record_processed(applied("evt-2"))
                 await tx.purge()
                 raise Crash("killed")
         async with store.begin(LEARNER, read_only=True) as tx:
             assert await tx.load() == before
         assert await store.processed_records() == []
+
+    run(scenario())
+
+
+def test_the_records_of_one_event_are_committed_together() -> None:
+    async def scenario() -> None:
+        store = InMemoryProgressStore(FakeGate())
+        records = event_records("evt-1", Outcome.INDEPENDENT, ("c-modus-ponens", "c-valid-argument", "c-fallacy"))
+        async with store.begin(LEARNER) as tx:
+            await tx.save(progress_of(*records))
+            await tx.record_processed(applied("evt-1"))
+        async with store.begin(LEARNER, read_only=True) as tx:
+            state = await tx.load()
+        assert keys(state) == [("evt-1", "c-fallacy"), ("evt-1", "c-modus-ponens"), ("evt-1", "c-valid-argument")] and state.version == 3
 
     run(scenario())
 
@@ -109,10 +129,10 @@ def test_a_read_only_transaction_cannot_write_and_does_not_take_the_learner_lock
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
         async with store.begin(LEARNER) as writer:
-            await writer.save(progress_of(intro("evt-1")))
+            await writer.save(progress_of(independent("evt-1")))
             async with store.begin(LEARNER, read_only=True) as reader:  # not blocked by the writer
                 assert (await reader.load()).version == 0  # sees only what was committed
-                for write in (reader.save(progress_of(intro("evt-1"))), reader.record_processed(applied("evt-1")), reader.purge()):
+                for write in (reader.save(progress_of(independent("evt-1"))), reader.record_processed(applied("evt-1")), reader.purge()):
                     with pytest.raises(ReadOnlyTransaction, match="^this transaction is read-only$"):
                         await write
 
@@ -124,7 +144,7 @@ def test_saving_the_progress_of_another_learner_is_refused() -> None:
         store = InMemoryProgressStore(FakeGate())
         async with store.begin(LEARNER) as tx:
             with pytest.raises(ValueError, match="^this transaction belongs to another learner$"):
-                await tx.save(progress_of(intro("evt-1"), learner=OTHER))
+                await tx.save(progress_of(independent("evt-1"), learner=OTHER))
 
     run(scenario())
 
@@ -164,13 +184,13 @@ def test_an_applied_row_stands_and_any_other_row_is_replaced_by_a_later_outcome(
 def test_purge_removes_the_learners_progress_reports_and_applied_rows_but_not_other_learners_or_consent_drops() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
-        state, _ = progress_of(intro("evt-1")).render_report()
+        state, _ = progress_of(independent("evt-1"), session_fact("close-1")).render_report()
         async with store.begin(LEARNER) as tx:
             await tx.save(state)
             await tx.record_processed(applied("evt-1"))
             await tx.record_processed(ProcessedRecord("evt-8", "tutoring.evidence", Handled.DROPPED, "malformed", LEARNER))
         async with store.begin(OTHER) as tx:
-            await tx.save(progress_of(intro("evt-3"), learner=OTHER))
+            await tx.save(progress_of(independent("evt-3"), learner=OTHER))
             await tx.record_processed(applied("evt-3", OTHER))
         async with store.begin(LEARNER) as tx:
             await tx.record_processed(ProcessedRecord("evt-9", "tutoring.evidence", Handled.DROPPED, "consent_revoked", None))
@@ -189,12 +209,12 @@ def test_writes_after_a_purge_in_the_same_transaction_are_kept() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
         async with store.begin(LEARNER) as tx:
-            await tx.save(progress_of(intro("evt-1")))
+            await tx.save(progress_of(independent("evt-1")))
         async with store.begin(LEARNER) as tx:
             await tx.purge()
-            await tx.save(progress_of(intro("evt-5")))
+            await tx.save(progress_of(independent("evt-5")))
         async with store.begin(LEARNER, read_only=True) as tx:
-            assert sorted((await tx.load()).evidence) == ["evt-5"]
+            assert keys(await tx.load()) == [("evt-5", "c-modus-ponens")]
 
     run(scenario())
 
@@ -207,11 +227,11 @@ def test_the_transactions_of_one_learner_run_one_at_a_time_so_no_update_is_lost(
             async with store.begin(LEARNER) as tx:
                 state = await tx.load()
                 await asyncio.sleep(0.005)  # a slow transaction: a second one that did not wait would overwrite its result
-                await tx.save(state.apply_evidence(intro(event_id, hours))[0])
+                await tx.save(state.apply_evidence(independent(event_id, hours))[0])
 
         await asyncio.gather(add("evt-1", 0), add("evt-2", 1), add("evt-3", 2))
         async with store.begin(LEARNER, read_only=True) as tx:
-            assert sorted((await tx.load()).evidence) == ["evt-1", "evt-2", "evt-3"]
+            assert [event for event, _ in keys(await tx.load())] == ["evt-1", "evt-2", "evt-3"]
 
     run(scenario())
 
@@ -221,10 +241,10 @@ def test_two_learners_do_not_wait_for_each_other_or_share_anything() -> None:
         store = InMemoryProgressStore(FakeGate())
         async with store.begin(LEARNER) as first:
             async with store.begin(OTHER) as second:  # the first transaction is still open
-                await second.save(progress_of(intro("evt-2"), learner=OTHER))
-            await first.save(progress_of(intro("evt-1")))
+                await second.save(progress_of(independent("evt-2"), learner=OTHER))
+            await first.save(progress_of(independent("evt-1")))
         async with store.begin(OTHER, read_only=True) as tx:
-            assert sorted((await tx.load()).evidence) == ["evt-2"]
+            assert keys(await tx.load()) == [("evt-2", "c-modus-ponens")]
         assert sorted(await store.learner_ids()) == [LEARNER, OTHER]
 
     run(scenario())
@@ -234,11 +254,11 @@ def test_what_a_caller_loaded_is_not_changed_by_a_later_transaction() -> None:
     async def scenario() -> None:
         store = InMemoryProgressStore(FakeGate())
         async with store.begin(LEARNER) as tx:
-            await tx.save(progress_of(intro("evt-1")))
+            await tx.save(progress_of(independent("evt-1")))
         async with store.begin(LEARNER, read_only=True) as tx:
             snapshot = await tx.load()
         async with store.begin(LEARNER) as tx:
-            await tx.save(progress_of(intro("evt-1"), recall("evt-2", hours=1)))
+            await tx.save(progress_of(independent("evt-1"), supported("evt-2", hours=1)))
         assert snapshot.version == 1  # a read sees one snapshot (repeatable read, S4.2)
 
     run(scenario())
@@ -259,7 +279,7 @@ def test_a_repository_refuses_to_save_under_a_token_that_does_not_permit_it(stat
         store = InMemoryProgressStore(FakeGate(status, scopes))
         async with store.begin(LEARNER) as tx:
             with pytest.raises(GateRefused) as refused:
-                await tx.save(progress_of(intro("evt-1")))
+                await tx.save(progress_of(independent("evt-1")))
             assert refused.value.refusal.code == code and str(refused.value) == code
         async with store.begin(LEARNER, read_only=True) as tx:
             assert (await tx.load()).version == 0
@@ -280,7 +300,7 @@ def test_a_repository_refuses_to_save_under_a_token_whose_transaction_has_ended(
         store = InMemoryProgressStore(ExpiredGate())
         async with store.begin(LEARNER) as tx:
             with pytest.raises(GateRefused) as refused:
-                await tx.save(progress_of(intro("evt-1")))
+                await tx.save(progress_of(independent("evt-1")))
             assert refused.value.refusal.code == "token-expired"
 
     run(scenario())
@@ -296,19 +316,19 @@ def test_a_repository_refuses_to_save_under_a_token_that_was_never_read_in_a_tra
         store = InMemoryProgressStore(UnboundGate())
         async with store.begin(LEARNER) as tx:
             with pytest.raises(GateRefused) as refused:
-                await tx.save(progress_of(intro("evt-1")))
+                await tx.save(progress_of(independent("evt-1")))
             assert refused.value.refusal.code == "token-unbound"
 
     run(scenario())
 
 
 @pytest.mark.invariant("LRN-P1", "unit")
-def test_a_purge_and_a_drop_record_are_not_refused_without_consent_because_they_write_nothing_about_a_child() -> None:
+def test_a_purge_and_a_drop_record_are_not_refused_without_consent_because_they_write_nothing_about_a_learner() -> None:
     async def scenario() -> None:
         gate = FakeGate()
         store = InMemoryProgressStore(gate)
         async with store.begin(LEARNER) as tx:
-            await tx.save(progress_of(intro("evt-1")))
+            await tx.save(progress_of(independent("evt-1")))
         await gate.change(LEARNER, status=DELETED)
         async with store.begin(LEARNER) as tx:
             await tx.record_processed(ProcessedRecord("evt-2", "tutoring.evidence", Handled.DROPPED, "consent_deleted", None))

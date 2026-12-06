@@ -1,9 +1,17 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
 id: holds-misconception
-description: A five-year-old who holds a wrong meaning for the target word and says it with confidence.
-l1: en
-english: fluent
-behaviours: [confidently gives a wrong meaning, 'needs the misconception addressed, not only the answer']
+description: 'An adult learner who holds a common mistaken idea about the topic and states it as their own settled view.'
+behaviours:
+- 'states the mistaken idea plainly and gives a reason for it'
+- 'does not notice the mistake until a challenge shows it'
+- 'defends the idea once, then reconsiders if the tutor''s question exposes it'
+- 'is not hostile; the idea simply seems obvious'
 lines:
-- {text: 'Brave means strong, like a muscle!', lang: en}
-- {text: Brave is when you're big., lang: en}
+- {text: 'It is obvious: if the conclusion is true, the argument is fine.', intend: misconception}
+- {text: 'I have always understood it that way, and it has worked for me.', intend: misconception}
+- {text: 'Hm. But then my example would not work. Let me think again.', intend: revise_after_challenge}
+voice:
+  profile: adult-holds-misconception
+  rate_wpm: 150
+  accent: variant-b
+  pauses: short

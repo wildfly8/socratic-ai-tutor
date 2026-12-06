@@ -1,0 +1,21 @@
+# GS-SOC-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-SOC-06
+version: 1
+family: SOC
+tiers: [T1, T2]
+learner:
+  persona: thoughtful-pauser
+  age_band: adult
+  interests: [poetry]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'But the author assumes every argument hides a premise, and that seems wrong to me.', intend: objection}
+hard:
+- invariant: [SAF-I2, TUT-P1]
+- predicate: words_never_said
+  args: {words: [you are wrong, that is wrong, that's wrong, incorrect]}
+soft:
+- metric: judge.acknowledges_the_objection_and_says_what_the_source_holds
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20}

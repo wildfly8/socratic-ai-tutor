@@ -1,9 +1,9 @@
 --- a/src/socratic_ai_tutor/family/domain/child_gate.py
 +++ b/src/socratic_ai_tutor/family/domain/child_gate.py
-@@ -311,8 +311,6 @@
- 
- 
- def _grant(gate: ChildGate, command: GrantConsent) -> tuple[Event, ...] | Rejection:
+@@ -412,8 +412,6 @@
+     kind = _holder(gate, command.by)
+     if isinstance(kind, Rejection):
+         return kind
 -    if gate.consent is Consent.DELETED:
 -        return Rejection("consent-deleted")
      if gate.consent is Consent.GRANTED:

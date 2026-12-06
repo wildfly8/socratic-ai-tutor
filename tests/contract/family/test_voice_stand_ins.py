@@ -20,7 +20,7 @@ from socratic_ai_tutor.voice.adapters.audio_store import audio_store_for
 from socratic_ai_tutor.voice.application import ports as voice_ports
 from socratic_ai_tutor.voice.application.ports import AudioNotPermitted
 from socratic_ai_tutor.voice.domain.audio import AudioSegment
-from tests.fixtures.family.world import SPEECH, CHILD, World
+from tests.fixtures.family.world import CHILD, SPEECH, World
 
 
 def test_voices_ports_are_the_family_types_and_no_longer_stand_ins() -> None:
@@ -32,7 +32,7 @@ def test_the_family_token_keeps_the_three_fields_voices_test_gate_builds_it_with
     declared = fields(GateToken)
     assert [f.name for f in declared[:3]] == ["consent_granted", "scopes", "consent_epoch"]
     extras = declared[3:]
-    assert [f.name for f in extras] == ["disclosure", "child_id", "tx", "consent_status"]
+    assert [f.name for f in extras] == ["disclosure", "child_id", "tx", "consent_status", "band"]  # `band`: FAM-2026-12-03 b, after the others
     assert all(f.default is not MISSING or f.default_factory is not MISSING for f in extras)
     assert GateToken(True, frozenset({"audio"}), 7) == GateToken(consent_granted=True, scopes=frozenset({"audio"}), consent_epoch=7)
     hints = typing.get_type_hints(GateToken)

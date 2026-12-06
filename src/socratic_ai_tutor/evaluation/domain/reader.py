@@ -1,8 +1,8 @@
 """A total reader of JSON-like values against a schema (docs/implementing-a-context.md: "a decoder is total").
 
 Every input gives a value or a list of `SpecError`s. An error names a stable code and a *path* built only from the schema's own
-field names and positions (`script[2].say`), never the input's text: a scenario file may hold a child persona's words, a Korean
-line or an unexpected key, and none of it reaches a log line, a message or a report. The reader never raises for bad input.
+field names and positions (`script[2].say`), never the input's text: a scenario file may hold a persona's words, a recording's
+transcript or an unexpected key, and none of it reaches a log line, a message or a report. The reader never raises for bad input.
 """
 
 from __future__ import annotations

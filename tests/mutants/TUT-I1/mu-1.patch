@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -197,7 +197,7 @@
+@@ -259,7 +259,7 @@
      q = s.q
      if cmd.move is MoveType.SAFE_RESPONSE:
          status, why = Status.ENDED, EndReason.SAFETY
@@ -8,4 +8,4 @@
 +    elif not s.stop_requested:
          status, why = Status.COMPLETED, None
      else:
-         status, why = Status.ENDED, EndReason.CHILD_STOPPED if s.stop_requested else EndReason.TIME_BUDGET
+         status, why = Status.ENDED, EndReason.LEARNER_STOPPED if s.stop_requested else EndReason.TIME_BUDGET

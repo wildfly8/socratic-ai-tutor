@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/contracts/gate.py
 +++ b/src/socratic_ai_tutor/family/contracts/gate.py
-@@ -97,12 +97,6 @@
+@@ -110,12 +110,6 @@
          """What a repository asks before it writes, with its own transaction as `tx`: a token that this transaction read
          (S2: not another's, not one that has ended), for this child, with consent, the scope the write needs and, for a
          lesson's writes, the epoch the lesson started under (A3, S1)."""

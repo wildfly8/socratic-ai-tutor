@@ -11,7 +11,7 @@ from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore
 from socratic_ai_tutor.evaluation.adapters.scenario_files import load_scenarios
 from socratic_ai_tutor.evaluation.application.children import ScriptedChild
 from socratic_ai_tutor.evaluation.application.execution import Execution, JudgingReport, PinnedScenario, Tools, execute_run, judge_run
-from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.judging import JudgedClaim, JudgedInquiry, JudgedTranscript, JudgeRunner, TranscriptTurn
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, VersionConflict
 from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
 from socratic_ai_tutor.evaluation.application.runs import create_run, draft_artifact, load_run, record_attempt
@@ -183,7 +183,7 @@ OTHER_PROMPT = JudgePrompt(1, "system prompt of criterion 1")
 
 
 def judge_content(prompt: JudgePrompt, k: int = 1) -> dict[str, Any]:
-    return {"model": MODEL, "prompt_hash": prompt.hash, "rubric_version": "1.1", "criterion": prompt.criterion, "k": k}
+    return {"model": MODEL, "prompt_hash": prompt.hash, "rubric_version": "2.0", "criterion": prompt.criterion, "k": k}
 
 
 def spec(prompt: JudgePrompt, k: int = 1) -> JudgeConfigSpec:
@@ -203,6 +203,9 @@ def judged_store(judges: list[dict[str, Any]], transcripts: int = 20) -> InMemor
     return store
 
 
+INQUIRY = JudgedInquiry("I1", 1, "Validity", (JudgedClaim("c1", "A claim.", ("an element",), ("a source passage",)),))
+
+
 class Transcripts:
     def __init__(self, missing: set[str] | None = None) -> None:
         self.missing, self.asked = missing or set(), []
@@ -211,7 +214,8 @@ class Transcripts:
         self.asked.append(ref)
         if ref in self.missing:
             return None
-        return JudgedTranscript(ref, "brave", 5, "emerging", (TranscriptTurn("T1", "tutor", f"{ref} Who tries?", "Ask"), TranscriptTurn("T2", "child", "Brave!")))
+        return JudgedTranscript(ref, "adult", (TranscriptTurn("T1", "tutor", f"{ref} What follows?", "Ask"), TranscriptTurn("T2", "learner", "The conclusion.")),
+                                INQUIRY)
 
 
 class Scores:

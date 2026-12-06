@@ -124,7 +124,7 @@ def test_the_store_loads_what_was_appended_in_order_and_refuses_a_stale_version(
         world = await World(pg_database).migrate()
         stream = StreamId("run", "run-1")
         assert await world.events.load(stream) == ((), 0)
-        first, second = Event("RunCreated", {"n": 1}), Event("AttemptRecorded", {"n": 2, "text": "나는 용감해"})
+        first, second = Event("RunCreated", {"n": 1}), Event("AttemptRecorded", {"n": 2, "text": "naïve café – ünïcode"})
         await world.events.append(stream, 0, [first], NOW)
         await world.events.append(stream, 1, [second, Event("AttemptRecorded", {"n": 3})], NOW)
         events, version = await world.events.load(stream)

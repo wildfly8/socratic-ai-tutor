@@ -1,8 +1,11 @@
-"""Guardians, children and the scopes that let a guardian act for a child (specs/004-family FR-FAM-1, FAM-D1).
+"""Accounts, learners and the scopes that let a party act for a learner (specs/004-family FR-FAM-1, FR-FAM-14; FAM-D1, FAM-D36).
 
-The authentication of a guardian (an account, a password, a mobile identity) is the portal's and the platform's: the
-methods here take the guardian id that was authenticated, or the scope issued for it. This service is the issuer of
-those scopes (`ScopeIssuer`) and of the guardians' contacts (`GuardianContacts`).
+An account is one of two shapes (FAM-D36): a minor's, held by at least one guardian, or an adult's, which holds the adult alone and
+has no guardian. The authentication of a guardian or of a learner (an account, a password, a sign-in provider) is the portal's and
+the platform's: the methods here take the id that was authenticated, or the scope issued for it. This service is the issuer of those
+scopes (`ScopeIssuer`), of the learner's profile for the contexts that read it (`LearnerProfiles`) and of the notice contacts
+(`NoticeContacts`). What a declaration of age, jurisdiction and time zone may be is `enrolment.py`'s; this service stores what
+enrolment let through.
 """
 
 from __future__ import annotations
@@ -10,30 +13,35 @@ from __future__ import annotations
 from socratic_ai_tutor.family.application.identity import NOTIFIER_ROLE, learner_scope, sign_in_scope
 from socratic_ai_tutor.family.application.ports import Database, GateRows, HouseholdRows
 from socratic_ai_tutor.family.application.refusal import Refused
-from socratic_ai_tutor.family.contracts import GuardianContactRecord
-from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
-from socratic_ai_tutor.family.domain.household import ChildProfile, Guardian, Household
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.contracts import LearnerProfile as LearnerProfileView
+from socratic_ai_tutor.family.contracts import NoticeRecipient, Tx
+from socratic_ai_tutor.family.domain.band import AgeBand
+from socratic_ai_tutor.family.domain.child_gate import DEFAULT_LIMITS, ChildGate, Consent, LimitPolicy
+from socratic_ai_tutor.family.domain.household import (
+    Contact,
+    Guardian,
+    Household,
+    Jurisdiction,
+    LearnerProfile,
+    TimeZone,
+)
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.ids import IdGenerator
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
-# The fixed list of interests a child profile may hold (FR-FAM-1). The educators decide it (FAM-Q5): until they do, these
-# neutral topics stand in, and the list is configuration, not code.
-DEFAULT_INTERESTS = frozenset({"animals", "colors", "music", "numbers", "shapes", "sports", "stories", "vehicles"})
-
 
 class HouseholdService:
     def __init__(self, db: Database, households: HouseholdRows, gate_rows: GateRows, ids: IdGenerator,
-                 offered_interests: frozenset[str] = DEFAULT_INTERESTS) -> None:
+                 limits: LimitPolicy = DEFAULT_LIMITS) -> None:
         self._db = db
         self._households = households
         self._gate_rows = gate_rows
         self._ids = ids
-        self._offered = offered_interests
+        self._limits = limits
 
     def create_household(self, contact: GuardianContact, channel: str) -> Household:
-        """A guardian signs up: a household with them in it."""
+        """A guardian signs up: a household with them in it, which holds minors only."""
         household = Household(self._ids.new(), (Guardian(self._ids.new(), channel, contact),))
         with self._db.begin(scope=sign_in_scope(household.guardians[0].guardian_id)) as tx:  # the new guardian's own scope
             self._households.put(tx, household)
@@ -50,40 +58,79 @@ class HouseholdService:
             self._households.put(tx, outcome)
         return outcome
 
-    def add_child(self, scope: GuardianScope, nickname: Nickname, age_band: int, interests: Interests) -> ChildProfile | Refused:
-        """A pseudonymous profile, and its gate (a second transaction: a child without a gate has no consent and no lesson)."""
-        profile = ChildProfile(self._ids.new(), nickname, age_band, interests)
+    def add_child(self, scope: GuardianScope, nickname: Nickname, jurisdiction: Jurisdiction,
+                  time_zone: TimeZone) -> LearnerProfile | Refused:
+        """A minor's pseudonymous profile in the guardian's household, and its gate (a second transaction: a learner without a
+        gate has no consent and no lesson). The band is `minor`: a guardian's household holds minors only (FAM-D36)."""
+        profile = LearnerProfile(self._ids.new(), nickname, AgeBand.MINOR, jurisdiction, time_zone)
         with self._db.begin(scope=scope) as tx:
             household = self._households.of_guardian(tx, scope.guardian_id)
             if household is None:
                 return Refused("unknown-guardian")
-            outcome = household.add_child(profile, self._offered)
+            outcome = household.add_child(profile)
             if isinstance(outcome, Rejection):
                 return Refused(outcome.code)
             self._households.put(tx, outcome)
-        with self._db.begin(scope=learner_scope(profile.child_id)) as tx:  # the new child's own scope: the gate is theirs
-            self._gate_rows.create(tx, ChildGate(profile.child_id))
+        with self._db.begin(scope=learner_scope(profile.child_id)) as tx:  # the new learner's own scope: the gate is theirs
+            self._gate_rows.create(tx, ChildGate.new(profile.child_id, AgeBand.MINOR, self._limits))
         return profile
 
-    def update_child(self, scope: GuardianScope, profile: ChildProfile) -> ChildProfile | Refused:
+    def open_adult_account(self, nickname: Nickname, jurisdiction: Jurisdiction, time_zone: TimeZone,
+                           contact: Contact) -> LearnerProfile | Refused:
+        """An adult's account: the adult alone and no guardian (FAM-D36). The account and the gate are the learner's own rows and
+        are written together, in the learner's scope; the account's id is the learner's."""
+        profile = LearnerProfile(self._ids.new(), nickname, AgeBand.ADULT, jurisdiction, time_zone, contact)
+        household = Household.for_adult(profile.child_id, profile)
+        if isinstance(household, Rejection):  # not reachable: the profile was built as an adult's
+            return Refused(household.code)
+        with self._db.begin(scope=learner_scope(profile.child_id)) as tx:
+            self._households.put(tx, household)
+            self._gate_rows.create(tx, ChildGate.new(profile.child_id, AgeBand.ADULT, self._limits))
+        return profile
+
+    def update_child(self, scope: GuardianScope, profile: LearnerProfile) -> LearnerProfile | Refused:
+        """A guardian changes a minor's nickname or time zone; the band and the jurisdiction are fixed (FAM-D36)."""
         if not scope.covers(profile.child_id):
             return Refused("not-your-child")
         with self._db.begin(scope=scope) as tx:
             household = self._households.of_child(tx, profile.child_id)
             if household is None:
                 return Refused("unknown-child")
-            outcome = household.update_child(profile, self._offered)
+            outcome = household.update_child(profile)
             if isinstance(outcome, Rejection):
                 return Refused(outcome.code)
             self._households.put(tx, outcome)
         return profile
 
-    def child(self, scope: GuardianScope, child_id: str) -> ChildProfile | Refused:
+    def update_own_profile(self, scope: LearnerScope, profile: LearnerProfile) -> LearnerProfile | Refused:
+        """A learner changes their own nickname, time zone or (an adult's) contact in their own scope; a minor's profile is the
+        guardian's to change (`update_child`)."""
+        if scope.child_id != profile.child_id:
+            return Refused("not-your-child")
+        if profile.band is not AgeBand.ADULT:
+            return Refused("party-not-allowed")
+        with self._db.begin(scope=scope) as tx:
+            household = self._households.of_child(tx, profile.child_id)
+            if household is None:
+                return Refused("unknown-child")
+            outcome = household.update_child(profile)
+            if isinstance(outcome, Rejection):
+                return Refused(outcome.code)
+            self._households.put(tx, outcome)
+        return profile
+
+    def child(self, scope: GuardianScope, child_id: str) -> LearnerProfile | Refused:
         if not scope.covers(child_id):
             return Refused("not-your-child")
         with self._db.begin(scope=scope) as tx:
             household = self._households.of_child(tx, child_id)
         profile = None if household is None else household.child(child_id)
+        return Refused("unknown-child") if profile is None else profile
+
+    def own_profile(self, scope: LearnerScope) -> LearnerProfile | Refused:
+        """The learner's own profile, read in their own scope."""
+        with self._db.begin(scope=scope) as tx:
+            profile = self._households.profile_of(tx, scope.child_id)
         return Refused("unknown-child") if profile is None else profile
 
     # --- ScopeIssuer ---------------------------------------------------------------------------------------------------
@@ -98,18 +145,30 @@ class HouseholdService:
         return scope
 
     def learner_scope(self, child_id: str) -> LearnerScope:
-        with self._db.begin(scope=learner_scope(child_id)) as tx:  # a child's scope sees the child's own profile and no household
+        with self._db.begin(scope=learner_scope(child_id)) as tx:  # a learner's scope sees the learner's own profile and no household
             known = self._households.has_child(tx, child_id)
         if not known:
-            raise ScopeError("the child is not known")
-        return LearnerScope(child_id)
+            raise ScopeError("the learner is not known")
+        return LearnerScope(child_id)  # type: ignore[arg-type]
 
-    # --- GuardianContacts ---------------------------------------------------------------------------------------------
+    # --- LearnerProfiles -----------------------------------------------------------------------------------------------
 
-    def contacts_for(self, child_id: str) -> tuple[GuardianContactRecord, ...]:
+    def profile_of(self, tx: Tx, learner_id: str) -> LearnerProfileView | None:
+        """The learner's band, jurisdiction and time zone for `001` and `002`, read in the caller's transaction and scope."""
+        profile = self._households.profile_of(tx, learner_id)
+        if profile is None:
+            return None
+        return LearnerProfileView(profile.child_id, profile.nickname, profile.band.value, profile.jurisdiction.reveal(),
+                                  profile.time_zone.reveal())
+
+    # --- NoticeContacts ------------------------------------------------------------------------------------------------
+
+    def contacts_for(self, child_id: str) -> tuple[NoticeRecipient, ...]:
+        """A minor's guardians. An adult's account names none: `005` notifies support only until the owner decides whether an adult
+        may name a person to be told (FAM-Q17), and the adult reads the notice in the product."""
         with self._db.begin(role=NOTIFIER_ROLE) as tx:  # the notifier reads across households; it writes nothing
             household = self._households.of_child(tx, child_id)
             consent = self._gate_rows.consent_of(tx, child_id)  # the status only: not the ledger, not the log
-        if household is None or consent is None or consent is Consent.DELETED:
+        if household is None or consent is None or consent is Consent.DELETED or household.is_adult_account:
             return ()
-        return tuple(GuardianContactRecord(g.guardian_id, g.channel, g.contact) for g in household.guardians)
+        return tuple(NoticeRecipient(g.guardian_id, g.channel, g.contact) for g in household.guardians)

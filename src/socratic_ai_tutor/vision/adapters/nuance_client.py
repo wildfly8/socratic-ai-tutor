@@ -31,7 +31,7 @@ class NuanceClient:
 
     @property
     def entry(self) -> ProcessorEntry:
-        """The registry entry this client was built for: what the guardian was shown and accepted."""
+        """The registry entry this client was built for: what the account holder was shown and accepted."""
         return self._guard.entry
 
     async def post_frame(self, frame: Frame, *, permit: GateToken) -> Mapping[str, Any]:

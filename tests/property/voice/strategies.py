@@ -1,9 +1,10 @@
-"""Generators for `VoiceConnection` evidence (006-voice T010, VOX-I1 and VOX-I2).
+"""Generators for `VoiceConnection` evidence (006-voice T010, T104; VOX-I1 and VOX-I2).
 
 `j1_states` and `j2_states` draw states that satisfy the strengthened invariant J of VOX-I1 and VOX-I2 and nothing else:
 every other field is arbitrary, reachable or not, which is what makes the `pt-step` check an inductiveness check and not
-a replay of reachable runs. The oracles that decide whether a state satisfies J live in `oracles.py`, written
-independently of the implementation.
+a replay of reachable runs. The inputs are every command of the aggregate: a spoken contribution (`finalize`), a typed message
+(`typed`) and a control (`control`, Stop), the tutor's `speak`, the end of a stream, the acknowledgement and the fence. The oracles
+that decide whether a state satisfies J live in `oracles.py`, written independently of the implementation.
 """
 
 from __future__ import annotations
@@ -15,8 +16,17 @@ from hypothesis import strategies as st
 from socratic_ai_tutor.voice.domain.connection import Mode, PendingTranscript, Transcript, VoiceConnection
 from socratic_ai_tutor.voice.domain.speech import SpeakMessage, VerifiedSpeech
 
-ENGLISH_LINES = ("Brave!", "Can you say brave?", "Great job!", "Let's try again.", "Hello!", "Who tries even when scared?")
-KOREAN_LINES = ("잘했어요!", "다시 해볼까요?")
+TUTOR_LINES = (
+    "What would count as a counterexample?",
+    "Why does that follow from your first premise?",
+    "Can you say more about what you mean by valid?",
+    "Let me put the question another way.",
+    "Welcome back.",
+    "What would change your mind?",
+)
+SPOKEN_ANSWERS = ("The conclusion does not follow.", "I think the argument is valid", "because the second premise is false", "I don't know")
+TYPED_ANSWERS = ("The conclusion does not follow.", "I think the argument is valid because both premises are true.", "Not sure.")
+HEARD = ("The conclusion does not follow.", "The conclusion does not fall.", "The conclusion does follow.")
 UTTERANCE_IDS = st.integers(0, 12).map(lambda n: f"utt-{n}")
 EVENT_NUMBERS = st.integers(0, 30)
 EPOCHS = st.integers(0, 6)
@@ -38,31 +48,32 @@ def message(number: int, text: str, kind: str, *, forged: bool = False) -> Speak
     )
 
 
-valid_messages = st.one_of(
-    st.builds(message, EVENT_NUMBERS, st.sampled_from(ENGLISH_LINES), st.sampled_from(["Allow", "Preapproved"])),
-    st.builds(message, EVENT_NUMBERS, st.sampled_from(KOREAN_LINES), st.just("Preapproved")),
-)
+def _forged(m: SpeakMessage) -> SpeakMessage:
+    """The same message under an id that says it must never be played: a verdict that is not speakable, or text that is not the text approved."""
+    return SpeakMessage(m.session_id, "forged-" + m.event_id, m.text, m.text_hash, m.policy_version, m.kind)
+
+
+valid_messages = st.builds(message, EVENT_NUMBERS, st.sampled_from(TUTOR_LINES), st.sampled_from(["Allow", "Preapproved"]))
 forged_messages = st.one_of(
-    st.builds(message, EVENT_NUMBERS, st.sampled_from(ENGLISH_LINES), st.sampled_from(["Allow", "Preapproved"]),
-              forged=st.just(True)),
-    # a correct hash but generated Korean text (the rule of VOX-D12), a blocked verdict, and blank text
-    st.builds(message, EVENT_NUMBERS, st.sampled_from(KOREAN_LINES), st.just("Allow")).map(
-        lambda m: SpeakMessage(m.session_id, "forged-" + m.event_id, m.text, m.text_hash, m.policy_version, m.kind)),
-    st.builds(message, EVENT_NUMBERS, st.sampled_from(ENGLISH_LINES), st.just("Block")).map(
-        lambda m: SpeakMessage(m.session_id, "forged-" + m.event_id, m.text, m.text_hash, m.policy_version, m.kind)),
+    st.builds(message, EVENT_NUMBERS, st.sampled_from(TUTOR_LINES), st.sampled_from(["Allow", "Preapproved"]), forged=st.just(True)),
+    # a correct hash but a verdict that is not speakable, and blank text with a correct hash
+    st.builds(message, EVENT_NUMBERS, st.sampled_from(TUTOR_LINES), st.sampled_from(["Block", "Escalate"])).map(_forged),
+    st.builds(message, EVENT_NUMBERS, st.just("   "), st.just("Allow")).map(_forged),
 )
 verified_speeches = valid_messages.map(VerifiedSpeech.verify)
 
+# What the learner gives the tutor: speech (with the recognizer's hypotheses and confidence), a typed message (typed or pasted: no
+# recognition) and a control (Stop: no text). The three are contributions of one kind to the aggregate (VOX-D24).
 transcripts = st.builds(
     Transcript,
-    text=st.sampled_from(["Brave!", "brave", "용감한, brave!", "I don't know"]),
-    hypotheses=st.lists(
-        st.tuples(st.sampled_from(["Brave!", "Brain.", "Grave."]), st.floats(0.0, 1.0)), min_size=1, max_size=3
-    ).map(tuple),
+    text=st.sampled_from(SPOKEN_ANSWERS),
+    hypotheses=st.lists(st.tuples(st.sampled_from(HEARD), st.floats(0.0, 1.0)), min_size=1, max_size=3).map(tuple),
     asr_confidence=st.floats(0.0, 1.0),
-    languages=st.sampled_from([("en",), ("en", "ko")]),
     at=st.floats(0.0, 1e6),
 )
+typed_transcripts = st.builds(Transcript.typed, st.sampled_from(TYPED_ANSWERS), st.floats(0.0, 1e6), pasted=st.booleans())
+control_transcripts = st.builds(Transcript.stop, st.floats(0.0, 1e6))
+any_transcripts = st.one_of(transcripts, typed_transcripts, control_transcripts)
 
 # --- commands ------------------------------------------------------------------------------------------------------
 
@@ -70,6 +81,8 @@ commands = st.one_of(
     st.tuples(st.just("opened"), EPOCHS),
     st.tuples(st.just("vad_start")),
     st.tuples(st.just("finalize"), transcripts, UTTERANCE_IDS),
+    st.tuples(st.just("typed"), typed_transcripts, UTTERANCE_IDS),
+    st.tuples(st.just("control"), control_transcripts, UTTERANCE_IDS),
     st.tuples(st.just("deliver")),
     st.tuples(st.just("ack"), UTTERANCE_IDS),
     st.tuples(st.just("speak"), valid_messages),
@@ -123,7 +136,7 @@ def _i2_fields_arbitrary(draw) -> dict:
     epoch = draw(st.none() | EPOCHS)
     return {
         "epoch": epoch,
-        "pending": tuple(PendingTranscript(i, draw(transcripts)) for i in pending),
+        "pending": tuple(PendingTranscript(i, draw(any_transcripts)) for i in pending),
         "finalized": frozenset(draw(st.lists(UTTERANCE_IDS, max_size=5))),  # unrelated to pending: no constraint
         "delivered": frozenset(draw(st.lists(st.tuples(UTTERANCE_IDS, EPOCHS), max_size=3))),
         "fenced": draw(st.booleans()),
@@ -141,7 +154,7 @@ def _i2_fields_satisfying_j2(draw) -> dict:
     )
     return {
         "epoch": epoch,
-        "pending": tuple(PendingTranscript(i, draw(transcripts)) for i in pending_ids),
+        "pending": tuple(PendingTranscript(i, draw(any_transcripts)) for i in pending_ids),
         "finalized": frozenset(finalized),
         "delivered": delivered,
         "fenced": False,  # a fenced connection is closed (S2); `closed_and_fenced` below adds that case

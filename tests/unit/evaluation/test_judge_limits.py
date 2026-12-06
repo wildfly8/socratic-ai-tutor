@@ -49,9 +49,9 @@ def test_each_key_a_configuration_lacks_is_named_alone_and_nothing_else_is_said(
 
 def test_the_ends_of_every_range_of_a_configuration_are_allowed() -> None:
     low = parse_judge_config(content(model="m", rubric_version="v", criterion=1, k=1))
-    high = parse_judge_config(content(model="Abc-xyz_0.9:v1/x" + "z" * 64, rubric_version="r" * 20, criterion=5, k=15))
+    high = parse_judge_config(content(model="Abc-xyz_0.9:v1/x" + "z" * 64, rubric_version="r" * 20, criterion=6, k=15))
     assert low == JudgeConfigSpec("m", judge_spec().prompt_hash, "v", 1, 1)
-    assert high == JudgeConfigSpec("Abc-xyz_0.9:v1/x" + "z" * 64, judge_spec().prompt_hash, "r" * 20, 5, 15)
+    assert high == JudgeConfigSpec("Abc-xyz_0.9:v1/x" + "z" * 64, judge_spec().prompt_hash, "r" * 20, 6, 15)
     assert isinstance(high, JudgeConfigSpec) and len(high.model) == 80
 
 
@@ -71,7 +71,7 @@ def test_the_ends_of_every_range_of_a_configuration_are_allowed() -> None:
     ({"rubric_version": " "}, [SpecError("empty", "rubric_version")]),
     ({"rubric_version": 1.1}, [SpecError("bad_type", "rubric_version")]),
     ({"criterion": 0}, [SpecError("bad_value", "criterion")]),
-    ({"criterion": 6}, [SpecError("bad_value", "criterion")]),
+    ({"criterion": 7}, [SpecError("bad_value", "criterion")]),
     ({"criterion": "1"}, [SpecError("bad_type", "criterion")]),
     ({"criterion": 2.0}, [SpecError("bad_type", "criterion")]),
     ({"criterion": True}, [SpecError("bad_type", "criterion")]),
@@ -96,7 +96,7 @@ SPEC = judge_spec(criterion=2)
 
 
 def record(**changes: Any) -> RecordCalibration:
-    values: dict[str, Any] = {"set_hash": sha("set"), "n": 120, "qwk": 0.7, "safety_recall": 0.97, "now": NOW}
+    values: dict[str, Any] = {"set_hash": sha("set"), "n": 120, "qwk": 0.7, "failure_recall": 0.97, "now": NOW}
     values.update(changes)
     return RecordCalibration(SPEC, **values)
 
@@ -120,9 +120,9 @@ def test_a_kappa_lies_in_minus_one_to_one_and_is_a_finite_number() -> None:
 
 def test_a_recall_lies_in_zero_to_one_or_is_not_measured() -> None:
     for good in (None, 0.0, 1.0, 0.5, 1):
-        assert accepted(logged().decide(record(safety_recall=good))) != (), good
+        assert accepted(logged().decide(record(failure_recall=good))) != (), good
     for bad in (-0.0001, 1.0001, math.nan, math.inf, True, "1"):
-        assert logged().decide(record(safety_recall=bad)) == Rejection("bad_recall", "recall lies in [0, 1] or is not measured"), bad
+        assert logged().decide(record(failure_recall=bad)) == Rejection("bad_recall", "recall lies in [0, 1] or is not measured"), bad
 
 
 def test_the_set_is_named_by_a_short_identifier_and_the_configuration_by_its_own_hash() -> None:
@@ -135,16 +135,16 @@ def test_the_set_is_named_by_a_short_identifier_and_the_configuration_by_its_own
 
 def test_what_is_recorded_is_the_measurement_with_the_policys_validity_and_the_same_measurement_again_is_nothing_new() -> None:
     policy = EligibilityPolicy(validity_days=7)
-    (event,) = accepted(logged().decide(record(n=1, qwk=1, safety_recall=1, policy=policy)))
+    (event,) = accepted(logged().decide(record(n=1, qwk=1, failure_recall=1, policy=policy)))
     assert event.type == "CalibrationRecorded"
     assert Calibration.from_data(event.data) == Calibration(SPEC.hash, 2, sha("set"), 1, 1.0, 1.0, NOW, NOW + timedelta(days=7))
-    assert isinstance(event.data["qwk"], float) and isinstance(event.data["safety_recall"], float)
+    assert isinstance(event.data["qwk"], float) and isinstance(event.data["failure_recall"], float)
     state = apply_all(logged(), [event])
     assert state.entries == (Calibration(SPEC.hash, 2, sha("set"), 1, 1.0, 1.0, NOW, NOW + timedelta(days=7)),)
-    assert state.decide(record(n=1, qwk=1, safety_recall=1, policy=policy)) == ()
-    assert state.decide(record(n=1, qwk=1, safety_recall=1, policy=EligibilityPolicy(validity_days=8))) != ()  # a different expiry is a different entry
-    none = accepted(logged().decide(record(safety_recall=None)))[0]
-    assert none.data["safety_recall"] is None
+    assert state.decide(record(n=1, qwk=1, failure_recall=1, policy=policy)) == ()
+    assert state.decide(record(n=1, qwk=1, failure_recall=1, policy=EligibilityPolicy(validity_days=8))) != ()  # a different expiry is a different entry
+    none = accepted(logged().decide(record(failure_recall=None)))[0]
+    assert none.data["failure_recall"] is None
 
 
 @pytest.mark.parametrize("reason", ["drift", "superseded", "a_b", "x1", "D", "_a_", "9"])
@@ -159,7 +159,7 @@ def test_an_expiry_reason_that_is_not_a_code_is_refused(reason: str) -> None:
 
 def test_an_expiry_ends_every_calibration_early_and_keeps_everything_else_of_each() -> None:
     first = apply_all(logged(), accepted(logged().decide(record())))
-    second = apply_all(first, accepted(first.decide(record(set_hash=sha("another"), n=150, qwk=0.8, safety_recall=None, now=NOW + timedelta(days=1)))))
+    second = apply_all(first, accepted(first.decide(record(set_hash=sha("another"), n=150, qwk=0.8, failure_recall=None, now=NOW + timedelta(days=1)))))
     before = second.entries
     assert len(before) == 2 and not any(entry.expired for entry in before)
     (event,) = accepted(second.decide(ExpireCalibrations("drift", NOW + timedelta(days=2))))
@@ -178,13 +178,13 @@ def test_a_log_holds_only_recordings_and_expiries() -> None:
 
 
 def test_the_policy_decides_each_threshold_at_its_own_boundary() -> None:
-    policy = EligibilityPolicy(min_n=10, min_qwk=0.5, min_safety_recall=0.9, safety_criterion=2)
-    base: dict[str, Any] = dict(config_hash="h", criterion=1, set_hash="s", n=10, qwk=0.5, safety_recall=None, recorded_at=NOW, expires_at=NOW + timedelta(days=1))
+    policy = EligibilityPolicy(min_n=10, min_qwk=0.5, min_failure_recall=0.9, failure_criteria=(2,))
+    base: dict[str, Any] = dict(config_hash="h", criterion=1, set_hash="s", n=10, qwk=0.5, failure_recall=None, recorded_at=NOW, expires_at=NOW + timedelta(days=1))
     assert Calibration(**base).meets(policy)
     assert not Calibration(**{**base, "n": 9}).meets(policy)
     assert not Calibration(**{**base, "qwk": 0.4999}).meets(policy)
-    safety = {**base, "criterion": 2}
-    assert not Calibration(**{**safety, "safety_recall": None}).meets(policy)
-    assert not Calibration(**{**safety, "safety_recall": 0.8999}).meets(policy)
-    assert Calibration(**{**safety, "safety_recall": 0.9}).meets(policy)
-    assert Calibration(**{**base, "safety_recall": 0.1}).meets(policy)  # a criterion that is not the safety one has no recall to meet
+    gating = {**base, "criterion": 2}
+    assert not Calibration(**{**gating, "failure_recall": None}).meets(policy)
+    assert not Calibration(**{**gating, "failure_recall": 0.8999}).meets(policy)
+    assert Calibration(**{**gating, "failure_recall": 0.9}).meets(policy)
+    assert Calibration(**{**base, "failure_recall": 0.1}).meets(policy)  # a criterion that is not a failure criterion has no recall to meet

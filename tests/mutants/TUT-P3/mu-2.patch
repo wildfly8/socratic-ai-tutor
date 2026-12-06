@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/tutoring/application/runner.py
-+++ b/src/socratic_ai_tutor/tutoring/application/runner.py
-@@ -530,7 +530,7 @@
-             return turn.at(cp.COMMIT_MOVE, draft=replace(draft, verdict_id=ref.id, text_hash=ref.text_hash,
-                                                          policy_version=ref.policy_version, kind=ref.kind.value))
-         self._d.observer.blocked(draft.text, "guard")
--        return turn.at(cp.REALIZE, draft=None)  # a block, or a verdict of another text: a failed attempt
-+        return turn.at(cp.INGEST, draft=None, chosen=None)  # MUTANT: a block ends the turn without a move
+--- a/src/socratic_ai_tutor/tutoring/application/nodes.py
++++ b/src/socratic_ai_tutor/tutoring/application/nodes.py
+@@ -750,7 +750,7 @@
+             verdict = self._p.guard.check_output(draft["text"], guard_context(intent, context, permit))
+         if isinstance(verdict, Allow) and verdict.ref.text_hash == text_hash(draft["text"]) and verdict.ref.kind.value in SPEAKABLE_KINDS:
+             return {"output_verdict": verdict_json(verdict.ref), "goto": "commit_move"}
+-        return self._failed(state, s, intent)
++        return _ended(stuck("guard_blocked"))  # MUTANT: a block ends the turn without a move
  
-     def _commit_move(self, turn: TurnState) -> TurnState | RunResult:
-         draft = turn.draft
+     # --- commit and speak -------------------------------------------------------------------------------------------------------
+ 

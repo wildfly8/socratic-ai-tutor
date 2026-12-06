@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/platform/application/thread_lease.py
++++ b/src/socratic_ai_tutor/platform/application/thread_lease.py
+@@ -87,7 +87,7 @@
+         """The connection, inside a transaction that is scoped to `scope`'s learner, for one operation of the library."""
+         if not isinstance(scope, LearnerScope):
+             raise ScopeError("a lease is held under a LearnerScope")
+-        name, value = scope_setting(scope)
++        name, value = scope_setting(LearnerScope("child-a"))
+         with self._source.borrow() as connection:
+             try:
+                 with connection.transaction():

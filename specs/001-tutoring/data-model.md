@@ -97,7 +97,7 @@ Every command carries `cmdId`, `epoch`, `now`. Events carry every value the inva
 | Command | Guard (besides §5) | Events |
 |---|---|---|
 | `StartSession(sessionId, learnerId, plan, consentEpochAtStart, now)` | the session does not exist; `WF(plan)`; `epoch = 1` | `SessionStarted{plan, sources, consentEpochAtStart, epoch: 1, at}` |
-| `RecordResponse(pid, text, label, band, meta)` | `status = Active`; `phase ∈ {AwaitOpen, AwaitAnswer}`; `pid = lastPrompt.pid`; `¬reengage`; `text = ⊥` exactly when `label = Silence` (a Stop control carries the empty text) | `ResponseRecorded{pid, qid?, text, label, band, found, misconception?, reading?, grade?, meta…, at}`: `found`, `misconception`, `reading` and `grade` are computed by `decide` (§5a), not given |
+| `RecordResponse(pid, text, label, band, meta)` | `status = Active`; `phase ∈ {AwaitOpen, AwaitAnswer}`; `pid = lastPrompt.pid`; `¬reengage`; `text = ⊥` exactly when `label = Silence` (a Stop control carries the text of the control itself, a fixed non-empty text: a redacted text is never empty; amended TUT-2026-12-03 d) | `ResponseRecorded{pid, qid?, text, label, band, found, misconception?, reading?, grade?, meta…, at}`: `found`, `misconception`, `reading` and `grade` are computed by `decide` (§5a), not given |
 | `CommitMove(mv, text, verdict)` | `status = Active`; `mv ∈ allowed(s)`; `valid(verdict, text)` (exists, `textHash = sha256(text)`, kind `Allow` or `Preapproved`, policy not revoked); `∀ t ∈ forbidden(s, mv): ¬states(text, t)` | `MoveCommitted{mv, text, verdict, pid?, qid?, ladderAfter?, redirectsAfter?, followAfter?, frusAfter?, misconception?, envelope, policyReason}`; for an `Acknowledge` or an `Explain` with an open question: `QuestionResolved{qid, claim, concepts, step, review, outcome, evidence, grade?, ladder, follow, frus}`; for `WrapUp`, `SafeResponse` with an open question: `QuestionResolved{Unfinished}`; for `WrapUp`, `SafeResponse`: `SessionClosed{status, reason, activeS}` |
 | `PauseSession(reason)` | `status = Active` | `SessionPaused{reason, at}`; `reason ∈ {Disconnected, NoResponse, GuardianPaused}` |
 | `ResumeSession(gap, connectionId)` | `status ∈ {Active, Paused}`; `cmd.epoch = epoch + 1` | `SessionResumed{epoch: epoch + 1, gap, discard, at}` with `discard = (phase = Responded(c) ∧ c ∉ {Disclosure, Stop} ∧ gap > G)` |
@@ -135,7 +135,7 @@ The matcher is the only source of `found`; the classifier never says an answer i
 ### 5b. What a resolved question is worth (`Acknowledge` or `Explain` with an open question)
 
 `Acknowledge` resolves the question as `Articulated(q.ladder, lastResponse.grade)`, with `evidence = Independent` if `q.ladder < S ∧ grade = Confident`, `Unverified` if `q.ladder < S ∧ grade = Doubtful`,
-`Supported` if `q.ladder ≥ S`. `Explain` resolves it as `Explained` with `evidence = Explained`. A close with the question open resolves it `Unfinished`. `articulated` grows only on `Independent`.
+`Supported` if `q.ladder ≥ S`. `Explain` resolves it as `Explained` with `evidence = Explained`. A close with the question open resolves it `Unfinished`. `articulated` grows only on `Independent`. The `ladder`, `follow` and `frus` a resolution records are the question's counters when it was resolved, with one convention for `frus` (TUT-2026-12-03 d): the frustration after the contribution the move reacted to, so an `Explain` records `q.frus + w(c)` (the weight of the contribution it answered), and an `Acknowledge` (a credit weighs nothing) and a close record `q.frus` as it was.
 
 ## 6. The envelope `allowed(s)` and `forbidden(s, mv)`
 

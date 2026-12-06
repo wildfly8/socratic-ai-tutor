@@ -11,19 +11,25 @@ in the order CI runs it, from one command.
     python3 tools/gate.py --check-verdict FILE --digest sha256:...    # the release gate's check (fails closed; see check_verdict)
 
 The steps, in order: `ruff`; `mypy` (strict on the domain, application and contracts packages, the shared kernel and the platform:
-pyproject.toml); `imports` (import-linter: `.importlinter`); `invariants` (`tools/check_invariants.py`, artifact and code modes);
+pyproject.toml); `hangul` (the English-only ratchet, below); `imports` (import-linter: `.importlinter`); `invariants`
+(`tools/check_invariants.py`, artifact and code modes);
 `tools` (the tools' own tests); `web` (the web client: `npm run check`, which is `tsc`, vitest and the licence walk, then
 `npm run build`, when `web/**` or `tests/e2e/**` changed or git cannot say);
 `tests` (pytest, Hypothesis CI profile, integration tests against a real PostgreSQL: a run that skipped them for want of
 PostgreSQL fails, `--allow-skips` lets a local run go on; so does a run of a change under `web/` whose browser tests
-(`tests/e2e`) skipped for want of node, `web/node_modules`, Playwright or Chromium; the golden scenarios T0 and T1 are
-played on the real adapter of `001` through `GOLDEN_ENV`, as they are in the workflows);
+(`tests/e2e`) skipped for want of node, `web/node_modules`, Playwright or Chromium, and a run whose golden scenarios skipped for want of a
+harness; the golden scenarios T0 and T1 are played on the real adapter of `001` through `GOLDEN_ENV`, as they are in the workflows);
 `mutants` (`tools/run_mutants.py` on the invariants of the
 changed contexts: every curated mutant must be killed); `mutation` (`tools/run_mutmut.py` on the changed contexts, with --mutation).
 
 Lint debt. Ruff and mypy were not run on the contexts written before the gate existed, so their findings are recorded per directory in
-`[tool.socratic_ai_tutor.gate]` of pyproject.toml: the `strict` paths may have none, any other directory may not have more than it has recorded,
-and a directory that has fewer is reported so the record can come down. A new directory has a record of zero.
+`[tool.socratic_ai_tutor.gate]` of pyproject.toml: the `strict` paths may have none, any other directory may not have more than it has
+recorded, and a directory that has fewer is reported so the record can come down. A new directory has a record of zero.
+
+English only (PLT-D37, FR-PLT-22). The `hangul` step counts the Hangul characters of the text files under `src/`, `web/src`, `tests/` and
+`specs/` per directory, the way the lint debt is counted, against `[tool.socratic_ai_tutor.gate.hangul]`: a directory may not have more
+than it records, a path in that table's `strict` list may have none, and a record only goes down (the step says when one can come down and
+when a directory at zero can join the strict list). `docs/`, which keeps the earlier product's proposal, is counted and reported, not held.
 
 A change to the shared kernel, the tools, the test support, the import contracts or pyproject.toml touches every context: the curated
 mutants of all of them run. When git cannot say what changed (no repository, no upstream), every context counts as changed: never less.
@@ -70,7 +76,7 @@ EVERYTHING = (
 )
 SHARED = "shared"  # the kernel `src/socratic_ai_tutor/shared`: mutation is measured on it as on a domain package
 MUTMUT_TESTS = ("unit", "property", "contract", "integration")  # the test directories `tools/run_mutmut.py` runs per package
-STEPS = ("ruff", "mypy", "imports", "invariants", "tools", "web", "tests", "mutants", "mutation")
+STEPS = ("ruff", "mypy", "hangul", "imports", "invariants", "tools", "web", "tests", "mutants", "mutation")
 DEFAULT_STEPS = STEPS[:-1]  # `mutation` only when asked for
 POSTGRES_SKIP = re.compile(
     r"SKIPPED \[(\d+)\][^\n]*(?:PostgreSQL 16 is not installed|asyncpg is not installed|initdb failed|pg_ctl start failed)"
@@ -78,8 +84,23 @@ POSTGRES_SKIP = re.compile(
 BROWSER_SKIP = re.compile(
     r"SKIPPED \[(\d+)\][^\n]*tests[/\\]e2e[^\n]*(?:node is not installed|web/node_modules is missing|Playwright library cannot be required"
     r"|Chromium cannot be started)"
-)  # the browser tests of the three pages: about 140 tests that a missing Playwright or Chromium skips silently (009 T091)
+)  # the browser tests of the web client's pages: tests that a missing Playwright or Chromium skips silently (009 T091)
+GOLDEN_SKIP = re.compile(r"SKIPPED \[(\d+)\][^\n]*tests[/\\]golden[^\n]*no TutoringHarness is wired")
+# the golden scenarios T0 and T1 that `tests/golden/conftest.py` skips when `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names nothing (007 T091):
+# the gate sets it, so a skip means the setting was lost, and a gate that passes without playing them has not checked them
 WEB_PREFIXES = ("web/", "tests/e2e/")  # a change here is a change of the web client (tsc, vitest, licences, build, browser tests)
+HANGUL_RANGES = (
+    (0x1100, 0x11FF), (0x3130, 0x318F), (0x3200, 0x321E), (0x3260, 0x327E),
+    (0xA960, 0xA97F), (0xAC00, 0xD7AF), (0xD7B0, 0xD7FF), (0xFFA0, 0xFFDC),
+)  # Jamo, Compatibility Jamo, the enclosed letters, Jamo Extended-A, Syllables, Jamo Extended-B, Halfwidth Jamo: the blocks of
+# `shared/lexicon.py` (which is rebuilt without them, 009 T112) and the enclosed letters that NFKC turns into jamo; the gate keeps its own
+# copy because it is standard library only
+HANGUL = re.compile("[" + "".join(f"{chr(first)}-{chr(last)}" for first, last in HANGUL_RANGES) + "]")
+HANGUL_HELD = ("src", "web/src", "tests", "specs")  # the directories held to a record (PLT-D37, FR-PLT-22)
+HANGUL_REPORTED = ("docs",)  # counted and reported, never failed: `docs/` keeps the earlier product's proposal as history
+GENERATED = frozenset(  # directories that tools write, not text of ours
+    {"__pycache__", "node_modules", ".venv", ".mypy_cache", ".ruff_cache", ".pytest_cache", ".hypothesis", "dist"}
+)
 GOLDEN_ENV: Mapping[str, str] = {
     "SOCRATIC_AI_TUTOR_GOLDEN_HARNESS": "socratic_ai_tutor.tutoring.adapters.golden_harness:make_harness",
 }  # the adapters the golden scenarios T0 and T1 are played on (007 T091); without them the runner plays the reference tutor only
@@ -125,8 +146,9 @@ def web_changed(files: Iterable[str] | None) -> bool:
 
 def mutation_targets(files: Iterable[str]) -> set[str]:
     """The packages whose own code or tests a change touches, which are the ones whose mutation score the change can move: a context
-    (`src/socratic_ai_tutor/<context>/`, `tests/{unit,property,contract,integration}/<context>/`) or the shared kernel (`shared`). A change to
-    what every context uses (`tools/`, `pyproject.toml`, the test support) names nobody here: the nightly run measures them all."""
+    (`src/socratic_ai_tutor/<context>/`, `tests/{unit,property,contract,integration}/<context>/`) or the shared kernel (`shared`). A
+    change to what every context uses (`tools/`, `pyproject.toml`, the test support) names nobody here: the nightly run measures them
+    all."""
     found: set[str] = set()
     for file in files:
         parts = Path(file).parts
@@ -185,7 +207,8 @@ def changed_files(base: str | None, root: Path = ROOT) -> list[str] | None:
 
 
 def group_of(file: str) -> str:
-    """The directory a finding is counted under: the first three components of its folder (`src/socratic_ai_tutor/family`, `tests/unit/family`)."""
+    """The directory a finding is counted under: the first three components of its folder (`src/socratic_ai_tutor/family`,
+    `tests/unit/family`)."""
     return "/".join(Path(file).parent.parts[:3]) or "."
 
 
@@ -225,8 +248,20 @@ def gate_config(pyproject: Path = ROOT / "pyproject.toml") -> dict[str, object]:
     return tomllib.loads(pyproject.read_text(encoding="utf-8")).get("tool", {}).get("socratic_ai_tutor", {}).get("gate", {})
 
 
-def baseline_toml(ruff: Mapping[str, int], mypy: Mapping[str, int], strict: Sequence[str]) -> str:
-    """The `[tool.socratic_ai_tutor.gate]` tables for the lint debt that is not in a strict path."""
+def under(file: str, paths: Sequence[str]) -> bool:
+    """Whether `file` is one of `paths` or lies below one of them."""
+    return any(file == path or file.startswith(path.rstrip("/") + "/") for path in paths)
+
+
+def baseline_toml(
+    ruff: Mapping[str, int],
+    mypy: Mapping[str, int],
+    strict: Sequence[str],
+    hangul: Mapping[str, int] | None = None,
+    hangul_strict: Sequence[str] = (),
+) -> str:
+    """The `[tool.socratic_ai_tutor.gate]` tables for the lint debt that is not in a strict path and, when `hangul` (the characters per
+    file) is given, for the Hangul that is not in a strict path of the `hangul` table."""
 
     def table(name: str, found: Mapping[str, int]) -> str:
         grouped: Counter[str] = Counter()
@@ -236,7 +271,63 @@ def baseline_toml(ruff: Mapping[str, int], mypy: Mapping[str, int], strict: Sequ
         rows = "".join(f'"{group}" = {count}\n' for group, count in sorted(grouped.items()))
         return f"[tool.socratic_ai_tutor.gate.{name}]\n{rows}"
 
-    return table("ruff", ruff) + "\n" + table("mypy", mypy)
+    text = table("ruff", ruff) + "\n" + table("mypy", mypy)
+    if hangul is None:
+        return text
+    grouped: Counter[str] = Counter()
+    for file, count in hangul.items():
+        if not under(file, hangul_strict):
+            grouped[group_of(file)] += count
+    listed = "strict = [" + ", ".join(f'"{path}"' for path in hangul_strict) + "]\n" if hangul_strict else ""
+    rows = "".join(f'"{group}" = {count}\n' for group, count in sorted(grouped.items()))
+    return f"{text}\n[tool.socratic_ai_tutor.gate.hangul]\n{listed}{rows}"
+
+
+# --- the English-only ratchet ------------------------------------------------------------------------------------------------------
+
+
+def hangul_counts(directories: Iterable[str], root: Path = ROOT) -> Counter[str]:
+    """Hangul characters per file, by path from `root`, in the text files under these directories: a file with a NUL byte is binary and
+    is not read for text; generated directories (`GENERATED`) are not walked. A file that cannot be read raises `OSError`: a count
+    that skipped it would be less than the truth."""
+    counts: Counter[str] = Counter()
+    for name in directories:
+        for current, subdirectories, files in os.walk(root / name):
+            subdirectories[:] = sorted(d for d in subdirectories if d not in GENERATED)
+            for file in sorted(files):
+                path = Path(current) / file
+                if not path.is_file():  # a dangling link holds no text
+                    continue
+                data = path.read_bytes()
+                if b"\0" in data[:8192]:
+                    continue
+                found = len(HANGUL.findall(data.decode("utf-8", errors="replace")))
+                if found:
+                    counts[path.relative_to(root).as_posix()] = found
+    return counts
+
+
+def hangul_ratchet(found: Mapping[str, int], strict: Sequence[str], record: Mapping[str, int]) -> tuple[list[str], list[str]]:
+    """(failures, notes) for Hangul characters per file, as `ratchet` does it for lint findings (PLT-D22, PLT-D37): any in a strict path
+    fails; elsewhere a directory fails when it has more than its record, and a note says when it has fewer (the record can come down) or
+    none (the record goes and the directory joins the strict list)."""
+    failures: list[str] = []
+    notes: list[str] = []
+    grouped: Counter[str] = Counter()
+    for file, count in sorted(found.items()):
+        if under(file, strict):
+            failures.append(f"{file}: {count} Hangul character(s) in a strict path")
+        else:
+            grouped[group_of(file)] += count
+    for group in sorted(set(grouped) | set(record)):
+        have, allowed = grouped.get(group, 0), record.get(group, 0)
+        if have > allowed:
+            failures.append(f"{group}: {have} Hangul character(s), the record allows {allowed}")
+        elif have == 0 and allowed:
+            notes.append(f"{group}: no Hangul left, the record says {allowed}; delete it and add the directory to the strict list")
+        elif have < allowed:
+            notes.append(f"{group}: {have} Hangul character(s), the record says {allowed}; lower it in pyproject.toml")
+    return failures, notes
 
 
 # --- the release gate's check ------------------------------------------------------------------------------------------------------
@@ -304,6 +395,7 @@ class Gate:
     conftest: Path = ROOT / "tests" / "conftest.py"
     mutation_targets: set[str] | None = None  # the packages mutation is measured on; None: the changed contexts (every package if None too)
     web_touched: bool = True  # whether the web client changed (step `web`; browser tests that skip fail `tests`); True if unknown
+    root: Path = ROOT  # where the step `hangul` reads the held directories
 
     def _config(self) -> Mapping[str, object]:
         return self.config if self.config is not None else gate_config()
@@ -336,6 +428,27 @@ class Gate:
         text = (done.stdout + done.stderr).strip()
         return Outcome(step, done.returncode == 0, ok_text if done.returncode == 0 else f"exit {done.returncode}", log=text[-3000:])
 
+    def hangul(self) -> Outcome:
+        """The English-only ratchet (009 T113, PLT-D37, FR-PLT-22): Hangul characters in the text files of `src/`, `web/src`, `tests/` and
+        `specs/`, per directory, against the records of `[tool.socratic_ai_tutor.gate.hangul]`; its `strict` list holds the directories
+        that have none. `docs/` is counted and reported, never failed."""
+        table = dict(self._config().get("hangul", {}))  # type: ignore[call-overload]
+        strict = [str(path) for path in table.pop("strict", [])]
+        record = {str(name): int(count) for name, count in table.items()}
+        try:
+            found = hangul_counts(HANGUL_HELD, self.root)
+            history = sum(hangul_counts(HANGUL_REPORTED, self.root).values())
+        except OSError as error:  # a file that was not read has not been counted
+            return Outcome("hangul", False, f"a text file could not be read: {error}")
+        failures, notes = hangul_ratchet(found, strict, record)
+        total = sum(found.values())
+        tail = f"; docs/ holds {history}, reported and not held" if history else ""
+        if failures:
+            detail = f"{total} Hangul character(s); {len(failures)} over the record{tail}"
+            return Outcome("hangul", False, detail, log="\n".join(failures + notes))
+        detail = (f"{total} Hangul character(s), all within the record" if total else "none left") + tail
+        return Outcome("hangul", True, detail, log="\n".join(notes))
+
     def imports(self) -> Outcome:
         return self._plain("imports", [tool_of(self.python, "lint-imports")], "every contract kept")
 
@@ -354,8 +467,10 @@ class Gate:
         return self._plain("tools", command, "the tools' own tests pass")
 
     def web(self) -> Outcome:
-        """The web client (009 T091, FR-PLT-2): `npm run check` (`tsc --noEmit`, vitest, the licence walk) and `npm run build` in `web/`.
-        The browser tests run in the `tests` step, where a skip of them fails a change under `web/`."""
+        """The web client (009 T091, FR-PLT-2): `npm run check` (`tsc --noEmit`, vitest, the licence walk) and `npm run build` in `web/`,
+        which builds every page of `web/*.html` (the talk screen and the portal; the learner's account and settings pages join the portal
+        or add a page, and a test holds the pages and the build's inputs to one list). The browser tests run in the `tests` step, where a
+        skip of them fails a change under `web/`."""
         if not self.web_touched:
             return Outcome("web", True, "web/ did not change")
         logs: list[str] = []
@@ -380,6 +495,7 @@ class Gate:
         text = (done.stdout + done.stderr).strip()
         skipped = sum(int(n) for n in POSTGRES_SKIP.findall(text))
         browser = sum(int(n) for n in BROWSER_SKIP.findall(text))
+        golden = sum(int(n) for n in GOLDEN_SKIP.findall(text))
         last = text.splitlines()[-1] if text else ""
         if done.returncode != 0:
             return Outcome("tests", False, last or f"exit {done.returncode}", log=text[-3000:])
@@ -388,6 +504,9 @@ class Gate:
             return Outcome("tests", False, detail, log=last)
         if browser and self.web_touched and not self.allow_skips:
             detail = f"{browser} browser test(s) skipped: a change under web/ needs node, npm ci --prefix web and Chromium"
+            return Outcome("tests", False, detail, log=last)
+        if golden and not self.allow_skips:
+            detail = f"{golden} golden scenario test(s) skipped: no harness is wired (SOCRATIC_AI_TUTOR_GOLDEN_HARNESS, GOLDEN_ENV)"
             return Outcome("tests", False, detail, log=last)
         return Outcome("tests", True, last)
 
@@ -471,7 +590,8 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run_command) -> int
         strict = [str(p) for p in gate_config().get("strict", [])]  # type: ignore[attr-defined]
         ruff = runner([python, "-m", "ruff", "check", ".", "--output-format", "json", "--exit-zero"], {})
         mypy = runner([python, "-m", "mypy"], {})
-        print(baseline_toml(ruff_counts(ruff.stdout), mypy_counts(mypy.stdout + mypy.stderr), strict))
+        spoken = [str(path) for path in dict(gate_config().get("hangul", {})).get("strict", [])]  # type: ignore[call-overload,attr-defined]
+        print(baseline_toml(ruff_counts(ruff.stdout), mypy_counts(mypy.stdout + mypy.stderr), strict, hangul_counts(HANGUL_HELD), spoken))
         return 0
 
     steps = [s for s in (args.only.split(",") if args.only else list(DEFAULT_STEPS)) if s and s not in args.skip.split(",")]

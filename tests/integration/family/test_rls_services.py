@@ -12,17 +12,20 @@ that reads and no other.
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 from asyncpg import exceptions as pg
 
 from socratic_ai_tutor.family.adapters.locks import LockTimeout
+from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest, UnknownChild
 from socratic_ai_tutor.family.contracts import Entitlement, GateRefusal
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, RevokeConsent
-from socratic_ai_tutor.family.domain.household import Guardian
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.domain.household import Guardian, Household, Jurisdiction, TimeZone
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 from tests.fixtures.family.pg import APP, pg_storage
 from tests.fixtures.family.world import World
@@ -145,9 +148,10 @@ def test_a_transaction_with_no_scope_sees_no_childs_row_and_its_token_permits_no
 
 def test_a_write_naming_another_child_is_refused_by_the_database_in_every_repository(world: World) -> None:
     _, a, b = two_siblings(world)
-    record = ConsentRecord(b, 9, "granted", "guardian-synthetic-1", NOW, frozenset({"core"}), frozenset(), "vpc-synthetic-1", None, False)
+    record = ConsentRecord(b, 9, "granted", "guardian", "guardian-synthetic-1", NOW, frozenset({"core"}), frozenset(),
+                           "vpc-synthetic-1", None, False)
     writes = [
-        lambda tx: world.gate_rows.create(tx, ChildGate("child-synthetic-9")),
+        lambda tx: world.gate_rows.create(tx, ChildGate.new("child-synthetic-9", AgeBand.MINOR)),
         lambda tx: world.consents.append(tx, record),
         lambda tx: world.entitlement_rows.put(tx, Entitlement(b, "pilot", NOW)),
         lambda tx: world.reconsent_rows.put(tx, ReconsentRequest(b, frozenset({"h"}), NOW)),
@@ -202,7 +206,7 @@ def test_a_guardian_cannot_change_another_household_even_by_putting_it_back_with
     with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=one) as tx:
         world.households.put(tx, larger)
     with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=one) as tx:  # nor can a guardian bring a stranger's child in
-        world.households.put(tx, household_of(world, one).add_child(second.children[0], frozenset({"animals"})))
+        world.households.put(tx, household_of(world, one).add_child(second.children[0]))
     assert household_of(world, two) == second and world.household.child(two, c) == second.children[0]
 
 
@@ -212,7 +216,7 @@ def test_a_scope_that_claims_a_stranger_s_child_still_reaches_none_of_the_childs
     profile = world.household.child(two, c)
     forged = GuardianScope(one.guardian_id, frozenset({c}))  # a scope that says the child is theirs
     assert world.household.child(forged, c).code == "unknown-child"  # the database shows the household no such child
-    renamed = type(profile)(c, Nickname("hijacked"), profile.age_band, profile.interests)
+    renamed = replace(profile, nickname=Nickname("hijacked"))
     assert world.household.update_child(forged, renamed).code == "unknown-child"
     assert world.household.add_guardian(GuardianScope("guardian-unknown", frozenset()), GuardianContact("x@synthetic.example"), "sms").code \
         == "unknown-guardian"
@@ -226,7 +230,7 @@ def test_a_guardian_adds_a_second_guardian_and_both_reach_the_household_and_a_st
     second = household.guardians[1]
     second_scope = world.household.guardian_scope(second.guardian_id)
     assert second_scope.child_ids == frozenset({a}) and household_of(world, second_scope) == household
-    added = world.household.add_child(second_scope, Nickname("newest"), 6, Interests(("music",)))
+    added = world.household.add_child(second_scope, Nickname("newest"), Jurisdiction("US"), TimeZone("America/Chicago"))
     one = world.household.guardian_scope(one.guardian_id)  # a scope is issued for the household as it is now
     assert one.child_ids == frozenset({a, added.child_id})
     assert world.household.child(one, added.child_id) == added  # the first guardian sees what the second added
@@ -237,11 +241,73 @@ def test_a_guardian_adds_a_second_guardian_and_both_reach_the_household_and_a_st
 def test_a_new_guardian_signs_up_in_a_scope_that_knows_nothing_yet_and_a_child_is_known_to_its_own_scope(world: World) -> None:
     household = world.household.create_household(GuardianContact("new@synthetic.example"), "sms")
     scope = world.household.guardian_scope(household.guardians[0].guardian_id)
-    child = world.household.add_child(scope, Nickname("kid"), 5, Interests(()))
+    child = world.household.add_child(scope, Nickname("kid"), Jurisdiction("US"), TimeZone("UTC"))
     assert world.household.learner_scope(child.child_id) == LearnerScope(child.child_id)  # a child's scope sees its own profile
     assert world.gate(child.child_id).consent is Consent.NONE  # and its gate was made in its scope
     with pytest.raises(Exception, match="not known"):
         world.household.learner_scope("child-synthetic-9")
+
+
+# --- an adult's account: the adult's own rows, in the learner's scope, and no guardian's -------------------------------------------
+
+
+def test_an_adults_account_is_reached_in_the_learners_own_scope_and_by_no_other_adult_and_no_guardian(world: World) -> None:
+    me, other = world.adult(), world.adult()
+    guardian, (minor,) = world.family()
+    with world.db.begin(scope=me) as tx:
+        household = world.households.of_child(tx, me.child_id)
+        assert household is not None and household.guardians == () and world.households.has_child(tx, me.child_id) is True
+        assert world.households.of_child(tx, other.child_id) is None and world.households.has_child(tx, other.child_id) is False
+        assert world.households.profile_of(tx, other.child_id) is None and world.households.of_child(tx, minor) is None
+        assert world.gate_rows.peek(tx, me.child_id) is not None and world.gate_rows.peek(tx, other.child_id) is None
+    with world.db.begin(scope=guardian) as tx:  # a guardian's scope never reaches an adult's account
+        assert world.households.of_child(tx, me.child_id) is None and world.households.has_child(tx, me.child_id) is False
+    forged = GuardianScope(guardian.guardian_id, frozenset({me.child_id}))  # a scope that says the adult is theirs
+    profile = world.household.own_profile(me)
+    assert world.household.child(forged, me.child_id).code == "unknown-child"  # the database shows the household no such learner
+    assert world.household.update_child(forged, replace(profile, nickname=Nickname("hijacked"))).code == "unknown-child"
+    assert world.household.own_profile(me) == profile
+
+
+def test_an_adult_cannot_write_another_adults_account_nor_put_a_guardian_or_a_minor_into_their_own(world: World) -> None:
+    me, other = world.adult(), world.adult()
+    theirs = world.household.own_profile(other)
+    with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=me) as tx:  # another adult's household row
+        world.households.put(tx, Household(other.child_id, (), (theirs,)))
+    with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=me) as tx:  # a guardian in the adult's own household row
+        world.households.put(tx, Household(me.child_id, (Guardian("guardian-intruder", "sms", GuardianContact("x@synthetic.example")),)))
+    with pytest.raises(pg.InsufficientPrivilegeError), world.db.begin(scope=me) as tx:  # a household of a guardian's, made by a learner
+        world.households.put(tx, Household("household-intruder", (Guardian("guardian-intruder", "sms", GuardianContact("x@synthetic.example")),)))
+    assert world.household.own_profile(other) == theirs
+
+
+def test_a_minor_s_scope_reads_their_own_profile_and_no_household_and_cannot_change_it(world: World) -> None:
+    guardian, (a, b) = world.family(children=2)
+    mine = world.household.learner_scope(a)
+    with world.db.begin(scope=mine) as tx:
+        assert world.households.of_child(tx, a) is None  # the household is the guardian's
+        profile = world.households.profile_of(tx, a)
+        assert profile is not None and profile.band is AgeBand.MINOR and world.households.profile_of(tx, b) is None
+    assert world.household.update_own_profile(mine, replace(profile, nickname=Nickname("me"))).code == "party-not-allowed"
+    with world.db.begin(scope=mine) as tx:  # nor with the database alone: no policy lets a minor's scope update a row, so none is reached
+        assert tx.execute("UPDATE family.children SET nickname = 'me' WHERE child_id = $1", a) == "UPDATE 0"
+    assert world.household.child(guardian, a).nickname == Nickname("learner0")
+
+
+def test_an_adult_grants_their_own_consent_changes_their_profile_and_deletes_their_account_in_their_own_scope(world: World) -> None:
+    me = world.adult(time_zone="Europe/London")
+    session = world.self_verifier.open_session(me.child_id)
+    granted = world.consent.grant(me, me.child_id, world.request(evidence=session))
+    assert isinstance(granted, ConsentDone) and granted.epoch == 1
+    assert world.gate(me.child_id).consent is Consent.GRANTED and world.gate(me.child_id).basis.value == "self"
+    assert [(r.party_kind, r.party_id) for r in world.records(me.child_id)] == [("self", me.child_id)]
+    profile = world.household.own_profile(me)
+    changed = replace(profile, nickname=Nickname("sam2"), time_zone=TimeZone("Asia/Tokyo"))
+    assert world.household.update_own_profile(me, changed) == changed and world.household.own_profile(me) == changed
+    assert world.household.update_own_profile(me, replace(changed, jurisdiction=Jurisdiction("DE"))).code == "jurisdiction-is-fixed"
+    assert world.consent.delete(me, me.child_id).kind == "deleted"
+    world.relay.pump()
+    assert world.household.contacts_for(me.child_id) == () and world.gate(me.child_id).consent is Consent.DELETED
 
 
 # --- the roles that work across children read, and a login that is not a member of one cannot take it ------------------------------

@@ -1,9 +1,9 @@
-"""TUT-I3: One open question and response attribution (specs/001-tutoring invariants.md; tasks.md T022).
+"""TUT-I3: One open question and response attribution (specs/001-tutoring invariants.md; tasks.md T143).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I3 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I3 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations

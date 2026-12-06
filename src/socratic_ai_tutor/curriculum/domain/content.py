@@ -1,191 +1,167 @@
-"""The values a curriculum is made of: sources, assets, age bands, plan parameters and the moves a step can produce.
+"""The values an inquiry is made of: ids, authorship, sources and provenance, usages and phases (specs/003-curriculum data-model.md §1).
 
-Specs: `003-curriculum` (the ubiquitous language, contracts/curriculum-api.md), `001-tutoring` data-model.md section 6 for the
-moves. Everything is immutable. An asset's content hash covers its content and its source (CUR-D9, invariants.md S4), so a
-change of text, licence or usage is an edit that needs a new approval.
+Specs: `003-curriculum` (the ubiquitous language, data-model.md, contracts/curriculum-api.md). Everything is immutable. A value
+that an author or the drafting step may leave out or get wrong is *not* refused here: a draft is allowed to be incomplete and the
+checks of publication (`inquiry.completeness`) say what is missing, so that a half-written inquiry can be stored, reviewed and
+finished. What is refused here is what no author can mean: an id that is not a slug, a text that is not text, a time that is not a
+time, a source whose provider is not the product's own.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from enum import Enum
-from functools import cached_property
+from datetime import datetime, timedelta
+from enum import StrEnum
+from typing import Literal
 
-from socratic_ai_tutor.shared.ids import require_id
-from socratic_ai_tutor.shared.lexicon import has_hangul
+from .canonical import is_hash
 
-from .canonical import content_hash, sha256_hex
-
-PROVIDERS = frozenset({"in-house"})
-
-
-class StepKind(str, Enum):
-    NARRATE = "narrate"
-    ASK_OPEN = "ask_open"
-    ELICIT = "elicit"
-    CHECK = "check"
-    RECAP = "recap"
+SLUG = re.compile(r"[a-z0-9][a-z0-9._-]{0,99}")
+UNIT_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,299}")
+IN_HOUSE = "in-house"
+PROVIDERS = frozenset({IN_HOUSE})
+ORIGIN_SYSTEM = "onto-kb"
 
 
-GRADED = frozenset({StepKind.ELICIT, StepKind.CHECK})
+def is_slug(value: object) -> bool:
+    """The rule of every `InquiryId`, `ConceptId`, `ClaimId`, `QuestionId`, `ElementId`, `MisconceptionId` and `MaterialId`."""
+    return isinstance(value, str) and SLUG.fullmatch(value) is not None
 
 
-class Language(str, Enum):
-    EN = "en"
-    KO = "ko"
+def require_slug(value: object, what: str = "an id") -> str:
+    if not is_slug(value):
+        raise ValueError(f"{what} is a slug: lower-case letters, digits, dot, underscore and hyphen, 1 to 100 characters")
+    return value  # type: ignore[return-value]
 
 
-class AssetKind(str, Enum):
-    TEXT = "text"
-    PICTURE = "picture"
+def is_unit_id(value: object) -> bool:
+    return isinstance(value, str) and UNIT_ID.fullmatch(value) is not None
 
 
-class Usage(str, Enum):
+def require_text(value: object, what: str = "a text") -> str:
+    """A text may be empty (a draft that lacks it is incomplete, not malformed); a value that is not a string is refused."""
+    if not isinstance(value, str):
+        raise ValueError(f"{what} is a string")
+    return value
+
+
+def is_utc(value: object) -> bool:
+    return isinstance(value, datetime) and value.utcoffset() == timedelta(0)
+
+
+class Authorship(StrEnum):
+    """Who wrote a unit: the drafting step proposed it, or a person wrote or changed it (CUR-D31)."""
+
+    AI_DRAFTED = "ai-drafted"
+    PERSON = "person"
+
+
+class Usage(StrEnum):
+    """Of a retrievable asset (CUR-D35): `scaffold` while the question is open, `explanation` from its resolution on, `assessment`
+    for an assessment question (never retrieved for teaching)."""
+
+    SCAFFOLD = "scaffold"
+    EXPLANATION = "explanation"
+    ASSESSMENT = "assessment"
+
+
+class QuestionUsage(StrEnum):
     TEACHING = "teaching"
     ASSESSMENT = "assessment"
 
 
-# --- moves (001 data-model.md, section 6) ------------------------------------------------------------------------------
+class Format(StrEnum):
+    """Of an assessment question (CUR-D6): answered in the learner's own words, or a stem with options of which one holds."""
 
-RESOLVING = frozenset({"confirm", "reveal", "acknowledge"})  # after these the question's own word may be said
-
-
-def hint_move(level: int) -> str:
-    return f"hint{level}"
+    EXPLAIN = "explain"
+    CHOICE = "choice"
 
 
-def session_moves() -> tuple[str, ...]:
-    """The closing and resume moves any step may be interrupted by; their fallbacks are generic (`CUR-D13`)."""
-    return ("wrap_up", "re_engage")
+class MaterialKind(StrEnum):
+    EXCERPT = "excerpt"
+    EXAMPLE = "example"
+    ANALOGY = "analogy"
+    COUNTER_EXAMPLE = "counter_example"
 
 
-def as_pairs(value: object, what: str) -> tuple[tuple[str, str], ...]:
-    """A mapping from moves to asset ids, given as a dict or as pairs, kept as pairs sorted by move: equal content then
-    has one form and one hash. A move named twice is refused."""
-    items = list(value.items()) if isinstance(value, dict) else list(value)  # type: ignore[call-overload]
-    if len({move for move, _ in items}) != len(items):
-        raise ValueError(f"{what} name each move once")
-    for move, asset_id in items:
-        if not isinstance(move, str) or not move:
-            raise ValueError(f"{what} name moves")
-        require_id(asset_id, "an asset id")
-    return tuple(sorted((move, asset_id) for move, asset_id in items))
+Phase = Literal["pre", "explain"]
+ALLOWED_USAGES: Mapping[str, tuple[Usage, ...]] = {
+    "pre": (Usage.SCAFFOLD,),
+    "explain": (Usage.SCAFFOLD, Usage.EXPLANATION),
+}
+"""What retrieval may return in each phase (CUR-D35, CUR-P1 S3): never `assessment`, never `explanation` before the question is resolved."""
 
 
-# --- values ------------------------------------------------------------------------------------------------------------
+ASSISTANT_ROUTE = "assistant-session"
+NO_HASH = "none"
 
 
-def _is_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
+@dataclass(frozen=True)
+class DraftRef:
+    """The model call that proposed a unit: the route's name, the configuration hash of the reply and the request hash (CUR-D31). The
+    aggregate checks the shape only: three non-empty strings. A draft written in an AI assistant's session outside the model port names no
+    recorded call, and says so (CUR-D39): its route is `assistant-session` and both hashes are `none`, and `none` is accepted for exactly
+    that route; a reference to any other route names a call, so its hashes are values."""
+
+    route: str
+    config_hash: str
+    request_hash: str
+
+    def __post_init__(self) -> None:
+        for value in (self.route, self.config_hash, self.request_hash):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("a draft reference is three non-empty strings: route, configuration hash and request hash")
+        none = (self.config_hash == NO_HASH, self.request_hash == NO_HASH)
+        if self.route == ASSISTANT_ROUTE and not all(none):
+            raise ValueError("a draft written in an assistant's session names no model call: both hashes are none")
+        if self.route != ASSISTANT_ROUTE and any(none):
+            raise ValueError("a draft reference to a model call has real hashes: none is for the assistant-session route only")
+
+
+@dataclass(frozen=True)
+class Provenance:
+    """The knowledge-base file an inquiry comes from, as read at import: its id, name, modified time and the hash of its body (CUR-D30).
+    Whether it is well formed is a check of publication (`provenance_ok`, WF10), so that a draft can carry a malformed one."""
+
+    system: str
+    document_id: str
+    name: str
+    modified_at: datetime
+    content_hash: str
+
+    def __post_init__(self) -> None:
+        for value in (self.system, self.document_id, self.name, self.content_hash):
+            require_text(value, "a provenance field")
+        if not isinstance(self.modified_at, datetime):
+            raise ValueError("a provenance has a modified time")
+
+
+def provenance_ok(origin: Provenance | None) -> bool:
+    """WF10: `system = onto-kb`, a document id, a name, a UTC modified time and a content hash of the form `sha256:` and 64 hex digits."""
+    return (
+        origin is not None
+        and origin.system == ORIGIN_SYSTEM
+        and bool(origin.document_id.strip())
+        and bool(origin.name.strip())
+        and is_utc(origin.modified_at)
+        and is_hash(origin.content_hash)
+    )
 
 
 @dataclass(frozen=True)
 class Source:
-    """Where an asset comes from and the licence under which this product uses it (CUR-D9)."""
+    """Where an inquiry comes from and the licence under which this product uses it (CUR-D12). `provider` and `licence` are part of every
+    unit's hash; `origin`, the provenance, of the `structure` unit's only."""
 
     provider: str
     licence: str
-    external_id: str | None = None  # the source's own id for the material (an id in the product's own content store)
+    origin: Provenance | None = None
 
     def __post_init__(self) -> None:
         if self.provider not in PROVIDERS:
             raise ValueError("a source's provider is in-house")
-        if not isinstance(self.licence, str) or not self.licence.strip():
-            raise ValueError("a licence is a name")
-        if self.external_id is not None and (not isinstance(self.external_id, str) or not self.external_id.strip()):
-            raise ValueError("an external id is a non-empty text")
-
-
-@dataclass(frozen=True)
-class Asset:
-    """A text or a picture attached to an item, a step or a fallback. `content` is the text, or a picture's locator."""
-
-    asset_id: str
-    kind: AssetKind
-    usage: Usage
-    language: Language
-    source: Source
-    content: str
-    tags: frozenset[str] = frozenset()  # interests the asset is for; metadata, not part of the hashed content
-
-    def __post_init__(self) -> None:
-        require_id(self.asset_id, "an asset id")
-        if not isinstance(self.content, str) or not self.content.strip():
-            raise ValueError("an asset has content")
-        if not (isinstance(self.kind, AssetKind) and isinstance(self.usage, Usage) and isinstance(self.language, Language)):
-            raise ValueError("kind, usage and language are of their enumerations")
-        if not isinstance(self.source, Source):
-            raise ValueError("an asset's source is a Source")
-        if not isinstance(self.tags, frozenset) or not all(isinstance(tag, str) and tag.strip() for tag in self.tags):
-            raise ValueError("tags are non-empty texts in a frozenset")
-        if self.kind is AssetKind.TEXT and has_hangul(self.content) is not (self.language is Language.KO):
-            raise ValueError("an English text has no Hangul and a Korean text has some")
-
-    @cached_property
-    def content_hash(self) -> str:
-        """Over content and source, and the kind, usage and language that decide how it may be used (S4)."""
-        return content_hash([self.kind, self.usage, self.language, self.source, self.content])
-
-    @cached_property
-    def text_hash(self) -> str | None:
-        """The hash `005-safety` binds a verdict to: SHA-256 of the UTF-8 text. A picture has none."""
-        return sha256_hex(self.content) if self.kind is AssetKind.TEXT else None
-
-
-@dataclass(frozen=True)
-class AgeBand:
-    min_age: int
-    max_age: int
-
-    def __post_init__(self) -> None:
-        if not (_is_int(self.min_age) and _is_int(self.max_age) and 3 <= self.min_age <= self.max_age <= 12):
-            raise ValueError("an age band is two ages from 3 to 12, the first not above the second")
-
-    def contains(self, other: AgeBand) -> bool:
-        return self.min_age <= other.min_age and other.max_age <= self.max_age
-
-
-@dataclass(frozen=True)
-class PlanParams:
-    """The tutoring parameters a plan carries (001 TUT-D6, WF4) and its first-language support (TUT-D19)."""
-
-    hint_levels: int = 3
-    redirects: int = 2
-    frustration_threshold: int = 3
-    budget_s: int = 720
-    wrap_up_reserve_s: int = 60
-    discard_gap_s: int = 30
-    l1_support: str = "none"
-
-    def __post_init__(self) -> None:
-        numbers = (self.hint_levels, self.redirects, self.frustration_threshold, self.budget_s, self.wrap_up_reserve_s,
-                   self.discard_gap_s)
-        if not (
-            all(_is_int(number) for number in numbers)
-            and 1 <= self.hint_levels <= 3
-            and self.redirects >= 0
-            and self.frustration_threshold >= 1
-            and self.budget_s > self.wrap_up_reserve_s >= 0
-            and self.discard_gap_s >= 0
-            and self.l1_support in ("none", "hints")
-        ):
-            raise ValueError(
-                "plan parameters: hint levels 1 to 3, redirects at least 0, frustration threshold at least 1, "
-                "a budget above the wrap-up reserve, l1 support none or hints"
-            )
-
-
-_FIXED_MOVES = {
-    StepKind.NARRATE: ("narrate",),
-    StepKind.RECAP: ("recap",),
-    StepKind.ASK_OPEN: ("ask_open", "acknowledge"),
-}
-
-
-def step_moves(kind: StepKind, params: PlanParams) -> tuple[str, ...]:
-    """The moves a step of this kind can produce in 001's envelope, each of which needs a fallback text (FR-CUR-2)."""
-    if kind in GRADED:
-        hints = tuple(hint_move(level) for level in range(1, params.hint_levels + 1))
-        redirect = ("redirect",) if params.redirects > 0 else ()
-        return ("ask", *hints, *redirect, "reveal", "confirm", "acknowledge")
-    return _FIXED_MOVES[kind]
+        require_text(self.licence, "a licence")
+        if self.origin is not None and not isinstance(self.origin, Provenance):
+            raise ValueError("a source's origin is a Provenance")

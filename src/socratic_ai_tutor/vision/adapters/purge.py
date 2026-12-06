@@ -2,10 +2,10 @@
 
 `VisionSession` is ephemeral (VIS-I2): a frame is held in memory for at most two seconds and never written, logged or traced, and the only
 thing published is a taxonomy observation that is never stored here. So the context holds no rows and the manifest's entry is a *proof*,
-not a deletion: `VisionPurgeTarget.purge(child_id)` (schema `vision`) refuses unless the child's gate says `Deleted`, closes every live
-route of the child (the camera is told to stop, every held frame is forgotten, nothing arms the session again), and then checks what
-could still hold her data: no route holds a frame or a buffered capture, and every probe of a store that a deployment might attach in
-the context's name (`persisted`: a callable that counts what is held for a child, none exist today) answers zero. If anything is held the
+not a deletion: `VisionPurgeTarget.purge(child_id)` (schema `vision`) refuses unless the learner's gate says `Deleted`, closes every live
+route of the learner (the camera is told to stop, every held frame is forgotten, nothing arms the session again), and then checks what
+could still hold their data: no route holds a frame or a buffered capture, and every probe of a store that a deployment might attach in
+the context's name (`persisted`: a callable that counts what is held for a learner, none exist today) answers zero. If anything is held the
 call raises `StillHeld` with a fixed word, so that the deletion job keeps the schema as not yet done instead of recording a purge that
 proved nothing. `tests/unit/vision/test_purge_target.py` also scans the context's source for any way to persist (a file, a database, a
 pickle, a log), so that the day one is added, this entry has to learn to purge it.
@@ -29,7 +29,7 @@ SCHEMA = "vision"
 
 
 class StillHeld(Exception):
-    """Something of the child is still held after the purge. The message is a fixed word, never what is held."""
+    """Something of the learner is still held after the purge. The message is a fixed word, never what is held."""
 
 
 class LiveRoute(Protocol):
@@ -52,7 +52,7 @@ def _run(coroutine: Coroutine[Any, Any, T]) -> T:
 
 class VisionPurgeTarget:
     """`family.contracts.PurgeTarget` for the manifest key `vision`: idempotent, refused unless the gate says `Deleted`, and complete only
-    when nothing of the child is held."""
+    when nothing of the learner is held."""
 
     schema = SCHEMA
 

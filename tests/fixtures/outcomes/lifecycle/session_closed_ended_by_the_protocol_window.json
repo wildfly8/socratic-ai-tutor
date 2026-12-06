@@ -1,19 +1,19 @@
 {
-  "note": "synthetic row written from specs/001-tutoring contracts/session-events.md (the lifecycle topic); replace with a row recorded from the tutoring service when it emits one",
-  "row": {
-    "topic": "tutoring.lifecycle",
-    "event_id": "evt-synthetic-1",
-    "learner_id": "child-synthetic-1",
-    "session_id": "session-synthetic-1",
-    "schema": "SessionClosed@v1",
-    "at": "2027-01-19T01:00:00+00:00",
-    "payload": {
-      "status": "Ended",
-      "reason": "ProtocolWindow",
-      "active_s": 120
-    }
-  },
   "expect": {
     "closed": true
+  },
+  "note": "synthetic row recorded with the real encoder of socratic_ai_tutor.tutoring.contracts (001) on 2026-12-03; synthetic learner and claims only",
+  "row": {
+    "at": "2027-01-14T01:40:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "learner-synthetic-1",
+    "payload": {
+      "active_s": 400,
+      "reason": "ProtocolWindow",
+      "status": "Ended"
+    },
+    "schema": "SessionClosed@v2",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
   }
 }

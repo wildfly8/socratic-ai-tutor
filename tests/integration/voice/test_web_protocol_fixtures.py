@@ -1,4 +1,4 @@
-"""The talk screen and the gateway are tested against the same bytes (006-voice T035).
+"""The talk screen and the gateway are tested against the same bytes (006-voice T035, T103).
 
 `tests/fixtures/voice/web_protocol.json` is built from the Python codecs by `web_protocol_fixtures.py`; the TypeScript tests
 (`web/tests/protocol`) read it. This file keeps the two honest: the committed file must be what the codecs build today, and
@@ -34,7 +34,7 @@ def test_the_fixture_file_is_plain_ascii_so_that_no_invisible_character_hides_in
 
 def test_every_valid_frame_of_the_gateway_is_accepted_by_the_python_oracle_as_the_fixture_says() -> None:
     frames = LOADED["gateway_to_tablet"]["valid"]
-    assert len(frames) >= 15
+    assert len(frames) >= 18
     for frame in frames:
         message, error = builder.judge_gateway_frame(builder.expand(frame))
         assert (message, error) == (frame["message"], None), frame["name"]
@@ -42,7 +42,7 @@ def test_every_valid_frame_of_the_gateway_is_accepted_by_the_python_oracle_as_th
 
 def test_every_invalid_frame_of_the_gateway_is_refused_by_the_python_oracle_with_the_fixture_s_code() -> None:
     frames = LOADED["gateway_to_tablet"]["invalid"]
-    assert len(frames) >= 35
+    assert len(frames) >= 50
     for frame in frames:
         message, error = builder.judge_gateway_frame(builder.expand(frame))
         assert (message, error) == (None, frame["error"]), frame["name"]
@@ -55,20 +55,43 @@ def test_the_exact_texts_are_what_the_gateways_encoder_writes() -> None:
         message = frame["message"]
         if message["type"] == "state":
             built = codec.StateMessage(message["state"])
-        elif message["type"] == "display":
-            built = codec.DisplayMessage(message["picture_asset_id"])
+        elif message["type"] == "caption":
+            built = codec.CaptionMessage(message["speaker"], message["id"], message["text"], message["modality"])
         else:
             built = codec.ClosedMessage(message["reason"])
         assert codec.encode_tablet(built) == frame["text"], frame["name"]
 
 
-def test_every_message_the_tablet_sends_is_decoded_by_the_gateway_into_what_the_fixture_says() -> None:
+def test_there_is_no_display_message_in_the_fixtures_except_as_a_refusal() -> None:
+    names = [frame["name"] for frame in LOADED["gateway_to_tablet"]["valid"]]
+    assert not any("display" in name for name in names)
+    refused = [frame for frame in LOADED["gateway_to_tablet"]["invalid"] if "display" in frame["name"]]
+    assert [(frame["name"], frame["error"]) for frame in refused] == [("the_display_message_of_the_earlier_design", "unknown_type")]
+
+
+def test_every_message_the_client_sends_is_decoded_by_the_gateway_into_what_the_fixture_says() -> None:
+    kinds = set()
     for frame in LOADED["tablet_to_gateway"]:
         decoded = codec.decode_tablet(frame["text"])
+        kinds.add(frame["kind"])
         if frame["kind"] == "hello":
             assert decoded == codec.Hello(frame["session_token"], frame["connection_id"]), frame["name"]
+        elif frame["kind"] == "text":
+            assert decoded == codec.TextMessage(frame["value"], frame["pasted"]), frame["name"]
+        elif frame["kind"] == "stop":
+            assert decoded == codec.StopMessage(), frame["name"]
         else:
             assert decoded == codec.TalkButton(down=frame["down"]), frame["name"]
+    assert kinds == {"hello", "talk_button", "text", "stop"}
+
+
+def test_every_typed_message_the_client_must_refuse_to_send_is_refused_by_the_gateway() -> None:
+    refusals = LOADED["tablet_text_refusals"]
+    assert len(refusals) >= 5
+    for refusal in refusals:
+        text = json.dumps({"type": "text", "text": refusal["value"], "pasted": refusal["pasted"]}, separators=(",", ":"))
+        with pytest.raises(codec.ProtocolError):
+            codec.decode_tablet(text)
 
 
 def test_every_hello_the_tablet_must_refuse_to_send_is_refused_by_the_gateway() -> None:
@@ -105,8 +128,9 @@ def test_the_constants_of_the_fixture_are_the_gateways_own() -> None:
         "max_audio_frame_bytes": MAX_AUDIO_FRAME_BYTES,
         "max_frame_chars": codec.MAX_FRAME_CHARS,
         "max_token_chars": codec.MAX_TOKEN_CHARS,
+        "max_text_chars": codec.MAX_TEXT_CHARS,
     }
-    assert FRAME_BYTES == 320 and MAX_AUDIO_FRAME_BYTES == 32_000
+    assert FRAME_BYTES == 320 and MAX_AUDIO_FRAME_BYTES == 32_000 and codec.MAX_TEXT_CHARS == 2000
 
 
 @pytest.mark.parametrize("verdict", LOADED["audio_frames"]["verdicts"], ids=lambda v: f"{v['bytes']}-bytes")

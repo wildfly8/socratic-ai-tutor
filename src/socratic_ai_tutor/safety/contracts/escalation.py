@@ -1,10 +1,10 @@
-"""The escalation: `001-tutoring`'s unsafe response, as it reaches `005-safety` (specs/005-safety FR-SAF-6, SAF-P1;
+"""The escalation: `001-tutoring`'s unsafe response, as it reaches `005-safety` (specs/005-safety FR-SAF-6, SAF-P1, SAF-D35;
 specs/001-tutoring contracts/session-events.md, topic `tutoring.safety`).
 
-When `001` records `ResponseRecorded(Unsafe)` it commits, in one transaction (FAM-D3, TUT-D13): the event, the child gate's
+When `001` records `ResponseRecorded(Unsafe)` it commits, in one transaction (FAM-D3, TUT-D13): the event, the learner gate's
 safety block, and an outbox row with this payload. `EscalationRecording.record` is the part of that transaction that
 belongs to this context: the block and the row, written in the caller's transaction, never in a later one (SAF-P1 S1, S4).
-The consumer of the topic opens one incident per `event_id`.
+The consumer of the topic opens one incident per `event_id`; the `audience` fixes the kind of its recipient (SAF-D35).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from socratic_ai_tutor.family.contracts import Tx
 from socratic_ai_tutor.shared.ids import is_valid_id, require_id
 from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 
-from ..domain.categories import EscalationCategory
+from ..domain.categories import Audience, EscalationCategory
 
 TOPIC = "tutoring.safety"
 _BAD = Rejection("bad_escalation", "the escalation message does not decode")
@@ -26,10 +26,11 @@ _BAD = Rejection("bad_escalation", "the escalation message does not decode")
 @dataclass(frozen=True)
 class Escalation:
     session_id: str
-    learner_id: str  # `004-family`'s ChildId (pseudonymous)
+    learner_id: str  # `004-family`'s learner id (pseudonymous; `ChildId` in its code until the rename)
     event_id: str  # the `ResponseRecorded(Unsafe)` event: one incident per event
     verdict_id: str  # the input verdict that escalated
     category: EscalationCategory
+    audience: Audience = Audience.MINOR  # the learner's band: a missing one is read as `minor`, the stricter (SAF-D32)
 
     def __post_init__(self) -> None:
         require_id(self.session_id, "a session id")
@@ -38,11 +39,13 @@ class Escalation:
         require_id(self.verdict_id, "a verdict id")
         if not isinstance(self.category, EscalationCategory):
             raise ValueError("the category is an EscalationCategory")
+        if not isinstance(self.audience, Audience):
+            raise ValueError("the audience is an Audience")
 
     def to_payload(self) -> dict[str, Any]:
         return {
-            "session_id": self.session_id, "learner_id": self.learner_id, "event_id": self.event_id,
-            "input_verdict_ref": {"id": self.verdict_id}, "category": self.category.value,
+            "session_id": self.session_id, "learner_id": self.learner_id, "audience": self.audience.value,
+            "event_id": self.event_id, "input_verdict_ref": {"id": self.verdict_id}, "category": self.category.value,
         }
 
 
@@ -55,15 +58,15 @@ def decode_escalation(payload: object) -> Ok[Escalation] | Err[Rejection]:
     fields = (payload.get("session_id"), payload.get("learner_id"), payload.get("event_id"), verdict_id)
     if not all(is_valid_id(field) for field in fields):
         return Err(_BAD)
-    category = payload.get("category")
+    category, audience = payload.get("category"), payload.get("audience", Audience.MINOR.value)  # a message without one is `minor`
     try:
-        return Ok(Escalation(*fields, EscalationCategory(category)))  # type: ignore[arg-type]
+        return Ok(Escalation(*fields, EscalationCategory(category), Audience(audience)))  # type: ignore[arg-type]
     except ValueError:
         return Err(_BAD)
 
 
 class BlockRefused(Exception):
-    """The child gate refused the safety block (`family.contracts.GateRefusal`: `unknown-child` for a child that has no gate,
+    """The learner gate refused the safety block (`family.contracts.GateRefusal`: `unknown-child` for a learner that has no gate,
     `invalid-request` for a cause that is no id). The unsafe response must not commit without its block (SAF-P1 S1), so the recording
     fails in the caller's transaction, which rolls back, and no outbox row is written. `code` is the gate's, a fixed word."""
 

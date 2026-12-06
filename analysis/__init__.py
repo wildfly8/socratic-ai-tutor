@@ -1,11 +1,11 @@
-"""The pinned analysis of the pilot (specs/008-outcomes OUT-D9, OUT-I5; T036).
+"""The pinned analysis of the pilot (specs/008-outcomes OUT-D9, OUT-I5; T036, T106).
 
 A pure function of a snapshot's tables, the protocol's analysis plan and a seed: the same input gives the same output on every machine, in
 every process, whatever the hash seed or the clock. Standard library only; it imports nothing of the product and reads nothing but
 its arguments. `digest()` identifies the code (the SHA-256 of its source files), which a decision records so that it can be
 recomputed by the same code.
 
-    run(tables, plan, seed) -> {"digest": ..., "estimates": {...}, "commercial": {...}, "sensitivity": {...}}
+    run(tables, plan, seed) -> {"digest": ..., "estimates": {...}, "sensitivity": {...}}
 
 `tables` is the JSON form of `SnapshotTables` (lists of rows as objects); every fraction in the result is the text `"n/d"` (or
 `"n"`), so that the result is JSON and exact. The mixed-effects logistic model of pilot-protocol.md is not here: it needs a
@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 from .endpoints import learning, sensitivity
-from .intervals import wilson
 
 ESTIMATOR = "cluster-bootstrap-v1"
 
@@ -43,18 +42,8 @@ def _text(value: Any) -> Any:
     return value
 
 
-def commercial(tables: Mapping[str, Any]) -> dict[str, Any]:
-    """SC-OUT-11: the Wilson interval of the share of completing families that accepted the offer within its window."""
-    completing = sum(1 for e in tables["enrollments"] if e["status"] == "completed")
-    accepted = sum(1 for offer in tables["offers"] if offer["accepted_within_window"])
-    interval = wilson(accepted, completing)
-    return {"SC-OUT-11": {"accepted": accepted, "completing": completing, "lower": None if interval is None else interval[0],
-                          "upper": None if interval is None else interval[1]}}
-
-
 def run(tables: Mapping[str, Any], plan: Mapping[str, Any], seed: int) -> dict[str, Any]:
-    """The endpoints, the commercial interval and the sensitivity analyses of a snapshot, for the plan's draws and interval and this
-    seed."""
+    """The endpoints and the sensitivity analyses of a snapshot, for the plan's draws and interval and this seed."""
     if plan.get("estimator") != ESTIMATOR:
         raise ValueError("the plan names an estimator that this analysis does not have")
     draws, percent = plan["draws"], plan["interval_percent"]
@@ -63,7 +52,6 @@ def run(tables: Mapping[str, Any], plan: Mapping[str, Any], seed: int) -> dict[s
     result = {
         "digest": digest(),
         "estimates": learning(tables, draws, percent, seed),
-        "commercial": commercial(tables),
         "sensitivity": sensitivity(tables, draws, percent, seed),
     }
     return dict(_text(result))

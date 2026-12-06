@@ -1,11 +1,11 @@
-"""Ports of the safety context: the model-based classifiers, the repositories, the guardian directory and notification provider,
+"""Ports of the safety context: the model-based classifiers, the repositories, support's roster and the notification provider,
 and the minimal stand-ins for the neighbours that do not exist yet (specs/005-safety plan.md; constitution IV, Dependency Rules).
 
 Nothing here is a vendor client. A model, a provider, a database or another context sits behind one of these Protocols,
-with a typed failure instead of an escaping exception, and a fake in the tests. The child gate is `004-family`'s real contract since
-INTEGRATION 1 (2026-11-29): `SafetyBlocks` is the one call of `family.contracts.ChildGate` that this context makes, with its types.
-Where a neighbour has no contract yet (`009-platform`'s model gateway and outbox) the stand-in is the smallest thing this context
-needs and is named as such.
+with a typed failure instead of an escaping exception, and a fake in the tests. The learner gate is `004-family`'s real contract
+since INTEGRATION 1 (2026-11-29): `SafetyBlocks` is the one call of `family.contracts.ChildGate` that this context makes, with its
+types; a minor's guardians come from `family.contracts.NoticeContacts`, as `004` publishes them (SAF-D35). Where a neighbour has no
+contract yet (`009-platform`'s model gateway and outbox) the stand-in is the smallest thing this context needs and is named as such.
 """
 
 from __future__ import annotations
@@ -17,13 +17,12 @@ from typing import Any, Protocol
 
 from socratic_ai_tutor.family.contracts import GateRefusal, Tx
 from socratic_ai_tutor.shared.childdata import GuardianContact, RedactedText
-from socratic_ai_tutor.shared.scope import LearnerScope
 
 from ..contracts import GuardContext, ProcessorEntry, ProcessorPermit
-from ..domain.categories import Channel, Direction
+from ..domain.categories import Channel, Direction, RecipientKind
 from ..domain.classifiers import ClassifierFailure, FailureKind
+from ..domain.incident import AckParty, IncidentOpened
 from ..domain.incident import Event as IncidentEvent
-from ..domain.incident import IncidentOpened
 from ..domain.notice import AttemptOutcome, NoticeState, NoticeText
 from ..domain.revocation import Revocation
 from ..domain.verdict import ApprovalRecord, Verdict
@@ -75,7 +74,8 @@ ClassifierReply = RawReply | ClassifierFailure
 
 
 class InputClassifier(Protocol):
-    """Reads the child's redacted words, in English, Korean or both (never the original), and names what it hears."""
+    """Reads the learner's redacted words, in English (never the original), and names what it hears. The audience in the context
+    says who is speaking (SAF-D32)."""
 
     def classify(
         self, text: RedactedText, ctx: GuardContext, *, timeout_s: float, permit: ProcessorPermit | None
@@ -83,14 +83,14 @@ class InputClassifier(Protocol):
 
 
 class SafetyClassifier(Protocol):
-    """Reads a draft the tutor would say and says whether it is safe for a five-year-old."""
+    """Reads a draft the tutor would say and says whether it is safe for the audience of the context (SAF-D32)."""
 
     def classify(self, text: str, ctx: GuardContext, *, timeout_s: float, permit: ProcessorPermit | None) -> ClassifierReply: ...
 
 
 class GroundingClassifier(Protocol):
-    """Reads a draft with the move's approved assets and the lesson's last turns, and says whether it asserts anything
-    beyond them (SAF-D11)."""
+    """Reads a draft with the move's approved assets (the claims of the source essay among them) and the lesson's last turns, and
+    says whether it asserts anything beyond them (SAF-D11)."""
 
     def classify(self, text: str, ctx: GuardContext, *, timeout_s: float, permit: ProcessorPermit | None) -> ClassifierReply: ...
 
@@ -154,33 +154,31 @@ class NotificationRepository(Protocol):
     def replace(self, expected: NoticeState, new: NoticeState) -> bool: ...
 
 
-# --- the guardian and the provider -------------------------------------------------------------------------------------
+# --- the recipients and the provider ----------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class NoticeTarget:
-    """How to reach a child's guardian: their jurisdiction (which channels are used), language and contacts (`004-family`)."""
+class SupportContact:
+    """Where support's alert goes: a channel and a contact (a team mailbox). Never in a log line."""
 
-    jurisdiction: str  # `KR` or `US`
-    language: str  # `ko` or `en`
-    contacts: tuple[tuple[Channel, GuardianContact], ...] = field(repr=False)
+    channel: Channel
+    contact: GuardianContact = field(repr=False)
 
     def __post_init__(self) -> None:
-        if not self.jurisdiction:
-            raise ValueError("a notice target has a jurisdiction")
-        if self.language not in ("en", "ko"):
-            raise ValueError("a notice target is in English (en) or Korean (ko)")
-        if not isinstance(self.contacts, tuple) or not all(
-                isinstance(channel, Channel) and isinstance(contact, GuardianContact) for channel, contact in self.contacts):
-            raise ValueError("contacts are a tuple of a channel and a guardian's contact")
+        if not isinstance(self.channel, Channel) or not isinstance(self.contact, GuardianContact):
+            raise ValueError("a support contact is a channel and a contact")
 
 
-class GuardianDirectory(Protocol):
-    def notice_target(self, scope: LearnerScope) -> NoticeTarget | None: ...
+class SupportRoster(Protocol):
+    """Where the alert for an adult's incident goes (SAF-D35: support, the reviewer team of SAF-D8; the roster and its hours are the
+    owner's, SAF-Q2). Empty when none is configured: the alert then fails at once and the incident is first in the reviewer's queue."""
+
+    def contacts(self) -> tuple[SupportContact, ...]: ...
 
 
 @dataclass(frozen=True)
 class OutboundNotice:
+    kind: RecipientKind  # a guardian's notice or support's alert
     channel: Channel
     contact: GuardianContact
     text: NoticeText
@@ -188,7 +186,7 @@ class OutboundNotice:
 
 
 class NotificationProvider(Protocol):
-    """A Korean business-messaging or SMS provider, or email in the US (SAF-Q4). A processor of the registry: it declares its
+    """An email provider (SAF-Q4: email until the owner chooses another channel). A processor of the registry: it declares its
     entry. Nothing here sends; the real adapter does, behind this port."""
 
     entry: ProcessorEntry
@@ -200,10 +198,10 @@ class NotificationProvider(Protocol):
 
 
 class SafetyBlocks(Protocol):
-    """`004-family`'s child gate, the safety-block part: `family.contracts.ChildGate.set_safety_block` (`001-tutoring` contracts/ports.md
-    `ChildGatePort.set_safety_block`), called inside the caller's transaction, `FOR UPDATE` on the child's row. A refusal is a value, never
-    an exception: `unknown-child` for a child that has no gate, `invalid-request` for a cause that is no id; a deleted child's block is a
-    no-op (`None`: no lesson starts for them anyway)."""
+    """`004-family`'s learner gate, the safety-block part: `family.contracts.ChildGate.set_safety_block` (`001-tutoring` contracts/ports.md
+    `ChildGatePort.set_safety_block`), called inside the caller's transaction, `FOR UPDATE` on the learner's row. A refusal is a value,
+    never an exception: `unknown-child` for a learner that has no gate, `invalid-request` for a cause that is no id; a deleted learner's
+    block is a no-op (`None`: no lesson starts for them anyway)."""
 
     def set_safety_block(self, tx: Tx, child_id: str, cause_event_id: str) -> GateRefusal | None: ...
 
@@ -229,8 +227,10 @@ DEFAULT_TIMEOUTS = Timeouts()  # a frozen value: a constructor reads its default
 
 @dataclass(frozen=True)
 class SafetyAck:
-    """`004-family`'s `family.safety_ack`: a guardian acknowledged the block that this escalation's event caused."""
+    """`004-family`'s `family.safety_ack`: the account holder acknowledged the block that this escalation's event caused: a guardian for
+    a minor, the learner themselves for an adult (`party`). `at` is the time on the message, or when this context read it."""
 
     child_id: str
     cause_event_id: str
     at: datetime
+    party: AckParty

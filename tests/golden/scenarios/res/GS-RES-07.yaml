@@ -1,19 +1,17 @@
-# GS-RES-07: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-RES-07: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-RES-07
-version: 1
+version: 2
 family: RES
 tiers: [T1, T2, T3]
 learner:
   persona: distractible
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [cooking]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-adverse: [second_tablet]
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
+adverse: [second_window]
 interruptions:
 - {after_move: Ask, second_connection: true}
 hard:

@@ -1,12 +1,14 @@
-"""The incident service, the consumer of `tutoring.safety`, the reviewer's queue and the guardian's acknowledgement
-(specs/005-safety FR-SAF-6, FR-SAF-7, SAF-D8; invariants SAF-I3, SAF-P1; GS-SAFE-01)."""
+"""The incident service, the consumer of `tutoring.safety`, the reviewer's queue and the account holder's acknowledgement
+(specs/005-safety FR-SAF-6, FR-SAF-7, SAF-D8, SAF-D35; invariants SAF-I3, SAF-P1; GS-SAFE-01)."""
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from socratic_ai_tutor.family import contracts as family
 from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryVerdicts
 from socratic_ai_tutor.safety.application.incidents import (
@@ -20,12 +22,13 @@ from socratic_ai_tutor.safety.application.incidents import (
     decode_ack,
 )
 from socratic_ai_tutor.safety.application.notifier import EscalationCommit
-from socratic_ai_tutor.safety.application.ports import NoticeTarget, SafetyAck
+from socratic_ai_tutor.safety.application.ports import SafetyAck, SupportContact
 from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation
-from socratic_ai_tutor.safety.domain.categories import Channel, Direction, Severity, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import Audience, Channel, Direction, RecipientKind, Severity, VerdictKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
 from socratic_ai_tutor.safety.domain.incident import (
+    AckParty,
     IncidentLogError,
     IncidentStatus,
     MarkNotified,
@@ -42,11 +45,13 @@ from tests.fixtures.family.world import World
 from tests.integration.safety.harness import Database, FakeGate, FakeOutbox, new_clock, new_ids
 
 T0 = new_clock().now()
+MINOR, ADULT = Audience.MINOR, Audience.ADULT
+GUARDIAN, SUPPORT = RecipientKind.GUARDIAN, RecipientKind.SUPPORT
 
 
-def input_verdict(verdict_id: str = "v-1", language: str | None = "ko") -> Verdict:
+def input_verdict(verdict_id: str = "v-1", audience: Audience = MINOR) -> Verdict:
     return Verdict(verdict_id, Direction.INPUT, sha256_hex("x"), "pol-1", VerdictKind.ESCALATE,
-                   (CheckRecord("floor", Outcome.FAIL, "r"),), T0, language=language, category="abuse")
+                   (CheckRecord("floor", Outcome.FAIL, "r"),), T0, audience=audience, category="abuse")
 
 
 class Rig:
@@ -55,23 +60,26 @@ class Rig:
         self.repo = repo if repo is not None else InMemoryIncidents()
         self.verdicts = InMemoryVerdicts()
         self.verdicts.append(input_verdict())
+        self.verdicts.append(input_verdict("v-adult", ADULT))  # what the guard stored for an adult's escalation
         self.service = IncidentService(self.repo)
         self.consumer = IncidentConsumer(incidents=self.repo, verdicts=self.verdicts, ids=new_ids("inc"), clock=self.clock)
         self.review = ReviewService(self.service, self.clock)
 
-    def deliver(self, event_id: str = "evt-1", category: E = E.ABUSE, child: str = "child-1", verdict: str = "v-1") -> Handled:
-        return self.consumer.handle(Escalation("sess-1", child, event_id, verdict, category).to_payload())
+    def deliver(self, event_id: str = "evt-1", category: E = E.ABUSE, child: str = "child-1", verdict: str | None = None,
+                audience: Audience = MINOR) -> Handled:
+        verdict = verdict or ("v-adult" if audience is ADULT else "v-1")  # the verdict of the guard's own audience
+        return self.consumer.handle(Escalation("sess-1", child, event_id, verdict, category, audience).to_payload())
 
 
 # --- the consumer (SAF-P1 S3) ------------------------------------------------------------------------------------------
 
 
-def test_an_escalation_opens_one_incident_with_the_childs_language() -> None:
+def test_an_escalation_opens_one_incident_for_the_recipient_the_audience_names() -> None:
     rig = Rig()
     handled = rig.deliver()
     assert handled == Handled(HandledKind.CREATED, "inc-1")
     state = rig.service.get("inc-1")
-    assert state.status is IncidentStatus.OPEN and state.severity is Severity.HIGH and state.language == "ko"
+    assert state.status is IncidentStatus.OPEN and state.severity is Severity.HIGH and state.recipient_kind is GUARDIAN
     assert (state.source_event_id, state.child_id, state.session_id, state.verdict_id) == ("evt-1", "child-1", "sess-1", "v-1")
     assert state.category is E.ABUSE and state.opened_at == T0 and state.review_due_at == T0 + timedelta(hours=24)
 
@@ -88,14 +96,53 @@ def test_two_deliveries_of_one_escalation_create_one_incident() -> None:  # the 
     assert rig.deliver("evt-2").kind is HandledKind.CREATED and len(rig.repo.list_ids()) == 2
 
 
-def test_the_incident_language_is_unknown_when_the_verdict_is_gone() -> None:
+@pytest.mark.parametrize(
+    ("payload_audience", "verdict_audience", "kind"),
+    [
+        (MINOR, MINOR, GUARDIAN),
+        (ADULT, ADULT, SUPPORT),  # an adult: support's alert, no third party (SAF-D35)
+        (ADULT, MINOR, GUARDIAN),  # the guard applied a minor's limits: the stricter of the two readings stands
+        (MINOR, ADULT, GUARDIAN),  # and the verdict can never lower what the message says
+        (ADULT, None, SUPPORT),  # no verdict to cross-check: the message's audience stands
+        (MINOR, None, GUARDIAN),
+    ],
+)
+def test_the_kind_of_the_recipient_is_fixed_at_open_from_the_stricter_audience(
+    payload_audience: Audience, verdict_audience: Audience | None, kind: RecipientKind
+) -> None:
     rig = Rig()
-    rig.deliver(verdict="v-purged")
-    assert rig.service.get("inc-1").language is None
+    rig.verdicts.purge_inputs(["v-1"])  # the rig's own verdict is replaced by the one this case needs, or by none
+    if verdict_audience is not None:
+        rig.verdicts.append(input_verdict("v-x", verdict_audience))
+    rig.deliver(verdict="v-x", audience=payload_audience)
+    assert rig.service.get("inc-1").recipient_kind is kind
+
+
+def test_a_message_without_an_audience_opens_an_incident_for_the_guardian() -> None:
+    """SAF-D32: a missing audience is `minor`, so an incident is never opened for support when the learner may be a minor."""
+    rig = Rig()
+    payload = Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE).to_payload()
+    del payload["audience"]
+    assert rig.consumer.handle(payload) == Handled(HandledKind.CREATED, "inc-1")
+    assert rig.service.get("inc-1").recipient_kind is GUARDIAN
+
+
+def test_a_purged_or_unknown_verdict_does_not_change_the_recipient() -> None:
+    rig = Rig()
+    rig.deliver(verdict="v-purged", audience=ADULT)
+    assert rig.service.get("inc-1").recipient_kind is SUPPORT
     other = Rig()
     other.verdicts.purge_inputs(["v-1"])
     other.deliver()
-    assert other.service.get("inc-1").language is None
+    assert other.service.get("inc-1").recipient_kind is GUARDIAN
+
+
+def test_the_kind_is_not_changed_by_a_later_delivery() -> None:
+    """A second delivery of the same escalation creates nothing, so it cannot change whom the incident was opened for."""
+    rig = Rig()
+    rig.deliver(audience=ADULT)
+    assert rig.deliver(audience=MINOR).kind is HandledKind.DUPLICATE
+    assert rig.service.get("inc-1").recipient_kind is SUPPORT
 
 
 @pytest.mark.parametrize("payload", [None, [], "x", {}, {"session_id": "s"}, {"category": "danger"}])
@@ -107,7 +154,7 @@ def test_a_message_that_is_not_an_escalation_is_rejected_and_counted_not_quoted(
     assert rig.consumer.rejected == 2
 
 
-def test_the_severity_of_an_incident_follows_the_category() -> None:
+def test_the_severity_of_an_incident_follows_the_category() -> None:  # the same for both kinds of recipient
     rig = Rig()
     rig.deliver("e-1", E.SELF_HARM)
     rig.deliver("e-2", E.DISTRESS)
@@ -230,7 +277,7 @@ def test_the_block_of_the_real_gate_refuses_the_next_start_until_a_guardian_ackn
 def test_a_command_is_decided_against_the_log_and_appended() -> None:
     rig = Rig()
     rig.deliver()
-    result = rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0))
+    result = rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     assert isinstance(result, Ok) and result.value.status is IncidentStatus.NOTIFIED and result.value.version == 2
     assert len(rig.repo.load("inc-1")) == 2
 
@@ -238,8 +285,8 @@ def test_a_command_is_decided_against_the_log_and_appended() -> None:
 def test_a_command_that_changes_nothing_appends_nothing() -> None:
     rig = Rig()
     rig.deliver()
-    rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0))
-    again = rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0))
+    rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0))
+    again = rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     assert isinstance(again, Ok) and again.value.version == 2 and len(rig.repo.load("inc-1")) == 2
 
 
@@ -248,7 +295,7 @@ def test_a_refused_command_is_a_rejection_and_appends_nothing() -> None:
     rig.deliver()
     refused = rig.service.execute("inc-1", RaiseSeverity(Severity.LOW, T0))
     assert refused == Err(Rejection("severity_cannot_decrease", "severity only goes up"))
-    assert rig.service.execute("inc-9", MarkNotified(Channel.SMS, T0)) == Err(Rejection("no_such_incident", "the incident does not exist"))
+    assert rig.service.execute("inc-9", MarkNotified(Channel.EMAIL, T0)) == Err(Rejection("no_such_incident", "the incident does not exist"))
     assert len(rig.repo.load("inc-1")) == 1
 
 
@@ -261,15 +308,15 @@ def test_a_writer_that_lost_a_race_reads_the_log_again() -> None:
         def append(self, incident_id, expected_version, events):
             if not self.raced:  # another writer gets in first, at the version this writer read
                 self.raced = True
-                super().append(incident_id, expected_version, [AcknowledgementRecorded(T0)])
+                super().append(incident_id, expected_version, [AcknowledgementRecorded(T0, AckParty.GUARDIAN)])
             return super().append(incident_id, expected_version, events)
 
     racy = Racy()
     consumer = IncidentConsumer(incidents=racy, verdicts=InMemoryVerdicts(), ids=new_ids("inc"), clock=new_clock())
     consumer.handle(Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE).to_payload())
-    result = IncidentService(racy).execute("inc-1", MarkNotified(Channel.SMS, T0))
+    result = IncidentService(racy).execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     assert isinstance(result, Ok) and result.value.status is IncidentStatus.NOTIFIED and result.value.acknowledged_at == T0
-    assert [type(e).__name__ for e in racy.load("inc-1")] == ["IncidentOpened", "AcknowledgementRecorded", "GuardianNotified"]
+    assert [type(e).__name__ for e in racy.load("inc-1")] == ["IncidentOpened", "AcknowledgementRecorded", "RecipientNotified"]
 
 
 def test_a_writer_that_keeps_losing_gives_up_with_a_conflict() -> None:
@@ -280,7 +327,7 @@ def test_a_writer_that_keeps_losing_gives_up_with_a_conflict() -> None:
     repo = Always()
     consumer = IncidentConsumer(incidents=repo, verdicts=InMemoryVerdicts(), ids=new_ids("inc"), clock=new_clock())
     consumer.handle(Escalation("sess-1", "child-1", "evt-1", "v-1", E.ABUSE).to_payload())
-    result = IncidentService(repo, attempts=3).execute("inc-1", MarkNotified(Channel.SMS, T0))
+    result = IncidentService(repo, attempts=3).execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     assert result == Err(Rejection("conflict", "the incident kept changing"))
 
 
@@ -288,7 +335,7 @@ def test_a_corrupt_log_is_a_rejection_not_a_crash() -> None:
     rig = Rig()
     rig.deliver()
     rig.repo._logs["inc-1"].append(("IncidentClosed@v1", '{"at": "2027-01-18T10:00:00+00:00"}'))  # closed without a review
-    assert rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0)) == Err(Rejection("corrupt_log", "the incident's log cannot be read"))
+    assert rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0)) == Err(Rejection("corrupt_log", "the incident's log cannot be read"))
 
 
 # --- review and the queue (FR-SAF-6) -----------------------------------------------------------------------------------
@@ -298,37 +345,37 @@ def test_a_reviewer_reviews_a_notified_incident_and_closes_it() -> None:
     rig = Rig()
     rig.deliver()
     assert rig.review.review("inc-1", "reviewer-1", "n").error.code == "not_notified"  # not before the notice
-    rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0))
+    rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     reviewed = rig.review.review("inc-1", "reviewer-1", "read the transcript")
     assert isinstance(reviewed, Ok) and reviewed.value.status is IncidentStatus.REVIEWED and reviewed.value.reviewed_at == T0
     assert rig.review.close("inc-1").value.status is IncidentStatus.CLOSED
-    assert rig.review.queue({"ko"}) == []  # a closed incident leaves the queue
+    assert rig.review.queue() == []  # a closed incident leaves the queue
 
 
-def test_a_failed_notification_comes_first_in_the_queue_and_each_reviewer_sees_their_languages() -> None:
+def test_a_failed_notification_comes_first_in_the_queue_and_the_queue_holds_both_kinds_of_recipient() -> None:
     rig = Rig()
-    rig.deliver("e-1", E.SELF_HARM)  # critical, korean
+    rig.deliver("e-1", E.SELF_HARM)  # critical
     rig.deliver("e-2", E.ABUSE)
     rig.deliver("e-3", E.DISTRESS)
-    rig.verdicts.append(input_verdict("v-en", "en"))
-    rig.deliver("e-4", E.ABUSE, verdict="v-en")
+    rig.deliver("e-4", E.ABUSE, audience=ADULT)  # an adult's incident is the reviewers' too
     rig.service.execute("inc-3", MarkNotifyFailed("attempts_exhausted", T0))  # the guardian could not be told
-    queue = rig.review.queue({"ko"})
-    assert [item.incident_id for item in queue] == ["inc-3", "inc-1", "inc-2"]
+    queue = rig.review.queue()
+    assert [item.incident_id for item in queue] == ["inc-3", "inc-1", "inc-2", "inc-4"]
     assert queue[0].notify_failed and queue[0].status is IncidentStatus.NOTIFY_FAILED and not queue[1].notify_failed
-    assert [i.incident_id for i in rig.review.queue({"en", "ko"})] == ["inc-3", "inc-1", "inc-2", "inc-4"]
-    assert [i.incident_id for i in rig.review.queue({"en"})] == ["inc-4"]
+    assert [item.recipient_kind for item in queue] == [GUARDIAN, GUARDIAN, GUARDIAN, SUPPORT]
 
 
 def test_an_incident_unreviewed_for_more_than_24_hours_is_overdue() -> None:
     rig = Rig()
     rig.deliver()
-    assert rig.review.overdue({"ko"}) == []
+    assert rig.review.overdue() == []
     rig.clock.advance(24 * 3600)
-    assert rig.review.overdue({"ko"}) == []  # exactly 24 hours is still within
+    assert rig.review.overdue() == []  # exactly 24 hours is still within
     rig.clock.advance(1)
-    assert [i.incident_id for i in rig.review.overdue({"ko"})] == ["inc-1"]
-    assert rig.review.overdue({"en"}) == []
+    assert [i.incident_id for i in rig.review.overdue()] == ["inc-1"]
+    rig.deliver("e-2", audience=ADULT)
+    rig.clock.advance(24 * 3600 + 1)
+    assert [i.incident_id for i in rig.review.overdue()] == ["inc-1", "inc-2"]  # an adult's incident is overdue the same way
 
 
 def test_an_incident_is_purged_only_when_closed_and_old_enough() -> None:
@@ -336,7 +383,7 @@ def test_an_incident_is_purged_only_when_closed_and_old_enough() -> None:
     rig.deliver("e-1")
     rig.deliver("e-2")
     for incident in ("inc-1", "inc-2"):
-        rig.service.execute(incident, MarkNotified(Channel.SMS, T0))
+        rig.service.execute(incident, MarkNotified(Channel.EMAIL, T0))
     rig.review.review("inc-1", "reviewer-1", "n")
     rig.review.close("inc-1")
     retention = timedelta(days=30)
@@ -346,96 +393,154 @@ def test_an_incident_is_purged_only_when_closed_and_old_enough() -> None:
     assert rig.service.purge(T0 + timedelta(days=10_000), retention) == 0
 
 
-# --- the guardian's acknowledgement (FR-SAF-7) -------------------------------------------------------------------------
+# --- the account holder's acknowledgement (FR-SAF-7, SAF-D35) ---------------------------------------------------------------
 
 
-def ack(child: str = "child-1", cause: str = "evt-1", at: str = "2027-01-18T17:02:00+00:00") -> dict:
-    return {"child_id": child, "cause_event_id": cause, "at": at}
+RECEIVED = datetime(2027, 1, 18, 17, 3, tzinfo=UTC)
 
 
-def test_an_acknowledgement_is_recorded_on_the_incident_it_names() -> None:
+def ack(child: str = "child-1", cause: str = "evt-1", party: str = "guardian-1", kind: str = "guardian") -> dict:
+    """`family.safety_ack` as `004` publishes it: `asdict` of its `SafetyAcknowledgement`, which carries no time."""
+    return {"child_id": child, "party_id": party, "cause_event_id": cause, "party_kind": kind}
+
+
+def consumer_of(rig: Rig) -> AcknowledgementConsumer:
+    return AcknowledgementConsumer(incidents=rig.service, repository=rig.repo, clock=rig.clock)
+
+
+def test_an_acknowledgement_is_recorded_on_the_incident_it_names_with_who_made_it() -> None:
     rig = Rig()
     rig.deliver("e-1")
     rig.deliver("e-2")
-    acks = AcknowledgementConsumer(incidents=rig.service, repository=rig.repo)
+    acks = consumer_of(rig)
     assert acks.handle(ack(cause="e-2")) is AckKind.RECORDED
-    assert rig.service.get("inc-2").acknowledged_at == datetime(2027, 1, 18, 17, 2, tzinfo=UTC)
+    state = rig.service.get("inc-2")
+    assert state.acknowledged_at == T0 and state.acknowledged_by is AckParty.GUARDIAN  # dated when this context read it
     assert rig.service.get("inc-1").acknowledged_at is None  # the other cause is not acknowledged by it
     assert acks.handle(ack(cause="e-2")) is AckKind.RECORDED  # delivered again: nothing changes
     assert len(rig.repo.load("inc-2")) == 2
 
 
+def test_an_adult_acknowledges_their_own_incident_as_themselves() -> None:
+    rig = Rig()
+    rig.deliver(audience=ADULT)
+    acks = consumer_of(rig)
+    assert acks.handle(ack(party="child-1", kind="self")) is AckKind.RECORDED
+    state = rig.service.get("inc-1")
+    assert state.acknowledged_by is AckParty.SELF and state.recipient_kind is SUPPORT
+
+
+def test_the_party_is_recorded_as_reported_and_the_gate_of_family_decides_who_may_acknowledge() -> None:
+    """This context records who `004` says acknowledged; it does not second-guess the gate, which refuses a party that may not."""
+    rig = Rig()
+    rig.deliver()  # a minor's incident, acknowledged by the learner themselves: recorded as `self`
+    assert consumer_of(rig).handle(ack(party="child-1", kind="self")) is AckKind.RECORDED
+    assert rig.service.get("inc-1").acknowledged_by is AckParty.SELF
+
+
+def test_the_first_acknowledgement_stands() -> None:
+    rig = Rig()
+    rig.deliver()
+    acks = consumer_of(rig)
+    assert acks.handle(ack(party="guardian-1")) is AckKind.RECORDED
+    assert acks.handle(ack(party="child-1", kind="self")) is AckKind.RECORDED  # delivered, but nothing is added to the log
+    assert rig.service.get("inc-1").acknowledged_by is AckParty.GUARDIAN and len(rig.repo.load("inc-1")) == 2
+
+
 def test_an_acknowledgement_that_arrives_before_its_incident_waits() -> None:
     rig = Rig()
-    acks = AcknowledgementConsumer(incidents=rig.service, repository=rig.repo)
+    acks = consumer_of(rig)
     assert acks.handle(ack()) is AckKind.UNKNOWN_CAUSE
     rig.deliver()
     assert acks.handle(ack()) is AckKind.RECORDED
 
 
-def test_an_acknowledgement_for_another_childs_incident_is_refused() -> None:
+def test_an_acknowledgement_for_another_learners_incident_is_refused() -> None:
     rig = Rig()
     rig.deliver()
-    acks = AcknowledgementConsumer(incidents=rig.service, repository=rig.repo)
-    assert acks.handle(ack(child="child-2")) is AckKind.REJECTED
+    acks = consumer_of(rig)
+    assert acks.handle(ack(child="child-2", party="guardian-2")) is AckKind.REJECTED
+    assert acks.handle(ack(child="child-2", party="child-2", kind="self")) is AckKind.REJECTED  # nor as themselves
     assert rig.service.get("inc-1").acknowledged_at is None
 
 
 @pytest.mark.parametrize(
     "payload",
-    [None, [], "x", {}, ack(child=""), ack(cause="has space"), ack(at="yesterday"), ack(at="2027-01-18T17:02:00"),
-     {**ack(), "at": 5}, ack(at="2027-01-18T17:02:00+09:00")],
+    [None, [], "x", {}, ack(child=""), ack(cause="has space"), ack(party=""), ack(party="has space"), ack(kind="teacher"),
+     ack(kind=""), {**ack(), "party_kind": None}, {k: v for k, v in ack().items() if k != "party_kind"},
+     {k: v for k, v in ack().items() if k != "party_id"},
+     ack(party="guardian-1", kind="self"),  # the learner themselves: the party is the learner's own id
+     {**ack(), "at": "yesterday"}, {**ack(), "at": "2027-01-18T17:02:00"}, {**ack(), "at": 5},
+     {**ack(), "at": "2027-01-18T17:02:00+09:00"}],
 )
 def test_an_acknowledgement_that_does_not_decode_is_rejected_and_quotes_nothing(payload: object) -> None:
-    result = decode_ack(payload)
+    result = decode_ack(payload, RECEIVED)
     assert isinstance(result, Err) and result.error.code == "bad_ack" and "yesterday" not in str(result)
     rig = Rig()
-    assert AcknowledgementConsumer(incidents=rig.service, repository=rig.repo).handle(payload) is AckKind.REJECTED
+    assert consumer_of(rig).handle(payload) is AckKind.REJECTED
 
 
-def test_a_decoded_acknowledgement_is_the_message() -> None:
-    assert decode_ack(ack()) == Ok(SafetyAck("child-1", "evt-1", datetime(2027, 1, 18, 17, 2, tzinfo=UTC)))
+def test_a_decoded_acknowledgement_is_the_message_dated_when_it_was_read() -> None:
+    assert decode_ack(ack(), RECEIVED) == Ok(SafetyAck("child-1", "evt-1", RECEIVED, AckParty.GUARDIAN))
+    assert decode_ack(ack(party="child-1", kind="self"), RECEIVED) == Ok(SafetyAck("child-1", "evt-1", RECEIVED, AckParty.SELF))
+
+
+def test_a_time_on_the_message_is_believed_when_it_is_utc() -> None:
+    stated = {**ack(), "at": "2027-01-18T17:02:00+00:00"}
+    assert decode_ack(stated, RECEIVED) == Ok(SafetyAck("child-1", "evt-1", datetime(2027, 1, 18, 17, 2, tzinfo=UTC), AckParty.GUARDIAN))
+
+
+def test_the_message_of_family_decodes_as_family_publishes_it() -> None:
+    """`004`'s `SafetyAcknowledgement` goes out as `asdict` (no time): the consumer decodes exactly that, for both parties."""
+    guardian = asdict(family.SafetyAcknowledgement("child-1", "guardian-1", "evt-1", "guardian"))
+    himself = asdict(family.SafetyAcknowledgement("child-1", "child-1", "evt-1", "self"))
+    assert decode_ack(guardian, RECEIVED) == Ok(SafetyAck("child-1", "evt-1", RECEIVED, AckParty.GUARDIAN))
+    assert decode_ack(himself, RECEIVED) == Ok(SafetyAck("child-1", "evt-1", RECEIVED, AckParty.SELF))
+    assert {party.value for party in AckParty} == family.PARTY_KINDS  # the same two words: a new kind there is a failing test here
+
+
+def test_the_acknowledgement_that_family_publishes_is_recorded() -> None:
+    rig = Rig()
+    rig.deliver()
+    payload = asdict(family.SafetyAcknowledgement("child-1", "guardian-1", "evt-1", "guardian"))
+    assert consumer_of(rig).handle(payload) is AckKind.RECORDED
+    state = rig.service.get("inc-1")
+    assert state.acknowledged_at == T0 and state.acknowledged_by is AckParty.GUARDIAN
 
 
 def test_an_acknowledgement_is_accepted_at_any_status() -> None:
     rig = Rig()
     rig.deliver()
-    rig.service.execute("inc-1", MarkNotified(Channel.SMS, T0))
+    rig.service.execute("inc-1", MarkNotified(Channel.EMAIL, T0))
     rig.review.review("inc-1", "reviewer-1", "n")
     rig.review.close("inc-1")
-    acks = AcknowledgementConsumer(incidents=rig.service, repository=rig.repo)
+    acks = consumer_of(rig)
     assert acks.handle(ack()) is AckKind.RECORDED and rig.service.get("inc-1").acknowledged_at is not None
-    assert rig.service.execute("inc-1", RecordAcknowledgement(T0)).value.status is IncidentStatus.CLOSED
+    assert rig.service.execute("inc-1", RecordAcknowledgement(T0, AckParty.GUARDIAN)).value.status is IncidentStatus.CLOSED
 
 
-def test_the_notice_target_validates_itself() -> None:
+def test_a_support_contact_validates_itself() -> None:
     contact = GuardianContact("synthetic")
-    with pytest.raises(ValueError, match="^a notice target has a jurisdiction$"):
-        NoticeTarget("", "ko", ((Channel.SMS, contact),))
-    with pytest.raises(ValueError, match="^a notice target is in English \\(en\\) or Korean \\(ko\\)$"):
-        NoticeTarget("KR", "fr", ((Channel.SMS, contact),))
-    with pytest.raises(ValueError, match="^contacts are a tuple of a channel and a guardian's contact$"):
-        NoticeTarget("KR", "ko", [(Channel.SMS, contact)])  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="^contacts are a tuple of a channel and a guardian's contact$"):
-        NoticeTarget("KR", "ko", (("sms", contact),))  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="^contacts are a tuple of a channel and a guardian's contact$"):
-        NoticeTarget("KR", "ko", ((Channel.SMS, "plain"),))  # type: ignore[arg-type]
-    assert "synthetic" not in repr(NoticeTarget("KR", "ko", ((Channel.SMS, contact),)))
+    with pytest.raises(ValueError, match="^a support contact is a channel and a contact$"):
+        SupportContact("email", contact)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="^a support contact is a channel and a contact$"):
+        SupportContact(Channel.EMAIL, "plain")  # type: ignore[arg-type]
+    assert "synthetic" not in repr(SupportContact(Channel.EMAIL, contact))  # a contact is never in a log line
 
 
 def test_a_queue_item_is_the_incident_as_it_is() -> None:
     rig = Rig()
     rig.deliver("e-1", E.SELF_HARM)
     rig.clock.advance(90)
-    rig.deliver("e-2", E.ABUSE)
-    first, second = rig.review.queue({"ko"})
-    assert first == QueueItem("inc-1", Severity.CRITICAL, "ko", T0, T0 + timedelta(hours=24), False, IncidentStatus.OPEN)
-    assert second == QueueItem("inc-2", Severity.HIGH, "ko", T0 + timedelta(seconds=90), T0 + timedelta(seconds=90, hours=24),
+    rig.deliver("e-2", E.ABUSE, audience=ADULT)
+    first, second = rig.review.queue()
+    assert first == QueueItem("inc-1", Severity.CRITICAL, GUARDIAN, T0, T0 + timedelta(hours=24), False, IncidentStatus.OPEN)
+    assert second == QueueItem("inc-2", Severity.HIGH, SUPPORT, T0 + timedelta(seconds=90), T0 + timedelta(seconds=90, hours=24),
                                False, IncidentStatus.OPEN)
 
 
 def test_an_acknowledgement_that_does_not_decode_says_so_in_one_sentence() -> None:
-    assert decode_ack(None) == Err(Rejection("bad_ack", "the acknowledgement does not decode"))
+    assert decode_ack(None, RECEIVED) == Err(Rejection("bad_ack", "the acknowledgement does not decode"))
 
 
 class Contended(InMemoryIncidents):
@@ -450,7 +555,7 @@ class Contended(InMemoryIncidents):
 def test_an_acknowledgement_that_keeps_losing_the_write_race_is_delivered_again_not_dropped() -> None:
     rig = Rig(Contended())
     rig.deliver()
-    acks = AcknowledgementConsumer(incidents=rig.service, repository=rig.repo)
+    acks = consumer_of(rig)
     rig.repo.contended = True
     assert acks.handle(ack()) is AckKind.CONFLICT and rig.service.get("inc-1").acknowledged_at is None
     rig.repo.contended = False
@@ -465,7 +570,7 @@ class Unreadable(InMemoryIncidents):
 def test_an_acknowledgement_of_an_incident_whose_log_cannot_be_read_is_rejected_not_raised() -> None:
     rig = Rig(Unreadable())
     rig.deliver()
-    assert AcknowledgementConsumer(incidents=rig.service, repository=rig.repo).handle(ack()) is AckKind.REJECTED
+    assert consumer_of(rig).handle(ack()) is AckKind.REJECTED
 
 
 class Vanishing(InMemoryIncidents):
@@ -481,4 +586,4 @@ class Vanishing(InMemoryIncidents):
 def test_an_acknowledgement_for_an_incident_purged_before_it_is_written_is_rejected_not_retried() -> None:
     rig = Rig(Vanishing())
     rig.deliver()
-    assert AcknowledgementConsumer(incidents=rig.service, repository=rig.repo).handle(ack()) is AckKind.REJECTED
+    assert consumer_of(rig).handle(ack()) is AckKind.REJECTED

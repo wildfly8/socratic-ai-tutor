@@ -47,11 +47,18 @@ class Broken:
 def test_a_revocation_names_a_version_a_short_code_and_a_utc_time() -> None:
     assert Revocation("pol-1", "found_wrong", AT).version == "pol-1"
     tokyo = datetime(2027, 1, 19, 2, 0, tzinfo=timezone(timedelta(hours=9)))
-    for version, reason, at in (("", "found_wrong", AT), (" ", "found_wrong", AT), ("p" * 101, "found_wrong", AT), ("pol-1", "", AT),
-                                ("pol-1", "Found Wrong", AT), ("pol-1", "x" * 41, AT), ("pol-1", "found_wrong", AT.replace(tzinfo=None)),
-                                ("pol-1", "found_wrong", tokyo)):
-        with pytest.raises(ValueError):
-            Revocation(version, reason, at)
+    bad_version, bad_reason, bad_time = "^a policy version is a short text$", "^a reason is a short code$", "^a revocation is made at a UTC time$"
+    for version, reason, at, message in (
+            ("", "found_wrong", AT, bad_version), (" ", "found_wrong", AT, bad_version), ("p" * 101, "found_wrong", AT, bad_version),
+            (None, "found_wrong", AT, bad_version), ("pol-1", "", AT, bad_reason), ("pol-1", "Found Wrong", AT, bad_reason),
+            ("pol-1", "x" * 41, AT, bad_reason), ("pol-1", "found_wrong", AT.replace(tzinfo=None), bad_time),
+            ("pol-1", "found_wrong", tokyo, bad_time), ("pol-1", "found_wrong", None, bad_time)):
+        with pytest.raises(ValueError, match=message):
+            Revocation(version, reason, at)  # type: ignore[arg-type]
+    # the limits are inclusive: a version of 100 characters, a reason of 40, and a reason that uses every character a code may use
+    assert Revocation("p" * 100, "r" * 40, AT).version == "p" * 100
+    every = "abcdefghijklmnopqrstuvwxyz0123456789_"
+    assert Revocation("pol-1", every, AT).reason == every
 
 
 def test_the_log_only_grows_and_the_first_revocation_of_a_version_stands() -> None:
@@ -63,10 +70,11 @@ def test_the_log_only_grows_and_the_first_revocation_of_a_version_stands() -> No
 
 
 def test_a_guard_of_a_revoked_version_blocks_and_a_guard_that_cannot_read_blocks_too() -> None:
-    assert withdrawn("pol-1", frozenset({"pol-1"})).reasons == (REVOKED,)  # type: ignore[union-attr]
-    assert not withdrawn("pol-1", frozenset({"pol-1"})).allow  # type: ignore[union-attr]
+    revoked = withdrawn("pol-1", frozenset({"pol-1"}))
+    assert revoked is not None and revoked.allow is False and revoked.reasons == (REVOKED,) and revoked.checks == ()
     assert withdrawn("pol-1", frozenset({"pol-2"})) is None and withdrawn("pol-1", frozenset()) is None
-    assert unreadable().reasons == (UNREADABLE,) and not unreadable().allow
+    blind = unreadable()
+    assert blind.allow is False and blind.reasons == (UNREADABLE,) and blind.checks == ()
 
 
 def test_a_verdict_of_a_revoked_version_is_not_accepted_and_any_other_is() -> None:

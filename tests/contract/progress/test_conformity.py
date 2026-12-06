@@ -1,9 +1,9 @@
-"""What the progress context conforms to, as published by the contexts it conforms to (specs/002-learner-progress T036, T040,
-LRN-2026-11-29; specs/003-curriculum contracts/curriculum-api.md, CUR-Q7; specs/004-family contracts/gate-port.md).
+"""What the progress context conforms to, as published by the contexts it conforms to (specs/002-learner-progress T061, T063, LRN-D12;
+specs/003-curriculum contracts/curriculum-api.md, CUR-D37; specs/004-family contracts/gate-port.md).
 
-`ItemRef` is `003`'s class (progress conforms: it keeps its progress per curriculum item), the words' labels for the guardian's text
-are read through `003`'s `WordLabels`, the gate token is `004`'s and the statuses it carries are the ones the drop reasons know, and
-the two `ProgressView` types, each in its own context's language, meet in one conversion that `progress.contracts` offers."""
+`ConceptRef` is `003`'s class (progress conforms: it keeps its progress per concept), the concepts' labels for the report's text are
+read through `003`'s `ConceptLabels`, the gate token is `004`'s and the statuses it carries are the ones the drop reasons know, and the
+two `ProgressView` types, each in its own context's language, meet in one conversion that `progress.contracts` offers."""
 
 from __future__ import annotations
 
@@ -19,27 +19,33 @@ from socratic_ai_tutor.family.domain.child_gate import Consent
 from socratic_ai_tutor.progress import contracts as progress
 from socratic_ai_tutor.progress.application import ports as progress_ports
 from socratic_ai_tutor.progress.application.reports import ReportService
-from socratic_ai_tutor.progress.contracts import ProgressView, WordProgress
+from socratic_ai_tutor.progress.contracts import ConceptProgress, ProgressView
 
 WHEN = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
 
 
-def word(item_id: str, state: str = "Introduced", version: int = 1) -> WordProgress:
-    return WordProgress(item_id, version, state, 1, WHEN, WHEN)  # type: ignore[arg-type]
+def concept(concept_id: str, state: str = "Met", version: int = 1, inquiry: str = "inq-logic") -> ConceptProgress:
+    return ConceptProgress(concept_id, inquiry, version, state, "low", 1, WHEN, WHEN)  # type: ignore[arg-type]
 
 
-def test_item_ref_is_the_curriculums_own_class_and_progress_has_no_copy_of_it() -> None:
-    assert progress.ItemRef is curriculum.ItemRef
-    assert [f.name for f in dataclasses.fields(curriculum.ItemRef)] == ["item_id", "version"]
-    assert curriculum.ItemRef("w-brave", 2) == progress.ItemRef("w-brave", 2)
+def test_concept_ref_is_the_curriculums_own_class_and_progress_has_no_copy_of_it() -> None:
+    assert progress.ConceptRef is curriculum.ConceptRef
+    assert [f.name for f in dataclasses.fields(curriculum.ConceptRef)] == ["concept_id"]
+    assert curriculum.ConceptRef("c-modus-ponens") == progress.ConceptRef("c-modus-ponens")
 
 
-def test_the_word_labels_port_is_the_curriculums_and_progress_keeps_no_stand_in() -> None:
-    assert not hasattr(progress_ports, "WordLabels")
-    assert typing.get_type_hints(ReportService.__init__)["labels"] is curriculum.WordLabels
+def test_the_concept_labels_port_is_the_curriculums_and_progress_keeps_no_stand_in() -> None:
+    assert not hasattr(progress_ports, "ConceptLabels") and not hasattr(progress_ports, "WordLabels")
+    assert typing.get_type_hints(ReportService.__init__)["labels"] is curriculum.ConceptLabels
 
 
-def test_no_stand_in_of_the_child_gate_is_left_in_the_ports() -> None:
+def test_the_earlier_word_language_is_gone_from_the_published_module() -> None:
+    for name in ("ItemRef", "WordProgress", "DatedWord", "GuardianReportView", "GuardianReports", "Language", "WordStateName"):
+        assert not hasattr(progress, name), f"{name} is the withdrawn word language"
+        assert name not in progress.__all__
+
+
+def test_no_stand_in_of_the_learner_gate_is_left_in_the_ports() -> None:
     for name in ("ConsentStatus", "ChildGate"):
         assert not hasattr(progress_ports, name), f"{name} still stands in for `004-family`"
     assert progress_ports.GateToken is GateToken  # not a copy: `004`'s own class
@@ -61,40 +67,47 @@ def test_the_statuses_the_drop_reasons_know_are_the_consent_statuses_of_the_gate
 
 def test_the_two_progress_views_are_two_types_and_each_keeps_its_own_fields() -> None:
     assert progress.ProgressView is not curriculum.ProgressView
-    assert [f.name for f in dataclasses.fields(progress.ProgressView)] == ["learner_id", "words"]
-    assert [f.name for f in dataclasses.fields(curriculum.ProgressView)] == ["completed_plans", "introduced_items"]
+    assert [f.name for f in dataclasses.fields(progress.ProgressView)] == ["learner_id", "concepts", "resolved_claims"]
+    assert [f.name for f in dataclasses.fields(curriculum.ProgressView)] == ["resolved_claims", "met_concepts"]
 
 
-def test_a_progress_view_becomes_what_next_plan_takes_with_the_items_it_has_met_and_the_plans_the_caller_names() -> None:
-    view = ProgressView("child-synthetic-1", (word("w-brave", "Mastered"), word("w-kind", "Practicing", 3), word("w-apple")))
-    converted = view.for_curriculum({"plan-1"})
-    assert converted == curriculum.ProgressView(frozenset({"plan-1"}), frozenset({"w-brave", "w-kind", "w-apple"}))
+def test_a_progress_view_becomes_what_next_inquiry_takes_with_the_concepts_met_and_the_claims_resolved() -> None:
+    view = ProgressView("learner-synthetic-1", (concept("c-a", "Understood"), concept("c-b", "Practicing", 3), concept("c-c")),
+                        {"inq-logic": ("claim-2", "claim-1"), "inq-argument": ("claim-9",)})
+    converted = view.for_curriculum()
+    assert converted == curriculum.ProgressView(
+        resolved_claims={"inq-logic": frozenset({"claim-1", "claim-2"}), "inq-argument": frozenset({"claim-9"})},
+        met_concepts=frozenset({"c-a", "c-b", "c-c"}))
     assert type(converted) is curriculum.ProgressView
-    assert isinstance(converted.completed_plans, frozenset) and isinstance(converted.introduced_items, frozenset)
+    assert isinstance(converted.met_concepts, frozenset) and all(isinstance(v, frozenset) for v in converted.resolved_claims.values())
 
 
-def test_progress_does_not_know_plans_so_without_the_callers_plans_none_is_completed() -> None:
-    view = ProgressView("child-synthetic-1", (word("w-brave"),))
-    assert view.for_curriculum() == curriculum.ProgressView(frozenset(), frozenset({"w-brave"}))
-    assert view.for_curriculum(()) == view.for_curriculum()
+def test_a_learner_with_no_concepts_converts_to_nothing_met_and_nothing_resolved() -> None:
+    assert ProgressView("learner-synthetic-1", ()).for_curriculum() == curriculum.ProgressView({}, frozenset())
 
 
-def test_a_learner_with_no_words_converts_to_nothing_introduced() -> None:
-    assert ProgressView("child-synthetic-1", ()).for_curriculum(["plan-1", "plan-1"]) == curriculum.ProgressView(
-        frozenset({"plan-1"}), frozenset())
+def test_a_concept_with_evidence_is_met_whatever_its_state() -> None:
+    view = ProgressView("learner-synthetic-1", tuple(concept(f"c-{state}", state) for state in ("Met", "Practicing", "Understood")))
+    assert view.for_curriculum().met_concepts == {"c-Met", "c-Practicing", "c-Understood"}
 
 
-@pytest.mark.parametrize("plans", [["plan-1"], ("plan-1", "plan-2"), {"plan-3"}, frozenset({"plan-1"})])
-def test_any_collection_of_plan_ids_will_do_and_the_conversion_leaves_the_view_alone(plans) -> None:
-    view = ProgressView("child-synthetic-1", (word("w-brave"),))
+def test_the_conversion_carries_ids_and_nothing_about_the_learner() -> None:
+    """`curriculum.contracts.ProgressView` is "ids only, no learner data": no learner id, no times, no states, no boxes cross."""
+    view = ProgressView("learner-synthetic-1", (concept("c-a", "Understood"),), {"inq-logic": ("claim-1",)})
+    converted = view.for_curriculum()
+    assert "learner-synthetic-1" not in repr(converted) and "Understood" not in repr(converted) and "2027" not in repr(converted)
+    assert all(isinstance(i, str) for i in converted.met_concepts) and all(
+        isinstance(i, str) for claims in converted.resolved_claims.values() for i in claims)
+
+
+def test_the_conversion_leaves_the_view_alone_and_gives_the_curriculum_its_own_copy() -> None:
+    view = ProgressView("learner-synthetic-1", (concept("c-a"),), {"inq-logic": ("claim-1",)})
     before = dataclasses.replace(view)
-    assert view.for_curriculum(plans).completed_plans == frozenset(plans)
-    assert view == before and view.words == (word("w-brave"),)
+    first, second = view.for_curriculum(), view.for_curriculum()
+    assert view == before and first == second and first is not second
+    assert dict(view.resolved_claims) == {"inq-logic": ("claim-1",)}
 
 
-def test_the_conversion_carries_ids_and_nothing_about_the_child() -> None:
-    """`curriculum.contracts.ProgressView` is "ids only, no child data": no learner id, no times, no states cross."""
-    view = ProgressView("child-synthetic-1", (word("w-brave", "Mastered"),))
-    converted = view.for_curriculum({"plan-1"})
-    assert "child-synthetic-1" not in repr(converted) and "Mastered" not in repr(converted)
-    assert all(isinstance(item, str) for item in converted.introduced_items | converted.completed_plans)
+@pytest.mark.parametrize("claims", [{"inq-logic": ["claim-1"]}, {"inq-logic": ("claim-1",)}, {"inq-logic": ("claim-1", "claim-1")}])
+def test_the_claims_of_an_inquiry_become_a_set_of_ids(claims: dict) -> None:
+    assert ProgressView("learner-synthetic-1", (), claims).for_curriculum().resolved_claims == {"inq-logic": frozenset({"claim-1"})}

@@ -1,8 +1,10 @@
 """FAM-I2: the daily minutes ledger (004-family invariants.md). Property evidence for `ChildGate`.
 
 J = P ∧ S1: for every day `used + reserved ≤ limit`, and every day with a ledger entry or the lease has its limit
-captured. pt-step draws J states (ledgers near the limit, open leases) with everything else arbitrary; pt-trace runs from
-Init against a ghost ledger kept in plain dictionaries, outside the implementation.
+captured. pt-step draws J states of both bands (ledgers near the limit, open leases) with everything else arbitrary, and
+every command, the limit changes of a party of either kind inside and outside the band's bounds among them; pt-trace runs
+from Init, once for a minor's gate and once for an adult's, against a ghost ledger kept in plain dictionaries, outside the
+implementation.
 """
 
 from __future__ import annotations
@@ -12,25 +14,30 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
     AcquireLease,
     ChildGate,
+    Consent,
     GrantConsent,
     ReleaseLease,
     RevokeConsent,
     SetDailyLimit,
 )
-from tests.property.family.oracles import check_i2_step, j2, reserved_on
+from tests.property.family.oracles import DEFAULT_LIMIT, LIMIT_BOUNDS, check_i2_step, j2, reserved_on
 from tests.property.family.strategies import (
     CHILD,
     DAYS,
-    OWN_GUARDIAN,
+    HOLDER_PARTY,
     SESSIONS,
+    WRONG_KIND_PARTY,
     apply,
+    bands,
     commands_for,
     j2_boundary_gates,
     j2_gates,
     near_start_attempts,
+    parties,
     startable_gates,
     with_commands,
 )
@@ -41,11 +48,11 @@ ledger_states = j2_gates() | j2_boundary_gates() | startable_gates()
 
 
 @pytest.mark.invariant("FAM-I2", "pt-init")
-@given(st.sampled_from([CHILD, "child-synthetic-9"]))
-def test_the_initial_state_satisfies_j2(child_id: str) -> None:
-    gate = ChildGate(child_id)
+@given(st.sampled_from([CHILD, "child-synthetic-9"]), bands)
+def test_the_initial_state_satisfies_j2_with_the_bands_default_limit(child_id: str, band: AgeBand) -> None:
+    gate = ChildGate.new(child_id, band)
     assert j2(gate)
-    assert gate.ledger == () and gate.lease is None and gate.limit_setting_s == 1200
+    assert gate.ledger == () and gate.lease is None and gate.limit_setting_s == DEFAULT_LIMIT[band.value]
 
 
 # --- pt-step ---------------------------------------------------------------------------------------------------------
@@ -83,7 +90,7 @@ def test_a_burst_of_commands_preserves_j2(gate: ChildGate, data) -> None:
 def test_a_release_never_charges_more_than_was_reserved_and_a_new_limit_never_reaches_a_captured_day(
     gate: ChildGate, day, limit: int, used: int
 ) -> None:
-    new, _, _ = apply(gate, SetDailyLimit(OWN_GUARDIAN, limit, day))
+    new, _, _ = apply(gate, SetDailyLimit(HOLDER_PARTY[gate.band], limit, day))
     assert j2(new)  # whatever the new setting is, no captured day moved
     if new.lease is not None:
         after, _, rejection = apply(new, ReleaseLease(new.lease.session_id, used))
@@ -91,22 +98,46 @@ def test_a_release_never_charges_more_than_was_reserved_and_a_new_limit_never_re
         assert after.lease is None and reserved_on(after, new.lease.day) == 0
 
 
+@pytest.mark.invariant("FAM-I2", "pt-step")
+@given(ledger_states, st.sampled_from(DAYS), st.sampled_from([0, 599, 600, 3600, 3601, 14400, 14401]), parties)
+def test_a_limit_is_accepted_exactly_inside_the_bands_bounds_from_the_account_holder(
+    gate: ChildGate, day, limit: int, party
+) -> None:
+    """The model section's guard of `SetDailyLimit`, read again: the account holder of the band, inside the band's bounds
+    (a minor's 10 to 60 minutes, an adult's 10 to 240), and not after a deletion. Whatever is decided, J2 holds after."""
+    new, events, rejection = apply(gate, SetDailyLimit(party, limit, day))
+    check_i2_step(gate, new, events, SetDailyLimit(party, limit, day), rejection)
+    low, high = LIMIT_BOUNDS[gate.band.value]
+    assert (rejection is None) == (low <= limit <= high and party == HOLDER_PARTY[gate.band] and gate.consent is not Consent.DELETED)
+
+
+@pytest.mark.invariant("FAM-I2", "pt-step")
+@given(ledger_states, st.sampled_from(DAYS), st.sampled_from([600, 1200, 3600]))
+def test_the_other_kind_of_party_changes_no_limit_in_either_band(gate: ChildGate, day, limit: int) -> None:
+    new, events, rejection = apply(gate, SetDailyLimit(WRONG_KIND_PARTY[gate.band], limit, day))
+    assert rejection is not None and new == gate and events == ()
+
+
 # --- pt-trace --------------------------------------------------------------------------------------------------------
 
 
 class LedgerTrace(RuleBasedStateMachine):
-    """Random days, lessons and limit changes. The ghost keeps, per day, the limit captured and the seconds used, and the
-    one lease, by the spec's text: a reservation is the request capped at what is left, a release charges the smaller of
-    the time used and the reservation to the day the lesson started on, and a new limit never touches a captured day."""
+    """Random days, lessons and limit changes, for a minor's gate. The ghost keeps, per day, the limit captured and the seconds
+    used, and the one lease, by the spec's text: a reservation is the request capped at what is left, a release charges the
+    smaller of the time used and the reservation to the day the lesson started on, and a new limit that the account holder
+    sets inside the band's bounds never touches a captured day."""
+
+    BAND = AgeBand.MINOR
 
     def __init__(self) -> None:
         super().__init__()
-        self.gate = ChildGate(CHILD)
+        self.gate = ChildGate.new(CHILD, self.BAND)
+        self.holder = HOLDER_PARTY[self.BAND]
         self.status = "none"
         self.limits: dict = {}
         self.used: dict = {}
         self.lease: tuple | None = None
-        self.setting = 1200
+        self.setting = DEFAULT_LIMIT[self.BAND.value]
 
     def _left(self, day) -> int:
         return self.limits.get(day, self.setting) - self.used.get(day, 0) - (
@@ -118,13 +149,13 @@ class LedgerTrace(RuleBasedStateMachine):
         check_i2_step(old, self.gate, events, command, rejection)
 
     @rule()
-    def guardian_consents(self) -> None:
-        self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset()))
+    def the_account_holder_consents(self) -> None:
+        self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset(), self.holder))
         if self.gate.consent.value == "granted":
             self.status = "granted"
 
     @rule()
-    def guardian_revokes(self) -> None:
+    def the_account_holder_revokes(self) -> None:
         self._run(RevokeConsent())
         if self.gate.consent.value == "revoked":
             self.status = "revoked"
@@ -148,12 +179,17 @@ class LedgerTrace(RuleBasedStateMachine):
             self.used[self.lease[1]] = self.used.get(self.lease[1], 0) + min(used, self.lease[2])
             self.lease = None
 
-    @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([599, 600, 900, 1200, 3600, 3601]))
-    def guardian_sets_the_limit(self, day, seconds) -> None:
-        self._run(SetDailyLimit(OWN_GUARDIAN, seconds, day))
-        if 600 <= seconds <= 3600:
+    @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([0, 599, 600, 900, 1200, 3600, 3601, 7200, 14400, 14401]))
+    def the_account_holder_sets_the_limit(self, day, seconds) -> None:
+        self._run(SetDailyLimit(self.holder, seconds, day))
+        low, high = LIMIT_BOUNDS[self.BAND.value]
+        if low <= seconds <= high:
             self.limits.setdefault(day, self.setting)  # today's own limit is captured before the setting changes
             self.setting = seconds
+
+    @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([600, 1200, 3600]))
+    def the_other_kind_of_party_tries_to_set_the_limit(self, day, seconds) -> None:
+        self._run(SetDailyLimit(WRONG_KIND_PARTY[self.BAND], seconds, day))  # refused: the ghost does not move
 
     @invariant()
     def the_ledger_agrees_with_the_ghost(self) -> None:
@@ -172,5 +208,13 @@ class LedgerTrace(RuleBasedStateMachine):
             assert self.used.get(day, 0) + (self.lease[2] if self.lease and self.lease[1] == day else 0) <= limit
 
 
+class AdultLedgerTrace(LedgerTrace):
+    """The same runs for an adult's gate: the learner is the account holder, and the limit has the adult's room."""
+
+    BAND = AgeBand.ADULT
+
+
 TestLedgerTrace = LedgerTrace.TestCase
 TestLedgerTrace.pytestmark = [pytest.mark.invariant("FAM-I2", "pt-trace")]
+TestAdultLedgerTrace = AdultLedgerTrace.TestCase
+TestAdultLedgerTrace.pytestmark = [pytest.mark.invariant("FAM-I2", "pt-trace")]

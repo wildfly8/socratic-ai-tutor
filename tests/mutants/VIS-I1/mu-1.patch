@@ -1,8 +1,8 @@
 --- a/src/socratic_ai_tutor/vision/domain/observation.py
 +++ b/src/socratic_ai_tutor/vision/domain/observation.py
-@@ -30,10 +30,12 @@
+@@ -34,10 +34,12 @@
      POINTING_AT_SCREEN = "pointing_at_screen"
-     OBJECT_SHOWN = "object_shown"  # with a label from the lesson's word list
+     OBJECT_SHOWN = "object_shown"  # with a label of the closed list the session is given (empty until VIS-Q5)
      SPEAKING_VISIBLE = "speaking_visible"
 +    CONFUSED = "confused"  # an interpretation, published as if it were a behaviour
  

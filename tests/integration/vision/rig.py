@@ -1,5 +1,5 @@
-"""A `VisionRoute` wired to in-memory neighbours: the child gate and the deployment's flag, the vision partner, the client's
-camera and a clock that moves only when told to. Synthetic data only: no real frame, no real child, no network."""
+"""A `VisionRoute` wired to in-memory neighbours: the learner's gate and the deployment's flag, the vision partner, the client's
+camera and a clock that moves only when told to. Synthetic data only: no real frame, no real learner, no network."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from socratic_ai_tutor.vision.application.ports import PartnerUnavailable
 from socratic_ai_tutor.vision.application.route import VisionRoute
 from socratic_ai_tutor.vision.domain.session import GateView, VisionSession
 
-WORDS = frozenset({"ball", "apple", "brave"})
+LABELS = frozenset({"ball", "apple", "cup"})  # a closed list a test gives the session; the product has none until VIS-Q5 is answered
 FACE = {"name": "face", "score": 0.9}
 
 
@@ -39,12 +39,12 @@ class FakeClock:
 
 def vision_token(*, granted: bool = True, scopes: frozenset[str] = frozenset({"core", "vision"}), epoch: int = 1,
                  entry: Any = ENTRY) -> GateToken:
-    """A token as `004`'s gate would hand it out for a child whose guardian accepted `entry` (unbound: a test's own)."""
+    """A token as `004`'s gate would hand it out for a learner whose account holder accepted `entry` (unbound: a test's own)."""
     return GateToken(granted, scopes if granted else frozenset(), epoch, frozenset({entry.hash}))
 
 
 class FakeGateReader:
-    """The deployment's flag and a fresh token of the child's gate (`004` FAM-P1): passing unless a test changes it.
+    """The deployment's flag and a fresh token of the learner's gate (`004` FAM-P1): passing unless a test changes it.
 
     Every `read` is counted, so a test can show that each batch asks again, and so is every `permit`, which is what a partner call
     takes (VIS-D11). The `revoke`, `remove_scope`, `close_gate` and `fence` methods are the commits of the other contexts; the
@@ -71,7 +71,7 @@ class FakeGateReader:
 
     @asynccontextmanager
     async def permit(self) -> AsyncIterator[GateToken]:
-        """The token of the gate as it is now, for the length of one partner call: what the guardian accepted and what the scopes say."""
+        """The token of the gate as it is now, for the length of one partner call: what the account holder accepted and what the scopes say."""
         self.permits_taken += 1
         if self.permit_error is not None:
             raise self.permit_error
@@ -166,7 +166,7 @@ class FakeCamera:
 
 
 def permit_all() -> GateToken:
-    """A permit for tests whose frames are synthetic: a token (unbound, so it has no transaction to end) that the guardian's
+    """A permit for tests whose frames are synthetic: a token (unbound, so it has no transaction to end) that the account holder's
     consent makes good for the Nuance entry and the vision purpose. Product code never holds a permit of its own: the route takes
     `004-family`'s gate token for each call (FAM-P2)."""
     return vision_token()
@@ -186,7 +186,7 @@ def make_route(
     partner_fails: int = 0,
     *,
     conn_epoch: int = 1,
-    words: frozenset[str] = WORDS,
+    labels: frozenset[str] | None = LABELS,
     detections: list[Mapping[str, Any]] | None = None,
     start: float = 0.0,
     partner: Any = None,
@@ -198,7 +198,7 @@ def make_route(
     camera = FakeCamera()
     numbers = itertools.count(1)
     route = VisionRoute(
-        VisionSession(conn_epoch, words),
+        VisionSession(conn_epoch) if labels is None else VisionSession(conn_epoch, labels),  # None: the session as the product builds it
         gate=gate,
         partner=partner,
         camera=camera,

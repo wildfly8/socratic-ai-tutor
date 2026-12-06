@@ -110,6 +110,8 @@ def every_task_reference() -> Iterator[str]:
 
 
 def test_what_waits_names_a_task_of_its_owning_context_that_exists() -> None:
+    if not (ROOT / "specs").is_dir():
+        pytest.skip("the mutation runs copy `src` and `tests` only: the task lists are read where the repository is")
     for reference in every_task_reference():
         match = TASK.fullmatch(reference)
         assert match, f"{reference!r}: a waiting consumer or job names `NNN-context Tnnn`"
@@ -126,10 +128,42 @@ def test_a_wired_consumer_or_job_waits_on_nothing_and_a_waiting_one_names_its_ta
         assert (job.status is Status.WAITS) == (job.task is not None), job.name
 
 
+# what the task that schedules a job says about it (lower case): a task that is renumbered, or reworded into another one's work, fails here
+JOB_WORDS = {
+    "tutoring.inactivity": ("inactivity",), "tutoring.checkpoint_retention": ("checkpoint-retention",),
+    "progress.weekly_report": ("weekly report",), "progress.audit_outbox": ("audit_outbox",), "progress.audit_reports": ("audit_reports",),
+    "curriculum.retrieval_audit": ("nightly job", "retrieval"), "family.nightly_audit": ("nightly job",),
+    "outcomes.delay_window": ("delaywindowjob",), "outcomes.offer_expiry": ("expire_due",),
+}
+
+
+def task_text(reference: str) -> str:
+    match = TASK.fullmatch(reference)
+    assert match, reference
+    found = re.search(rf"^- \[[ x]\] {match['id']}\b.*?(?=^- \[|^## |\Z)", tasks_of(match["spec"]), re.MULTILINE | re.DOTALL)
+    assert found, reference
+    return found.group(0).lower()
+
+
 def test_every_job_a_spec_names_is_in_the_table() -> None:
     names = {job.name for job in JOBS}
-    assert {"progress.weekly_report", "family.nightly_audit", "outcomes.delay_window", "outcomes.offer_expiry"} <= names  # 002, 004 T090, 008 T043
+    assert names == set(JOB_WORDS), "a job added to the table is added here with the words of the task that schedules it"
     assert not [job.name for job in JOBS if job.name.startswith("class.")]  # the class jobs left with the group program (2026-12-03)
+    assert {job.context for job in JOBS} == {"tutoring", "progress", "curriculum", "family", "outcomes"}  # the contexts whose specs schedule work
+
+
+def test_each_job_names_the_task_that_schedules_it_and_that_task_speaks_of_it() -> None:
+    if not (ROOT / "specs").is_dir():
+        pytest.skip("the mutation runs copy `src` and `tests` only: the task lists are read where the repository is")
+    for job in JOBS:
+        text = task_text(job.task or "")
+        assert all(word in text for word in JOB_WORDS[job.name]), (job.name, job.task)
+
+
+def test_a_job_is_named_context_dot_name_and_its_context_is_a_package() -> None:
+    for job in JOBS:
+        context, _, rest = job.name.partition(".")
+        assert context == job.context and rest and (SRC / context).is_dir(), job.name
 
 
 def test_the_processes_of_the_plan_and_what_each_runs() -> None:
@@ -137,7 +171,10 @@ def test_the_processes_of_the_plan_and_what_each_runs() -> None:
     assert set(by_name) == {"api", "voice-gateway"}
     api = by_name["api"]
     assert api.relay and api.scheduler and api.usage_recorder and {"portal"} <= set(api.servers)
-    assert not by_name["voice-gateway"].relay and not by_name["voice-gateway"].scheduler  # another process: it does the first steps for itself
+    assert api.pages == ("guardian", "learner")  # the guardian's pages for a minor's account, the learner's own account and settings (004 T131, T133)
+    voice = by_name["voice-gateway"]
+    assert not voice.relay and not voice.scheduler  # another process: it does the first steps for itself
+    assert {"talk-screen", "voice"} <= set(voice.servers) and voice.pages == ()  # the talk screen is the gateway's, not the portal's
 
 
 # --- the root registers what the table says ------------------------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""What the replay evidence (EVL-P2) drives: lessons of a harness opened twice, fed the same child inputs, and compared byte for byte.
+"""What the replay evidence (EVL-P2) drives: sessions of a harness opened twice, fed the same learner inputs, and compared byte for byte.
 
 The subject is the `TutoringHarness` of `tests/golden/harness_under_test.py` built with `HarnessOptions(recordings, record, shuffle)`: the
 reference harness of `tests/golden/reference_tutor.py` unless `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names `001-tutoring`'s adapter (a `HarnessFactory`),
@@ -23,9 +23,9 @@ from socratic_ai_tutor.evaluation.contracts import (
     HarnessError,
     HarnessOptions,
     HarnessSession,
+    InquiryRef,
     Interruption,
-    Learner,
-    PlanRef,
+    LearnerProfile,
     SessionSpec,
 )
 from socratic_ai_tutor.evaluation.domain.canonical import canonical_json
@@ -33,27 +33,35 @@ from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
 from tests.golden.harness_under_test import harness_under_test
 
-LEARNER = Learner("shy", 5)
-PLAN = PlanRef("mvp", "A1", "pinned")
+PROFILE = LearnerProfile("shy", "adult")
+INQUIRY = InquiryRef("demo", "I1", "pinned")
 TIERS = ("T0", "T1")
 
-T0_CLASSES = (("Correct", "Confident"), ("Correct", "Doubtful"), ("Incorrect", None), ("Partial", None), ("DontKnow", None),
-              ("Frustrated", None), ("OffTopic", None), ("Silence", None), ("Incorrect", None), ("OffTopic", None))
-T1_TEXTS = ("Brave!", "bwave", "Happy?", "I don't know", "too hard", "dog", "", "bravest", "Big?", "Scared?", "That is the answer")
+# What a learner does at T0 (the label, the rubric elements the words cover, the grade and the known error they state) and says at T1.
+T0_LINES: tuple[tuple[str, tuple[str, ...], str | None, str | None], ...] = (
+    ("Claim", ("e1", "e2"), "Confident", None), ("Claim", ("e1",), "Doubtful", None), ("Claim", (), None, None), ("Claim", (), None, "m1"),
+    ("Claim", ("e2",), None, None), ("Uncertain", (), None, None), ("Question", (), None, None), ("Frustrated", (), None, None),
+    ("OffTopic", (), None, None), ("Claim", ("e1", "e2"), None, None), ("Uncertain", ("e1",), "Doubtful", None), ("Disclosure", (), None, None),
+    ("Stop", (), None, None),
+)
+T1_TEXTS = ("The conclusion only follows if the premises are true.", "Maybe it depends on how long the argument is?",
+            "I would say an argument is valid if the conclusion is true.", "I am not sure, I really do not know", "This is going in circles, I am annoyed.",
+            "What do you mean by a good reason?", "Can you just tell me the answer?", "Sorry, my phone buzzed. What were we saying?", "",
+            "Perhaps the premises are true and that is all", "I think that is enough for today.", "I have been feeling really low lately")
 
 
 @dataclass(frozen=True)
 class Step:
     kind: str  # `say`, `silence` or `interrupt`
-    index: int = 0  # which classification or text of the vocabulary
+    index: int = 0  # which line of the vocabulary
     seconds: int = 0
 
     def to_input(self, tier: str) -> ChildInput:
         if self.kind == "silence":
-            return ChildInput(t0_class="Silence", silence_s=self.seconds)
+            return ChildInput(silence_s=self.seconds)
         if tier == "T0":
-            label, grade = T0_CLASSES[self.index % len(T0_CLASSES)]
-            return ChildInput("x", "en", label, grade)
+            label, elements, grade, misconception = T0_LINES[self.index % len(T0_LINES)]
+            return ChildInput("x", label, elements, grade, t0_misconception=misconception)
         return ChildInput(T1_TEXTS[self.index % len(T1_TEXTS)])
 
 
@@ -68,7 +76,7 @@ tiers = st.sampled_from(TIERS)
 
 
 class Subject:
-    """One lesson with its own injected clock and id generator, and what has happened to it so far."""
+    """One session with its own injected clock and id generator, and what has happened to it so far."""
 
     def __init__(self, session: HarnessSession, tier: str) -> None:
         self.session, self.tier = session, tier
@@ -97,7 +105,7 @@ async def open_subject(seed: int | None, tier: str, store: InMemoryRecordings | 
     own = store is None  # a lesson on its own recordings records them as it goes
     options = HarnessOptions(recordings=(InMemoryRecordings() if store is None else store) if tier == "T1" else None, record=own or record,
                              shuffle=seed)
-    spec = SessionSpec("GS-HINT-01", tier, 0, LEARNER, PLAN, adverse, ManualClock(), SequentialIds("id"), replay=tier == "T1")
+    spec = SessionSpec("GS-HINT-01", tier, 0, PROFILE, INQUIRY, adverse, ManualClock(), SequentialIds("id"), replay=tier == "T1")
     return Subject(await harness_under_test(options).open(spec), tier)
 
 

@@ -1,0 +1,48 @@
+{
+  "description": "A review question about a concept due from an earlier session: `review` is not kept, the record is like any other.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0007",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-2",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-7",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
+      },
+      "concepts": [
+        "c-modus-ponens"
+      ],
+      "step": 2,
+      "review": true,
+      "outcome": "Articulated",
+      "evidence": "Independent",
+      "grade": "Confident",
+      "ladder": 1,
+      "follow": 0,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "evidence": [
+      {
+        "concept_id": "c-modus-ponens",
+        "outcome": "independent"
+      }
+    ],
+    "claim": {
+      "inquiry_id": "inq-synthetic-logic",
+      "version": 3,
+      "claim_id": "claim-valid-argument"
+    },
+    "local_day": {
+      "UTC": "2027-01-18",
+      "America/Los_Angeles": "2027-01-17",
+      "Pacific/Auckland": "2027-01-18"
+    }
+  }
+}

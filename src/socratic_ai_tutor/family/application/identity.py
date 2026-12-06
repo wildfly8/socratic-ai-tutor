@@ -1,11 +1,11 @@
 """Under whom a transaction runs (specs/004-family FAM-D18; 009-platform PLT-P2 S2, A3, PLT-D17).
 
 Every transaction of this context runs as a database role and in a scope. The role is the application's unless the job works
-across children (`socratic_ai_tutor_purge`, `socratic_ai_tutor_notifier`: the platform's roles, `009-platform` `domain/roles.py`); a cross-child
-role only reads, so every write is made in the scope of one child (a `LearnerScope`) or one guardian (a `GuardianScope`) and
-the database lets a scope see and change only its own child's rows or its own household's. The scope comes from the scope
-object, never from a row or a payload: `learner_scope` builds it from a child id the caller already holds and answers `None` for
-an id no child can have, which is a transaction with no scope and so one that sees nothing.
+across children (`socratic_ai_tutor_purge`, `socratic_ai_tutor_notifier`: the platform's roles, `009-platform`
+`domain/roles.py`); a cross-child role only reads, so every write is made in the scope of one child (a `LearnerScope`) or one
+guardian (a `GuardianScope`) and the database lets a scope see and change only its own child's rows or its own household's. The
+scope comes from the scope object, never from a row or a payload: `learner_scope` builds it from a child id the caller already
+holds and answers `None` for an id no child can have, which is a transaction with no scope and so one that sees nothing.
 
 Pure: the standard library and `shared.scope`.
 """

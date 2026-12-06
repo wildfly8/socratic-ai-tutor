@@ -18,7 +18,7 @@ from socratic_ai_tutor.platform.application.processors import ProcessorDeclarati
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory registry; PostgreSQL runs in the normal suite")
 
 CLAUDE = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"))
-SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "koreacentral", ("stt.speech-platform.example",), "recognition", ("child speech audio",))
+SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "eu-central", ("stt.speech-platform.example",), "recognition", ("child speech audio",))
 
 
 def run(coroutine):

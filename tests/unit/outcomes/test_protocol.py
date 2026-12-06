@@ -10,10 +10,10 @@ from fractions import Fraction
 import pytest
 
 from socratic_ai_tutor.outcomes.domain import protocol as P
+from socratic_ai_tutor.outcomes.domain.claims import ItemSets, QuestionsPerClaim
 from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_content, draft_endpoints
 from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
-from socratic_ai_tutor.outcomes.domain.schedule import DateWindow
-from socratic_ai_tutor.outcomes.domain.words import WordSets
+from socratic_ai_tutor.outcomes.domain.schedule import DayWindow
 from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import at, draft_state, locked_state, owner, synthetic_content
@@ -40,10 +40,10 @@ def test_an_amendment_after_the_lock_cannot_change_the_primary_endpoint() -> Non
     state = lock()
     refused(P.decide(state, P.Amend(date(2027, 1, 20), "lower the learning threshold", affects_primary=True)),
             "amendment_affects_primary", "no change after the lock may alter the primary decision")
-    events = P.decide(state, P.Amend(date(2027, 1, 20), "Seollal moved a day"))
-    assert events == (P.ProtocolAmended(date(2027, 1, 20), "Seollal moved a day", False),)
+    events = P.decide(state, P.Amend(date(2027, 1, 20), "the owner moved a blackout day"))
+    assert events == (P.ProtocolAmended(date(2027, 1, 20), "the owner moved a blackout day", False),)
     amended = P.evolve(state, events[0])
-    assert amended.amendments == (P.Amendment(date(2027, 1, 20), "Seollal moved a day", False),)
+    assert amended.amendments == (P.Amendment(date(2027, 1, 20), "the owner moved a blackout day", False),)
     assert amended.content == state.content and amended.locked_hash == state.locked_hash  # the primary endpoint is untouched
     assert amended.content.endpoint("SC-OUT-4") == state.content.endpoint("SC-OUT-4")
 
@@ -77,7 +77,8 @@ def test_locking_runs_only_on_the_owners_word() -> None:
 @pytest.mark.invariant("OUT-I1", "unit")
 def test_the_draft_of_the_pilot_protocol_md_cannot_be_locked_even_on_the_owners_word() -> None:
     state = draft_state(draft_content())
-    refused(P.decide(state, LOCK), "content_incomplete", "threshold_not_ratified,randomization_invalid,word_sets_invalid")
+    refused(P.decide(state, LOCK), "content_incomplete",
+            "threshold_not_ratified,randomization_invalid,item_sets_invalid,schedule_invalid,price_invalid")
 
 
 @pytest.mark.invariant("OUT-I1", "unit")
@@ -159,15 +160,17 @@ def test_the_hash_changes_with_any_field_of_the_content() -> None:
         dataclasses.replace(base, randomization_seed=8),
         dataclasses.replace(base, target_enrolled=19),
         dataclasses.replace(base, analysis=dataclasses.replace(base.analysis, seed=1)),
-        dataclasses.replace(base, eligibility=dataclasses.replace(base.eligibility, max_age_months=71)),
+        dataclasses.replace(base, eligibility=dataclasses.replace(base.eligibility, bands=("adult", "minor"))),
         dataclasses.replace(base, rule=dataclasses.replace(base.rule, tolerance=Fraction(1, 5))),
         dataclasses.replace(base, endpoints=draft_endpoints()),
-        dataclasses.replace(base, word_sets=WordSets()),
+        dataclasses.replace(base, item_sets=ItemSets()),
+        dataclasses.replace(base, item_sets=dataclasses.replace(base.item_sets, c=base.item_sets.c[:1])),
         dataclasses.replace(base, randomization=base.randomization[::-1]),
-        dataclasses.replace(base, receptive_sets_per_word=3),
+        dataclasses.replace(base, questions_per_claim=QuestionsPerClaim(3, 1)),
         dataclasses.replace(base, blind_review_percent=25),
         dataclasses.replace(base, target_monthly_price_cents=1),
-        dataclasses.replace(base, schedule=dataclasses.replace(base.schedule, blackout=())),
+        dataclasses.replace(base, schedule=dataclasses.replace(base.schedule, blackout=(date(2027, 2, 2),))),
+        dataclasses.replace(base, schedule=dataclasses.replace(base.schedule, utc_offset_minutes=60)),
     ]
     hashes = {P.content_hash(c) for c in (base, *changed)}
     assert len(hashes) == len(changed) + 1
@@ -185,8 +188,11 @@ def test_complete_ratified_content_has_no_problem() -> None:
     (lambda c: dataclasses.replace(c, endpoints=draft_endpoints()), "threshold_not_ratified"),
     (lambda c: dataclasses.replace(c, randomization=(*c.randomization[:-4], "A", "A", "A", "B")), "randomization_invalid"),
     (lambda c: dataclasses.replace(c, randomization=()), "randomization_invalid"),
-    (lambda c: dataclasses.replace(c, word_sets=WordSets()), "word_sets_invalid"),
-    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, delay_window_start=date(2027, 1, 20))), "schedule_invalid"),
+    (lambda c: dataclasses.replace(c, item_sets=ItemSets()), "item_sets_invalid"),
+    (lambda c: dataclasses.replace(c, item_sets=dataclasses.replace(c.item_sets, c=(*c.item_sets.c, c.item_sets.a[0].ref.inquiry))),
+     "item_sets_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, delay_window_start=14)), "schedule_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, enrollment=None)), "schedule_invalid"),
     (lambda c: dataclasses.replace(c, analysis=dataclasses.replace(c.analysis, draws=0)), "analysis_invalid"),
     (lambda c: dataclasses.replace(c, analysis=dataclasses.replace(c.analysis, interval_percent=100)), "analysis_invalid"),
     (lambda c: dataclasses.replace(c, analysis=dataclasses.replace(c.analysis, interval_percent=0)), "analysis_invalid"),
@@ -213,11 +219,11 @@ def test_an_endpoint_that_the_decision_rule_judges_cannot_be_left_out_given_anot
     assert dataclasses.replace(content, endpoints=reported).lock_problems() == ("rule_endpoints_missing",)
 
 
-def test_the_endpoints_the_rule_judges_are_the_five_guardrails_and_the_eight_primary_shares_of_its_groups() -> None:
+def test_the_endpoints_the_rule_judges_are_the_five_guardrails_and_the_seven_primary_shares_of_its_groups() -> None:
     guardrails = {i for i, role in P.RULE_ENDPOINTS.items() if role is P.Role.GUARDRAIL}
     primaries = {i for i, role in P.RULE_ENDPOINTS.items() if role is P.Role.PRIMARY}
     assert guardrails == {"SC-OUT-2a", "SC-OUT-3a", "SC-OUT-7", "SC-OUT-8", "SC-OUT-9"}
-    assert primaries == {"SC-OUT-1", "SC-OUT-3b", "SC-OUT-3c1", "SC-OUT-3c2", "SC-OUT-5", "SC-OUT-6a", "SC-OUT-6b", "SC-OUT-11"}
+    assert primaries == {"SC-OUT-1", "SC-OUT-3b", "SC-OUT-3c1", "SC-OUT-3c2", "SC-OUT-5", "SC-OUT-6a", "SC-OUT-6b"}
     assert set(P.RULE_ENDPOINTS) == {e.endpoint_id for e in draft_endpoints() if e.role is not P.Role.SECONDARY and not e.mandatory}
     for endpoint in draft_endpoints():  # the draft of pilot-protocol.md names every one of them, with the role the rule gives it
         if endpoint.endpoint_id in P.RULE_ENDPOINTS:
@@ -225,27 +231,33 @@ def test_the_endpoints_the_rule_judges_are_the_five_guardrails_and_the_eight_pri
 
 
 @pytest.mark.parametrize("change, problem", [
-    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(73, 54)), "eligibility_invalid"),
-    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(-1, 72)), "eligibility_invalid"),
-    (lambda c: dataclasses.replace(c, receptive_sets_per_word=0), "assessment_invalid"),
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(())), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(("adult", "adult"))), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(("adult", "teen"))), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, eligibility=P.Eligibility(("",))), "eligibility_invalid"),
+    (lambda c: dataclasses.replace(c, questions_per_claim=QuestionsPerClaim(0, 1)), "assessment_invalid"),
+    (lambda c: dataclasses.replace(c, questions_per_claim=QuestionsPerClaim(2, -1)), "assessment_invalid"),
     (lambda c: dataclasses.replace(c, blind_review_percent=101), "assessment_invalid"),
     (lambda c: dataclasses.replace(c, blind_review_percent=-1), "assessment_invalid"),
     (lambda c: dataclasses.replace(c, target_monthly_price_cents=0), "price_invalid"),
+    (lambda c: dataclasses.replace(c, target_monthly_price_cents=None), "price_invalid"),
     (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, tolerance=Fraction(-1, 10))), "rule_invalid"),
     (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, tolerance=Fraction(11, 10))), "rule_invalid"),
     (lambda c: dataclasses.replace(c, rule=dataclasses.replace(c.rule, max_missed_groups=-1)), "rule_invalid"),
-    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DateWindow(date(2027, 1, 18), date(2027, 1, 30)))), "schedule_invalid"),
-    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DateWindow(date(2027, 1, 18), date(2027, 2, 1)))), "schedule_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DayWindow(1, 13))), "schedule_invalid"),
+    (lambda c: dataclasses.replace(c, schedule=dataclasses.replace(c.schedule, teaching=DayWindow(1, 15))), "schedule_invalid"),
 ])
 def test_content_that_could_never_be_used_is_not_lockable(change, problem: str) -> None:
-    """A locked protocol is never edited (OUT-I1), so what cannot work must be caught before the lock: nobody eligible, no receptive item, no price for
-    SC-OUT-9's ceiling, a rule that can never say go, a teaching window that is not the fourteen days that SC-OUT-5 counts (OUT-D18)."""
+    """A locked protocol is never edited (OUT-I1), so what cannot work must be caught before the lock: nobody eligible, no `choice` question for a
+    claim, no price for SC-OUT-9's ceiling, a rule that can never say go, a teaching window that is not the fourteen days that SC-OUT-5 counts (OUT-D18)."""
     assert change(synthetic_content()).lock_problems() == (problem,)
 
 
 def test_the_edges_of_what_is_usable_are_usable() -> None:
     content = synthetic_content()
-    edges = [dataclasses.replace(content, eligibility=P.Eligibility(0, 0)), dataclasses.replace(content, receptive_sets_per_word=1),
+    edges = [dataclasses.replace(content, eligibility=P.Eligibility(("minor",))),
+             dataclasses.replace(content, eligibility=P.Eligibility(("adult", "minor"))),
+             dataclasses.replace(content, questions_per_claim=QuestionsPerClaim(1, 0)),
              dataclasses.replace(content, blind_review_percent=0), dataclasses.replace(content, blind_review_percent=100),
              dataclasses.replace(content, target_monthly_price_cents=1),
              dataclasses.replace(content, rule=dataclasses.replace(content.rule, tolerance=Fraction(0), max_missed_groups=0)),
@@ -283,7 +295,7 @@ def test_the_decision_rule_names_an_endpoint_and_the_others_are_judged_by_group(
     assert primary is not None and primary.mandatory and primary.role is P.Role.PRIMARY and primary.interval_floor == Fraction(0)
     assert content.endpoint("nope") is None
     groups = {e.group for e in content.endpoints if e.role is P.Role.PRIMARY and not e.mandatory}
-    assert groups == {"SC-OUT-1", "SC-OUT-3", "SC-OUT-5", "SC-OUT-6", "SC-OUT-11"}
+    assert groups == {"SC-OUT-1", "SC-OUT-3", "SC-OUT-5", "SC-OUT-6"}
 
 
 # --- values and commands refuse what is malformed -----------------------------------------------------------------------------
@@ -318,3 +330,15 @@ def test_commands_are_made_at_utc_times_and_amendments_say_why() -> None:
 def test_a_command_that_is_not_one_is_a_type_error() -> None:
     with pytest.raises(TypeError, match="^not a protocol command$"):
         P.decide(locked_state(synthetic_content()), object())  # type: ignore[arg-type]
+
+
+# --- the declared age bands -----------------------------------------------------------------------------------------------------
+
+
+def test_the_pilot_admits_the_bands_the_owner_names_and_a_band_the_gate_does_not_know_is_invalid() -> None:
+    assert (P.BAND_ADULT, P.BAND_MINOR) == ("adult", "minor") and sorted(P.BANDS) == ["adult", "minor"]
+    adults = P.Eligibility()
+    assert adults.bands == ("adult",) and adults.admits("adult") and not adults.admits("minor") and not adults.admits("") and adults.valid()
+    both = P.Eligibility(["adult", "minor"])  # type: ignore[arg-type]
+    assert both.bands == ("adult", "minor") and both.admits("minor") and both.valid()
+    assert not P.Eligibility(()).valid() and not P.Eligibility(("adult", "adult")).valid() and not P.Eligibility(("adult", "senior")).valid()

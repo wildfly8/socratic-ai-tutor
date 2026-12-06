@@ -1,4 +1,4 @@
-"""Deterministic redaction, for `006-voice` at the edge and for the input guard (specs/005-safety FR-SAF-2, SAF-D5, SAF-D12).
+"""Deterministic redaction, for `006-voice` at the edge and for the input guard (specs/005-safety FR-SAF-2, SAF-D5, SAF-D32).
 
 ```python
 class Redaction(Protocol):
@@ -6,8 +6,9 @@ class Redaction(Protocol):
 ```
 
 The gateway runs in its own process, so the rules themselves are published, not only their type: `default_redaction()` is the
-policy's English and Korean personal-information patterns (addresses, phone numbers, emails, full names, resident
-registration numbers, apartment and road-name addresses, kindergarten and school names), local and deterministic.
+policy's English personal-information patterns (addresses, phone numbers, emails, full names, government identification
+numbers, payment-card numbers that pass the Luhn rule, a password, PIN or access code that is read out, and high-school
+names), local and deterministic. The edge does not know the audience, so it reads it as `minor`, the stricter (SAF-D32).
 """
 
 from __future__ import annotations

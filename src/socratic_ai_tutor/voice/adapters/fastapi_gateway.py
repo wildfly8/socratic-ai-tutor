@@ -1,6 +1,6 @@
 """The gateway's WebSocket endpoint (006-voice VOX-D8, VOX-D15): FastAPI in front of the `GatewayHub`.
 
-One tablet is one WebSocket on `/voice`: text frames are the tablet's control messages, binary frames its audio
+One learner is one WebSocket on `/voice`: text frames are the learner's control messages, binary frames its audio
 (contracts/voice-protocol.md). Everything the gateway decides is in the hub; this adapter only moves frames. Run it
 behind TLS with a bounded frame size (`uvicorn --ws-max-size 65536`), because the hub bounds what a frame may mean but
 the server decides what it reads.
@@ -28,7 +28,7 @@ from starlette.websockets import WebSocketClose, WebSocketDisconnect
 
 from ..application.gateway import GatewayHub, Phase
 
-CLEANUP_TIMEOUT_S = 5.0  # how long a connection's cleanup may take once its handler is cancelled or its tablet is gone
+CLEANUP_TIMEOUT_S = 5.0  # how long a connection's cleanup may take once its handler is cancelled or its learner is gone
 
 # What the talk screen's document may do (VOX-D18). No inline script or style, no eval, no origin but its own: the
 # worklet and the images are its own files, and `connect-src 'self'` is the WebSocket to this gateway.
@@ -53,7 +53,7 @@ OTHER_CACHE_CONTROL = "no-cache"
 
 
 class _WebSocketTransport:
-    """A tablet's WebSocket as the hub's `TabletTransport`."""
+    """A learner's WebSocket as the hub's `ClientTransport` (the baseline transport, VOX-D22)."""
 
     def __init__(self, websocket: WebSocket) -> None:
         self._websocket = websocket
@@ -121,7 +121,7 @@ def create_app(
         except (WebSocketDisconnect, RuntimeError):  # the socket went away under us
             pass
         finally:
-            # A handler can be cancelled right as the tablet goes (a server shutting down; Starlette's test client). The
+            # A handler can be cancelled right as the learner goes (a server shutting down; Starlette's test client). The
             # cleanup is what tells the tutoring service that the connection ended, so it is shielded from that
             # cancellation and bounded in time instead.
             with anyio.CancelScope(shield=True), anyio.move_on_after(cleanup_timeout_s):

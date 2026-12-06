@@ -1,13 +1,12 @@
---- a/src/socratic_ai_tutor/progress/domain/word.py
-+++ b/src/socratic_ai_tutor/progress/domain/word.py
-@@ -53,9 +53,9 @@
-     """One step of F: fold the record `e`, which must come after every record already in `word`."""
-     if word.state is WordState.UNSEEN:  # a recall of an unseen word is first an introduction
-         word = replace(word, state=WordState.INTRODUCED, box=1)
-+    interval = timedelta(days=BOX_INTERVAL_DAYS[word.box - 1])
-     if e.kind is Kind.RECALL:
-         word = _recall(word, e)
--    interval = timedelta(days=BOX_INTERVAL_DAYS[word.box - 1])
-     return replace(word, last_at=e.occurred_at, next_at=e.occurred_at + interval, last_key=e.key,
-                    last_version=e.item_version)
+--- a/src/socratic_ai_tutor/progress/domain/concept.py
++++ b/src/socratic_ai_tutor/progress/domain/concept.py
+@@ -60,8 +60,8 @@
+     """One step of F: fold the record `e`, which must come after every record already in `concept`."""
+     if concept.state is ConceptState.UNSEEN:  # every step first: the first evidence of a concept is its meeting
+         concept = replace(concept, state=ConceptState.MET, box=1)
++    interval = timedelta(days=BOX_INTERVAL_DAYS[_box(concept) - 1])
+     concept = _outcome(concept, e)
+-    interval = timedelta(days=BOX_INTERVAL_DAYS[_box(concept) - 1])
+     return replace(concept, last_at=e.occurred_at, next_at=e.occurred_at + interval, last_key=e.key,
+                    last_inquiry=(e.inquiry_id, e.inquiry_version))
  

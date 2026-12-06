@@ -35,11 +35,11 @@ def run(coroutine):
 
 
 def lessons(count: int = 10) -> list[LessonSummary]:
-    return [LessonSummary(f"s-{n:02d}", f"child-{n % 3}", "brave", 5, "emerging", n % 4 == 0, {1: 2 if n % 5 == 0 else 3}, f"arm-{n % 2}") for n in range(count)]
+    return [LessonSummary(f"s-{n:02d}", f"learner-{n % 3}", "I1", 1, "adult", n % 4 == 0, {1: 2 if n % 5 == 0 else 3}, f"arm-{n % 2}") for n in range(count)]
 
 
 def scores(level: int) -> tuple[tuple[int, int], ...]:
-    return tuple((c, level) for c in (1, 2, 3, 4, 5))
+    return tuple((c, level) for c in (1, 2, 3, 4, 5, 6))
 
 
 def started(store: InMemoryEventStore, count: int = 10, reviewers=("ann", "bo")) -> ReviewBatch:
@@ -72,7 +72,7 @@ def test_a_batch_the_aggregate_refuses_is_refused_and_leaves_no_stream() -> None
     assert isinstance(refused, Rejection) and refused.code == "bad_items" and run(load_batch(store, "week-1")) is None
 
 
-def test_the_view_an_educator_is_served_is_exactly_the_four_visible_fields_whatever_the_item_holds() -> None:
+def test_the_view_a_reviewer_is_served_is_exactly_the_three_visible_fields_whatever_the_item_holds() -> None:
     store = InMemoryEventStore()
     batch = started(store)
     item = batch.items[0]
@@ -122,7 +122,7 @@ def test_labels_are_handed_out_only_when_the_reviewers_agree_enough() -> None:
         run(submit(store, "week-1", reviewer, item, scores(levels[item]), AT))
     labels = run(usable_labels(store, "week-1"))
     assert not isinstance(labels, Rejection)
-    assert labels == {(item, c): levels[item] for item in levels for c in (1, 2, 3, 4, 5)}
+    assert labels == {(item, c): levels[item] for item in levels for c in (1, 2, 3, 4, 5, 6)}
     assert isinstance(run(usable_labels(store, "week-9")), Rejection)
 
 

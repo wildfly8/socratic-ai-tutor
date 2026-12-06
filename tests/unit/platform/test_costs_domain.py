@@ -9,7 +9,6 @@ import pytest
 
 from socratic_ai_tutor.platform.domain.costs import (
     CATEGORY_MODEL,
-    DEFAULT_ZONE,
     UNKNOWN,
     VARIABLE_CATEGORIES,
     CostLine,
@@ -25,9 +24,9 @@ from socratic_ai_tutor.platform.domain.costs import (
     usd_text,
 )
 
-KST = timezone(timedelta(hours=9))
+PLUS_NINE = timezone(timedelta(hours=9))
 HOUR = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
-SEOUL = "Asia/Seoul"
+TOKYO = "Asia/Tokyo"
 
 
 def refused(make, message: str) -> None:
@@ -41,25 +40,25 @@ def refused(make, message: str) -> None:
 def test_an_instant_belongs_to_the_hour_it_falls_in_at_utc() -> None:
     assert hour_bucket(datetime(2027, 1, 18, 3, 59, 59, 999999, tzinfo=UTC)) == HOUR
     assert hour_bucket(HOUR) == HOUR and hour_bucket(HOUR + timedelta(hours=1)) == HOUR + timedelta(hours=1)
-    assert hour_bucket(datetime(2027, 1, 18, 12, 30, tzinfo=KST)) == HOUR  # the same instant, said in Korea
-    assert hour_bucket(datetime(2027, 1, 18, 12, 30, tzinfo=KST)).utcoffset() == timedelta(0)
+    assert hour_bucket(datetime(2027, 1, 18, 12, 30, tzinfo=PLUS_NINE)) == HOUR  # the same instant, said in Tokyo
+    assert hour_bucket(datetime(2027, 1, 18, 12, 30, tzinfo=PLUS_NINE)).utcoffset() == timedelta(0)
     refused(lambda: hour_bucket(datetime(2027, 1, 18, 3, 0)), "a time has a zone")
 
 
 def test_a_bucket_is_counted_to_the_local_day_of_its_start() -> None:
-    assert local_day_of(datetime(2027, 1, 17, 14, 0, tzinfo=UTC), SEOUL) == date(2027, 1, 17)
-    assert local_day_of(datetime(2027, 1, 17, 15, 0, tzinfo=UTC), SEOUL) == date(2027, 1, 18)  # Korea is UTC+9, all year
-    assert local_day_of(datetime(2027, 7, 17, 15, 0, tzinfo=UTC), SEOUL) == date(2027, 7, 18)
+    assert local_day_of(datetime(2027, 1, 17, 14, 0, tzinfo=UTC), TOKYO) == date(2027, 1, 17)
+    assert local_day_of(datetime(2027, 1, 17, 15, 0, tzinfo=UTC), TOKYO) == date(2027, 1, 18)  # Tokyo is UTC+9, all year
+    assert local_day_of(datetime(2027, 7, 17, 15, 0, tzinfo=UTC), TOKYO) == date(2027, 7, 18)
     assert local_day_of(datetime(2027, 1, 17, 15, 0, tzinfo=UTC), "UTC") == date(2027, 1, 17)
     assert local_day_of(datetime(2027, 1, 18, 7, 0, tzinfo=UTC), "America/Los_Angeles") == date(2027, 1, 17)  # Pacific time, UTC-8 in winter
     assert local_day_of(datetime(2027, 1, 18, 8, 0, tzinfo=UTC), "America/Los_Angeles") == date(2027, 1, 18)
 
 
-@pytest.mark.parametrize("zone", ["Mars/Olympus", "", "../etc/passwd", "Asia//Seoul", 9, None])
+@pytest.mark.parametrize("zone", ["Mars/Olympus", "", "../etc/passwd", "Asia//Tokyo", 9, None])
 def test_a_zone_is_the_name_of_a_time_zone(zone: object) -> None:
-    refused(lambda: check_zone(zone), "a zone is the name of a time zone, such as Asia/Seoul")  # type: ignore[arg-type]
-    refused(lambda: local_day_of(HOUR, zone), "a zone is the name of a time zone, such as Asia/Seoul")  # type: ignore[arg-type]
-    assert str(check_zone(SEOUL)) == SEOUL
+    refused(lambda: check_zone(zone), "a zone is the name of a time zone, such as America/Los_Angeles")  # type: ignore[arg-type]
+    refused(lambda: local_day_of(HOUR, zone), "a zone is the name of a time zone, such as America/Los_Angeles")  # type: ignore[arg-type]
+    assert str(check_zone(TOKYO)) == TOKYO
 
 
 # --- what a line and a delta may hold ---------------------------------------------------------------------------------------------
@@ -122,7 +121,7 @@ def test_a_delta_is_what_one_route_and_model_used_in_one_hour() -> None:
         ({"bucket": datetime(2027, 1, 18, 3, 30, tzinfo=UTC)}, "a bucket is an hour at UTC"),
         ({"bucket": datetime(2027, 1, 18, 3, 0, 1, tzinfo=UTC)}, "a bucket is an hour at UTC"),
         ({"bucket": datetime(2027, 1, 18, 3, 0, 0, 1, tzinfo=UTC)}, "a bucket is an hour at UTC"),
-        ({"bucket": datetime(2027, 1, 18, 12, 0, tzinfo=KST)}, "a bucket is an hour at UTC"),
+        ({"bucket": datetime(2027, 1, 18, 12, 0, tzinfo=PLUS_NINE)}, "a bucket is an hour at UTC"),
         ({"route": "Tutoring"}, "a route is a code name"),
         ({"model": "Claude Opus"}, "a model is a code name or empty"),
         ({"model": "x" * 65}, "a model is a code name or empty"),
@@ -142,7 +141,7 @@ def test_a_delta_that_is_not_one_is_refused(changes: dict[str, object], message:
 def test_usage_is_summed_by_local_day_route_and_processor_inside_the_days_asked_for() -> None:
     d = date(2027, 1, 18)
     rows = [
-        delta(bucket=datetime(2027, 1, 17, 14, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=7)),  # 23:00 on the 17th in Korea
+        delta(bucket=datetime(2027, 1, 17, 14, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=7)),  # 23:00 on the 17th in Tokyo
         delta(bucket=datetime(2027, 1, 17, 15, 0, tzinfo=UTC), totals=Totals(calls=1, input_tokens=5, cost_micro_usd=100)),  # 00:00 on the 18th
         delta(bucket=datetime(2027, 1, 18, 14, 0, tzinfo=UTC), totals=Totals(calls=2, input_tokens=6, cost_micro_usd=200)),  # 23:00 on the 18th
         delta(bucket=datetime(2027, 1, 18, 15, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=9)),  # 00:00 on the 19th
@@ -150,36 +149,36 @@ def test_usage_is_summed_by_local_day_route_and_processor_inside_the_days_asked_
         delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC), model="", totals=Totals(calls=1, failures=1)),  # a failed call
         delta(bucket=datetime(2027, 1, 18, 4, 0, tzinfo=UTC), processor="Other", totals=Totals(calls=1, unpriced_calls=1)),
     ]
-    only_18 = usage_days(rows, d, d, SEOUL)
+    only_18 = usage_days(rows, d, d, TOKYO)
     assert [(u.local_day, u.route, u.processor) for u in only_18] == [
         (d, "tutoring.hint", "Anthropic"), (d, "tutoring.realize", "Anthropic"), (d, "tutoring.realize", "Other")]
     realize = next(u for u in only_18 if (u.route, u.processor) == ("tutoring.realize", "Anthropic"))
     assert realize.totals == Totals(calls=1 + 2 + 1, failures=1, input_tokens=5 + 6, cost_micro_usd=100 + 200)  # a model's and a failure's, one day's
     assert next(u for u in only_18 if u.processor == "Other").totals == Totals(calls=1, unpriced_calls=1)
-    both = usage_days(rows, date(2027, 1, 17), d, SEOUL)
+    both = usage_days(rows, date(2027, 1, 17), d, TOKYO)
     assert len(both) == 4 and both[0] == UsageDay(date(2027, 1, 17), "tutoring.realize", "Anthropic", Totals(calls=1, cost_micro_usd=7))
-    assert [u.local_day for u in usage_days(rows, date(2027, 1, 17), date(2027, 1, 19), SEOUL)] == sorted(u.local_day for u in usage_days(rows, date(2027, 1, 17), date(2027, 1, 19), SEOUL))
-    assert usage_days(rows, date(2027, 2, 1), date(2027, 2, 2), SEOUL) == [] and usage_days([], d, d, SEOUL) == []
+    assert [u.local_day for u in usage_days(rows, date(2027, 1, 17), date(2027, 1, 19), TOKYO)] == sorted(u.local_day for u in usage_days(rows, date(2027, 1, 17), date(2027, 1, 19), TOKYO))
+    assert usage_days(rows, date(2027, 2, 1), date(2027, 2, 2), TOKYO) == [] and usage_days([], d, d, TOKYO) == []
 
 
 def test_the_same_hours_fall_on_other_days_in_another_zone() -> None:
     rows = [delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=5))]
-    assert [u.local_day for u in usage_days(rows, date(2027, 1, 1), date(2027, 1, 31), SEOUL)] == [date(2027, 1, 18)]
+    assert [u.local_day for u in usage_days(rows, date(2027, 1, 1), date(2027, 1, 31), TOKYO)] == [date(2027, 1, 18)]
     assert [u.local_day for u in usage_days(rows, date(2027, 1, 1), date(2027, 1, 31), "America/Los_Angeles")] == [date(2027, 1, 17)]
 
 
 def test_the_days_asked_for_run_from_the_first_to_the_last_inclusive_and_never_backwards() -> None:
     rows = [delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC))]
-    assert len(usage_days(rows, date(2027, 1, 18), date(2027, 1, 18), SEOUL)) == 1
-    assert usage_days(rows, date(2027, 1, 19), date(2027, 1, 20), SEOUL) == [] and usage_days(rows, date(2027, 1, 16), date(2027, 1, 17), SEOUL) == []
-    refused(lambda: usage_days(rows, date(2027, 1, 19), date(2027, 1, 18), SEOUL), "the first day is not after the last")
+    assert len(usage_days(rows, date(2027, 1, 18), date(2027, 1, 18), TOKYO)) == 1
+    assert usage_days(rows, date(2027, 1, 19), date(2027, 1, 20), TOKYO) == [] and usage_days(rows, date(2027, 1, 16), date(2027, 1, 17), TOKYO) == []
+    refused(lambda: usage_days(rows, date(2027, 1, 19), date(2027, 1, 18), TOKYO), "the first day is not after the last")
 
 
 # --- what the ledger files under what name ----------------------------------------------------------------------------------------
 
 
 def test_a_name_a_table_cannot_hold_is_tidied_or_filed_as_unknown_and_never_refused() -> None:
-    assert (UNKNOWN, DEFAULT_ZONE) == ("unknown", "Asia/Seoul")
+    assert UNKNOWN == "unknown"
     assert clean_key("tutoring.realize", "claude-opus-5-5", "Anthropic") == ("tutoring.realize", "claude-opus-5-5", "Anthropic")
     assert clean_key("tutoring.realize", "", "Anthropic") == ("tutoring.realize", "", "Anthropic")  # a failed call names no model
     assert clean_key("Not A Route", "claude-opus-5-5", "Anthropic")[0] == "unknown"

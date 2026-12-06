@@ -1,10 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -114,6 +114,6 @@
-     pending = pending_objective(s)
-     if pending is not None:
-         hidden.add(pending)
--    if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:
+@@ -129,7 +129,7 @@
+     difference is over claims, not over term specs, so a held-out spec is never removed with a claim of the plan (WF3)."""
+     plan = s.plan
+     hidden = [c for c in plan.claims if c.ref not in s.released]
+-    if move in RESOLVING_MOVES and s.q is not None:
 +    if s.q is not None:
-         hidden.discard(s.q.o)
-     return (*(plan.leak(o) for o in sorted(hidden)), *(w.leak for w in plan.held_out))
+         hidden = [c for c in hidden if c.ref != s.q.claim]
+     return (*(term for c in hidden for term in c.terms), *(term for held in plan.held_out for term in held.terms))
+ 

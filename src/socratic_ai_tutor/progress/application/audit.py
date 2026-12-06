@@ -2,7 +2,7 @@
 
 `audit_outbox` compares the evidence events that `001-tutoring` published with the `processed_events` rows: every one is applied
 or dropped for a recorded reason, or it is reported missing. `audit_reports` re-renders every stored report from the evidence and
-lesson facts of its own cut-off and reports those that differ (100 % must be identical).
+session facts of its own cut-off and reports those that differ (100 % must be identical).
 """
 
 from __future__ import annotations

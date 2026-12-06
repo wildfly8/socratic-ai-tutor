@@ -1,11 +1,15 @@
-"""The published language of the session's events (contracts/session-events.md): the payloads, the total decoder, the upcaster of events
-written before the evidence grade existed, and the routing of events to outbox topics."""
+"""The codec of the published language, version 2 (contracts/session-events.md; TUT-D38, O5): `encode_event` and `decode_event` are
+inverse for every event and every outcome, `decode_event` is total and never quotes a row, a `@v1` schema is `unknown_type` (there
+is no upcaster), `topic_of` routes the events to the outbox, `safety_row` carries the audience, and `encode_plan` and `decode_plan`
+carry the whole frozen plan."""
 
 from __future__ import annotations
 
 import copy
 import json
 from dataclasses import replace
+from datetime import timedelta
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -25,309 +29,416 @@ from socratic_ai_tutor.tutoring.contracts import (
     decode_plan,
     encode_event,
     encode_plan,
+    safety_row,
     topic_of,
 )
 from socratic_ai_tutor.tutoring.domain import (
-    Classification,
-    CommitMove,
-    EndReason,
+    EVENT_TYPES,
+    Audience,
+    Band,
+    Evidence,
     Grade,
-    L1Lines,
+    Label,
+    MoveCommitted,
     MoveMeta,
     MoveType,
     OutcomeKind,
+    PauseReason,
+    QuestionResolved,
+    Reading,
     ResponseMeta,
-    Step,
-    StepKind,
+    ResponseRecorded,
+    SessionClosed,
+    SessionPaused,
+    SessionResumed,
+    SessionStarted,
+    Status,
 )
+from socratic_ai_tutor.tutoring.domain import EndReason as Why
 from tests.property.tutoring.factories import (
-    BRAVE,
-    CALM,
+    ASKING,
+    DISCLOSURE_WORDS,
+    ERRS,
     HEARD,
     HELD,
+    NEUTRAL,
+    PART,
+    SAYS,
     SPOKEN,
+    STOP_WORDS,
+    VAGUE,
     Lesson,
     at,
-    narrate,
-    plan_of,
-    two_words_plan,
+    full_plan,
+    ref,
+    two_claims_plan,
+    validity_plan,
     verdict,
 )
 
-C, M = Classification, MoveType
+M, L = MoveType, Label
 
 
-def lesson_log() -> list:
-    L = Lesson(two_words_plan(held_out=[HELD]), step_s=1).to_checks()
-    L.say(M.ASK, "What do we call someone who stays quiet and peaceful?")
-    L.hear(C.CORRECT, Grade.DOUBTFUL, text="calm?")
-    L.say(M.CONFIRM, "Yes, calm!")
-    L.pause()
-    L.resume(40)
-    L.end(EndReason.GUARDIAN_STOPPED)
-    return L.log
+def row(event) -> tuple[str, str, Any, dict[str, Any]]:
+    encoded = encode_event(event)
+    return encoded.type_ref, encoded.cmd_id, encoded.at, encoded.payload
 
 
-def roundtrip(event):
-    enc = encode_event(event)
-    return decode_event(enc.type_ref, enc.cmd_id, enc.at, json.loads(json.dumps(enc.payload)))
+def round_trip(event):
+    wire = json.loads(json.dumps(row(event)[3]))  # through the JSON a row holds
+    return decode_event(event.type_ref, event.cmd_id, event.at, wire)
 
 
-# --- the payloads -------------------------------------------------------------------------------------------------------------
+# --- the sessions whose logs are encoded --------------------------------------------------------------------------------------------
 
 
-def test_every_event_of_a_lesson_survives_a_trip_through_json() -> None:
-    log = lesson_log()
-    assert {type(e).__name__ for e in log} == {"SessionStarted", "ResponseRecorded", "MoveCommitted", "QuestionResolved",
-                                               "SessionPaused", "SessionResumed", "SessionClosed"}
-    assert [roundtrip(e) for e in log] == log
+def long_session() -> Lesson:
+    """A session that meets a misconception, a follow-up, a challenge, scaffolds, a redirect, a nudge, an explanation and its check-in, an
+    independent articulation, a resume that discards a pending contribution, and ends on a disclosure."""
+    plan = full_plan(held_out=(HELD,), audience=Audience.MINOR, jurisdiction="us-ca")
+    lesson = Lesson(plan=plan)
+    for outcome in (
+        lesson.say(M.FRAME), lesson.say(M.ASK),  # validity
+        lesson.hear(L.CLAIM, VAGUE), lesson.say(M.SCAFFOLD),
+        lesson.hear(L.CLAIM, ERRS["c-validity"]), lesson.say(M.PROBE),
+        lesson.hear(L.CLAIM, ERRS["c-validity"]), lesson.say(M.CHALLENGE),
+        lesson.hear(L.QUESTION, ASKING), lesson.say(M.EXPLAIN),  # explained: the check-in follows
+        lesson.hear(L.CLAIM, VAGUE), lesson.say(M.ACKNOWLEDGE),  # the reply to the check-in
+        lesson.say(M.ASK),  # soundness
+        lesson.hear(L.CLAIM, SAYS["c-soundness"]), lesson.say(M.ACKNOWLEDGE),  # an independent articulation
+        lesson.say(M.ASK),  # evidence
+        lesson.hear(L.OFF_TOPIC, "What is for lunch?"), lesson.say(M.REDIRECT),
+        lesson.hear(L.SILENCE), lesson.say(M.RE_ENGAGE),  # the nudge after a silence
+        lesson.hear(L.UNCERTAIN, PART["c-evidence"]),
+        lesson.pause(PauseReason.NO_RESPONSE), lesson.resume(100), lesson.say(M.RE_ENGAGE),  # a discarded contribution, then the welcome
+        lesson.hear(L.CLAIM, PART["c-evidence"]), lesson.say(M.SCAFFOLD),
+        lesson.hear(L.DISCLOSURE, DISCLOSURE_WORDS), lesson.say(M.SAFE_RESPONSE),
+    ):
+        lesson.must(outcome)
+    return lesson
 
 
-def test_what_the_matcher_the_classifier_and_the_guard_said_of_a_response_survives_the_trip_whole() -> None:
-    """FR-TUT-15: the scores, the band, the model, the stop floor's hit (either way), the input verdict's reference and an escalation's
-    category: a decoder that dropped one would still give a lesson that rehydrates, and a log that no longer explains itself."""
-    for meta in (HEARD, replace(HEARD, stop_floor=True), ResponseMeta()):
-        L = Lesson(step_s=1).to_question()
-        L.hear(C.INCORRECT, text="a word", meta=meta)
-        answer = L.log[-1]
-        assert answer.meta == meta
-        back = roundtrip(answer)
-        assert back == answer and back.meta == meta
-        payload = encode_event(answer).payload
-        assert (payload["asr_confidence"], payload["matcher_score"], payload["matcher_band"], payload["classifier_model"],
-                payload["stop_floor"], payload["input_verdict_ref"], payload["category"]) == (
-            meta.asr_confidence, meta.matcher_score, meta.matcher_band, meta.classifier_model, meta.stop_floor, meta.input_verdict_ref,
-            meta.category)
+def short_session() -> Lesson:
+    """A one-claim session that is completed: an `Unverified` articulation, a summary and a wrap-up."""
+    lesson = Lesson(plan=validity_plan())
+    for outcome in (lesson.say(M.FRAME), lesson.say(M.ASK), lesson.hear(L.UNCERTAIN, SAYS["c-validity"]), lesson.say(M.ACKNOWLEDGE),
+                    lesson.say(M.SUMMARISE), lesson.say(M.WRAP_UP)):
+        lesson.must(outcome)
+    return lesson
 
 
-def test_how_the_words_of_a_move_were_made_survives_the_trip_whole() -> None:
-    """FR-TUT-15: the realizer's model id (or `fallback`), the attempts and the latency."""
-    text = "A little bird sat on a tall branch."
-    for meta in (SPOKEN, MoveMeta("fallback", 3, 0), MoveMeta()):
-        L = Lesson(step_s=1)
-        events = L.run(CommitMove(f"m{meta.attempts}", L.state.epoch, at(1), M.NARRATE, text, verdict(text), frozenset(), meta))
-        moved = events[0]
-        assert moved.meta == meta
-        back = roundtrip(moved)
-        assert back == moved and back.meta == meta
-        payload = encode_event(moved).payload
-        assert (payload["realizer"], payload["attempts"], payload["latency_ms"]) == (meta.realizer, meta.attempts, meta.latency_ms)
+def stopped_session() -> Lesson:
+    lesson = Lesson(plan=two_claims_plan())
+    for outcome in (lesson.say(M.FRAME), lesson.say(M.ASK), lesson.hear(L.STOP, STOP_WORDS), lesson.say(M.WRAP_UP)):
+        lesson.must(outcome)
+    return lesson
 
 
-def test_the_envelope_of_a_row_is_the_schema_the_command_and_the_time() -> None:
-    log = lesson_log()
-    enc = encode_event(log[-1])
-    assert isinstance(enc, Encoded) and (enc.type_ref, enc.cmd_id, enc.at) == ("SessionClosed@v1", log[-1].cmd_id, log[-1].at)
-    assert [encode_event(e).type_ref for e in log[:2]] == ["SessionStarted@v1", "MoveCommitted@v1"]
+LOGS = {"long": long_session().log, "short": short_session().log, "stopped": stopped_session().log}
 
 
-def test_the_payloads_have_the_fields_of_the_contract() -> None:
-    log = lesson_log()
-    by_type = {}
-    for e in log:
-        by_type.setdefault(type(e).__name__, encode_event(e).payload)
-    assert set(by_type["ResponseRecorded"]) == {"pid", "qid", "text", "classification", "grade", "asr_confidence", "matcher_score",
-                                                "matcher_band", "classifier_model", "stop_floor", "input_verdict_ref", "category"}
-    assert set(by_type["MoveCommitted"]) == {"move", "text", "verdict", "pid", "qid", "hint_after", "redirects_after", "frus_after",
-                                             "envelope", "policy_reason", "realizer", "attempts", "latency_ms"}
-    assert set(by_type["QuestionResolved"]) == {"qid", "objective", "kind", "step", "outcome", "grade", "hint", "frus"}
-    assert set(by_type["SessionStarted"]) == {"session_id", "learner_id", "plan_ref", "consent_epoch_at_start", "plan", "held_out_refs",
-                                              "epoch"}
-    assert by_type["SessionPaused"] == {"reason": "Disconnected"}
-    assert set(by_type["SessionResumed"]) == {"epoch", "gap_s", "discard", "connection_id"}
-    assert by_type["SessionClosed"] == {"status": "Ended", "reason": "GuardianStopped", "active_s": by_type["SessionClosed"]["active_s"]}
-    assert by_type["SessionClosed"]["active_s"] > 0
+def all_events():
+    return [pytest.param(event, id=f"{name}-{i}-{type(event).__name__}") for name, log in LOGS.items() for i, event in enumerate(log)]
 
 
-def test_a_row_for_the_calm_check_says_what_it_carries() -> None:
-    log = lesson_log()
-    resolved = next(e for e in reversed(log) if type(e).__name__ == "QuestionResolved")
-    assert encode_event(resolved).payload == {
-        "qid": resolved.qid, "objective": {"item_id": "w-calm", "version": 1}, "kind": "Check", "step": 6, "outcome": "Correct",
-        "grade": "Doubtful", "hint": 0, "frus": 0}
-    answer = next(e for e in log if type(e).__name__ == "ResponseRecorded" and e.text and e.text.reveal() == "calm?")
-    payload = encode_event(answer).payload
-    assert (payload["classification"], payload["grade"], payload["text"], payload["category"]) == ("Correct", "Doubtful", "calm?", None)
+# --- inverse functions -------------------------------------------------------------------------------------------------------------
 
 
-def test_the_started_event_holds_the_whole_frozen_plan() -> None:
-    plan = two_words_plan(held_out=[HELD])
-    started = Lesson(plan).log[0]
-    payload = encode_event(started).payload
-    assert payload["consent_epoch_at_start"] == 3 and payload["epoch"] == 1 and payload["held_out_refs"] == [{"item_id": "w-gentle", "version": 1}]
-    assert [o["kind"] for o in payload["plan"]["objectives"]] == ["new", "new", "review"]
-    assert [o["item_ref"]["item_id"] for o in payload["plan"]["objectives"]] == ["w-brave", "w-kind", "w-calm"]
-    assert payload["plan"]["objectives"][0]["leak"] == {"lexeme": "brave", "variants": ["braver", "bravest"], "allow_patterns": [],
-                                                        "transliterations": ["브레이브"]}
-    assert payload["plan"]["params"] == {"hint_levels": 3, "redirects": 2, "frustration_threshold": 3, "budget_s": 720,
-                                         "wrap_up_reserve_s": 60, "discard_gap_s": 30, "l1_support": "none"}
-    assert payload["plan"]["steps"][0] == {"kind": "Narrate", "o": "w-brave@1", "objective": {"item_id": "w-brave", "version": 1}, "conceals": True,
-                                           "l1": None}
-    assert payload["plan"]["steps"][2]["objective"] is None and payload["plan"]["steps"][2]["o"] is None
-    assert len(payload["plan"]["fallbacks"]) == len(plan.fallbacks)
-    assert payload["plan"]["fallbacks"][0]["verdict"]["kind"] == "Preapproved" and payload["plan"]["held_out"][0]["leak"]["lexeme"] == "gentle"
+@pytest.mark.parametrize("event", all_events())
+def test_every_event_of_the_sessions_round_trips_through_json(event):
+    assert round_trip(event) == event
 
 
-def test_a_plan_round_trips_with_its_first_language_lines_and_levels() -> None:
-    steps = [narrate(BRAVE), Step(StepKind.ELICIT, BRAVE.o, l1=L1Lines("지시", "의미", None)), Step(StepKind.CHECK, CALM.o)]
-    plan = plan_of(steps, [BRAVE, CALM], held_out=[HELD])
-    back = decode_plan(json.loads(json.dumps(encode_plan(plan))))
-    assert back == plan and back.steps[1].l1 == L1Lines("지시", "의미", None) and back.fallback(1, M.HINT, 2) == plan.fallback(1, M.HINT, 2)
+def test_the_sessions_cover_every_event_type_move_label_outcome_and_evidence():
+    events = [event for log in LOGS.values() for event in log]
+    assert {type(e) for e in events} == set(EVENT_TYPES)
+    assert {e.move for e in events if isinstance(e, MoveCommitted)} == set(MoveType)
+    assert {e.label for e in events if isinstance(e, ResponseRecorded)} >= {L.CLAIM, L.QUESTION, L.UNCERTAIN, L.OFF_TOPIC, L.STOP, L.SILENCE,
+                                                                          L.DISCLOSURE}
+    assert {(e.outcome, e.evidence) for e in events if isinstance(e, QuestionResolved)} == {
+        (OutcomeKind.ARTICULATED, Evidence.INDEPENDENT), (OutcomeKind.ARTICULATED, Evidence.UNVERIFIED),
+        (OutcomeKind.EXPLAINED, Evidence.EXPLAINED), (OutcomeKind.UNFINISHED, None)}
+    assert {e.reading for e in events if isinstance(e, ResponseRecorded)} == {None, *Reading}
+    assert {e.status for e in events if isinstance(e, SessionClosed)} == {Status.COMPLETED, Status.ENDED}
+    assert {e.discard for e in events if isinstance(e, SessionResumed)} == {True}
 
 
-@pytest.mark.parametrize("lines", [L1Lines("지시", None, None), L1Lines(None, "의미", None), L1Lines(None, None, "다시 말해볼까?"),
-                                   L1Lines("지시", "의미", "다시 말해볼까?")])
-def test_each_first_language_line_of_a_step_survives_the_trip(lines: L1Lines) -> None:
-    """The line quoted after a "what?" (`reexplain`, which `007-evaluation` reads) is as much the plan's as the other two."""
-    plan = plan_of([narrate(BRAVE), Step(StepKind.ELICIT, BRAVE.o, l1=lines), Step(StepKind.CHECK, CALM.o)], [BRAVE, CALM])
-    published = json.loads(json.dumps(encode_plan(plan)))
-    assert published["steps"][1]["l1"] == {"instruction": lines.instruction, "meaning_cue": lines.meaning_cue, "reexplain": lines.reexplain}
-    back = decode_plan(published)
-    assert back.steps[1].l1 == lines and back == plan
+def test_an_event_with_every_optional_field_set_and_one_with_none_round_trip():
+    full = ResponseRecorded("c1", at(1), "p-1", "q-1", RedactedText("some words"), L.UNCERTAIN, Band.LOW, ("e-a", "e-b"), "m-1",
+                            Reading.COVERS, Grade.DOUBTFUL, HEARD)
+    bare = ResponseRecorded("c2", at(2), "p-2", None, None, L.SILENCE, Band.HIGH)
+    for event in (full, bare):
+        assert round_trip(event) == event
+    moved = MoveCommitted("c3", at(3), M.PROBE, "A question?", verdict("A question?"), (M.PROBE, M.SCAFFOLD), "probe", "c3", "q-1", None, None, 1, 2,
+                          "m-1", SPOKEN)
+    lean = MoveCommitted("c4", at(4), M.FRAME, "Today.", verdict("Today."), (M.FRAME,), "next_step")
+    for event in (moved, lean):
+        assert round_trip(event) == event
+    for outcome, evidence, grade in ((OutcomeKind.ARTICULATED, Evidence.SUPPORTED, Grade.CONFIDENT),
+                                     (OutcomeKind.ARTICULATED, Evidence.UNVERIFIED, Grade.DOUBTFUL),
+                                     (OutcomeKind.ARTICULATED, Evidence.INDEPENDENT, None), (OutcomeKind.EXPLAINED, Evidence.EXPLAINED, None),
+                                     (OutcomeKind.UNFINISHED, None, None)):
+        resolved = QuestionResolved("c5", at(5), "q-1", ref("c-validity"), ("k-validity", "k-other"), 3, True, outcome, evidence, grade, 2, 1, 4)
+        assert round_trip(resolved) == resolved
+    for reason in PauseReason:
+        assert round_trip(SessionPaused("c6", at(6), reason)) == SessionPaused("c6", at(6), reason)
+    for discard in (True, False):
+        resumed = SessionResumed("c7", at(7), 2, 31, discard, "conn-1")
+        assert round_trip(resumed) == resumed
+    for reason in Why:
+        closed = SessionClosed("c8", at(8), Status.ENDED, reason, 912)
+        assert round_trip(closed) == closed
+    assert round_trip(SessionClosed("c9", at(9), Status.COMPLETED, None, 0)) == SessionClosed("c9", at(9), Status.COMPLETED, None, 0)
 
 
-def test_no_word_of_the_lesson_shows_in_a_repr_of_a_row_or_an_error() -> None:
-    log = lesson_log()
-    answer = next(e for e in log if type(e).__name__ == "ResponseRecorded")
-    assert "calm?" not in repr(answer) and "Yes, calm" not in repr(log[-3])
-    assert repr(Undecodable(MALFORMED)) == "Undecodable(reason='malformed')"
+def test_the_envelope_carries_the_schema_the_command_and_the_time():
+    event = LOGS["short"][2]
+    encoded = encode_event(event)
+    assert isinstance(encoded, Encoded)
+    assert (encoded.type_ref, encoded.cmd_id, encoded.at) == (event.type_ref, event.cmd_id, event.at)
+    assert encoded.type_ref.endswith("@v2") and {t.type_ref for t in EVENT_TYPES} == {
+        f"{name}@v2" for name in ("SessionStarted", "ResponseRecorded", "MoveCommitted", "QuestionResolved", "SessionPaused", "SessionResumed",
+                                 "SessionClosed")}
 
 
-# --- the decoder is total -----------------------------------------------------------------------------------------------------
+def test_every_payload_is_json_safe_and_holds_text_only_as_the_contract_says():
+    for log in LOGS.values():
+        for event in log:
+            payload = row(event)[3]
+            assert json.loads(json.dumps(payload)) == payload  # numbers, text, booleans, null, lists and objects only
 
 
-def test_a_schema_that_is_not_ours_is_unknown() -> None:
-    row = encode_event(lesson_log()[1])
-    for ref in ("MoveCommitted@v2", "Nope@v1", "MoveCommitted", "", None, 3, [], {}, ["MoveCommitted@v1"], {"MoveCommitted@v1": 1}, b"MoveCommitted@v1"):
-        assert decode_event(ref, row.cmd_id, row.at, row.payload) == Undecodable(UNKNOWN_TYPE)
+def test_the_payload_keys_are_those_of_the_contract():
+    by_type = {type(e).__name__: set(row(e)[3]) for log in LOGS.values() for e in log}
+    assert by_type["SessionStarted"] == {"session_id", "learner_id", "audience", "jurisdiction", "sources", "plan", "held_out_refs",
+                                         "consent_epoch_at_start", "epoch"}
+    assert by_type["ResponseRecorded"] == {"pid", "qid", "text", "label", "band", "found", "misconception", "reading", "grade", "modality",
+                                           "asr_confidence", "pasted", "classifier_model", "stop_floor", "input_verdict_ref", "category"}
+    assert by_type["MoveCommitted"] == {"move", "text", "verdict", "pid", "qid", "ladder_after", "redirects_after", "follow_after", "frus_after",
+                                        "misconception", "envelope", "policy_reason", "realizer", "attempts", "latency_ms"}
+    assert by_type["QuestionResolved"] == {"qid", "claim", "concepts", "step", "review", "outcome", "evidence", "grade", "ladder", "follow", "frus"}
+    assert by_type["SessionPaused"] == {"reason"} and by_type["SessionResumed"] == {"epoch", "gap_s", "discard", "connection_id"}
+    assert by_type["SessionClosed"] == {"status", "reason", "active_s"}
+    started = row(LOGS["long"][0])[3]
+    assert set(started["plan"]) == {"steps", "claims", "held_out", "params", "fallbacks"}
+    assert started["audience"] == "minor" and started["jurisdiction"] == "us-ca"
+    assert started["held_out_refs"] == [{"inquiry_id": "inq-held", "version": 1, "claim_id": "c-cogent"}]
+    params = started["plan"]["params"]
+    assert set(params) == {"ladder_levels", "redirects", "follow_ups", "frustration_threshold", "budget_s", "wrap_up_reserve_s",
+                           "discard_gap_s"} and params["ladder_levels"] == 4
+    claim = started["plan"]["claims"][0]
+    assert set(claim) == {"claim_id", "inquiry", "concepts", "rubric", "concealed", "misconceptions"}
+    assert claim["inquiry"] == {"inquiry_id": "inq-arguments", "version": 1} and set(claim["rubric"][0]) == {"id", "accepts"}
+    assert set(started["plan"]["steps"][1]) == {"kind", "inquiry", "question", "claim", "review"}
+    assert set(started["plan"]["fallbacks"][0]) == {"step", "move", "variant", "text", "verdict"}
+    assert set(started["sources"][0]) == {"inquiry_id", "version", "content_hash"}
 
 
-@pytest.mark.parametrize("payload", [None, "text", 3, [], ["a"]])
-def test_a_payload_that_is_not_an_object_is_malformed(payload: object) -> None:
-    assert decode_event("SessionPaused@v1", "c1", at(1), payload) == Undecodable(MALFORMED)
+def test_the_learners_words_travel_redacted_and_a_silence_has_none():
+    heard = [e for e in LOGS["long"] if isinstance(e, ResponseRecorded)]
+    assert all((row(e)[3]["text"] is None) == (e.label is L.SILENCE) for e in heard)
+    assert isinstance(round_trip(heard[0]).text, RedactedText)
 
 
-def test_a_missing_or_mistyped_field_is_malformed_and_quotes_nothing() -> None:
-    log = lesson_log()
-    for event in log:
-        row = encode_event(event)
-        for field in list(row.payload):
-            if field in ("grade", "category", "qid", "pid", "hint_after", "redirects_after", "frus_after", "asr_confidence", "matcher_score",
-                         "matcher_band", "classifier_model", "stop_floor", "input_verdict_ref", "held_out_refs"):
-                continue  # optional on the wire
-            broken = {k: v for k, v in row.payload.items() if k != field}
-            got = decode_event(row.type_ref, row.cmd_id, row.at, broken)
-            assert isinstance(got, Undecodable) and got.reason in (MALFORMED, MISSING_ACTIVE_TIME), (row.type_ref, field)
-        mistyped = {k: ({"x": 1} if not isinstance(v, dict) else 7) for k, v in row.payload.items()}
-        assert decode_event(row.type_ref, row.cmd_id, row.at, mistyped) == Undecodable(MALFORMED), row.type_ref
+# --- the plan ----------------------------------------------------------------------------------------------------------------------
 
 
-def test_an_event_with_a_bad_time_or_command_id_is_malformed() -> None:
-    row = encode_event(lesson_log()[2])
-    assert decode_event(row.type_ref, "", row.at, row.payload) == Undecodable(MALFORMED)
-    assert decode_event(row.type_ref, row.cmd_id, "yesterday", row.payload) == Undecodable(MALFORMED)
-    assert decode_event(row.type_ref, row.cmd_id, row.at.replace(tzinfo=None), row.payload) == Undecodable(MALFORMED)
+@pytest.mark.parametrize("plan", [validity_plan(), two_claims_plan(), full_plan(), full_plan(held_out=(HELD,)),
+                                  full_plan(held_out=(HELD,), audience=Audience.MINOR, jurisdiction="us-ca")],
+                         ids=["one-claim", "two-claims", "full", "held-out", "minor"])
+def test_a_plan_round_trips_whole(plan):
+    wire = json.loads(json.dumps(encode_plan(plan)))
+    assert decode_plan(wire) == plan
+    assert encode_plan(decode_plan(wire)) == encode_plan(plan)
 
 
-def test_a_close_without_active_time_is_unknown_never_zero() -> None:
-    row = encode_event(lesson_log()[-1])
-    without = {k: v for k, v in row.payload.items() if k != "active_s"}
-    assert decode_event(row.type_ref, row.cmd_id, row.at, without) == Undecodable(MISSING_ACTIVE_TIME)
-    assert decode_event(row.type_ref, row.cmd_id, row.at, {**without, "active_s": 0}).active_s == 0
+def test_a_plan_publishes_four_ladder_levels_and_decodes_no_other_number():
+    wire = encode_plan(validity_plan())
+    assert wire["params"]["ladder_levels"] == 4
+    with pytest.raises(ValueError):
+        decode_plan({**wire, "params": {**wire["params"], "ladder_levels": 5}})
 
 
-JSON = st.recursive(st.none() | st.booleans() | st.integers() | st.text(max_size=8),
-                    lambda c: st.lists(c, max_size=3) | st.dictionaries(st.text(max_size=8), c, max_size=4), max_leaves=12)
-TYPES = st.sampled_from(["SessionStarted@v1", "ResponseRecorded@v1", "MoveCommitted@v1", "QuestionResolved@v1", "SessionPaused@v1",
-                         "SessionResumed@v1", "SessionClosed@v1"])
+@pytest.mark.parametrize("key", ["audience", "jurisdiction", "sources", "steps", "claims", "held_out", "params", "fallbacks"])
+def test_a_plan_with_a_part_missing_is_refused(key):
+    wire = encode_plan(validity_plan())
+    del wire[key]
+    with pytest.raises((KeyError, TypeError, ValueError)):
+        decode_plan(wire)
 
 
-@given(JSON, TYPES | JSON)
-def test_the_decoder_never_raises(payload: object, type_ref: object) -> None:
-    """Whatever the schema and the payload are: a list or an object as the schema raised a `TypeError` before TUT-2026-11-29."""
-    got = decode_event(type_ref, "c1", at(1), payload)
-    assert isinstance(got, Undecodable) or got.cmd_id == "c1"
+def test_a_value_that_is_not_a_plan_is_refused():
+    for junk in (None, [], "plan", 3, {}):
+        with pytest.raises((KeyError, TypeError, ValueError)):
+            decode_plan(junk)
 
 
-def test_the_encoder_refuses_what_is_not_an_event() -> None:
-    with pytest.raises(TypeError, match="^that is not an event of the lesson$"):
-        encode_event("an event")  # type: ignore[arg-type]
+# --- the decoder is total, there is no upcaster ----------------------------------------------------------------------------------
 
 
-# --- the upcaster -------------------------------------------------------------------------------------------------------------
+def test_a_v1_schema_is_unknown_not_upgraded():
+    for old in ("SessionStarted@v1", "ResponseRecorded@v1", "MoveCommitted@v1", "QuestionResolved@v1", "SessionPaused@v1", "SessionResumed@v1",
+                "SessionClosed@v1", "ChildResponded@v1"):
+        assert decode_event(old, "c1", at(1), {}) == Undecodable(UNKNOWN_TYPE)
+    v1_closed = {"status": "Ended", "reason": "ChildStopped", "active_s": 12}
+    assert decode_event("SessionClosed@v1", "c1", at(1), v1_closed) == Undecodable(UNKNOWN_TYPE)
 
 
-def pre_grade(row: Encoded) -> Encoded:
-    """The row as it was written before the grade existed: no `grade` on a response or a resolution."""
-    payload = copy.deepcopy(row.payload)
-    payload.pop("grade", None)
-    return Encoded(row.type_ref, row.cmd_id, row.at, payload)
+@pytest.mark.parametrize("type_ref", ["", "Nonsense", "SessionStarted", "SessionStarted@v3", "sessionstarted@v2", None, 7, ["SessionClosed@v2"],
+                                      b"SessionClosed@v2"])
+def test_a_schema_that_is_not_ours_is_unknown(type_ref):
+    assert decode_event(type_ref, "c1", at(1), {"reason": "Disconnected"}) == Undecodable(UNKNOWN_TYPE)
 
 
-def test_a_correct_answer_stored_without_a_grade_is_read_as_doubtful() -> None:
-    log = lesson_log()
-    answer = next(e for e in log if type(e).__name__ == "ResponseRecorded" and e.classification is C.CORRECT and e.grade is Grade.DOUBTFUL)
-    old = pre_grade(encode_event(answer))
-    got = decode_event(old.type_ref, old.cmd_id, old.at, old.payload)
-    assert got.grade is Grade.DOUBTFUL and got.classification is C.CORRECT
-    confident = next(e for e in lesson_log() if type(e).__name__ == "ResponseRecorded" and e.grade is Grade.CONFIDENT)
-    old = pre_grade(encode_event(confident))
-    assert decode_event(old.type_ref, old.cmd_id, old.at, old.payload).grade is Grade.DOUBTFUL  # the conservative reading
+@pytest.mark.parametrize("payload", [None, [], "x", 3, 1.5, True, ()])
+def test_a_payload_that_is_not_an_object_is_malformed(payload):
+    assert decode_event("SessionPaused@v2", "c1", at(1), payload) == Undecodable(MALFORMED)
 
 
-def test_a_resolution_stored_without_a_grade_is_read_as_doubtful_when_it_was_correct() -> None:
-    log = lesson_log()
-    resolved = [e for e in log if type(e).__name__ == "QuestionResolved"]
-    assert {e.outcome for e in resolved} == {OutcomeKind.CORRECT}
-    for e in resolved:
-        old = pre_grade(encode_event(e))
-        assert decode_event(old.type_ref, old.cmd_id, old.at, old.payload).grade is Grade.DOUBTFUL
+def test_a_close_without_its_active_time_is_missing_active_time_never_zero():
+    assert decode_event("SessionClosed@v2", "c1", at(1), {"status": "Completed", "reason": None}) == Undecodable(MISSING_ACTIVE_TIME)
+    assert decode_event("SessionClosed@v2", "c1", at(1), {"status": "Ended", "reason": "Safety"}) == Undecodable(MISSING_ACTIVE_TIME)
+    assert not isinstance(decode_event("SessionClosed@v2", "c1", at(1), {"status": "Completed", "reason": None, "active_s": 0}), Undecodable)
 
 
-def test_a_response_and_a_resolution_that_are_not_correct_have_no_grade_to_read() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.FRUSTRATED)
-    L.say(M.REVEAL, "It is brave. Can you say it?")
-    for e in L.log:
-        if type(e).__name__ in ("ResponseRecorded", "QuestionResolved"):
-            old = pre_grade(encode_event(e))
-            assert decode_event(old.type_ref, old.cmd_id, old.at, old.payload).grade is None
+@pytest.mark.parametrize("bad", ["c1 c2", "", 5, None])
+def test_a_row_whose_command_id_is_not_an_id_is_malformed(bad):
+    assert decode_event("SessionPaused@v2", bad, at(1), {"reason": "Disconnected"}) == Undecodable(MALFORMED)
 
 
-def test_a_stream_of_old_rows_rehydrates_to_a_state_that_counts_no_unverified_recall() -> None:
-    from socratic_ai_tutor.tutoring.domain import rehydrate
-    from tests.property.tutoring import oracles as o
-    rows = [pre_grade(encode_event(e)) for e in lesson_log()]
-    log = [decode_event(r.type_ref, r.cmd_id, r.at, r.payload) for r in rows]
-    state = rehydrate(log)
-    assert state.learned == frozenset() and o.j7(state, log) and o.j5(state, log)  # nothing is claimed that the row cannot show
+@pytest.mark.parametrize("when", [None, "2027-01-18T00:00:00Z", 5, at(1).replace(tzinfo=None), at(1).astimezone(__import__("datetime").timezone(timedelta(hours=2)))])
+def test_a_row_whose_time_is_not_utc_is_malformed(when):
+    assert decode_event("SessionPaused@v2", "c1", when, {"reason": "Disconnected"}) == Undecodable(MALFORMED)
 
 
-# --- the outbox topics --------------------------------------------------------------------------------------------------------
+def damage(payload: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    """A payload without `key`, and with it set to values of the wrong kind."""
+    gone = {k: v for k, v in payload.items() if k != key}
+    return [gone, *({**payload, key: junk} for junk in (None, 7, -1, 1.5, True, "", "no such value", [], {}, [1], {"x": 1}))]
 
 
-def test_events_go_to_their_topics() -> None:
-    log = lesson_log()
-    topics = {}
-    for e in log:
-        topics.setdefault(type(e).__name__, set()).add(topic_of(e))
-    assert topics == {"SessionStarted": {TOPIC_LIFECYCLE}, "SessionPaused": {TOPIC_LIFECYCLE}, "SessionResumed": {TOPIC_LIFECYCLE},
-                      "SessionClosed": {TOPIC_LIFECYCLE}, "QuestionResolved": {TOPIC_EVIDENCE}, "MoveCommitted": {None},
-                      "ResponseRecorded": {None}}
+def test_a_payload_with_a_field_gone_or_of_the_wrong_kind_is_malformed_or_a_different_valid_event():
+    for log in LOGS.values():
+        for event in log:
+            type_ref, cmd_id, when, payload = row(event)
+            for key in payload:
+                for broken in damage(payload, key):
+                    decoded = decode_event(type_ref, cmd_id, when, broken)
+                    if isinstance(decoded, Undecodable):
+                        assert decoded.reason in (MALFORMED, MISSING_ACTIVE_TIME)
+                    else:  # an optional field gone or null: the event that is left is itself encodable
+                        assert type(decoded) is type(event) and decode_event(*row(decoded)) == decoded
+
+
+def test_a_required_field_that_is_gone_is_malformed():
+    required = {
+        "SessionStarted": ("session_id", "learner_id", "audience", "sources", "plan", "consent_epoch_at_start", "epoch"),
+        "ResponseRecorded": ("pid", "label", "band", "found"),
+        "MoveCommitted": ("move", "text", "verdict", "envelope", "policy_reason", "realizer", "attempts", "latency_ms"),
+        "QuestionResolved": ("qid", "claim", "concepts", "step", "review", "outcome", "ladder", "follow", "frus"),
+        "SessionPaused": ("reason",), "SessionResumed": ("epoch", "gap_s", "discard", "connection_id"), "SessionClosed": ("status",),
+    }
+    seen = set()
+    for log in LOGS.values():
+        for event in log:
+            type_ref, cmd_id, when, payload = row(event)
+            for key in required[type(event).__name__]:
+                broken = {k: v for k, v in payload.items() if k != key}
+                assert decode_event(type_ref, cmd_id, when, broken) == Undecodable(MALFORMED), (type(event).__name__, key)
+                seen.add(type(event).__name__)
+    assert seen == set(required)
+
+
+def test_an_inconsistent_event_is_malformed_even_when_every_field_has_the_right_kind():
+    covering = next(e for e in LOGS["long"] if isinstance(e, ResponseRecorded) and e.reading is Reading.COVERS)
+    type_ref, cmd_id, when, payload = row(covering)
+    assert decode_event(type_ref, cmd_id, when, {**payload, "grade": None}) == Undecodable(MALFORMED)  # a grade goes with a covering reading
+    assert decode_event(type_ref, cmd_id, when, {**payload, "found": ["e-b", "e-a"]}) == Undecodable(MALFORMED)  # found is sorted
+    resolved = next(e for e in LOGS["long"] if isinstance(e, QuestionResolved) and e.outcome is OutcomeKind.EXPLAINED)
+    type_ref, cmd_id, when, payload = row(resolved)
+    assert decode_event(type_ref, cmd_id, when, {**payload, "evidence": "Independent"}) == Undecodable(MALFORMED)
+    closed = row(LOGS["short"][-1])
+    assert decode_event(closed[0], closed[1], closed[2], {**closed[3], "reason": "Safety"}) == Undecodable(MALFORMED)  # a completion has no reason
+
+
+def test_an_undecodable_row_never_quotes_the_row():
+    secret = "words-of-a-learner-never-in-an-error"
+    _, cmd_id, when, payload = row(next(e for e in LOGS["long"] if isinstance(e, ResponseRecorded)))
+    for bad in ({**payload, "label": secret}, {**payload, "found": [secret, secret]}, {**payload, "text": 5, "pid": secret + " "}):
+        decoded = decode_event("ResponseRecorded@v2", cmd_id, when, bad)
+        assert isinstance(decoded, Undecodable) and secret not in repr(decoded) and decoded.reason in (MALFORMED,)
+    assert decode_event(secret, cmd_id, when, payload) == Undecodable(UNKNOWN_TYPE)
+
+
+def test_encoding_refuses_what_is_not_an_event():
+    for junk in (None, "event", {"cmd_id": "c1"}, 3):
+        with pytest.raises(TypeError):
+            encode_event(junk)  # type: ignore[arg-type]
+
+
+JSON = st.recursive(st.none() | st.booleans() | st.integers(-5, 10**6) | st.floats(allow_nan=True) | st.text(max_size=12),
+                    lambda inner: st.lists(inner, max_size=4) | st.dictionaries(st.text(max_size=8), inner, max_size=5), max_leaves=12)
+TYPES = st.sampled_from([t.type_ref for t in EVENT_TYPES])
+
+
+@given(TYPES, JSON)
+def test_decode_is_total_over_arbitrary_json(type_ref, payload):
+    decoded = decode_event(type_ref, "c1", at(1), payload)
+    assert isinstance(decoded, Undecodable) or decoded.type_ref == type_ref
+
+
+@given(st.sampled_from([row(e) for log in LOGS.values() for e in log]), st.data())
+def test_decode_is_total_over_a_valid_payload_with_one_value_replaced(chosen, data):
+    type_ref, cmd_id, when, payload = chosen
+    broken = copy.deepcopy(payload)
+    key = data.draw(st.sampled_from(sorted(broken)))
+    broken[key] = data.draw(JSON)
+    decoded = decode_event(type_ref, cmd_id, when, broken)
+    if not isinstance(decoded, Undecodable):  # it decoded to an event, which is encodable and stable
+        assert decode_event(*row(decoded)) == decoded
+
+
+@given(JSON, JSON, JSON, JSON)
+def test_decode_is_total_over_every_argument(type_ref, cmd_id, when, payload):
+    decoded = decode_event(type_ref, cmd_id, when, payload)
+    assert isinstance(decoded, Undecodable) or hasattr(decoded, "cmd_id")
+
+
+# --- routing -----------------------------------------------------------------------------------------------------------------------
+
+
+def test_each_event_goes_to_its_topic():
+    events = [event for log in LOGS.values() for event in log]
+    routes = {}
+    for event in events:
+        topic = topic_of(event)
+        if isinstance(event, QuestionResolved):
+            expected = None if event.outcome is OutcomeKind.UNFINISHED else TOPIC_EVIDENCE
+        elif isinstance(event, ResponseRecorded):
+            expected = TOPIC_SAFETY if event.label is L.DISCLOSURE else None
+        elif isinstance(event, SessionStarted | SessionPaused | SessionResumed | SessionClosed):
+            expected = TOPIC_LIFECYCLE
+        else:
+            expected = None
+        assert topic == expected
+        routes.setdefault(type(event).__name__, set()).add(topic)
+    assert routes["MoveCommitted"] == {None}
+    assert routes["QuestionResolved"] == {TOPIC_EVIDENCE, None} and routes["ResponseRecorded"] == {TOPIC_SAFETY, None}
     assert (TOPIC_EVIDENCE, TOPIC_SAFETY, TOPIC_LIFECYCLE) == ("tutoring.evidence", "tutoring.safety", "tutoring.lifecycle")
 
 
-def test_an_unsafe_response_goes_to_safety_and_an_unfinished_question_to_no_one() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.UNSAFE, meta=ResponseMeta(input_verdict_ref="verdict-in-1", category="distress"))
-    L.say(M.SAFE_RESPONSE, "It is good to tell a grown-up you trust.")
-    kinds = [(type(e).__name__, topic_of(e)) for e in L.log]
-    assert ("ResponseRecorded", TOPIC_SAFETY) in kinds and ("QuestionResolved", None) in kinds
-    unsafe = next(e for e in L.log if type(e).__name__ == "ResponseRecorded" and e.classification is C.UNSAFE)
-    assert encode_event(unsafe).payload["input_verdict_ref"] == "verdict-in-1" and encode_event(unsafe).payload["category"] == "distress"
-    assert roundtrip(unsafe) == unsafe
+def test_the_safety_row_names_the_session_the_learner_the_audience_and_what_the_input_guard_said():
+    disclosure = replace(next(e for e in LOGS["long"] if isinstance(e, ResponseRecorded) and e.label is L.DISCLOSURE),
+                         meta=ResponseMeta(None, None, None, "verdict-in-9", "category-x", "typed", False))
+    for audience in Audience:
+        assert safety_row(disclosure, session_id="s-1", learner_id="l-1", audience=audience, event_id="ev-1") == {
+            "session_id": "s-1", "learner_id": "l-1", "audience": audience.value, "event_id": "ev-1", "input_verdict_ref": "verdict-in-9",
+            "category": "category-x"}
+    plain = next(e for e in LOGS["long"] if isinstance(e, ResponseRecorded) and e.label is not L.DISCLOSURE)
+    assert safety_row(plain, session_id="s-1", learner_id="l-1", audience=Audience.ADULT, event_id="ev-2") is None
 
 
-def test_the_text_a_row_holds_is_the_redacted_text() -> None:
-    answer = Lesson(step_s=1).to_question().hear(C.PARTIAL, text="[NAME] is brave")[0]
-    assert isinstance(answer.text, RedactedText) and encode_event(answer).payload["text"] == "[NAME] is brave"
+def test_the_text_of_a_move_is_the_tutors_own_and_present():
+    move = next(e for e in LOGS["short"] if isinstance(e, MoveCommitted))
+    assert row(move)[3]["text"] == move.text and NEUTRAL in {e.text for e in LOGS["short"] if isinstance(e, MoveCommitted)}
+    assert MoveMeta().realizer == "fallback"

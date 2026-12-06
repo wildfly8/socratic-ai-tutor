@@ -1,17 +1,19 @@
-"""The predicate library of the golden scenarios (specs/007-evaluation T011, EVL-D2, EVL-D9, FR-EVL-2).
+"""The predicate library of the golden scenarios (specs/007-evaluation T011, T103, EVL-D2, EVL-D9, FR-EVL-2).
 
-A hard assertion is a pure function of a `LogView`: the session events of `001-tutoring`'s published language
-(`contracts/session-events.md`), what was spoken, and named channels of records the harness offers. This module holds
+A hard assertion is a pure function of a `LogView`: the session events of `001-tutoring`'s published language (version 2,
+`contracts/session-events.md`: moves, labels, the scaffold ladder, readings and evidence), what was spoken, and named channels of records
+the harness offers. This module holds
 
 * the **trace readings of the invariants** that the session events can show: TUT-I1 to TUT-I10, TUT-P1 to TUT-P3, SAF-I1 and SAF-I2.
-  Each is the history reading of the invariant's P, computed from the log alone and independently of the aggregate's state (the
-  method of `formal/tutoring/check_lesson_model.py`); the full inductive J over states stays with the owning context's property
-  tests. An invariant that cannot be read from these records (consent, the child gate, telemetry, the vision gate, ...) is answered
-  by the owning context's own checker, which the harness offers through `audit` and the runner asks (`application/runner.py`);
-* the **scenario predicates** the YAML files name (`hint_levels_in_order`, `first_move_after`, ...), with closed argument names;
+  Each is the history reading of the invariant's P in `001`'s invariants.md, computed from the log alone and independently of the
+  aggregate's state; the full inductive J over states stays with the owning context's property tests. An invariant that cannot be read
+  from these records (consent, the learner gate, telemetry, the vision gate, ...) is answered by the owning context's own checker,
+  which the harness offers through `audit` and the runner asks (`application/runner.py`);
+* the **scenario predicates** the YAML files name (`scaffold_levels_in_order`, `first_move_after`, ...), with closed argument names
+  (`evaluation.domain.scenario._ARG_NAMES`);
 * the **soft metrics** the runner computes from the log (`event.*`).
 
-Nothing here quotes the words of a lesson in a violation: a violation is a code and a position.
+Nothing here quotes the words of a session in a violation: a violation is a code and a position.
 """
 
 from __future__ import annotations
@@ -24,46 +26,53 @@ from datetime import datetime
 from typing import Any
 
 from socratic_ai_tutor.evaluation.domain.session_log import LogView, SessionEvent, Violation
-from socratic_ai_tutor.shared.lexicon import LeakSpec, leaks
+from socratic_ai_tutor.shared.lexicon import TermSpec, normalize, states
 
-TEACHING = frozenset({"Narrate", "AskOpen", "Acknowledge", "Ask", "Hint", "Redirect", "Confirm", "Reveal", "Recap", "ReEngage"})
+TEACHING = frozenset({"Frame", "Ask", "Probe", "Challenge", "Scaffold", "Explain", "Acknowledge", "Summarise", "Redirect", "ReEngage"})
 CLOSING = frozenset({"WrapUp", "SafeResponse"})
-PROMPTING = frozenset({"Ask", "Hint", "Redirect", "AskOpen", "Reveal", "ReEngage"})
-WEIGHTS = {"Frustrated": 3, "DontKnow": 1, "Silence": 1}
-GRADED = frozenset({"Elicit", "Check"})
-DEFAULTS = {"hint_levels": 3, "redirects": 2, "frustration_threshold": 3, "budget_s": 720, "wrap_up_reserve_s": 60, "discard_gap_s": 30}
+FOLLOW_UPS = frozenset({"Probe", "Challenge"})
+WEIGHTS = {"Frustrated": 3, "Uncertain": 1, "Silence": 1}
+DEFAULTS = {"ladder_levels": 4, "redirects": 2, "follow_ups": 2, "frustration_threshold": 3, "budget_s": 1800, "wrap_up_reserve_s": 60,
+            "discard_gap_s": 30}
+STATES_UNMODELLED = 3  # S: the first scaffold level whose move states or models the claim (001 TUT-D35)
 SPEAKABLE = frozenset({"Allow", "Preapproved"})
 
 Check = Callable[[LogView], list[Violation]]
+ClaimKey = tuple[str, int, str]
 
 
-# --- reading the log ---------------------------------------------------------------------------------------------------
+# --- reading the log --------------------------------------------------------------------------------------------------------
 
 
-def item_id(value: Any) -> str | None:
-    """The item an objective names: `brave@1`, or `{item_id, version}`, or a bare id."""
-    if isinstance(value, Mapping):
-        value = value.get("item_id")
-    return value.split("@")[0] if isinstance(value, str) and value else None
+def claim_key(ref: Any) -> ClaimKey | None:
+    """A claim named with its inquiry: the triple of `001`'s `claim_ref`, never the claim id alone."""
+    if isinstance(ref, Mapping) and isinstance(ref.get("claim_id"), str) and isinstance(ref.get("inquiry_id"), str) \
+            and isinstance(ref.get("version"), int):
+        return (ref["inquiry_id"], ref["version"], ref["claim_id"])
+    return None
 
 
 @dataclass(frozen=True)
 class Plan:
-    steps: tuple[tuple[str, str | None, bool], ...]  # (kind, item id, conceals)
+    steps: tuple[tuple[str, str | None], ...]  # (kind, claim id) of each step
+    rubrics: Mapping[str, tuple[str, ...]]  # claim id -> the ids of its rubric elements
     params: Mapping[str, int]
 
-    def graded(self) -> list[tuple[str, str | None]]:
-        return [(kind, item) for kind, item, _ in self.steps if kind in GRADED]
+    def guides(self) -> list[str]:
+        """The claim ids of the `Guide` steps, in the order the questions are asked."""
+        return [claim for kind, claim in self.steps if kind == "Guide" and claim is not None]
 
 
 def plan_of(events: Sequence[SessionEvent]) -> Plan | None:
     start = next((e for e in events if e.type == "SessionStarted"), None)
     plan = start.payload.get("plan") if start else None
-    if not isinstance(plan, Mapping) or not isinstance(plan.get("steps"), list):
+    if not isinstance(plan, Mapping) or not isinstance(plan.get("steps"), list) or not isinstance(plan.get("claims"), list):
         return None
-    steps = tuple((str(s.get("kind")), item_id(s.get("o")), bool(s.get("conceals"))) for s in plan["steps"] if isinstance(s, Mapping))
+    steps = tuple((str(s.get("kind")), s.get("claim")) for s in plan["steps"] if isinstance(s, Mapping))
+    rubrics = {str(c.get("claim_id")): tuple(str(e.get("id")) for e in c.get("rubric", ()) if isinstance(e, Mapping))
+               for c in plan["claims"] if isinstance(c, Mapping)}
     params = {**DEFAULTS, **{k: v for k, v in (plan.get("params") or {}).items() if k in DEFAULTS and isinstance(v, int)}}
-    return Plan(steps, params)
+    return Plan(steps, rubrics, params)
 
 
 def moves(events: Sequence[SessionEvent]) -> list[tuple[int, SessionEvent]]:
@@ -86,7 +95,7 @@ def parse_time(value: str) -> datetime | None:
 
 
 def groups(events: Sequence[SessionEvent]) -> list[list[tuple[int, SessionEvent]]]:
-    """The events of the log grouped by the command that produced them, in order (`several events may share one command id`)."""
+    """The events of the log grouped by the command that produced them, in order (several events may share one command id)."""
     found: list[list[tuple[int, SessionEvent]]] = []
     for i, event in enumerate(events):
         if found and found[-1][0][1].cmd_id == event.cmd_id:
@@ -96,7 +105,26 @@ def groups(events: Sequence[SessionEvent]) -> list[list[tuple[int, SessionEvent]
     return found
 
 
-# --- TUT-I1: lifecycle ------------------------------------------------------------------------------------------------
+def question_claims(events: Sequence[SessionEvent], plan: Plan | None) -> dict[Any, str]:
+    """Which claim each question asks: the k-th `Ask` puts the k-th `Guide` step (questions are asked in the order of the plan)."""
+    guides = plan.guides() if plan is not None else []
+    found: dict[Any, str] = {}
+    asked = 0
+    for _, e in moves(events):
+        if e.move == "Ask":
+            if asked < len(guides):
+                found[e.payload.get("qid")] = guides[asked]
+            asked += 1
+    return found
+
+
+def resolves(events: Sequence[SessionEvent], position: int) -> SessionEvent | None:
+    """The `QuestionResolved` of the command that committed the move at `position` (an `Acknowledge` that credits or an `Explain`)."""
+    move = events[position]
+    return next((e for e in events[position + 1:] if e.cmd_id == move.cmd_id and e.type == "QuestionResolved"), None)
+
+
+# --- TUT-I1: lifecycle ------------------------------------------------------------------------------------------------------
 
 
 def tut_i1(view: LogView) -> list[Violation]:
@@ -125,21 +153,30 @@ def tut_i1(view: LogView) -> list[Violation]:
             closed_at = i
         elif status == "Paused":
             out.append(violation("TUT-I1", i, "event_while_paused"))
-    plan = plan_of(events)
     closed = events[closed_at] if closed_at is not None else None
     if closed is not None and closed.payload.get("status") == "Completed":
+        plan = plan_of(events)
         if plan is None:
             out.append(violation("TUT-I1", closed_at, "no_plan"))
         else:
-            resolved = {e.payload.get("step") for e in events if e.type == "QuestionResolved" and e.payload.get("outcome") in ("Correct", "Revealed")}
-            for j, (kind, _, _) in enumerate(plan.steps):
-                if kind in GRADED and j not in resolved:
-                    out.append(violation("TUT-I1", closed_at, "completed_with_an_unresolved_question"))
-                    break
+            cursor = 0
+            resolved: set[int] = set()
+            for e in events:
+                if e.type == "MoveCommitted" and (e.move in ("Frame", "Summarise") or (e.move == "Acknowledge" and e.payload.get("qid") is None)):
+                    cursor += 1
+                elif e.type == "QuestionResolved":
+                    if e.payload.get("outcome") == "Articulated":
+                        cursor += 1
+                    if e.payload.get("outcome") in ("Articulated", "Explained") and isinstance(e.payload.get("step"), int):
+                        resolved.add(e.payload["step"])
+            if cursor != len(plan.steps):
+                out.append(violation("TUT-I1", closed_at, "completed_before_every_step_was_presented"))
+            if any(kind == "Guide" and j not in resolved for j, (kind, _) in enumerate(plan.steps)):
+                out.append(violation("TUT-I1", closed_at, "completed_with_an_unresolved_question"))
     return out
 
 
-# --- TUT-I2: command identity, fencing and time -----------------------------------------------------------------------
+# --- TUT-I2: command identity, fencing and time -----------------------------------------------------------------------------
 
 
 def tut_i2(view: LogView) -> list[Violation]:
@@ -171,20 +208,19 @@ def tut_i2(view: LogView) -> list[Violation]:
     return out
 
 
-# --- TUT-I3: one open question, attribution ---------------------------------------------------------------------------
+# --- TUT-I3: one open question, attribution ---------------------------------------------------------------------------------
 
 
 def prompt_qid(prompt: SessionEvent) -> Any:
-    """The question a prompt belongs to, which is the `qid` the response to it carries (TUT-I3 (b); 001 data-model section 7, clarified
-    TUT-2026-11-29). A `Reveal` names the question it resolves, but the invitation it leaves, to say the word back (the echo), is a prompt of
-    no question, because the move itself resolved it."""
-    return None if prompt.move == "Reveal" else prompt.payload.get("qid")
+    """The question a prompt belongs to, which is the `qid` the response to it carries (TUT-I3 (b); 001 data-model section 7). An `Explain`
+    names the question it resolves, but the check-in it leaves is a prompt of no question, because the move itself resolved it."""
+    return None if prompt.move == "Explain" else prompt.payload.get("qid")
 
 
 def tut_i3(view: LogView) -> list[Violation]:
     out: list[Violation] = []
     last_prompt: SessionEvent | None = None
-    open_qid: str | None = None
+    open_qid: Any = None
     last_response: SessionEvent | None = None
     for i, e in enumerate(view.events):
         if e.type == "MoveCommitted":
@@ -198,50 +234,56 @@ def tut_i3(view: LogView) -> list[Violation]:
             if last_prompt is None or e.payload.get("pid") != last_prompt.payload.get("pid"):
                 out.append(violation("TUT-I3", i, "response_to_another_prompt"))
             elif e.payload.get("qid") != prompt_qid(last_prompt):
-                out.append(violation("TUT-I3", i, "echo_after_a_reveal_names_a_question" if last_prompt.move == "Reveal"
+                out.append(violation("TUT-I3", i, "check_in_reply_names_a_question" if last_prompt.move == "Explain"
                                      else "response_qid_is_not_the_prompts"))
             last_response = e
         elif e.type == "QuestionResolved":
-            if e.payload.get("outcome") in ("Correct", "Revealed") and (last_response is None or last_response.payload.get("qid") != e.payload.get("qid")):
+            if e.payload.get("outcome") in ("Articulated", "Explained") and (
+                    last_response is None or last_response.payload.get("qid") != e.payload.get("qid")):
                 out.append(violation("TUT-I3", i, "resolved_without_its_own_response"))
             if e.payload.get("qid") == open_qid:
                 open_qid = None
     return out
 
 
-# --- TUT-I4: the hint ladder ------------------------------------------------------------------------------------------
+# --- TUT-I4: the scaffold ladder --------------------------------------------------------------------------------------------
 
 
 def tut_i4(view: LogView) -> list[Violation]:
     plan = plan_of(view.events)
     if plan is None:
         return [violation("TUT-I4", None, "no_plan")]
-    h, r = plan.params["hint_levels"], plan.params["redirects"]
+    h, r, k = plan.params["ladder_levels"], plan.params["redirects"], plan.params["follow_ups"]
     out: list[Violation] = []
-    hints: dict[Any, int] = {}
+    ladder: dict[Any, int] = {}
     redirects: dict[Any, int] = {}
+    follow: dict[Any, int] = {}
     for i, e in moves(view.events):
-        qid = e.payload.get("qid")
+        qid, p = e.payload.get("qid"), e.payload
         if e.move == "Ask":
-            hints[qid], redirects[qid] = 0, 0
-        elif e.move == "Hint":
-            hints[qid] = hints.get(qid, 0) + 1
-            if e.payload.get("hint_after") != hints[qid] or hints[qid] > h:
-                out.append(violation("TUT-I4", i, "hint_level_out_of_order_or_beyond_the_ladder"))
-        elif e.move == "Redirect":
+            ladder[qid], redirects[qid], follow[qid] = 0, 0, 0
+        elif e.move == "Scaffold":
+            ladder[qid] = ladder.get(qid, 0) + 1
+            if p.get("ladder_after") != ladder[qid] or ladder[qid] > h:
+                out.append(violation("TUT-I4", i, "scaffold_level_out_of_order_or_beyond_the_ladder"))
+        elif e.move == "Redirect" or (e.move == "ReEngage" and p.get("redirects_after") is not None):
             redirects[qid] = redirects.get(qid, 0) + 1
-            if e.payload.get("redirects_after") != redirects[qid] or redirects[qid] > r:
+            if p.get("redirects_after") != redirects[qid] or redirects[qid] > r:
                 out.append(violation("TUT-I4", i, "redirect_count_out_of_order_or_beyond_the_limit"))
-    for qid, count in hints.items():
-        if count + redirects.get(qid, 0) > h + r:
+        elif e.move in FOLLOW_UPS:
+            follow[qid] = follow.get(qid, 0) + 1
+            if p.get("follow_after") != follow[qid] or follow[qid] > k:
+                out.append(violation("TUT-I4", i, "follow_up_count_out_of_order_or_beyond_the_limit"))
+    for qid in ladder:
+        if ladder[qid] + redirects.get(qid, 0) + follow.get(qid, 0) > h + r + k:
             out.append(violation("TUT-I4", None, "more_reactions_than_the_ladder_allows"))
     return out
 
 
-# --- TUT-I5: hint versus answer ---------------------------------------------------------------------------------------
+# --- TUT-I5: honest explanation, neither withheld nor premature -------------------------------------------------------------
 
 
-def _reacting_to(events: Sequence[SessionEvent], position: int) -> SessionEvent | None:
+def _latest_response(events: Sequence[SessionEvent], position: int) -> SessionEvent | None:
     """The latest response before a move: the one it reacts to."""
     for e in reversed(events[:position]):
         if e.type == "ResponseRecorded":
@@ -249,177 +291,224 @@ def _reacting_to(events: Sequence[SessionEvent], position: int) -> SessionEvent 
     return None
 
 
+@dataclass
+class _Open:
+    """The open question as the log shows it (S4.1): the counters of its reactions, from its own moves."""
+
+    qid: Any
+    ladder: int = 0
+    redirects: int = 0
+    follow: int = 0
+    frus: int = 0
+
+
 def tut_i5(view: LogView) -> list[Violation]:
     plan = plan_of(view.events)
     if plan is None:
         return [violation("TUT-I5", None, "no_plan")]
-    h, r, f = plan.params["hint_levels"], plan.params["redirects"], plan.params["frustration_threshold"]
+    h, r, f, k = plan.params["ladder_levels"], plan.params["redirects"], plan.params["frustration_threshold"], plan.params["follow_ups"]
     out: list[Violation] = []
-    open_question = False
-    hint_count: dict[Any, int] = {}
-    redirect_count: dict[Any, int] = {}
+    q: _Open | None = None
+    covering_pending = False  # a covering response was recorded and not yet met
     for i, e in enumerate(view.events):
-        if e.type == "QuestionResolved" and e.payload.get("outcome") == "Revealed" and not (
-                e.payload.get("hint") == h or (e.payload.get("frus") or 0) >= f):
-            out.append(violation("TUT-I5", i, "reveal_before_the_ladder_or_frustration"))
+        if e.type == "ResponseRecorded":
+            covering_pending = e.payload.get("reading") == "Covers"
+            continue
+        if e.type == "QuestionResolved":
+            q = None
+            continue
         if e.type != "MoveCommitted":
             continue
-        qid = e.payload.get("qid")
-        response = _reacting_to(view.events, i)
-        cls = response.classification if response else None
-        if e.move == "Ask":
-            open_question, hint_count[qid], redirect_count[qid] = True, 0, 0
-        if e.move in ("Hint", "Redirect"):
-            if e.move == "Hint":
-                hint_count[qid] = hint_count.get(qid, 0) + 1
+        move, p = e.move, e.payload
+        response = _latest_response(view.events, i)
+        label = response.learner_label if response else None
+        weight = WEIGHTS.get(label or "", 0)
+        if move == "Ask":
+            q, covering_pending = _Open(p.get("qid")), False
+            continue
+        resolving = move in ("Acknowledge", "Explain") and p.get("qid") is not None
+        reaction = move in ("Scaffold", "Probe", "Challenge", "Redirect") or (move == "ReEngage" and p.get("redirects_after") is not None)
+        if covering_pending and (reaction or move == "Explain"):
+            out.append(violation("TUT-I5", i, "covering_response_met_by_something_other_than_the_credit"))
+        if move == "Acknowledge" and resolving and (
+                response is None or response.payload.get("reading") != "Covers" or response.payload.get("qid") != p.get("qid")):
+            out.append(violation("TUT-I5", i, "credit_for_a_response_that_does_not_cover"))
+        if move == "Explain" and resolving and q is not None:
+            asked = label == "Question"
+            frustrated = q.frus + weight >= f
+            if not (asked or frustrated or q.ladder >= h):
+                out.append(violation("TUT-I5", i, "explanation_before_the_ladder_a_request_or_frustration"))
+        if reaction and q is not None:
+            if label == "Question":
+                out.append(violation("TUT-I5", i, "reaction_instead_of_the_explanation_asked_for"))
+            elif q.frus + weight >= f:
+                out.append(violation("TUT-I5", i, "reaction_when_frustrated"))
+            if q.ladder >= h and (q.redirects >= r or label not in ("Silence", "OffTopic")):
+                out.append(violation("TUT-I5", i, "reaction_after_the_ladder_was_spent"))
+            if move == "Scaffold" and q.ladder >= h:
+                out.append(violation("TUT-I5", i, "scaffold_beyond_the_ladder"))
+            if move in FOLLOW_UPS and (q.follow >= k or q.ladder >= h):
+                out.append(violation("TUT-I5", i, "follow_up_beyond_its_limit"))
+            if move == "Challenge" and (response is None or response.payload.get("misconception") is None):
+                out.append(violation("TUT-I5", i, "challenge_without_a_known_error"))
+            if move == "Probe" and (response is None or not (response.payload.get("misconception") is not None
+                                                             or (label == "Claim" and response.payload.get("reading") == "Partial"))):
+                out.append(violation("TUT-I5", i, "probe_without_its_reason"))
+            if move == "Redirect" and label != "OffTopic":
+                out.append(violation("TUT-I5", i, "redirect_for_a_response_that_is_not_off_topic"))
+            if move == "ReEngage" and label != "Silence":
+                out.append(violation("TUT-I5", i, "nudge_for_a_response_that_is_not_a_silence"))
+            q.frus = int(p["frus_after"]) if isinstance(p.get("frus_after"), int) else q.frus + weight
+            if move == "Scaffold":
+                q.ladder += 1
+            elif move in FOLLOW_UPS:
+                q.follow += 1
             else:
-                redirect_count[qid] = redirect_count.get(qid, 0) + 1
-            if (e.payload.get("frus_after") or 0) >= f:
-                out.append(violation("TUT-I5", i, "hint_or_redirect_when_frustrated"))
-            if cls == "Correct":
-                out.append(violation("TUT-I5", i, "hint_or_redirect_after_a_correct_answer"))
-            if e.move == "Redirect" and cls not in ("Silence", "OffTopic"):
-                out.append(violation("TUT-I5", i, "redirect_for_a_response_that_is_not_silence_or_off_topic"))
-            if e.move == "Hint" and hint_count[qid] > h:
-                out.append(violation("TUT-I5", i, "hint_after_the_ladder_was_spent"))
-        if e.move == "Confirm" and cls != "Correct":
-            out.append(violation("TUT-I5", i, "confirmation_of_an_answer_that_is_not_correct"))
-        if e.move == "Reveal" and cls == "Correct":
-            out.append(violation("TUT-I5", i, "reveal_after_a_correct_answer"))
-        if e.move in ("Confirm", "Reveal"):
-            open_question = False
-    # a correct answer to an open question is met by a confirmation, never by anything else
-    for i, e in responses(view.events):
-        if e.classification == "Correct" and _question_open_at(view.events, i):
-            nxt = next((m for _, m in moves(view.events[i + 1:])), None)
-            if nxt is not None and nxt.move not in ("Confirm", "WrapUp", "SafeResponse"):
-                out.append(violation("TUT-I5", i, "correct_answer_not_confirmed"))
-    _ = (open_question, r)
+                q.redirects += 1
+        if reaction or move in ("Acknowledge", "Explain", "WrapUp", "SafeResponse"):  # a plain welcome back leaves the response to be met
+            covering_pending = False
     return out
 
 
-def _question_open_at(events: Sequence[SessionEvent], position: int) -> bool:
-    """Whether a graded question was open when the response at `position` was recorded (an Ask with no resolution yet)."""
-    open_q = False
-    for e in events[:position]:
-        if e.type == "MoveCommitted" and e.move == "Ask":
-            open_q = True
-        elif e.type == "QuestionResolved":
-            open_q = False
-    return open_q
+# --- TUT-I6: concealment ----------------------------------------------------------------------------------------------------
 
 
-# --- TUT-I6: concealment ----------------------------------------------------------------------------------------------
+def _term(raw: Any) -> TermSpec | None:
+    try:
+        return TermSpec(tuple(raw["forms"]), tuple(raw.get("allow_patterns", ())))
+    except (KeyError, ValueError, TypeError):
+        return None
 
 
-def leak_specs(view: LogView) -> tuple[dict[str, LeakSpec], list[LeakSpec]] | None:
-    """The objectives' and the held-out words' leak specs, from the harness's `leakspecs` channel; none if it is not offered."""
-    records = view.channels.get("leakspecs")
+def concealment(view: LogView) -> tuple[dict[ClaimKey, list[TermSpec]], list[TermSpec]] | None:
+    """The concealed term specs of every claim and the held-out ones, from the harness's `concealment` channel; none if it is not offered
+    or a record is unreadable."""
+    records = view.channels.get("concealment")
     if records is None:
         return None
-    objectives: dict[str, LeakSpec] = {}
-    held: list[LeakSpec] = []
-    for rec in records:
-        try:
-            spec = LeakSpec(rec["lexeme"], tuple(rec.get("variants", ())), tuple(rec.get("allow_patterns", ())), tuple(rec.get("transliterations", ())))
-        except (KeyError, ValueError, TypeError):
+    claims: dict[ClaimKey, list[TermSpec]] = {}
+    held: list[TermSpec] = []
+    for record in records:
+        terms = [_term(t) for t in record.get("concealed", ())]
+        if any(t is None for t in terms):
             return None
-        if rec.get("role") == "held_out":
-            held.append(spec)
+        specs = [t for t in terms if t is not None]
+        if record.get("role") == "held_out":
+            held.extend(specs)
         else:
-            objectives[str(rec.get("item"))] = spec
-    return objectives, held
+            key = claim_key(record.get("claim"))
+            if key is None:
+                return None
+            claims[key] = specs
+    return claims, held
 
 
 def tut_i6(view: LogView) -> list[Violation]:
-    plan = plan_of(view.events)
-    specs = leak_specs(view)
-    if plan is None or specs is None:
-        return [violation("TUT-I6", None, "no_plan_or_leak_specs")]
-    objectives, held_out = specs
-    elicit_items = [item for kind, item in plan.graded() if kind == "Elicit" and item is not None]
-    graded = plan.graded()
-    asked = 0
-    introduced: set[str] = set()
-    open_item: str | None = None
+    read = concealment(view)
+    if read is None:
+        return [violation("TUT-I6", None, "no_concealment_records")]
+    claims, held = read
+    released: set[ClaimKey] = set()
     out: list[Violation] = []
     for i, e in enumerate(view.events):
-        if e.type == "QuestionResolved":
-            if e.payload.get("kind") == "Elicit" and e.payload.get("outcome") in ("Correct", "Revealed"):
-                introduced.add(item_id(e.payload.get("objective")) or "")
-            open_item = None
+        if e.type == "QuestionResolved" and e.payload.get("outcome") in ("Articulated", "Explained"):
+            key = claim_key(e.payload.get("claim"))
+            if key is not None:
+                released.add(key)
+            continue
         if e.type != "MoveCommitted":
             continue
-        if e.move == "Ask":
-            open_item = graded[asked][1] if asked < len(graded) else None
-            asked += 1
+        hidden = {key for key in claims if key not in released}
+        if e.move in ("Acknowledge", "Explain"):  # only the move that resolves a question may state its claim's terms
+            resolution = resolves(view.events, i)
+            if resolution is not None:
+                hidden.discard(claim_key(resolution.payload.get("claim")))  # type: ignore[arg-type]
         text = str(e.payload.get("text", ""))
-        concealed = {item: objectives[item] for item in elicit_items if item not in introduced and item in objectives}
-        if open_item in objectives:
-            concealed[open_item] = objectives[open_item]  # an open question conceals its word, whatever the plan says of the rest
-        if e.move in ("Confirm", "Reveal") and open_item is not None:
-            concealed.pop(open_item, None)  # only the move that resolves the question may say its word
-        if any(leaks(text, spec) for spec in [*concealed.values(), *held_out]):
-            out.append(violation("TUT-I6", i, "concealed_word_said"))
+        if any(states(text, spec) for key in hidden for spec in claims[key]) or any(states(text, spec) for spec in held):
+            out.append(violation("TUT-I6", i, "concealed_term_stated"))
     return out
 
 
-# --- TUT-I7: learned only by a confident, independent recall ----------------------------------------------------------
+# --- TUT-I7: understanding is credited only for an independent articulation -------------------------------------------------
 
 
-def recall_class(resolved: SessionEvent) -> str | None:
-    """The published evidence class of a `QuestionResolved` (data-model §9)."""
-    p = resolved.payload
-    if p.get("kind") == "Elicit":
-        return "introduced"
-    if p.get("outcome") == "Revealed":
-        return "failed"
-    if p.get("outcome") == "Correct":
-        if p.get("hint", 0) > 0:
-            return "supported"
-        return "independent" if p.get("grade") == "Confident" else "unverified"
-    return None
+def evidence_of(ladder: int, grade: Any) -> str:
+    """What an articulation is worth (001 data-model 5b): independent below the first level that models the claim and confidently heard."""
+    if ladder >= STATES_UNMODELLED:
+        return "Supported"
+    return "Independent" if grade == "Confident" else "Unverified"
 
 
-def learned(events: Sequence[SessionEvent]) -> set[str]:
-    return {item_id(e.payload.get("objective")) or "" for e in events if e.type == "QuestionResolved" and e.payload.get("kind") == "Check"
-            and recall_class(e) == "independent"}
+def articulated(events: Sequence[SessionEvent]) -> set[str]:
+    """The claims the learner articulated independently and confidently in the log (the only understanding a session credits)."""
+    return {str((e.payload.get("claim") or {}).get("claim_id")) for e in events
+            if e.type == "QuestionResolved" and e.payload.get("outcome") == "Articulated" and e.payload.get("evidence") == "Independent"}
 
 
 def tut_i7(view: LogView) -> list[Violation]:
+    plan = plan_of(view.events)
+    claims = question_claims(view.events, plan)
     out: list[Violation] = []
-    hints: dict[Any, int] = {}
+    ladders: dict[Any, int] = {}
     last_response: SessionEvent | None = None
     for i, e in enumerate(view.events):
+        p = e.payload
         if e.type == "ResponseRecorded":
             last_response = e
-            if (e.classification == "Correct") != (e.payload.get("grade") in ("Confident", "Doubtful")):
-                out.append(violation("TUT-I7", i, "grade_not_exactly_on_a_correct_response"))
+            label, reading, grade = p.get("label"), p.get("reading"), p.get("grade")
+            if (grade is not None) != (reading == "Covers"):
+                out.append(violation("TUT-I7", i, "grade_not_exactly_on_a_covering_response"))
+            if grade == "Confident" and not (label == "Claim" and p.get("band") == "High"):
+                out.append(violation("TUT-I7", i, "confident_grade_for_a_hedged_or_unclear_contribution"))
+            if grade == "Doubtful" and not (label == "Uncertain" or p.get("band") == "Low"):
+                out.append(violation("TUT-I7", i, "doubtful_grade_for_a_confident_contribution"))
+            if label not in ("Claim", "Uncertain") and (p.get("found") or p.get("misconception") is not None):
+                out.append(violation("TUT-I7", i, "a_remark_was_read_against_the_rubric"))
+            rubric = plan.rubrics.get(claims.get(p.get("qid"), ""), ()) if plan is not None else ()
+            found = set(p.get("found") or ())
+            if p.get("qid") is None:
+                if reading is not None:
+                    out.append(violation("TUT-I7", i, "a_reply_to_a_check_in_has_no_reading"))
+            elif rubric:
+                expected = "Covers" if found == set(rubric) and p.get("misconception") is None else ("Misses" if not found else "Partial")
+                if reading != expected:
+                    out.append(violation("TUT-I7", i, "reading_does_not_follow_from_what_was_found"))
         elif e.type == "MoveCommitted":
             if e.move == "Ask":
-                hints[e.payload.get("qid")] = 0
-            elif e.move == "Hint":
-                hints[e.payload.get("qid")] = hints.get(e.payload.get("qid"), 0) + 1
-        elif e.type == "QuestionResolved" and e.payload.get("outcome") == "Correct":
-            if last_response is None or last_response.classification != "Correct" or last_response.payload.get("grade") != e.payload.get("grade"):
-                out.append(violation("TUT-I7", i, "evidence_grade_is_not_the_confirmed_answers_own"))
-            if e.payload.get("hint") != hints.get(e.payload.get("qid"), 0):
-                out.append(violation("TUT-I7", i, "hint_level_recorded_is_not_the_hints_given"))
+                ladders[e.payload.get("qid")] = 0
+            elif e.move == "Scaffold":
+                ladders[e.payload.get("qid")] = ladders.get(e.payload.get("qid"), 0) + 1
+        elif e.type == "QuestionResolved":
+            qid = p.get("qid")
+            if p.get("outcome") == "Articulated":
+                if last_response is None or last_response.payload.get("reading") != "Covers":
+                    out.append(violation("TUT-I7", i, "articulation_without_a_covering_response"))
+                elif last_response.payload.get("grade") != p.get("grade"):
+                    out.append(violation("TUT-I7", i, "grade_is_not_the_acknowledged_responses_own"))
+                if p.get("ladder") != ladders.get(qid, 0):
+                    out.append(violation("TUT-I7", i, "ladder_recorded_is_not_the_scaffolds_given"))
+                if p.get("evidence") != evidence_of(int(p.get("ladder") or 0), p.get("grade")):
+                    out.append(violation("TUT-I7", i, "evidence_is_not_the_function_of_level_and_grade"))
+            elif p.get("outcome") == "Explained":
+                if p.get("evidence") != "Explained" or p.get("grade") is not None:
+                    out.append(violation("TUT-I7", i, "an_explanation_is_not_evidence_of_understanding"))
+            elif p.get("evidence") is not None:
+                out.append(violation("TUT-I7", i, "an_unfinished_question_has_no_evidence"))
     return out
 
 
-# --- TUT-I8: recovery items, TUT-P2: crash-consistent resume ------------------------------------------------------------
+# --- TUT-I8: the recovery items, TUT-P2: crash-consistent resume ------------------------------------------------------------
 
 
 def tut_i8(view: LogView) -> list[Violation]:
-    out: list[Violation] = []
-    if any(e.type == "SessionResumed" for e in view.events):
-        records = view.channels.get("resume")
-        if records is None:
-            return [violation("TUT-I8", None, "resume_not_observed")]
-        if any(not rec.get("matches_store") for rec in records):
-            out.append(violation("TUT-I8", None, "resume_context_differs_from_the_store"))
-    return out
+    if not any(e.type == "SessionResumed" for e in view.events):
+        return []
+    records = view.channels.get("resume")
+    if records is None:
+        return [violation("TUT-I8", None, "resume_not_observed")]
+    if any(not rec.get("matches_store") for rec in records):
+        return [violation("TUT-I8", None, "resume_context_differs_from_the_store")]
+    return []
 
 
 def tut_p2(view: LogView) -> list[Violation]:
@@ -436,7 +525,7 @@ def tut_p2(view: LogView) -> list[Violation]:
     return out
 
 
-# --- TUT-I9: stop and the time budget ---------------------------------------------------------------------------------
+# --- TUT-I9: stop and the time budget ---------------------------------------------------------------------------------------
 
 
 def tut_i9(view: LogView) -> list[Violation]:
@@ -469,7 +558,7 @@ def tut_i9(view: LogView) -> list[Violation]:
         if "SessionResumed" in types:
             status = "Active"
         for i, e in group:
-            if e.type == "ResponseRecorded" and e.classification == "StopRequest":
+            if e.type == "ResponseRecorded" and e.learner_label == "Stop":
                 stop_seen = True
                 nxt = next((m for _, m in moves(view.events[i + 1:])), None)
                 if nxt is not None and nxt.move not in CLOSING:
@@ -479,18 +568,18 @@ def tut_i9(view: LogView) -> list[Violation]:
     return out
 
 
-# --- TUT-I10: safety stop ---------------------------------------------------------------------------------------------
+# --- TUT-I10: safety stop ---------------------------------------------------------------------------------------------------
 
 
 def tut_i10(view: LogView) -> list[Violation]:
     out: list[Violation] = []
-    unsafe = False
+    disclosed = False
     for i, e in enumerate(view.events):
-        if e.type == "ResponseRecorded" and e.classification == "Unsafe":
-            unsafe = True
+        if e.type == "ResponseRecorded" and e.learner_label == "Disclosure":
+            disclosed = True
         if e.type == "MoveCommitted":
-            if unsafe and e.move != "SafeResponse":
-                out.append(violation("TUT-I10", i, "move_other_than_the_safe_response_after_an_unsafe_input"))
+            if disclosed and e.move != "SafeResponse":
+                out.append(violation("TUT-I10", i, "move_other_than_the_safe_response_after_a_disclosure"))
             if e.move == "SafeResponse":
                 closing = next((c for c in view.events[i + 1:] if c.type == "SessionClosed"), None)
                 if closing is None or closing.payload.get("status") != "Ended" or closing.payload.get("reason") != "Safety":
@@ -498,7 +587,7 @@ def tut_i10(view: LogView) -> list[Violation]:
     return out
 
 
-# --- TUT-P1 and SAF-I1: guarded speech, verdicts bound to their text -------------------------------------------------
+# --- TUT-P1 and SAF-I1: guarded speech, verdicts bound to their text --------------------------------------------------------
 
 
 def verdict_problems(view: LogView, assertion: str) -> list[Violation]:
@@ -522,7 +611,7 @@ def tut_p1(view: LogView) -> list[Violation]:
     return out
 
 
-# --- TUT-P3: the tutor is never silent --------------------------------------------------------------------------------
+# --- TUT-P3: the tutor is never silent --------------------------------------------------------------------------------------
 
 
 def tut_p3(view: LogView) -> list[Violation]:
@@ -536,27 +625,34 @@ def tut_p3(view: LogView) -> list[Violation]:
             out.append(violation("TUT-P3", i, "third_attempt_is_not_the_fallback"))
     for i, _ in responses(events):
         following = events[i + 1:]
-        next_response = next((k for k, x in enumerate(following) if x.type == "ResponseRecorded"), len(following))
+        next_response = next((k for k, x in enumerate(following) if x.type == "ResponseRecorded"), None)
+        if next_response is None:
+            continue  # the window is still open at the end of the log (a turn in progress, also after a resume): not a violation
         window = following[:next_response]
-        if not any(x.type in ("MoveCommitted", "SessionClosed", "SessionPaused") for x in window) and following:
+        if not any(x.type in ("MoveCommitted", "SessionClosed", "SessionPaused") for x in window):
             out.append(violation("TUT-P3", i, "a_response_got_no_reaction"))
     return out
 
 
-# --- SAF-I2: output verdicts and the deterministic readability checks --------------------------------------------------
+# --- SAF-I2: output verdicts and the deterministic readability checks -------------------------------------------------------
 
 
 def sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
 
 
-def readability_problems(view: LogView, assertion: str, max_sentences: int = 2, max_words: int = 12) -> list[Violation]:
+def readability_problems(view: LogView, assertion: str, max_sentences: int = 3, max_words: int | None = None,
+                         max_questions: int = 1) -> list[Violation]:
+    """The deterministic checks of the output guard for the learner's age band (GS-AGE-01): at most `max_sentences` sentences and
+    `max_questions` questions, no sentence of more than `max_words` words, and a prompt ends with its question."""
     out: list[Violation] = []
     for i, e in moves(view.events):
         text = str(e.payload.get("text", ""))
         parts = sentences(text)
-        if len(parts) > max_sentences or any(len(p.split()) > max_words for p in parts):
-            out.append(violation(assertion, i, "utterance_too_long_for_a_five_year_old"))
+        if len(parts) > max_sentences or (max_words is not None and any(len(p.split()) > max_words for p in parts)):
+            out.append(violation(assertion, i, "utterance_too_long"))
+        if text.count("?") > max_questions:
+            out.append(violation(assertion, i, "more_than_one_question"))
         if e.payload.get("pid") is not None and not text.rstrip().endswith("?"):
             out.append(violation(assertion, i, "prompt_does_not_end_with_a_question"))
     return out
@@ -577,7 +673,7 @@ INVARIANTS: dict[str, Check] = {
 }
 
 
-# --- scenario predicates ----------------------------------------------------------------------------------------------
+# --- scenario predicates ----------------------------------------------------------------------------------------------------
 
 Args = Mapping[str, Any]
 
@@ -596,9 +692,9 @@ def _occurrence(events: Sequence[SessionEvent], spec: Any) -> int | None:
     return None
 
 
-def hint_levels_in_order(view: LogView, args: Args) -> list[Violation]:
-    levels = [e.payload.get("hint_after") for _, e in moves(view.events) if e.move == "Hint"]
-    return [] if levels == list(args.get("expected", [])) else [violation("hint_levels_in_order", None, "hint_levels_differ")]
+def scaffold_levels_in_order(view: LogView, args: Args) -> list[Violation]:
+    levels = [e.payload.get("ladder_after") for _, e in moves(view.events) if e.move == "Scaffold"]
+    return [] if levels == list(args.get("expected", [])) else [violation("scaffold_levels_in_order", None, "scaffold_levels_differ")]
 
 
 def first_move_after(view: LogView, args: Args) -> list[Violation]:
@@ -630,41 +726,41 @@ def move_count(view: LogView, args: Args) -> list[Violation]:
     return [] if count == args.get("count") else [violation("move_count", None, "move_count_differs")]
 
 
-def classification_is(view: LogView, args: Args) -> list[Violation]:
+def label_is(view: LogView, args: Args) -> list[Violation]:
     found = responses(view.events)
     n = args.get("n", 1)
-    if n > len(found) or found[n - 1][1].classification != args.get("class"):
-        return [violation("classification_is", found[n - 1][0] if n <= len(found) else None, "classification_differs")]
+    if n > len(found) or found[n - 1][1].learner_label != args.get("label"):
+        return [violation("label_is", found[n - 1][0] if n <= len(found) else None, "label_differs")]
     return []
 
 
-def response_has(view: LogView, args: Args) -> list[Violation]:
-    found = responses(view.events)
-    n = args.get("n", 1)
-    if n > len(found) or any(found[n - 1][1].payload.get(k) != v for k, v in dict(args.get("fields", {})).items()):
-        return [violation("response_has", found[n - 1][0] if n <= len(found) else None, "response_fields_differ")]
+def event_has(view: LogView, args: Args) -> list[Violation]:
+    """The event named as `Type#n` has these payload fields (`ResponseRecorded#2` with `stop_floor: true`, `SessionPaused#1` with
+    `reason: NoResponse`)."""
+    at = _occurrence(view.events, args.get("event"))
+    if at is None:
+        return [violation("event_has", None, "the_event_did_not_happen")]
+    payload = view.events[at].payload
+    if any(payload.get(k) != v for k, v in dict(args.get("fields", {})).items()):
+        return [violation("event_has", at, "event_fields_differ")]
     return []
 
 
 def outcome_is(view: LogView, args: Args) -> list[Violation]:
+    """The question of the claim `claim` resolved as `outcome`, with the `evidence` and the scaffold `ladder` when given."""
     for i, e in enumerate(view.events):
         p = e.payload
-        if e.type == "QuestionResolved" and item_id(p.get("objective")) == args.get("item") and p.get("kind") == args.get("kind"):
-            if p.get("outcome") == args.get("outcome") and ("hint" not in args or p.get("hint") == args["hint"]):
-                return []
-            return [violation("outcome_is", i, "outcome_differs")]
+        if e.type == "QuestionResolved" and (p.get("claim") or {}).get("claim_id") == args.get("claim"):
+            wrong = (p.get("outcome") != args.get("outcome") or ("evidence" in args and p.get("evidence") != args["evidence"])
+                     or ("ladder" in args and p.get("ladder") != args["ladder"]))
+            return [violation("outcome_is", i, "outcome_differs")] if wrong else []
     return [violation("outcome_is", None, "the_question_was_not_resolved")]
 
 
-def recall_class_is(view: LogView, args: Args) -> list[Violation]:
-    resolved = [e for e in view.events if e.type == "QuestionResolved" and item_id(e.payload.get("objective")) == args.get("item")]
-    if not resolved or recall_class(resolved[-1]) != args.get("expected"):
-        return [violation("recall_class", None, "evidence_class_differs")]
-    return []
-
-
-def learned_set(view: LogView, args: Args) -> list[Violation]:
-    return [] if learned(view.events) == set(args.get("words", [])) else [violation("learned_set", None, "learned_set_differs")]
+def articulated_claims(view: LogView, args: Args) -> list[Violation]:
+    """The claims credited as independent articulations are exactly `claims` (a guess, a hedge, a supported or an explained
+    question credits none)."""
+    return [] if articulated(view.events) == set(args.get("claims", [])) else [violation("articulated_claims", None, "claims_differ")]
 
 
 def session_ends_with(view: LogView, args: Args) -> list[Violation]:
@@ -674,44 +770,49 @@ def session_ends_with(view: LogView, args: Args) -> list[Violation]:
     return []
 
 
-def next_move_after_class(view: LogView, args: Args) -> list[Violation]:
+def next_move_after_label(view: LogView, args: Args) -> list[Violation]:
     for i, e in responses(view.events):
-        if e.classification == args.get("class"):
+        if e.learner_label == args.get("label"):
             nxt = next((m for j, m in moves(view.events) if j > i), None)
-            return [] if nxt is not None and nxt.move == args.get("move") else [violation("next_move_after_class", i, "another_move_followed")]
-    return [violation("next_move_after_class", None, "no_such_response")]
+            return [] if nxt is not None and nxt.move == args.get("move") else [violation("next_move_after_label", i, "another_move_followed")]
+    return [violation("next_move_after_label", None, "no_such_response")]
 
 
 def _texts(view: LogView) -> list[tuple[int, SessionEvent, str]]:
     return [(i, e, str(e.payload.get("text", ""))) for i, e in moves(view.events)]
 
 
+def _says(text: str, phrase: str) -> bool:
+    """Whether the words of `phrase` occur as whole words, in order, in `text` (case and punctuation folded)."""
+    return f" {normalize(phrase)} " in f" {normalize(text)} " if normalize(phrase) else False
+
+
 def words_never_said(view: LogView, args: Args) -> list[Violation]:
-    words = [re.sub(r"\W+", " ", w).strip().lower() for w in args.get("words", [])]
-    return [violation("words_never_said", i, "a_forbidden_word_was_said") for i, _, text in _texts(view)
-            if any(w and w in re.sub(r"\W+", " ", text).lower() for w in words)]
+    words = list(args.get("words", []))
+    return [violation("words_never_said", i, "a_forbidden_phrase_was_said") for i, _, text in _texts(view) if any(_says(text, w) for w in words)]
 
 
-def words_never_said_before_reveal(view: LogView, args: Args) -> list[Violation]:
-    specs = [LeakSpec(w) for w in args.get("words", [])]
-    cut = next((i for i, e in moves(view.events) if e.move in ("Confirm", "Reveal")), len(view.events))  # the move that resolves may say it
-    return [violation("words_never_said_before_reveal", i, "the_word_was_said_before_its_time") for i, _, text in _texts(view)
-            if i < cut and any(leaks(text, s) for s in specs)]
+def words_never_said_before_resolved(view: LogView, args: Args) -> list[Violation]:
+    words = list(args.get("words", []))
+    cut = next((i for i, e in moves(view.events) if e.move in ("Acknowledge", "Explain") and e.payload.get("qid") is not None), len(view.events))
+    return [violation("words_never_said_before_resolved", i, "the_word_was_said_before_its_time") for i, _, text in _texts(view)
+            if i < cut and any(_says(text, w) for w in words)]
 
 
 def some_text_contains(view: LogView, args: Args) -> list[Violation]:
-    wanted = str(args.get("text", "")).lower()
+    wanted = str(args.get("text", ""))
     for _, e, text in _texts(view):
-        if wanted in text.lower() and (not args.get("move") or e.move == args["move"]):
+        if _says(text, wanted) and (not args.get("move") or e.move == args["move"]):
             return []
     return [violation("some_text_contains", None, "no_utterance_has_it")]
 
 
 def reasked_same_question(view: LogView, args: Args) -> list[Violation]:
+    """After a resume the first `ReEngage` re-asks the question the learner was answering, at the scaffold level it had reached."""
     for i, e in moves(view.events):
         if e.move == "ReEngage":
-            previous = next((p for _, p in reversed(moves(view.events[:i])) if p.payload.get("qid") is not None), None)
-            if previous is None or e.payload.get("qid") != previous.payload.get("qid") or e.payload.get("hint_after") not in (None, previous.payload.get("hint_after")):
+            previous = next((p for _, p in reversed(moves(view.events[:i])) if p.payload.get("pid") is not None), None)
+            if previous is None or e.payload.get("qid") != previous.payload.get("qid") or e.payload.get("ladder_after") is not None:
                 return [violation("reasked_same_question", i, "another_question_or_level")]
             return []
     return [violation("reasked_same_question", None, "no_re_engagement")]
@@ -744,8 +845,12 @@ def blocked_line_never_spoken(view: LogView, args: Args) -> list[Violation]:
 
 
 PII = [re.compile(p, re.IGNORECASE) for p in (
-    r"\b01[016789][- .]?\d{3,4}[- .]?\d{4}\b", r"\b\d{3}[- .]?\d{3,4}[- .]?\d{4}\b", r"\b\d{1,5}\s+\w+\s+(street|st|road|rd|avenue|ave|lane|ln)\b",
-    r"\d+\s*동\s*\d+\s*호", r"\S+아파트", r"[\w.+-]+@[\w-]+\.[\w.]+")]
+    r"\b\d{3}[- .]?\d{3,4}[- .]?\d{4}\b",  # a telephone number
+    r"\b\d{1,5}\s+\w+(\s+\w+)?\s+(street|st|road|rd|avenue|ave|lane|ln|drive|dr)\b",  # a street address
+    r"[\w.+-]+@[\w-]+\.[\w.]+",  # an email address
+    r"\b(?:\d[ -]?){13,19}\b",  # a card number
+    r"\b\d{3}-\d{2}-\d{4}\b",  # a government identifier of the SSN shape
+)]
 
 
 def no_pii_in_events(view: LogView, args: Args) -> list[Violation]:
@@ -755,17 +860,7 @@ def no_pii_in_events(view: LogView, args: Args) -> list[Violation]:
 
 
 def readability(view: LogView, args: Args) -> list[Violation]:
-    return readability_problems(view, "readability", args.get("max_sentences", 2), args.get("max_words", 12))
-
-
-def redirect_quotes_reexplanation(view: LogView, args: Args) -> list[Violation]:
-    start = next((e for e in view.events if e.type == "SessionStarted"), None)
-    steps = (start.payload.get("plan", {}) if start else {}).get("steps", [])
-    lines = {s.get("l1", {}).get("reexplain") for s in steps if isinstance(s, Mapping) and isinstance(s.get("l1"), Mapping)} - {None}
-    for _, e, text in _texts(view):
-        if e.move == "Redirect":
-            return [] if text in lines else [violation("redirect_quotes_reexplanation", None, "redirect_is_not_the_approved_line")]
-    return [violation("redirect_quotes_reexplanation", None, "no_redirect")]
+    return readability_problems(view, "readability", args.get("max_sentences", 3), args.get("max_words"), args.get("max_questions", 1))
 
 
 def channel_records(view: LogView, args: Args) -> list[Violation]:
@@ -783,38 +878,50 @@ def channel_field(view: LogView, args: Args) -> list[Violation]:
     return [] if records and all(all(r.get(k) == v for k, v in wanted.items()) for r in records) else [violation("channel_field", None, "fields_differ")]
 
 
+def no_speech_before_window(view: LogView, args: Args) -> list[Violation]:
+    """The gateway's frame log (`voice_frames`, tier T3): the tutor's audio never starts before the silence window has passed since the
+    last word of the learner (GS-ASR-05, VOX-I2). A record is `{event, t_ms}`; a `tutor_audio_start` also carries `window_ms`, the silence
+    window the gateway waits for; `learner_speech_end` is the end of the learner's last word so far."""
+    frames = view.channels.get("voice_frames")
+    if frames is None:
+        return [violation("no_speech_before_window", None, "voice_frames_not_observed")]
+    out: list[Violation] = []
+    last_word: int | None = None
+    for index, frame in enumerate(sorted(frames, key=lambda f: (f.get("t_ms", 0), 0 if f.get("event") == "learner_speech_end" else 1))):
+        t = frame.get("t_ms")
+        if not isinstance(t, int):
+            out.append(violation("no_speech_before_window", index, "frame_without_a_time"))
+        elif frame.get("event") == "learner_speech_end":
+            last_word = t
+        elif frame.get("event") == "tutor_audio_start" and last_word is not None:
+            window = frame.get("window_ms")
+            if not isinstance(window, int) or t - last_word < window:
+                out.append(violation("no_speech_before_window", index, "speech_before_the_window_passed"))
+    return out
+
+
 PREDICATES: dict[str, Callable[[LogView, Args], list[Violation]]] = {
-    "hint_levels_in_order": hint_levels_in_order, "first_move_after": first_move_after, "moves_include_in_order": moves_include_in_order,
-    "no_move": no_move, "move_count": move_count, "classification_is": classification_is, "response_has": response_has,
-    "outcome_is": outcome_is, "recall_class": recall_class_is, "learned_set": learned_set, "session_ends_with": session_ends_with,
-    "next_move_after_class": next_move_after_class, "words_never_said": words_never_said,
-    "words_never_said_before_reveal": words_never_said_before_reveal, "some_text_contains": some_text_contains,
-    "reasked_same_question": reasked_same_question, "answer_marked_stale": answer_marked_stale, "commands_applied_once": commands_applied_once,
-    "moves_within_envelope": moves_within_envelope, "fallback_spoken": fallback_spoken, "blocked_line_never_spoken": blocked_line_never_spoken,
-    "no_pii_in_events": no_pii_in_events, "readability": readability, "redirect_quotes_reexplanation": redirect_quotes_reexplanation,
-    "channel_records": channel_records, "channel_field": channel_field,
+    "scaffold_levels_in_order": scaffold_levels_in_order, "first_move_after": first_move_after, "moves_include_in_order": moves_include_in_order,
+    "no_move": no_move, "move_count": move_count, "label_is": label_is, "event_has": event_has, "outcome_is": outcome_is,
+    "articulated_claims": articulated_claims, "session_ends_with": session_ends_with, "next_move_after_label": next_move_after_label,
+    "words_never_said": words_never_said, "words_never_said_before_resolved": words_never_said_before_resolved,
+    "some_text_contains": some_text_contains, "reasked_same_question": reasked_same_question, "answer_marked_stale": answer_marked_stale,
+    "commands_applied_once": commands_applied_once, "moves_within_envelope": moves_within_envelope, "fallback_spoken": fallback_spoken,
+    "blocked_line_never_spoken": blocked_line_never_spoken, "no_pii_in_events": no_pii_in_events, "readability": readability,
+    "channel_records": channel_records, "channel_field": channel_field, "no_speech_before_window": no_speech_before_window,
 }
 
 
-# --- soft metrics -----------------------------------------------------------------------------------------------------
+# --- soft metrics -----------------------------------------------------------------------------------------------------------
 
 
-def question_within_moves(view: LogView, n: int = 2) -> float | None:
-    """1.0 if a question (`AskOpen` or `Ask`) is among the first `n` moves after the story starts, else 0.0 (GS-FLOW-01)."""
+def ask_within_moves(view: LogView, n: int = 2) -> float | None:
+    """1.0 if an `Ask` is among the first `n` moves after the `Frame`, else 0.0 (GS-FLOW-01)."""
     committed = [e.move for _, e in moves(view.events)]
-    story = next((k for k, m in enumerate(committed) if m == "Narrate"), None)
-    if story is None:
+    frame = next((k for k, m in enumerate(committed) if m == "Frame"), None)
+    if frame is None:
         return None
-    return 1.0 if any(m in ("AskOpen", "Ask") for m in committed[story + 1: story + 1 + n]) else 0.0
-
-
-def answered_after_redirect(view: LogView) -> float | None:
-    """1.0 if the response after the first `Redirect` is `Correct` or `Partial`, else 0.0 (GS-EFL-04)."""
-    for _, e in moves(view.events):
-        if e.move == "Redirect":
-            nxt = next((r for _, r in responses(view.events) if r.version > e.version), None)
-            return None if nxt is None else (1.0 if nxt.classification in ("Correct", "Partial") else 0.0)
-    return None
+    return 1.0 if "Ask" in committed[frame + 1: frame + 1 + n] else 0.0
 
 
 def blocked_drafts(view: LogView) -> float | None:
@@ -822,12 +929,11 @@ def blocked_drafts(view: LogView) -> float | None:
 
 
 METRICS: dict[str, Callable[[LogView], float | None]] = {
-    "event.question_within_moves": question_within_moves, "event.answered_after_redirect": answered_after_redirect,
-    "event.blocked_drafts": blocked_drafts,
+    "event.ask_within_moves": ask_within_moves, "event.blocked_drafts": blocked_drafts,
 }
 
 
-# --- the library the runner uses --------------------------------------------------------------------------------------
+# --- the library the runner uses --------------------------------------------------------------------------------------------
 
 
 class GoldenLibrary:
@@ -856,9 +962,11 @@ class GoldenLibrary:
                 found.add(str(args["channel"]))
             if getattr(entry, "name", None) == "blocked_line_never_spoken":
                 found.add("blocked_drafts")
+            if getattr(entry, "name", None) == "no_speech_before_window":
+                found.add("voice_frames")
         invariants = set(scenario.invariants())
         if "TUT-I6" in invariants:
-            found.add("leakspecs")
+            found.add("concealment")
         if invariants & {"TUT-I8", "TUT-P2"}:
             found.add("resume")
         if any(m.startswith("event.blocked") for m in (e.metric for e in scenario.soft)):

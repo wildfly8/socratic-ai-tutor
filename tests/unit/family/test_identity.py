@@ -14,7 +14,8 @@ import pytest
 from socratic_ai_tutor.family.application.identity import APP_ROLE, NOTIFIER_ROLE, PURGE_ROLE, ROLES, learner_scope, sign_in_scope
 from socratic_ai_tutor.family.contracts import ChildDeleted, ConsentChanged
 from socratic_ai_tutor.family.domain.child_gate import Consent, GrantConsent, RequestDeletion, RevokeConsent
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.domain.household import Jurisdiction, TimeZone
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, RecordingTarget, World
 from tests.unit.family.test_reconsent_and_purge import moved_registry
@@ -125,17 +126,17 @@ def test_every_decision_of_consent_runs_in_the_scope_of_the_child_it_is_about() 
     world = World()
     scope, (child, other) = world.family(children=2)
     request = world.request()
-    expected = [(LearnerScope(child), APP)]
+    expected = [(LearnerScope(child), APP)] * 2  # the first reads who holds the account (the band), the second decides
     assert taken(world, lambda: world.consent.grant(scope, child, request)) == expected
     assert taken(world, lambda: world.consent.update(scope, child, request)) == expected
     assert taken(world, lambda: world.consent.revoke(scope, child)) == expected
-    assert taken(world, lambda: world.consent.grant(scope, other, request)) == [(LearnerScope(other), APP)]
-    assert taken(world, lambda: world.consent.delete(scope, other)) == [(LearnerScope(other), APP)]
+    assert taken(world, lambda: world.consent.grant(scope, other, request)) == [(LearnerScope(other), APP)] * 2
+    assert taken(world, lambda: world.consent.delete(scope, other)) == [(LearnerScope(other), APP)] * 2
 
 
 def test_a_guardian_who_does_not_cover_the_child_opens_no_transaction_for_it() -> None:
     world = World()
-    scope, (child,) = world.family()
+    _, (child,) = world.family()
     stranger, _ = world.family()
     for action in (lambda: world.consent.grant(stranger, child, world.request()), lambda: world.consent.revoke(stranger, child),
                    lambda: world.consent.delete(stranger, child), lambda: world.safety_ack.acknowledge(stranger, child, "event-1")):
@@ -192,7 +193,7 @@ def test_the_household_use_cases_run_in_the_guardians_scope_and_the_new_childs_g
     scope = world.household.guardian_scope(scope.guardian_id)
     assert taken(world, lambda: world.household.add_guardian(scope, GuardianContact("dad@synthetic.example"), "email")) == [(scope, APP)]
     added: list = []
-    seen = taken(world, lambda: added.append(world.household.add_child(scope, Nickname("kid"), 5, Interests(("animals",)))))
+    seen = taken(world, lambda: added.append(world.household.add_child(scope, Nickname("kid"), Jurisdiction("US"), TimeZone("UTC"))))
     assert seen == [(scope, APP), (LearnerScope(added[0].child_id), APP)]  # the gate of the new child is made in that child's scope
     profile = world.household.child(scope, child)
     assert taken(world, lambda: world.household.update_child(scope, profile)) == [(scope, APP)]

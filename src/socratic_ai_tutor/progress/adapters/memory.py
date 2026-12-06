@@ -1,7 +1,9 @@
-"""The in-memory progress store: the repository of the development build and of every test until the PostgreSQL adapter
-(`pg_progress.py`) exists. It has the semantics the proofs assume of the database (specs/002-learner-progress invariants.md
-A1 to A4): a transaction commits all of its writes or none, a write transaction holds the child gate's share lock and then
-the learner's row lock for its whole length, and a read-only transaction sees one snapshot and locks nothing.
+"""The in-memory progress store: the repository of the development build and of the tests that need no database, next to the
+PostgreSQL adapter (`pg_progress.py`), which the integration tests compare it with. It has the semantics the proofs assume of the
+database (specs/002-learner-progress invariants.md A1 to A4): a transaction commits all of its writes or none (the evidence
+records of one event, the session facts, the concept snapshots, the reports and the processed-event row together), a write
+transaction holds the learner gate's share lock and then the learner's row lock for its whole length, and a read-only transaction
+sees one snapshot and locks nothing.
 """
 
 from __future__ import annotations

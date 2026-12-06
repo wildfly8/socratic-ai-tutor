@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/progress/adapters/memory.py
 +++ b/src/socratic_ai_tutor/progress/adapters/memory.py
-@@ -46,7 +46,6 @@
+@@ -48,7 +48,6 @@
          self._require_writable()
          if progress.learner_id != self._learner_id:
              raise ValueError("this transaction belongs to another learner")

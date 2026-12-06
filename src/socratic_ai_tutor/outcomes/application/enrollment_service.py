@@ -1,9 +1,10 @@
-"""The register's use cases: open it, enroll a child, withdraw, complete (specs/008-outcomes FR-OUT-2, FR-OUT-3; invariants OUT-I1,
-OUT-I3; T031).
+"""The register's use cases: open it, enroll a learner, withdraw, complete (specs/008-outcomes FR-OUT-2, FR-OUT-3; invariants OUT-I1,
+OUT-I3; T031, T101). The code still says `child_id` where the learner's id is meant.
 
-Enrollment is one transaction that holds the register lock (so two enrollments never share a number), the child's lock, and the child
-gate's share lock (`ChildGateReader`: the consent that is read is the consent that stands when the child is enrolled, FAM-P1). The
-owner's word is an argument; this service performs nothing on its own: no job, no message, no contact with a family.
+Enrollment is one transaction that holds the register lock (so two enrollments never share a number), the learner's lock, and the
+gate's share lock (`ChildGateReader`: the consent and the declared age band that are read are those that stand when the learner is
+enrolled, FAM-P1). The owner's word is an argument; this service performs nothing on its own: no job, no message, no contact with
+anyone.
 """
 
 from __future__ import annotations
@@ -63,7 +64,7 @@ class EnrollmentService:
                 return NO_PROTOCOL
             return await self._run(tx, protocol, E.OpenRegister(self._register_id))
 
-    async def enroll(self, child_id: str, *, age_months: int, placement_ok: bool, stratum: str, assent_at: datetime | None,
+    async def enroll(self, child_id: str, *, placement_ok: bool, stratum: str, assent_at: datetime | None = None,
                      word: OwnerWord | None) -> E.Enrollment | Rejection:
         async with self._uow.begin() as tx:
             await tx.lock_register()
@@ -73,8 +74,7 @@ class EnrollmentService:
             try:
                 await tx.lock_child(child_id, exclusive=True)
                 consent = consent_from_token(await self._gate.token(child_id))
-                command = E.Enroll(child_id, self._ids.new(), consent, assent_at, age_months, placement_ok, stratum, word,
-                                   self._clock.now())
+                command = E.Enroll(child_id, self._ids.new(), consent, assent_at, placement_ok, stratum, word, self._clock.now())
             except ValueError:
                 return INVALID
             outcome = await self._run(tx, protocol, command)
@@ -83,7 +83,7 @@ class EnrollmentService:
             return cast(E.Enrollment, outcome.of(child_id))
 
     async def withdraw(self, child_id: str, reason: str) -> E.Enrollment | Rejection:
-        """A guardian's or a child's stop, or a revoked consent: it needs no word, because a family can always leave."""
+        """A learner's stop (or a guardian's, for a minor), or a revoked consent: it needs no word, because a learner can always leave."""
         async with self._uow.begin() as tx:
             await tx.lock_register()
             protocol = await self._protocol(tx)

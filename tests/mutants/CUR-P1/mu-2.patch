@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/curriculum/adapters/memory.py
 +++ b/src/socratic_ai_tutor/curriculum/adapters/memory.py
-@@ -66,7 +66,7 @@
-     # RetrievalIndex
-     def query(self, plan_id: str, version: int, content_hash: str, step: int) -> list[IndexRow]:
-         return [row for row in self._rows.get((plan_id, version, content_hash), ())
--                if row.step == step and row.asset.usage is Usage.TEACHING]
-+                if row.step == step]
+@@ -72,7 +72,7 @@
+     def query(self, inquiry_id: str, version: int, content_hash: str, question_id: str, usages: Sequence[Usage]) -> list[IndexRow]:
+         return [
+             row for row in self._rows.get((inquiry_id, version, content_hash), ())
+-            if row.question_id == question_id and row.usage in usages
++            if row.question_id == question_id
+         ]
  
-     def rows_of(self, plan_id: str, version: int, content_hash: str) -> list[IndexRow]:
-         return list(self._rows.get((plan_id, version, content_hash), ()))
+     def rows_of(self, inquiry_id: str, version: int, content_hash: str) -> list[IndexRow]:

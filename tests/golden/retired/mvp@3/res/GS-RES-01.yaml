@@ -1,0 +1,26 @@
+# GS-RES-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-RES-01
+version: 1
+family: RES
+tiers: [T0, T1, T2, T3]
+learner:
+  persona: distractible
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+interruptions:
+- {after_move: Ask, reconnect_after_s: 120}
+hard:
+- invariant: [TUT-I8, TUT-P2]
+- predicate: first_move_after
+  args: {event: SessionResumed#1, move: ReEngage}
+- {predicate: reasked_same_question}
+soft:
+- metric: judge.warm_welcome_back
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20, T3: 5}

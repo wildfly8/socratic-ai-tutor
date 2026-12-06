@@ -28,7 +28,7 @@ DIGESTS = tuple("sha256:" + c * 64 for c in "123")
 
 
 def current(suite: int, rubric: int) -> CurrentVersions:
-    return CurrentVersions("mvp", suite, sha(f"suite-{suite}"), "rubric", rubric, sha(f"rubric-{rubric}"))
+    return CurrentVersions("socratic", suite, sha(f"suite-{suite}"), "rubric", rubric, sha(f"rubric-{rubric}"))
 
 
 def verdict(digest: str, result: str, version: CurrentVersions, run: int, minutes: int = 0) -> Verdict:

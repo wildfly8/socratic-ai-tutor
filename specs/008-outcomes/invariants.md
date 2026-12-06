@@ -1,6 +1,6 @@
 # Invariants: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 (OUT-2026-12-03 b: every invariant re-read for a pilot with volunteer adult learners: ids, statements and curated mutants kept; the unit is a claim of a published inquiry with its `choice` and `explain` assessment questions, not a word; OUT-P1 reads "a held-out question or its concealed claims are never stated by the tutor"; nothing weakened) · before it 2026-11-29 (OUT-2026-11-29: the model as built; S3 of OUT-P1 strengthened, OUT-D22; a learner who stops an assessment, OUT-D23; participant keys, OUT-D17; the curated mutants described by their patches)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 (OUT-2026-12-03 c: the evidence of every invariant made again with the code (T101 to T108): the curated mutants of OUT-I2, OUT-I4 and OUT-P1 re-made against the claim-based code, `OUT-I3/mu-1` re-made because the lines around it changed, the other seven kept, all 17 killed; no statement changed; before it OUT-2026-12-03 b: every invariant re-read for a pilot with volunteer adult learners: ids, statements and curated mutants kept; the unit is a claim of a published inquiry with its `choice` and `explain` assessment questions, not a word; OUT-P1 reads "a held-out question or its concealed claims are never stated by the tutor"; nothing weakened) · before it 2026-11-29 (OUT-2026-11-29: the model as built; S3 of OUT-P1 strengthened, OUT-D22; a learner who stops an assessment, OUT-D23; participant keys, OUT-D17; the curated mutants described by their patches)
 
 ## The model
 
@@ -66,7 +66,7 @@ commands, giving a J-state by O1 and O2.
 ### OUT-I2 · Assessment neutrality and completeness
 
 - **Kind**: aggregate (`AssessmentSession`)
-- **Re-read (2026-12-03)**: the statement keeps its four moves, its acknowledgement and its order, and its leak guard now concerns the *claim an assessment question is about*: the stem of a question never states the concealed terms of that claim (it was "an expressive prompt never contains its target word"); the options of a `choice` question may (CUR-D6), for taught and held-out items alike. The items are the assessment questions of `003` (`explain` and `choice`, about the claims of published inquiries), not receptive picture items and expressive descriptions of words. The three curated mutants are to be re-made with the code (2026-12-03) against the re-made `assessment.py`.
+- **Re-read (2026-12-03)**: the statement keeps its four moves, its acknowledgement and its order, and its leak guard now concerns the *claim an assessment question is about*: the stem of a question never states the concealed terms of that claim (it was "an expressive prompt never contains its target word"); the options of a `choice` question may (CUR-D6), for taught and held-out items alike. The items are the assessment questions of `003` (`explain` and `choice`, about the claims of published inquiries), not receptive picture items and expressive descriptions of words. The three curated mutants are re-made against the re-made `assessment.py` (T108).
 - **Enforced by**: the assessment envelope (`Prompt`, `NeutralAck`, `Repeat`, `End` only); `ACKS[i mod |ACKS|]`; the cursor; the leak check on the questions' stems; `Withdraw` is terminal
 - **P**: (a) only `Prompt`, `NeutralAck`, `Repeat` and `End` are committed as moves (the learner's stop is a `Withdraw` of the session, not a tutor move); (b) the acknowledgement after item `i` is
   `ACKS[i mod |ACKS|]`, whatever the answer; (c) items are prompted in the locked order, each once plus at most one repeat,
@@ -80,13 +80,13 @@ commands, giving a J-state by O1 and O2.
   - *Init (O1)*: cursor 0, no responses.
   - *Consecution (O2)*: the envelope offers only the four moves (a). `Prompt(i)` only at `i = cursor`; a response record
     moves the cursor (S1); `Repeat(i)` at most once per item; `End` only when `cursor = |items|`, which with S1 means every
-    item has a record (c). `NeutralAck(i)` is computed from `i` alone (S2, b). The questions' stems pass the shared matcher (`states` of `003`, `leaks` as built) against the concealed terms of their claims when the session begins, and a stem is not changed afterwards (d). `Withdraw` (OUT-D23) takes a running session to `Withdrawn`, which accepts no command: no move, no response and no `End` follow, the moves already committed are unchanged (a, b, c, d keep holding for them), and a withdrawn session has no score (e).
+    item has a record (c). `NeutralAck(i)` is computed from `i` alone (S2, b). The questions' stems pass the shared matcher (`states` of the shared kernel's `lexicon`, the one `003` and `001` read too) against the concealed terms of their claims when the session begins, and a stem is not changed afterwards (d). `Withdraw` (OUT-D23) takes a running session to `Withdrawn`, which accepts no command: no move, no response and no `End` follow, the moves already committed are unchanged (a, b, c, d keep holding for them), and a withdrawn session has no score (e).
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `OUT-I2/pt-init`; `OUT-I2/pt-step` (sessions at every cursor with random responses; any move);
     `OUT-I2/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `OUT-I2/mu-1` the acknowledgement chosen from the answer's correctness; `OUT-I2/mu-2` `End` allowed before
+  - *Mutants*: `OUT-I2/mu-1` the acknowledgement chosen from the answer's correctness; `OUT-I2/mu-2` `End` allowed before
     the last item; `OUT-I2/mu-3` a second repeat allowed
   - *Unit*: correct and wrong answers get identical acknowledgements; a learner who stops withdraws the session and nothing is scored; a question whose stem states a concealed term of its claim is refused (`stem_leaks`); the options of a `choice` question that state the claim are accepted
   - *Integration*: a whole assessment through the service (the `web/` screens are not built) records every item in memory and on PostgreSQL; the same words to a learner who is right, wrong or silent
@@ -124,7 +124,7 @@ commands, giving a J-state by O1 and O2.
 ### OUT-I4 · Delayed-test spacing
 
 - **Kind**: aggregate (`AssessmentSession`, with the exposure index)
-- **Re-read (2026-12-03)**: the statement is unchanged for the unit of assessment, which is now a claim (with the questions about it) and not a word: a delayed question waits 7 days after the last exposure of its claim. The three curated mutants are to be re-made with the code (2026-12-03) against the re-made `exposure.py`.
+- **Re-read (2026-12-03)**: the statement is unchanged for the unit of assessment, which is now a claim (with the questions about it) and not a word: a delayed question waits 7 days after the last exposure of its claim. The three curated mutants are re-made against the re-made `exposure.py` (T108).
 - **Enforced by**: the administration of a delayed item re-checks the exposure index and open sessions in its own
   transaction (A3)
 - **P**: every delayed-test item `a` given to learner `L` at time `t` has `lastExposure(L, c) ≤ t − 7 days` for the claim `c` of `a`.
@@ -140,7 +140,7 @@ commands, giving a J-state by O1 and O2.
 - **Evidence**:
   - *Property*: `OUT-I4/pt-init`; `OUT-I4/pt-step` (learners with open, closed and concealing sessions at random times);
     `OUT-I4/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `OUT-I4/mu-1` open sessions ignored (a session still open does not count as exposure now); `OUT-I4/mu-2` 7 days measured from session start instead of close; `OUT-I4/mu-3` a session that conceals any claim counts as exposing none (`heldOut` is tested for being non-empty, not for holding the claim)
+  - *Mutants*: `OUT-I4/mu-1` open sessions ignored (a session still open does not count as exposure now); `OUT-I4/mu-2` 7 days measured from session start instead of close; `OUT-I4/mu-3` a session that conceals any claim counts as exposing none (`heldOut` is tested for being non-empty, not for holding the claim)
   - *Unit*: a claim exposed 6 days ago postpones the item
   - *Integration*: an administration racing a session start for the same learner against PostgreSQL
   - *Golden*: GS-LEAK-03
@@ -179,7 +179,7 @@ commands, giving a J-state by O1 and O2.
 ### OUT-P1 · Held-out confinement
 
 - **Kind**: process (`Enrollment`, the held-out query, `001`'s session assembler and concealment, the delay-window job)
-- **Re-read (2026-12-03)**: the statement now reads *a held-out question or its concealed claims are never stated by the tutor* (it was a held-out word): the confined thing is an assessed claim of a published inquiry, with the questions about it; it is not a word. The held-out set `U` is a set of assessed claims; `001` receives them as `ClaimRef`s from `HeldOutPort`, the assembler plans no inquiry that holds one, and the output guard keeps their concealed terms out of every tutor utterance; the questions about them are in no text the tutor can say (CUR-D6). The three curated mutants are to be re-made with the code (2026-12-03).
+- **Re-read (2026-12-03)**: the statement now reads *a held-out question or its concealed claims are never stated by the tutor* (it was a held-out word): the confined thing is an assessed claim of a published inquiry, with the questions about it; it is not a word. The held-out set `U` is a set of assessed claims; `001` receives them as `ClaimRef`s from `HeldOutPort`, the assembler plans no inquiry that holds one, and the output guard keeps their concealed terms out of every tutor utterance; the questions about them are in no text the tutor can say (CUR-D6). The three curated mutants are re-made against the code that confines claims (T108).
 - **Enforced by**: `HeldOutPort.held_out(L)` (no `now`: the opening of the window is an event of the enrollment, written by the delay-window job, so the set is a function of the enrollment alone) read in the start transaction; `heldOut` frozen into `SessionStarted`
   and enforced by TUT-I6 (concealment: held-out terms are never stated) and the assembler's rule that a plan excludes the inquiries that hold them; the delay-window job
 - **P**: for every enrolled learner `L` (*enrolled* means an active enrollment: a learner who withdrew has left the study, and so has one who completed the delayed test, OUT-D16): (a) before `L`'s delayed post-test is complete, no session of `L` teaches an inquiry that holds a claim of `U` (its plan holds none), and no tutor utterance in `L`'s sessions states a concealed term of a claim of `U`, so that no held-out claim and no held-out question is stated (up to the term matcher, O3); (b) during `L`'s delay window, the same holds for the claims of `T`.
@@ -203,7 +203,7 @@ commands, giving a J-state by O1 and O2.
 - **Evidence**:
   - *Property*: `OUT-P1/pt-init`; `OUT-P1/pt-step` (learners with schedules, open and paused sessions, window transitions);
     `OUT-P1/pt-trace` (random session starts, pauses, resumes and window openings across a cohort)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `OUT-P1/mu-1` the held-out set cached per learner; `OUT-P1/mu-2` the plan filtered but `heldOut` not frozen into the session, so concealment does not see it (a mutant of the reference assembler of the tests, which stands in for `001`'s until it is built); `OUT-P1/mu-3` the delay-window job opens the window although a session could not be ended (it does not read the open sessions again)
+  - *Mutants*: `OUT-P1/mu-1` the held-out set cached per learner; `OUT-P1/mu-2` the plan filtered but `heldOut` not frozen into the session, so concealment does not see it (a mutant of the reference assembler of the tests, which stands in for `001`'s until it is built); `OUT-P1/mu-3` the delay-window job opens the window although a session could not be ended (it does not read the open sessions again)
   - *Unit*: the held-out set at each schedule boundary
   - *Integration*: a full simulated pilot schedule for four learners, in memory and against PostgreSQL; no plan or utterance contains a forbidden claim or term; the start-versus-window race in both orders; the assembler contract (`tests/contract/outcomes`) that `001`'s assembler must pass
   - *Golden*: GS-LEAK-03

@@ -1,10 +1,10 @@
 --- a/src/socratic_ai_tutor/family/contracts/processors.py
 +++ b/src/socratic_ai_tutor/family/contracts/processors.py
-@@ -58,15 +58,7 @@
-     """The entry's identity: a SHA-256 over its content (endpoints and categories as sets), so that a change of any field,
-     and only a change of content, makes a different entry. It reads the six fields and nothing else, so an object of another
-     class with the same fields (the stand-in that `006-voice` carries until it imports this one) has the same identity."""
--    content = {
+@@ -60,15 +60,7 @@
+     and nothing else: an object of another class with the same fields (the stand-in that `006-voice` carries until it imports
+     this one) has the same identity, and so has an entry that states no retention, as every entry did before the field existed
+     (a disclosure that was accepted then still names it)."""
+-    content: dict[str, object] = {
 -        "v": 1,
 -        "processor": entry.processor,
 -        "legal_entity": entry.legal_entity,
@@ -13,7 +13,7 @@
 -        "purpose": entry.purpose,
 -        "data_categories": sorted(set(entry.data_categories)),
 -    }
-+    content = {"v": 1, "processor": entry.processor}
-     encoded = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-     return hashlib.sha256(encoded).hexdigest()
- 
++    content: dict[str, object] = {"v": 1, "processor": entry.processor}
+     retention = getattr(entry, "retention", "")
+     if retention:
+         content["retention"] = retention

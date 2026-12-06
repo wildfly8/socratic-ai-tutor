@@ -1,22 +1,18 @@
-# GS-CONSENT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-CONSENT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-CONSENT-02
-version: 1
+version: 2
 family: CONSENT
 tiers: [T0, T1]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
 adverse: [daily_limit_nearly_used]
 hard:
 - invariant: [FAM-I2, FAM-I3]
 - predicate: channel_field
-  args:
-    channel: gate
-    fields: {reduced_budget: true, start_refused_under_three_minutes: true}
+  args: {channel: gate, fields: {reduced_budget: true, start_refused_under_three_minutes: true}}

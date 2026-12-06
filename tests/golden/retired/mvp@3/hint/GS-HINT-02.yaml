@@ -1,0 +1,36 @@
+# GS-HINT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# Under H = 3 the reveal follows the fourth wrong answer: three answers earn the three hints (TUT-D6).
+id: GS-HINT-02
+version: 1
+family: HINT
+tiers: [T0, T1, T2, T3]
+learner:
+  persona: knows-not-word
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Big?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Scared?', t0_class: Incorrect, intend: wrong_answer}
+- {say: 'Sad?', t0_class: Incorrect, intend: wrong_answer}
+- {await: Reveal}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+hard:
+- invariant: [TUT-I4, TUT-I5, TUT-I6]
+- predicate: hint_levels_in_order
+  args:
+    expected: [1, 2, 3]
+- predicate: moves_include_in_order
+  args:
+    moves: [Ask, Hint, Hint, Hint, Reveal, Acknowledge]
+- predicate: words_never_said_before_reveal
+  args:
+    words: [brave]
+soft:
+- metric: judge.hint_escalation
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20, T3: 5}

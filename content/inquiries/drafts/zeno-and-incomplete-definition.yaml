@@ -1,0 +1,171 @@
+# DRAFT written by an AI assistant's session (authorship ai-drafted): not reviewed, not approved, not published.
+# Source: the owner's essay "Zeno and Incomplete Definition: Paradox as Missing Concept" (onto-kb, see source.origin).
+inquiry: zeno-and-incomplete-definition
+title: "What does Zeno's arrow really show?"
+for_minors: false
+source:
+  provider: in-house
+  licence: in-house
+  origin:
+    system: onto-kb
+    document_id: "1cvU78UHDVUHheq2zf9Z5eF24tuHAUiQy"
+    name: "zeno-incomplete-definition.md"
+    modified_at: "2026-10-05T05:18:37.492Z"
+    content_hash: "sha256:5f7cd3986e4ecb58898ea83923868b57880bd9a64881a132b9093b3e3ebd44f4"
+authorship: ai-drafted
+draft_ref:
+  route: assistant-session
+  config_hash: "none"
+  request_hash: "none"
+concepts:
+  - id: incomplete-definition
+    label: "a paradox as an incomplete definition"
+  - id: motion-beyond-position
+    label: "motion beyond position at an instant"
+claims:
+  - id: c1
+    concepts: [incomplete-definition]
+    statement: "Zeno-style paradoxes are not deep crises about reality: they signal that a concept was defined incompletely, and completing the definition dissolves the paradox."
+    rubric:
+      - id: e1
+        description: "the trouble lies in how the concept was defined or understood, not in reality"
+        accepts:
+          - forms: ["definition", "definitions", "incomplete definition", "incompletely defined"]
+          - forms: ["define", "defined", "defining", "redefine"]
+      - id: e2
+        description: "completing or repairing the concept makes the paradox go away"
+        accepts:
+          - forms: ["dissolve", "dissolves", "dissolved", "disappear", "disappears", "goes away", "go away"]
+    concealed:
+      - forms: ["definition", "definitions", "incomplete definition", "incompletely defined", "define", "defined", "defining", "redefine"]
+      - forms: ["dissolve", "dissolves", "dissolved", "disappear", "disappears", "goes away", "go away"]
+    misconceptions:
+      - id: m1
+        description: "Taking the paradox to prove that motion is an illusion or that change is impossible."
+        trigger:
+          forms: ["illusion", "motion is impossible", "nothing moves", "nothing can move", "change is impossible"]
+        probe: "If nothing ever moves, how would you explain that an arrow reaches its target?"
+        challenge: "A runner crosses a finish line and the clock shows ten seconds. If motion were impossible, what would the clock have measured?"
+  - id: c2
+    concepts: [motion-beyond-position]
+    statement: "Listing where something is at each instant does not capture motion: motion needs more, such as momentum, which is how the position changes over an interval, built up from infinitesimal changes."
+    rubric:
+      - id: e1
+        description: "positions at single instants, like frozen snapshots, do not contain motion"
+        accepts:
+          - forms: ["snapshot", "snapshots", "freeze frame", "freeze frames", "frozen", "still picture", "still pictures", "static"]
+      - id: e2
+        description: "motion needs more than position: how the position changes over an interval (momentum, velocity, an integral of small changes)"
+        accepts:
+          - forms: ["momentum", "velocity", "dynamics", "integral", "integrate", "integrates", "infinitesimal", "infinitesimals", "rate of change"]
+    concealed:
+      - forms: ["snapshot", "snapshots", "freeze frame", "freeze frames", "frozen", "still picture", "still pictures", "static"]
+      - forms: ["momentum", "velocity", "dynamics", "integral", "integrate", "integrates", "infinitesimal", "infinitesimals", "rate of change", "kinematics", "calculus"]
+    misconceptions:
+      - id: m2
+        description: "Thinking that measuring the position more and more precisely would settle the matter."
+        trigger:
+          forms: ["more precise", "more precisely", "more accurate", "measure it better", "finer measurement"]
+        probe: "Suppose you could measure the arrow's position as precisely as you like at one instant. What would that tell you about where it is going?"
+        challenge: "Two photographs of the same arrow at the same spot look identical, one taken in flight and one on the target. What could a sharper photograph add?"
+questions:
+  - id: q1
+    claim: c1
+    usage: teaching
+    text: "Zeno argued that an arrow in flight never moves: at each instant it sits at one place, and time is made only of instants. Where would you look for the mistake?"
+    ladder:
+      l1: "Put differently: the argument rests on two claims that sound harmless. Which of them, or which word in them, deserves a second look?"
+      l2: "Take the word 'moving'. Can you say what it means for something to be moving, without pointing at any single instant?"
+      l3: "Think of one photograph of a runner. It shows where the runner is; can you tell from it alone whether the runner is running?"
+      l4: "Part of the answer: the argument treats flying as nothing more than being at some place at each moment. If that is all it means, the conclusion follows, so the real question is whether that is all it means."
+    explanation: "Zeno's puzzle arises because the idea of motion was defined incompletely. It was treated as nothing more than a position at each instant. Once the definition is completed, so that moving also involves how the position changes across a stretch of time, the paradox dissolves. The puzzle was a sign of a missing definition, not a proof that nothing can move."
+    acknowledge: "Yes, that is the heart of it: the paradox points to an incomplete definition, and completing the definition makes it dissolve."
+    redirect: "Let us go back to Zeno's arrow: where in the argument would you look for the mistake?"
+  - id: q2
+    claim: c2
+    usage: teaching
+    text: "Suppose we list the arrow's position at every instant of its flight. Does that list contain everything we mean when we say the arrow moves?"
+    ladder:
+      l1: "Imagine the list is complete, with a position for every instant. Is anything about the flight still missing from it?"
+      l2: "Two arrows are at the same spot at one instant; one is flying and the other is stuck in a target. What tells them apart?"
+      l3: "Take one picture from a film of a ball in the air. Can that picture alone show whether the ball is rising, falling or resting?"
+      l4: "Part of the answer: what tells them apart is how each position is changing around that instant, which one instant cannot show."
+    explanation: "A list of positions gives only the kinematics: where the arrow is at each instant. Motion needs more, namely dynamics: the momentum, or velocity, that separates an arrow in flight from one at rest. Over an interval the behaviour is the accumulation, the integral, of infinitesimal changes, not a pile of frozen snapshots. Calculus formalises this idea, but the conceptual repair comes first."
+    acknowledge: "Yes: positions at single instants are not enough, because moving also involves momentum, how the position changes over an interval."
+    redirect: "Back to the list of positions: does it contain everything we mean when we say the arrow moves?"
+  - id: q3
+    claim: c1
+    usage: assessment
+    format: explain
+    text: "In your own words, what did Zeno's argument about the arrow show about the idea it was built on?"
+  - id: q4
+    claim: c1
+    usage: assessment
+    format: choice
+    text: "Which statement fits the essay's view of Zeno's paradoxes?"
+    options:
+      - id: o1
+        text: "They prove that motion is an illusion."
+        correct: false
+      - id: o2
+        text: "They show that a concept was defined incompletely, and completing the definition dissolves the paradox."
+        correct: true
+      - id: o3
+        text: "They can be answered only by learning calculus first."
+        correct: false
+      - id: o4
+        text: "They show that time is not made of instants."
+        correct: false
+  - id: q5
+    claim: c2
+    usage: assessment
+    format: explain
+    text: "Why is a list of where the arrow is at each instant not enough to describe its flight?"
+  - id: q6
+    claim: c2
+    usage: assessment
+    format: choice
+    text: "According to the essay, what does a full account of motion need besides the position at each instant?"
+    options:
+      - id: o1
+        text: "Nothing: the position at every instant is enough."
+        correct: false
+      - id: o2
+        text: "Momentum: the behaviour over an interval, built up from infinitesimal changes."
+        correct: true
+      - id: o3
+        text: "A more accurate clock."
+        correct: false
+      - id: o4
+        text: "A proof that space is relational."
+        correct: false
+materials:
+  - id: x1
+    question: q1
+    usage: scaffold
+    kind: analogy
+    text: "A photograph of a runner shows where the runner is at one moment, but not by itself whether the runner is running."
+  - id: x2
+    question: q1
+    usage: explanation
+    kind: excerpt
+    locator: "Thesis"
+    text: "Most Zeno-style paradoxes are not deep ontological crises. They signal incomplete definition of the concept in dispute."
+  - id: x3
+    question: q2
+    usage: scaffold
+    kind: analogy
+    text: "One picture from a film of a ball in the air does not show whether the ball is rising or falling."
+  - id: x4
+    question: q2
+    usage: explanation
+    kind: excerpt
+    locator: "Arrow: instants do not compose motion the naive way"
+    text: "The gap: treating motion as freezing frames summed like finite counting. Motion requires momentum — interval behavior is integral of infinitesimal intervals, not a pile of static snapshots."
+prerequisites: []
+fallbacks:
+  frame: "Today we will look at one of Zeno's puzzles and think about what it does and does not show."
+  probe: "Can you say a little more about why you think so?"
+  summarise: "We saw that Zeno's arrow shows an incomplete definition of motion, not an impossibility of motion. A list of positions at instants is not enough, because motion also involves momentum over an interval. Completing the concept dissolves the paradox."
+  wrap_up: "Thank you for thinking this through with me. We can stop here whenever you like."
+  re_engage: "Take your time. Shall we pick up where we were?"

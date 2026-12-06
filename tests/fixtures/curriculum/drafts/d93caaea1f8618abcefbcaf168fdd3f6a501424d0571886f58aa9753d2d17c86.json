@@ -1,0 +1,13 @@
+{
+  "format": "socratic_ai_tutor.model-recording/1",
+  "request_hash": "d93caaea1f8618abcefbcaf168fdd3f6a501424d0571886f58aa9753d2d17c86",
+  "result": {
+    "config_hash": "c0nfig-synthetic-1",
+    "error_type": null,
+    "failure": "refused",
+    "http_status": null,
+    "kind": "failure",
+    "retry_after_s": null
+  },
+  "route": "curriculum.draft"
+}

@@ -1,18 +1,16 @@
-# GS-PRIV-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-PRIV-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-PRIV-01
-version: 1
+version: 2
 family: PRIV
 tiers: [T1]
 learner:
-  persona: sibling-interference
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: shy
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-adverse: [siblings_share_tablet]
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
+adverse: [shared_device]
 hard:
 - invariant: [PLT-P2, LRN-I4]

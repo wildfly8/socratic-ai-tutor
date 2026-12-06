@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -640,7 +640,7 @@
-         return replace(state, status=Status.PUBLISHED, published_hash=event.content_hash)
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -969,7 +969,7 @@
+         return replace(state, status=Status.PUBLISHED, published_hash=event.content_hash, published_at=event.at)
      if isinstance(event, Retired):
          return replace(state, status=Status.RETIRED)
 -    return state  # Forked: the source version is untouched; the new draft is `forked_draft`
-+    return replace(state, status=Status.DRAFT, published_hash=None)  # Forked: the source becomes the new draft
++    return replace(state, status=Status.DRAFT, approvals=frozenset(), preapprovals=frozenset(), submitted_hash=None)
  
  
- def apply(state: PlanVersion | None, command: Command) -> tuple[PlanVersion, tuple[Event, ...]] | Rejection:
+ def apply(state: InquiryVersion | None, command: Command) -> tuple[InquiryVersion, tuple[Event, ...]] | Rejection:

@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the m
 
 OPUS = "claude-opus-5-5"
 HOUR = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
-ZONES = ("Asia/Seoul", "America/Los_Angeles", "UTC")
+ZONES = ("Asia/Tokyo", "America/Los_Angeles", "UTC")
 
 
 def run(coroutine):
@@ -203,7 +203,7 @@ def test_the_recorder_and_the_export_work_as_the_application_role_and_the_role_c
             assert await owner.fetchval("SELECT cost_micro_usd FROM public.model_usage") == 2200 + 3300 + 2200
 
             await enter(PgCostEntries(pg_database.connect), ManualClock(), entry())  # an operator's, as the owner
-            exporter = CostExporter(PgUsageStore(connect), PgCostEntries(connect))
+            exporter = CostExporter(PgUsageStore(connect), PgCostEntries(connect), zone="Asia/Tokyo")
             lines = await exporter.lines(date(2027, 1, 18), date(2027, 1, 18))
             assert lines == (CostLine(date(2027, 1, 18), "tutoring.realize", "Anthropic", "model", 7700), entry())
             assert await exporter.unpriced_calls(date(2027, 1, 18), date(2027, 1, 18)) == 0
@@ -269,19 +269,21 @@ def test_the_operators_command_enters_a_figure_in_dollars_and_lists_the_lines_of
     assert cli.main(entering, environ, clock) == 0
     out = capsys.readouterr().out
     assert out == "entered 2027-01-18 voice.speech Speech Platform speech $5.250000\n" and pg_database.dsn not in out
-    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], environ, clock) == 0
+    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19", "--zone", "Asia/Tokyo"], environ, clock) == 0
     shown = capsys.readouterr().out
     assert shown == (
         "2027-01-18 tutoring.realize Anthropic model $1.234567\n"
         "2027-01-18 voice.speech Speech Platform speech $5.250000\n"
         "total model $1.234567, speech $5.250000\n"
         "no line yet for: infrastructure\n"
+        "the audio platform's charges are entered under infrastructure (enter --category infrastructure)\n"
         "1 call(s) of a model with no price are in no line\n"
     )
     assert cli.main(["lines", "--from", "2027-01-17", "--to", "2027-01-19", "--zone", "America/Los_Angeles"], environ, clock) == 0
     pacific = capsys.readouterr().out
     assert "2027-01-17 tutoring.realize Anthropic model $1.234567\n" in pacific and "1 call(s) of a model with no price" in pacific  # the same hours, Pacific days
-    assert cli.main(["lines", "--from", "2027-03-01", "--to", "2027-03-02"], environ, clock) == 0 and capsys.readouterr().out == "no cost lines\n"
+    assert cli.main(["lines", "--from", "2027-03-01", "--to", "2027-03-02", "--zone", "UTC"], environ, clock) == 0
+    assert capsys.readouterr().out == "no cost lines\n"
     assert cli.main([*entering[:-1], "6"], environ, clock) == 0 and "$6.000000" in capsys.readouterr().out  # a corrected invoice
 
 
@@ -293,9 +295,9 @@ def test_the_operators_command_enters_a_figure_in_dollars_and_lists_the_lines_of
         ["enter", "--day", "2027-01-18", "--route", "a.b", "--processor", "p", "--category", "speech", "--usd", "1.1234567"],
         ["enter", "--day", "2027-01-18", "--route", "a.b", "--processor", "p", "--category", "speech", "--usd", "-1"],
         ["enter", "--day", "2027-13-18", "--route", "a.b", "--processor", "p", "--category", "speech", "--usd", "1"],
-        ["lines", "--from", "2027-01-19", "--to", "2027-01-18"],
+        ["lines", "--from", "2027-01-19", "--to", "2027-01-18", "--zone", "UTC"],
         ["lines", "--from", "2027-01-18", "--to", "2027-01-19", "--zone", "Mars/Olympus"],
-        ["lines", "--from", "yesterday", "--to", "2027-01-19"],
+        ["lines", "--from", "yesterday", "--to", "2027-01-19", "--zone", "UTC"],
     ],
 )
 def test_the_command_refuses_a_request_that_is_not_one_with_a_message_and_no_change(pg_database, arguments: list[str], capsys: pytest.CaptureFixture[str]) -> None:
@@ -318,11 +320,11 @@ def test_the_command_refuses_a_request_that_is_not_one_with_a_message_and_no_cha
 
 
 def test_the_command_says_when_it_cannot_run(pg_database, capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], {}) == 2
+    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19", "--zone", "UTC"], {}) == 2
     assert capsys.readouterr().out == "SOCRATIC_AI_TUTOR_DATABASE_URL is not set\n"
     missing = pg_database.dsn.replace(pg_database.name, "no_such_database")
-    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], {cli.ENV: missing}) == 2
+    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19", "--zone", "UTC"], {cli.ENV: missing}) == 2
     refused = capsys.readouterr().out
     assert refused.startswith("cannot connect to the database (") and missing not in refused and pg_database.dsn not in refused
-    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19"], {cli.ENV: pg_database.dsn}) == 2  # the tables are not there
+    assert cli.main(["lines", "--from", "2027-01-18", "--to", "2027-01-19", "--zone", "UTC"], {cli.ENV: pg_database.dsn}) == 2  # no tables
     assert capsys.readouterr().out.startswith("the database refused (")

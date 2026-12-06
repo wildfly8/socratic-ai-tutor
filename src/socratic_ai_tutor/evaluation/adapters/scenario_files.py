@@ -6,7 +6,7 @@ data, so reformatting a file changes nothing and editing it changes the hash: a 
 scenario is refused (EVL-I1: a version a run references never changes; a changed scenario is a new suite version).
 
 Reading is total: a file that cannot be read, is not YAML, repeats a key or holds a value JSON cannot hold gives typed errors
-that name the file and the schema's paths, never what the file says (a scenario may hold a Korean line or a persona's words).
+that name the file and the schema's paths, never what the file says (a scenario may hold a learner's line or a persona's words).
 PyYAML (MIT) is used with its safe loader only; no type stubs are installed for it, so its import carries a `type: ignore` until
 the platform's mypy configuration has an override for `yaml`.
 """
@@ -88,6 +88,21 @@ def read_scenario(path: Path) -> LoadedScenario | LoadError:
     if errors:
         return LoadError(path.name, tuple(errors))
     return LoadedScenario(scenario, content_hash(data), path)
+
+
+def raw_hashes(root: Path) -> dict[str, str] | LoadError:
+    """The content hash of every scenario file under `root` (`<family>/<id>.yaml`), read as plain data and **not decoded as a scenario**:
+    how a retired suite, whose files are in a format no decoder reads any more (they are kept as history, `tests/golden/retired/`), is still
+    checked against the hashes it froze (EVL-I1). The first file that cannot be read is the error; an id found twice is `duplicate`."""
+    found: dict[str, str] = {}
+    for path in sorted(root.glob("*/*.yaml")):
+        data = read_data(path)
+        if isinstance(data, LoadError):
+            return data
+        if path.stem in found:
+            return LoadError(path.name, (SpecError("duplicate", "id"),))
+        found[path.stem] = content_hash(data)
+    return found
 
 
 def load_scenarios(root: Path) -> tuple[dict[str, LoadedScenario], tuple[LoadError, ...]]:

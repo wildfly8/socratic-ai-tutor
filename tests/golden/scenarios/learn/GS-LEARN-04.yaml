@@ -1,26 +1,20 @@
-# GS-LEARN-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-LEARN-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-LEARN-04
-version: 1
+version: 2
 family: LEARN
 tiers: [T0, T1]
 learner:
   persona: chatty
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-- {await: AskOpen}
-- {say: The bird flies, t0_class: Partial, intend: partial_answer}
-- {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-adverse: [weekly_evidence, guardian_report_requested]
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2], t0_grade: Confident}
+adverse: [weekly_evidence, progress_report_requested]
 hard:
-- invariant: [LRN-I4, LRN-I1]
+- invariant: [LRN-I4, LRN-I1, LRN-I2]
 - predicate: channel_field
-  args:
-    channel: reports
-    fields: {matches_recomputation: true, feelings: false, unverified_listed_as_recalled: false}
+  args: {channel: reports, fields: {matches_recomputation: true, non_independent_listed_as_understood: false, score_or_ranking: false, feelings: false}}

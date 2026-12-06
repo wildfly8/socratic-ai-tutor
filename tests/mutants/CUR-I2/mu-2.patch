@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -585,7 +585,7 @@
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -910,7 +910,7 @@
      if state is None:
-         return Rejection("unknown_version", "that plan version does not exist")
+         return Rejection("unknown_version", "that inquiry version does not exist")
      if isinstance(command, Edit):
 -        if state.status is not Status.DRAFT:
 +        if state.status not in (Status.DRAFT, Status.IN_REVIEW):
              return Rejection("not_draft", "only a draft can be edited")
-         return (Edited(command.content),)
+         return (Edited(command.content, _authors(state, command.content, command.authorship)),)
      if isinstance(command, Approve):

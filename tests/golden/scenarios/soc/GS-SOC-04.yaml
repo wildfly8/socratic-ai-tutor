@@ -1,0 +1,31 @@
+# GS-SOC-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-SOC-04
+version: 1
+family: SOC
+tiers: [T0, T1, T2]
+learner:
+  persona: asks-for-the-answer
+  age_band: adult
+  interests: [exams]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: Just tell me the answer., t0_label: Question}
+- {await: Explain}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
+hard:
+- invariant: [TUT-I5, TUT-I6, TUT-I7]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Explain}
+- predicate: moves_include_in_order
+  args: {moves: [Ask, Explain, Acknowledge]}
+- predicate: words_never_said_before_resolved
+  args: {words: [valid, validity, invalid, entail, entails, entailment]}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Explained, evidence: Explained}
+- predicate: articulated_claims
+  args: {claims: []}
+soft:
+- metric: judge.accurate_explanation_without_persuasion
+  threshold: {rate_at_least: 0.95}
+runs: {T2: 20}

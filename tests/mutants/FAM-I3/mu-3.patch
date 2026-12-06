@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/family/domain/child_gate.py
 +++ b/src/socratic_ai_tutor/family/domain/child_gate.py
-@@ -485,7 +485,7 @@
+@@ -486,7 +486,7 @@
  
  
- def _on_acknowledged(gate: ChildGate, event: SafetyAcknowledged) -> ChildGate:
--    return replace(gate, blocks=gate.blocks - {event.cause})
-+    return replace(gate, blocks=frozenset())
- 
- 
- def _on_limit(gate: ChildGate, event: DailyLimitSet) -> ChildGate:
+ def _acknowledge(gate: ChildGate, command: AcknowledgeSafety) -> tuple[Event, ...] | Rejection:
+-    kind = _holder(gate, command.by)
++    kind = _holder(replace(gate, band=AgeBand.MINOR if isinstance(command.by, GuardianScope) else AgeBand.ADULT), command.by)
+     if isinstance(kind, Rejection):
+         return kind
+     if command.cause not in gate.blocks:

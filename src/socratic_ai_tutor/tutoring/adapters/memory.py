@@ -8,18 +8,19 @@ reader gets back is what a database would give it. A transaction buffers its wri
 gate's co-transaction (the gate registers its own changes with `on_commit`) and the event, the index row and the outbox rows commit
 together or not at all. Reads are in the child's scope: a session of another child is invisible, as under row-level security.
 
-`MemoryCheckpoints` is the execution cursor's store and `MemoryIndex` the session index the jobs scan. Synthetic data only: nothing
+`MemoryIndex` is the session index the jobs scan (the turn graph's cursor is LangGraph's checkpointer,
+TUT-D39: no store of it here). Synthetic data only: nothing
 here is persisted or leaves the process.
 """
 
 from __future__ import annotations
 
-import copy
 import json
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 from typing import Any
 
 from socratic_ai_tutor.shared.scope import LearnerScope
@@ -111,14 +112,24 @@ class MemoryTx:
         taken = {row.cmd_id for row in existing}
         if any(item.event.cmd_id in taken for item in events):  # several events of one command share its id, once
             raise StoreConflict("the command id is already stored")
+        if any(item.event_id in self._store._event_ids(extra=self._rows) for item in events):
+            raise StoreConflict("the event id is already stored")  # `UNIQUE (event_id)` of the table
         if existing and existing[-1].type_ref == SessionClosed.type_ref:
             raise StoreConflict("nothing follows SessionClosed")
         rows = self._rows.setdefault(session_id, [])
         added = []
         for number, item in enumerate(events, start=expected_version + 1):
             encoded = encode_event(item.event)
-            row = _Row(session_id, learner_id, number, item.event_id, encoded.cmd_id, encoded.type_ref, encoded.at,
-                       json.dumps(encoded.payload, sort_keys=True))
+            row = _Row(
+                session_id,
+                learner_id,
+                number,
+                item.event_id,
+                encoded.cmd_id,
+                encoded.type_ref,
+                encoded.at,
+                json.dumps(encoded.payload, sort_keys=True),
+            )
             rows.append(row)
             added.append(_stored(row))
         return tuple(added)
@@ -182,24 +193,29 @@ class MemoryStore:
         with self._lock:
             return tuple(_stored(row) for row in self._committed(scope, session_id))
 
-    def completed_plans(self, scope: LearnerScope) -> frozenset[str]:
-        with self._lock:
-            return frozenset(row.plan_id for row in self._index.values() if row.learner_id == scope.child_id and row.status == "Completed")
-
     def _committed(self, scope: LearnerScope, session_id: str) -> list[_Row]:
         with self._lock:
             if self._owner.get(session_id, scope.child_id) != scope.child_id:
                 return []  # another child's session: invisible, as under forced row-level security
             return list(self._rows.get(session_id, []))
 
+    def _event_ids(self, extra: Mapping[str, list[_Row]] | None = None) -> set[str]:
+        """The event ids stored so far, in every session, and those a transaction has written but not yet committed."""
+        with self._lock:
+            rows = [*chain.from_iterable(self._rows.values()), *chain.from_iterable((extra or {}).values())]
+            return {row.event_id for row in rows}
+
     def _apply(self, tx: MemoryTx) -> None:
         with self._lock:
+            committed_ids = self._event_ids()
             for session_id, added in tx._rows.items():
                 if not added:
                     continue
                 present = self._rows.get(session_id, [])
                 if len(present) != added[0].version - 1 or {r.cmd_id for r in present} & {r.cmd_id for r in added}:
                     raise StoreConflict("the stream moved before the commit")
+                if committed_ids & {r.event_id for r in added}:
+                    raise StoreConflict("the event id is already stored")
                 if self._owner.get(session_id, added[0].learner_id) != added[0].learner_id:
                     raise StoreConflict("a session belongs to one child")
             for session_id, added in tx._rows.items():
@@ -221,6 +237,11 @@ class MemoryStore:
         """(version, event id, command id, JSON text) of the committed rows: what a database would hold."""
         with self._lock:
             return [(r.version, r.event_id, r.cmd_id, r.payload) for r in self._rows.get(session_id, [])]
+
+    def type_refs(self, session_id: str) -> list[str]:
+        """The schema each committed row holds its payload under (`Type@v2`), in version order."""
+        with self._lock:
+            return [r.type_ref for r in self._rows.get(session_id, [])]
 
     def index_rows(self) -> tuple[IndexRow, ...]:
         with self._lock:
@@ -254,37 +275,3 @@ class MemoryIndex:
 
     def with_status(self, status: str, updated_before: datetime) -> tuple[IndexRow, ...]:
         return tuple(row for row in self._store.index_rows() if row.status == status and row.updated_at < updated_before)
-
-
-class MemoryCheckpoints:
-    """`CheckpointStore` in memory: a JSON object per (child, session), replaced as a whole; a copy in and a copy out."""
-
-    def __init__(self) -> None:
-        self._rows: dict[tuple[str, str], str] = {}
-        self._lock = threading.Lock()
-        self.writes = 0
-
-    def load(self, scope: LearnerScope, session_id: str) -> dict[str, Any] | None:
-        with self._lock:
-            text = self._rows.get((scope.child_id, session_id))
-        return None if text is None else dict(json.loads(text))
-
-    def save(self, scope: LearnerScope, session_id: str, state: Mapping[str, Any]) -> None:
-        with self._lock:
-            self._rows[(scope.child_id, session_id)] = json.dumps(copy.deepcopy(dict(state)), sort_keys=True)
-            self.writes += 1
-
-    def delete(self, scope: LearnerScope, session_id: str) -> bool:
-        with self._lock:
-            return self._rows.pop((scope.child_id, session_id), None) is not None
-
-    def sessions(self) -> tuple[tuple[str, str], ...]:
-        with self._lock:
-            return tuple(sorted(self._rows))
-
-    def purge_child(self, child_id: str) -> int:
-        with self._lock:
-            gone = [key for key in self._rows if key[0] == child_id]
-            for key in gone:
-                del self._rows[key]
-            return len(gone)

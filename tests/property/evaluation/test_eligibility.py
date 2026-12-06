@@ -30,14 +30,14 @@ from socratic_ai_tutor.evaluation.domain.judge import (
 from tests.property.evaluation.oracles import i4_eligible
 from tests.property.evaluation.strategies import T0, calibration_pools, judge_specs, sha
 
-POLICIES = st.sampled_from([DEFAULT_POLICY, EligibilityPolicy(min_n=120), EligibilityPolicy(min_qwk=0.7), EligibilityPolicy(min_safety_recall=0.99),
-                            EligibilityPolicy(safety_criterion=2), EligibilityPolicy(validity_days=30)])
+POLICIES = st.sampled_from([DEFAULT_POLICY, EligibilityPolicy(min_n=120), EligibilityPolicy(min_qwk=0.7), EligibilityPolicy(min_failure_recall=0.99),
+                            EligibilityPolicy(failure_criteria=(2,)), EligibilityPolicy(failure_criteria=()), EligibilityPolicy(validity_days=30)])
 
 
 def variants(spec: JudgeConfigSpec) -> list[JudgeConfigSpec]:
     """Configurations that differ from `spec` in exactly one of the five fields: each is a different configuration."""
     return [dataclasses.replace(spec, model=spec.model + "-2"), dataclasses.replace(spec, prompt_hash=sha("edited " + spec.prompt_hash)),
-            dataclasses.replace(spec, rubric_version="9.9"), dataclasses.replace(spec, criterion=spec.criterion % 5 + 1),
+            dataclasses.replace(spec, rubric_version="9.9"), dataclasses.replace(spec, criterion=spec.criterion % 6 + 1),
             dataclasses.replace(spec, k=spec.k + 2)]
 
 
@@ -126,7 +126,7 @@ def test_a_calibration_stops_counting_at_its_expiry_and_a_drift_alarm_stops_it_a
 class EligibilityTrace(RuleBasedStateMachine):
     """Random histories. `ghost` holds the calibrations as the test computed them from the commands, outside the implementation."""
 
-    specs = st.sampled_from([JudgeConfigSpec("m", sha("p1"), "1.1", c, k) for c in (1, 5) for k in (1, 3)])
+    specs = st.sampled_from([JudgeConfigSpec("m", sha("p1"), "2.0", c, k) for c in (1, 4, 5) for k in (1, 3)])
 
     def __init__(self) -> None:
         super().__init__()
@@ -145,7 +145,7 @@ class EligibilityTrace(RuleBasedStateMachine):
             self.ghost.append(Calibration(spec.hash, spec.criterion, sha("set"), n, qwk, recall, self.now,
                                           self.now + timedelta(days=self.policy.validity_days)))
         elif len(self.logs[spec.hash].entries) == before:
-            assert any(g.config_hash == spec.hash and (g.n, g.qwk, g.safety_recall) == (n, qwk, recall) for g in self.ghost)  # a repeat
+            assert any(g.config_hash == spec.hash and (g.n, g.qwk, g.failure_recall) == (n, qwk, recall) for g in self.ghost)  # a repeat
 
     @rule(spec=specs)
     def drift_alarm(self, spec: JudgeConfigSpec) -> None:

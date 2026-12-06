@@ -15,20 +15,23 @@ from socratic_ai_tutor.family.contracts import GateDeletionReader, PurgeRefused
 from socratic_ai_tutor.family.domain.child_gate import RequestDeletion, RevokeConsent
 from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation
 from socratic_ai_tutor.shared.scope import LearnerScope
+from socratic_ai_tutor.tutoring.adapters.pg_event_store import PgOutbox, PgSessionStore
 from socratic_ai_tutor.tutoring.adapters.purge import PgTutoringPurger, TutoringPurgeTarget
-from socratic_ai_tutor.tutoring.adapters.pg_event_store import PgCheckpoints, PgOutbox, PgSessionIndex, PgSessionStore
-from socratic_ai_tutor.tutoring.application.runner import ACCEPTED
-from socratic_ai_tutor.tutoring.application.service import Attached, Started, StartRefused
-from socratic_ai_tutor.tutoring.domain import Classification as C
-from socratic_ai_tutor.tutoring.domain import EndReason, ResponseRecorded, Status, rehydrate
-from socratic_ai_tutor.tutoring.testing.world import CHILD, SESSION, TutoringWorld, utterance
+from socratic_ai_tutor.tutoring.application.service import audience_of
+from socratic_ai_tutor.tutoring.contracts import decode_event
+from socratic_ai_tutor.tutoring.domain import EndReason, Label, ResponseRecorded, Status, rehydrate
+from socratic_ai_tutor.tutoring.testing.doubles import CrashInjector, ScriptedLearner, WorkerCrash
+from socratic_ai_tutor.tutoring.testing.world import TutoringWorld
 from tests.fixtures.family.pg import APP, PURGE, connect_as, login_role
+from tests.fixtures.family.world import CHILD
 from tests.fixtures.family.world import World as FamilyWorld
 from tests.fixtures.tutoring.pg import PgKit, tutoring_files
+from tests.property.tutoring.factories import DISCLOSURE_WORDS, SAYS, validity_plan
 
+SESSION = "session-synthetic-1"
 SCOPE = LearnerScope(CHILD)  # type: ignore[arg-type]
 EVENT_SQL = ("INSERT INTO tutoring.events (session_id, version, event_id, cmd_id, cmd_seq, learner_id, type_ref, at, payload) "
-             "VALUES ($1, $2, $3, $4, 0, $5, 'SessionPaused@v1', now(), '{}'::jsonb)")
+             "VALUES ($1, $2, $3, $4, 0, $5, 'SessionPaused@v2', now(), '{}'::jsonb)")
 
 
 @pytest.fixture
@@ -126,7 +129,7 @@ def test_a_superuser_is_not_what_the_application_connects_as(pg: PgKit) -> None:
     assert (row["rolsuper"], row["rolbypassrls"]) == (False, False)  # superusers bypass row-level security: these tests would prove nothing
 
 
-# --- the lesson with the real child gate, in one transaction ------------------------------------------------------------------------
+# --- the lesson with the real learner gate, in one transaction ----------------------------------------------------------------------
 
 
 class Escalations:
@@ -142,88 +145,84 @@ class Escalations:
         self._outbox.add(tx, TOPIC, escalation.to_payload())
 
 
-def pg_world(pg: PgKit) -> tuple[FamilyWorld, TutoringWorld]:
-    family = FamilyWorld(storage=pg.storage)
-    family.granted_child(CHILD)
-    world = TutoringWorld(clock=family.clock, store=PgSessionStore(pg.db), checkpoints=PgCheckpoints(pg.db),  # type: ignore[arg-type]
-                          gate=family.gates, escalations=Escalations(family.gates))  # type: ignore[arg-type]
-    world.index = PgSessionIndex(pg.db)  # type: ignore[assignment]
+def pg_world(pg: PgKit, *, session: str = SESSION, child: str = CHILD, crash: CrashInjector | None = None,
+             family: FamilyWorld | None = None, prefix: str = "event") -> tuple[FamilyWorld, TutoringWorld]:
+    if family is None:
+        family = FamilyWorld(storage=pg.storage)
+        family.granted_child(child)
+    world = TutoringWorld(validity_plan(), session_id=session, learner_id=child, crash=crash, clock=family.clock,
+                          store=PgSessionStore(pg.db), gate=family.gates, escalations=Escalations(family.gates), event_prefix=prefix)
     return family, world
 
 
 def log(world: TutoringWorld) -> tuple[Any, ...]:
-    return world.store.read(SCOPE, SESSION)
+    return world.store.read(SCOPE, world.session_id)
 
 
 @pytest.mark.invariant("TUT-P2", "integration")
 def test_a_lesson_starts_and_ends_with_the_gate_in_the_same_transaction(pg: PgKit) -> None:
     family, world = pg_world(pg)
-    started = run(world.start())
-    assert isinstance(started, Started)
-    assert family.gate(CHILD).lease is not None and family.gate(CHILD).lease.session_id == SESSION and len(log(world)) == 1  # type: ignore[union-attr]
-    attached = world.service.attach(SCOPE, SESSION, "conn-1")
-    assert isinstance(attached, Attached)
-    runner = world.runner(epoch=attached.epoch)
-    runner.begin(attached.cause, attached.gap_s)
-    assert runner.submit(utterance(1, "I want to stop")).status == ACCEPTED
+    assert world.start().ok
+    lease = family.gate(CHILD).lease
+    assert lease is not None and lease.session_id == SESSION and len(log(world)) == 1
+    world.run(ScriptedLearner())  # the tutor opens
+    world.run(ScriptedLearner(world.says("u-1", "I want to stop")))
     state = rehydrate(s.event for s in log(world))
-    assert state is not None and state.status is Status.ENDED and state.end_reason is EndReason.CHILD_STOPPED
+    assert state is not None and state.status is Status.ENDED and state.end_reason is EndReason.LEARNER_STOPPED
     assert family.gate(CHILD).lease is None  # the lease was released by the commit that closed the lesson (FAM-D3)
     topics = run(_owner_fetch(pg, "SELECT topic FROM tutoring.outbox ORDER BY row_id"))
-    assert [r["topic"] for r in topics] == ["tutoring.lifecycle", "tutoring.lifecycle"]  # started and closed, in the transactions of the events
+    assert topics[0]["topic"] == "tutoring.lifecycle" and [r["topic"] for r in topics][-1] == "tutoring.lifecycle"
 
 
 @pytest.mark.invariant("TUT-P2", "integration")
-def test_a_start_the_gate_refuses_writes_nothing_and_a_start_that_cannot_be_assembled_gives_the_reservation_back(pg: PgKit) -> None:
+def test_a_start_the_gate_refuses_writes_nothing(pg: PgKit) -> None:
     family, world = pg_world(pg)
     family.command(CHILD, RevokeConsent())
-    refused = run(world.start())
-    assert refused == StartRefused("consent-not-granted") and log(world) == ()
+    refused = world.start()
+    assert refused.refusal is not None and refused.refusal.code == "consent-not-granted" and log(world) == ()
     assert run(_owner_fetch(pg, "SELECT count(*) AS n FROM tutoring.session_index"))[0]["n"] == 0
 
 
-@pytest.mark.invariant("TUT-P2", "integration")
-def test_the_unsafe_response_sets_the_safety_block_and_writes_its_row_in_the_transaction_of_the_event(pg: PgKit) -> None:
+@pytest.mark.invariant("TUT-I10", "integration")
+def test_a_disclosure_sets_the_safety_block_and_writes_its_row_in_the_transaction_of_the_event(pg: PgKit) -> None:
+    """TUT-I10: the learner gate's safety block is set in the same transaction as the unsafe response and its safety row (FAM-D3, SAF-P1)."""
     family, world = pg_world(pg)
-    run(world.start())
-    attached = world.service.attach(SCOPE, SESSION, "conn-1")
-    runner = world.runner(epoch=attached.epoch)  # type: ignore[union-attr]
-    runner.begin(attached.cause, attached.gap_s)  # type: ignore[union-attr]
-    runner.submit(utterance(1, "My dad hit me"))
+    assert world.start().ok
+    world.run(ScriptedLearner())
+    world.classifier.default = Label.DISCLOSURE
+    world.run(ScriptedLearner(world.says("u-1", DISCLOSURE_WORDS)))
     unsafe = next(s.event_id for s in log(world) if isinstance(s.event, ResponseRecorded))
     assert family.gate(CHILD).blocks == frozenset({unsafe})
     rows = run(_owner_fetch(pg, "SELECT payload FROM tutoring.outbox WHERE topic = 'tutoring.safety'"))
     assert len(rows) == 1 and json.loads(rows[0]["payload"])["event_id"] == unsafe
-    assert rehydrate(s.event for s in log(world)).end_reason is EndReason.SAFETY  # type: ignore[union-attr]
+    assert audience_of("adult").value == json.loads(rows[0]["payload"])["audience"]
+    end = rehydrate(s.event for s in log(world))
+    assert end is not None and end.end_reason is EndReason.SAFETY
 
 
 @pytest.mark.invariant("TUT-P2", "integration")
-@pytest.mark.parametrize("point", ["commit_response.after_store", "decide_move.before", "commit_move.after_store", "speak.after_store",
-                                   "realize.started"])
-def test_a_worker_that_dies_over_postgresql_leaves_the_log_it_would_have_left_alive(pg: PgKit, point: str) -> None:
-    from tests.fixtures.tutoring.crashing import CrashingLesson
-
-    def play(world: TutoringWorld, arm: str | None) -> list[tuple[str, int]]:
-        driven = CrashingLesson.__new__(CrashingLesson)
-        driven.world, driven.epoch, driven.connection, driven.restarts, driven.number = world, 1, "conn-1", 0, 0
-        run(world.start())
-        attached = world.service.attach(SCOPE, SESSION, "conn-1")
-        driven.runner = world.runner(epoch=attached.epoch)  # type: ignore[union-attr]
-        driven.runner.begin(attached.cause, attached.gap_s)  # type: ignore[union-attr]
-        world.classifier.default = C.INCORRECT
-        if arm is not None:
-            world.crash.arm(arm)
-        driven.say("Happy?")
-        driven.say("Brave!")
+@pytest.mark.parametrize(("node", "point"), [("commit_response", "after_store"), ("commit_move", "after_store"), ("speak", "before"),
+                                             ("call_model", "after_store")])
+def test_a_worker_that_dies_over_postgresql_leaves_the_log_it_would_have_left_alive(pg: PgKit, node: str, point: str) -> None:
+    def play(world: TutoringWorld) -> list[tuple[str, int]]:
+        assert world.start().ok
+        learner = ScriptedLearner()
+        for _ in range(8):
+            try:
+                world.run(learner)
+                world.run(ScriptedLearner(world.says("u-1", SAYS["c-validity"])))
+                break
+            except WorkerCrash:
+                continue
         return [(type(s.event).__name__, s.version) for s in log(world)]
 
     _, alive = pg_world(pg)
-    expected = play(alive, None)
+    expected = play(alive)
     pg.reset()  # the same database, emptied: the second lesson is the one that dies
     pg.storage.reset()
-    family, crashed = pg_world(pg)
-    assert play(crashed, point) == expected and crashed.crash.fired
-    assert family.gate(CHILD).lease is not None  # still held: the lesson is not over
+    family, crashed = pg_world(pg, crash=CrashInjector(node, point))
+    assert play(crashed) == expected and crashed.runner.crash is not None
+    assert family.gate(CHILD).lease is None  # it ran to the end: the close released the lease
 
 
 def test_the_scope_is_set_in_every_transaction_so_that_the_gate_does_not_fail_closed(pg: PgKit) -> None:
@@ -235,27 +234,35 @@ def test_the_scope_is_set_in_every_transaction_so_that_the_gate_does_not_fail_cl
         assert not hasattr(family.gates.acquire_for_start(tx, CHILD, SESSION, 720), "code")
 
 
+def test_a_row_whose_schema_the_codec_cannot_read_is_an_error_that_carries_no_word_of_the_lesson(pg: PgKit) -> None:
+    login = run(_login(pg))
+    run(acting(pg.database, login, APP, CHILD, (EVENT_SQL.replace("@v2", "@v1"), (SESSION, 1, "evt-1", "cmd-1", CHILD))))
+    with pytest.raises(RuntimeError, match="^the store holds an event that the codec cannot read$"):
+        PgSessionStore(pg.db).read(SCOPE, SESSION)
+    assert decode_event is not None
+
+
 # --- the deletion manifest's entry (T097, FAM-D10): the purge role deletes a deleted child's rows and nothing else ---------------------------
 
 SIBLING = "child-synthetic-2"
 COUNTS = ("SELECT (SELECT count(*) FROM tutoring.events WHERE learner_id = $1) AS events, "
           "(SELECT count(*) FROM tutoring.session_index WHERE learner_id = $1) AS sessions, "
-          "(SELECT count(*) FROM tutoring.checkpoints WHERE learner_id = $1) AS checkpoints, "
+          ""
           "(SELECT count(*) FROM tutoring.outbox WHERE payload::text LIKE '%' || $1 || '%') AS outbox")
 
 
 async def counts(pg: PgKit, child: str) -> tuple[int, ...]:
     """What the owner (who sees every row; a superuser is the only way to count across children) finds of a child, table by table."""
     row = (await _owner_fetch(pg, COUNTS, child))[0]
-    return (row["events"], row["sessions"], row["checkpoints"], row["outbox"])
+    return (row["events"], row["sessions"], row["outbox"])
 
 
 def with_two_children(pg: PgKit) -> tuple[FamilyWorld, TutoringWorld]:
     family, world = pg_world(pg)
     family.granted_child(SIBLING)
-    assert isinstance(run(world.start()), Started) and isinstance(run(world.start("session-synthetic-2", SIBLING)), Started)
-    for child, session in ((CHILD, SESSION), (SIBLING, "session-synthetic-2")):
-        world.checkpoints.save(LearnerScope(child), session, {"node": "ingest", "words": "synthetic"})  # type: ignore[arg-type]
+    _, sibling = pg_world(pg, session="session-synthetic-2", child=SIBLING, family=family, prefix="sibling")
+    sibling.escalations = world.escalations
+    assert world.start().ok and sibling.start().ok
     return family, world
 
 
@@ -265,12 +272,12 @@ def purge_target(pg: PgKit, family: FamilyWorld) -> TutoringPurgeTarget:
 
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_the_purge_role_deletes_a_deleted_childs_lessons_from_every_table_and_only_hers(pg: PgKit) -> None:
-    family, world = with_two_children(pg)
+    family, _ = with_two_children(pg)
     sibling = run(counts(pg, SIBLING))
     assert all(n > 0 for n in run(counts(pg, CHILD))) and all(n > 0 for n in sibling)
     family.command(CHILD, RequestDeletion())
     purge_target(pg, family).purge(CHILD)
-    assert run(counts(pg, CHILD)) == (0, 0, 0, 0)
+    assert run(counts(pg, CHILD)) == (0, 0, 0)
     assert run(counts(pg, SIBLING)) == sibling
     purge_target(pg, family).purge(CHILD)  # idempotent
     assert run(counts(pg, SIBLING)) == sibling
@@ -278,7 +285,7 @@ def test_the_purge_role_deletes_a_deleted_childs_lessons_from_every_table_and_on
 
 @pytest.mark.invariant("FAM-P1", "integration")
 def test_a_purge_on_any_other_word_than_deleted_deletes_nothing(pg: PgKit) -> None:
-    family, world = with_two_children(pg)
+    family, _ = with_two_children(pg)
     before = (run(counts(pg, CHILD)), run(counts(pg, SIBLING)))
     with pytest.raises(PurgeRefused, match="^not_deleted$"):
         purge_target(pg, family).purge(CHILD)  # granted

@@ -29,6 +29,7 @@ import asyncpg
 from socratic_ai_tutor.outcomes.application.ports import check_scope, scope_of
 from socratic_ai_tutor.outcomes.domain import enrollment as E
 from socratic_ai_tutor.outcomes.domain.canonical import canonical
+from socratic_ai_tutor.outcomes.domain.claims import ClaimKey
 from socratic_ai_tutor.outcomes.domain.exposure import ExposureLedger, SessionFact
 from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
@@ -124,16 +125,18 @@ class _Transaction:
     async def ledger(self, child_id: str) -> ExposureLedger:
         rows = await self.connection.fetch("SELECT * FROM outcomes.ledger_session WHERE child_id = $1 ORDER BY session_id", child_id)
         return ExposureLedger(tuple(
-            SessionFact(r["session_id"], frozenset(r["words"]), frozenset(r["concealed"]), r["started_at"], r["closed_at"]) for r in rows))
+            SessionFact(r["session_id"], frozenset(ClaimKey.parse(label) for label in r["claims"]),
+                        frozenset(ClaimKey.parse(label) for label in r["concealed"]), r["started_at"], r["closed_at"]) for r in rows))
 
     async def save_ledger(self, child_id: str, ledger: ExposureLedger) -> None:
         for fact in ledger.sessions:
             await self.connection.execute(
-                "INSERT INTO outcomes.ledger_session (child_id, session_id, words, concealed, started_at, closed_at) "
+                "INSERT INTO outcomes.ledger_session (child_id, session_id, claims, concealed, started_at, closed_at) "
                 "VALUES ($1, $2, $3, $4, $5, $6) "
-                "ON CONFLICT (child_id, session_id) DO UPDATE SET words = EXCLUDED.words, concealed = EXCLUDED.concealed, "
+                "ON CONFLICT (child_id, session_id) DO UPDATE SET claims = EXCLUDED.claims, concealed = EXCLUDED.concealed, "
                 "started_at = EXCLUDED.started_at, closed_at = EXCLUDED.closed_at",
-                child_id, fact.session_id, sorted(fact.words), sorted(fact.concealed), fact.started_at, fact.closed_at)
+                child_id, fact.session_id, sorted(key.label for key in fact.claims), sorted(key.label for key in fact.concealed),
+                fact.started_at, fact.closed_at)
 
     async def snapshot(self, snapshot_hash: str) -> Snapshot | None:
         row = await self.connection.fetchrow("SELECT * FROM outcomes.snapshot WHERE snapshot_hash = $1", snapshot_hash)

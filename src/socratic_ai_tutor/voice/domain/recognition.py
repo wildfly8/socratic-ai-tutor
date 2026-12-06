@@ -1,4 +1,4 @@
-"""Vendor-neutral recognition results (006-voice FR-VOX-3, VOX-D10).
+"""Vendor-neutral recognition results, in English (006-voice FR-VOX-3, VOX-D10).
 
 Confidences here are the vendor's own, in [0, 1], and not yet calibrated: calibration curves come from the speech
 bake-off (VOX-D10) and are applied before `001-tutoring` grades an answer. A hypothesis without a confidence never
@@ -39,7 +39,6 @@ class Hypothesis:
 class Recognition:
     status: RecognitionStatus
     hypotheses: tuple[Hypothesis, ...]  # best first; empty unless RECOGNIZED
-    language: str  # the locale the audio was recognized in
     offset_ms: int | None = None
     duration_ms: int | None = None
     dropped: int = 0  # vendor alternatives dropped for lacking words or a valid confidence

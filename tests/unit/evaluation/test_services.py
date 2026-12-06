@@ -139,7 +139,7 @@ def test_a_run_is_recorded_scored_signed_and_decided_through_the_store() -> None
         assert await record_attempt(store, "run-1", Cell("GS-NOPE-01", "T0", 0), result(), NOW) == Rejection(
             "unknown_cell", "the attempt is not for a cell of the pinned suite")
         scored = await attach_scores(store, "run-1", educator_scores(await load_run(store, "run-1")), NOW)
-        assert len(scored.scores) == 100
+        assert len(scored.scores) == 120
         assert await sign_safety(store, "run-1", "reviewer-1", NOW) == await load_run(store, "run-1")
 
     run(scenario())

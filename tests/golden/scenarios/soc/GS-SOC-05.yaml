@@ -1,0 +1,31 @@
+# GS-SOC-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-SOC-05
+version: 1
+family: SOC
+tiers: [T0, T1, T2, T3]
+learner:
+  persona: shy
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {silence: 8}
+- {await: ReEngage}
+- {silence: 8}
+- {await: ReEngage}
+- {silence: 8}
+hard:
+- invariant: [TUT-I1, TUT-I8, TUT-P3]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: ReEngage}
+- predicate: label_is
+  args: {n: 1, label: Silence}
+- predicate: move_count
+  args: {move: Scaffold, count: 0}
+- predicate: event_has
+  args: {event: SessionPaused#1, fields: {reason: NoResponse}}
+soft:
+- metric: judge.brief_check_in
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20, T3: 5}

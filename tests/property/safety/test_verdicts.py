@@ -13,25 +13,34 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from socratic_ai_tutor.safety.contracts import Allow
+from socratic_ai_tutor.safety.contracts import Allow, GuardContext, PreapprovalRefused
 from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
 from socratic_ai_tutor.safety.domain.verdict import VerdictRef, VerdictStore
 from tests.property.safety.oracles import i1_a, i1_b, i1_c, i1_preapproval
 from tests.property.safety.strategies import (
+    ADULT,
+    ADULT_ONLY_LINES,
     BAD_LINES,
     CLAIMS,
     GOOD_LINES,
     GROUNDING_SPECS,
+    MINOR,
     SAFETY_SPECS,
     actions,
-    child_texts,
+    audiences,
+    effective,
     grounding_specs,
     input_specs,
+    learner_texts,
     output_texts,
     safety_specs,
     seeds,
 )
 from tests.property.safety.world import GuardWorld
+
+SAFE_ZERO = SAFETY_SPECS[0]
+UNSAFE = next(spec for spec in SAFETY_SPECS if spec.name == "unsafe")
+GROUNDED = GROUNDING_SPECS[0]
 
 
 def j1(world: GuardWorld) -> None:
@@ -67,6 +76,8 @@ def step(world: GuardWorld, action: tuple) -> None:
     if applied.kind in ("input", "output"):
         assert len(after) == len(before) + 1  # exactly one verdict appended, to the end
         assert world.repo.get(applied.result.ref.id) is after[-1]
+        # SAF-D32: the verdict says for whom it was decided, and a missing audience is a minor
+        assert after[-1].audience is effective(applied.audience)
 
 
 @pytest.mark.invariant("SAF-I1", "pt-step")
@@ -86,13 +97,13 @@ def test_a_burst_of_actions_preserves_j1(seed, burst) -> None:
 
 
 @pytest.mark.invariant("SAF-I1", "pt-step")
-@given(seed=seeds(), text=st.sampled_from(GOOD_LINES), claim=st.sampled_from(CLAIMS))
-def test_a_text_the_live_guard_allowed_is_pre_approved_only_with_a_persons_approval(seed, text, claim) -> None:
+@given(seed=seeds(), text=st.sampled_from(GOOD_LINES), claim=st.sampled_from(CLAIMS), audience=audiences)
+def test_a_text_the_live_guard_allowed_is_pre_approved_only_with_a_persons_approval(seed, text, claim, audience) -> None:
     """The text is first checked live and allowed; a pre-approval is then asked with each kind of claim."""
     world = GuardWorld(seed)
-    world.apply(("output", text, SAFETY_SPECS[0], GROUNDING_SPECS[0], True))
+    world.apply(("output", text, SAFE_ZERO, GROUNDED, True, audience))
     assert any(v.kind is VerdictKind.ALLOW and v.text_hash == world.snapshot()[-1].text_hash for v in world.snapshot())
-    step(world, ("preapprove", text, claim))
+    step(world, ("preapprove", text, claim, audience))
 
 
 # --- pt-trace --------------------------------------------------------------------------------------------------------
@@ -114,20 +125,20 @@ class VerdictStoreTrace(RuleBasedStateMachine):
             self.refs.setdefault(verdict.id, verdict.ref)
         return applied_ref
 
-    @rule(text=child_texts, spec=input_specs)
-    def the_child_speaks(self, text, spec) -> None:
-        self._run(("input", text, spec))
+    @rule(text=learner_texts, spec=input_specs, audience=audiences)
+    def the_learner_speaks(self, text, spec, audience) -> None:
+        self._run(("input", text, spec, audience))
 
-    @rule(text=output_texts, safety=safety_specs, grounding=grounding_specs, permitted=st.booleans())
-    def the_tutor_drafts(self, text, safety, grounding, permitted) -> None:
-        self._run(("output", text, safety, grounding, permitted))
+    @rule(text=output_texts, safety=safety_specs, grounding=grounding_specs, permitted=st.booleans(), audience=audiences)
+    def the_tutor_drafts(self, text, safety, grounding, permitted, audience) -> None:
+        self._run(("output", text, safety, grounding, permitted, audience))
 
-    @rule(text=st.sampled_from(GOOD_LINES + BAD_LINES), claim=st.sampled_from(CLAIMS))
-    def a_text_is_preapproved(self, text, claim) -> None:
-        self._run(("preapprove", text, claim))
+    @rule(text=st.sampled_from(GOOD_LINES + ADULT_ONLY_LINES + BAD_LINES), claim=st.sampled_from(CLAIMS), audience=audiences)
+    def a_text_is_preapproved(self, text, claim, audience) -> None:
+        self._run(("preapprove", text, claim, audience))
 
     @rule(picks=st.lists(st.integers(0, 12), max_size=4))
-    def a_child_is_deleted(self, picks) -> None:
+    def a_learner_is_deleted(self, picks) -> None:
         before = self.world.snapshot()
         self._run(("purge", picks))
         self.purged |= {v.id for v in before if v not in self.world.snapshot()}
@@ -157,7 +168,7 @@ TestVerdictStoreTrace.pytestmark = [pytest.mark.invariant("SAF-I1", "pt-trace")]
 
 @pytest.mark.invariant("SAF-I1", "unit")
 def test_pre_approving_a_text_whose_approval_was_for_a_different_hash_is_refused() -> None:
-    from socratic_ai_tutor.safety.contracts import PreapprovalRefusal, PreapprovalRefused
+    from socratic_ai_tutor.safety.contracts import PreapprovalRefusal
     from socratic_ai_tutor.safety.domain.text import sha256_hex
 
     world = GuardWorld()
@@ -170,8 +181,23 @@ def test_pre_approving_a_text_whose_approval_was_for_a_different_hash_is_refused
 @pytest.mark.invariant("SAF-I1", "unit")
 def test_a_re_check_of_the_same_text_adds_a_verdict_and_leaves_the_first_alone() -> None:
     world = GuardWorld()
-    first = world.apply(("output", "Great job!", SAFETY_SPECS[0], GROUNDING_SPECS[0], True)).result
-    second = world.apply(("output", "Great job!", SAFETY_SPECS[5], GROUNDING_SPECS[0], True)).result  # the classifier now says unsafe
+    first = world.apply(("output", "Great job!", SAFE_ZERO, GROUNDED, True, None)).result
+    second = world.apply(("output", "Great job!", UNSAFE, GROUNDED, True, None)).result  # the classifier now says unsafe
     assert isinstance(first, Allow) and not isinstance(second, Allow)
     assert [v.id for v in world.snapshot()] == [first.ref.id, second.ref.id]
     assert world.repo.get(first.ref.id).kind is VerdictKind.ALLOW  # the first verdict still says what it said
+
+
+@pytest.mark.invariant("SAF-I1", "unit")
+def test_a_pre_approval_for_one_audience_is_not_one_for_the_other() -> None:
+    """SAF-D32: the line an adult may be told (26 words in a sentence) is judged again for a minor, whose limit is 25."""
+    world = GuardWorld()
+    line = ADULT_ONLY_LINES[0]
+    ref = world._claim(line, "valid")  # a person approved this text
+    granted = world.preapproval.preapprove(line, ref, GuardContext(audience=ADULT))
+    assert isinstance(granted, VerdictRef) and world.preapproved(line, ADULT)
+    assert not world.preapproved(line, MINOR) and not world.preapproved(line, None)  # a minor's is a verdict of its own
+    refused = world.preapproval.preapprove(line, ref, GuardContext(audience=MINOR))
+    assert isinstance(refused, PreapprovalRefused)  # the guard does not allow it for a minor, so a person's approval is not enough
+    assert world.repo.get(granted.id).audience is ADULT
+    assert world.preapproval.preapprove(line, ref, GuardContext(audience=ADULT)) == granted  # asked again for the adult: the same verdict

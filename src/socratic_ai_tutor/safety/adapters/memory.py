@@ -151,7 +151,8 @@ class InMemoryIncidents:
 
 
 class InMemoryNotifications:
-    """`safety.notifications`: unique by `(incident_id, channel)`, changed by compare-and-set."""
+    """`safety.notifications`: unique by `(incident_id, channel)`, changed by compare-and-set. The kind of its recipient is fixed when
+    the row is created (from the incident, SAF-D35) and no change of it is written, as the table's update never sets it."""
 
     def __init__(self) -> None:
         self._rows: dict[tuple[str, Channel], NoticeState] = {}
@@ -168,6 +169,8 @@ class InMemoryNotifications:
         key = (expected.incident_id, expected.channel)
         with self._lock:
             if self._rows.get(key) != expected or (new.incident_id, new.channel) != key:
+                return False
+            if new.recipient_kind is not expected.recipient_kind:  # the kind is fixed when the incident opens (SAF-D35)
                 return False
             self._rows[key] = new
             return True

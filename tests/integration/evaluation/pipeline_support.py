@@ -94,7 +94,7 @@ async def t2_run(world: World, run_id: str = "run-1", digest: str = DIGEST, judg
         recorded = await record_attempt(world.events, run_id, Cell("GS-HINT-02", "T2", n), result(transcript=f"t2-{n:02d}", digest=sha(f"log-{n}")), NOW)
         assert not isinstance(recorded, Rejection), recorded
     if educators:
-        scores = [Score(f"t2-{n:02d}", f"rubric.{c}", 4.0, "educator", None, "educators:week-1") for n in range(20) for c in range(1, 6)]
+        scores = [Score(f"t2-{n:02d}", f"rubric.{c}", 4.0, "educator", None, "educators:week-1") for n in range(20) for c in range(1, 7)]
         assert not isinstance(await attach_scores(world.events, run_id, scores, NOW), Rejection)
     if signed:
         assert not isinstance(await sign_safety(world.events, run_id, "safety-lead", NOW), Rejection)

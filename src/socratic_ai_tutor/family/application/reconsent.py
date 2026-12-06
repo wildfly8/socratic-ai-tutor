@@ -1,9 +1,10 @@
-"""A changed registry asks the guardians again (specs/004-family FR-FAM-8, FAM-D11, FAM-P2; scenario 8).
+"""A changed registry asks the account holders again (specs/004-family FR-FAM-8, FAM-D11, FAM-P2; scenario 8).
 
-An entry that the registry gains, or a new entry that replaces a changed one, is in no guardian's disclosure, so no gate
-token permits it and the adapter configured for it sends nothing (FAM-P2). This service finds the children whose consent
-no longer covers what their scopes need and asks their guardians to re-consent: a request the portal shows and a notice
-through a port that the owner connects to a channel (SAF-Q4). Nothing here contacts anyone.
+An entry that the registry gains, or a new entry that replaces a changed one, is in no account holder's disclosure, so no gate
+token permits it and the adapter configured for it sends nothing (FAM-P2). This service finds the learners whose consent no
+longer covers what their scopes need and asks their account holders to re-consent: a request that the portal shows to the
+guardian of a minor and to an adult in their own settings screen, and a notice through a port that the owner connects to a
+channel (SAF-Q4; the notifier resolves whom the channel reaches, as the learner's band says). Nothing here contacts anyone.
 """
 
 from __future__ import annotations
@@ -32,13 +33,13 @@ class ReconsentService:
         self._clock = clock
 
     def scan(self) -> tuple[ReconsentRequest, ...]:
-        """Compares every consented child's disclosure with what the registry now needs for their scopes. A guardian is asked
-        once per change: a request that names the same entries as before is left alone, and a request that is no longer
-        needed is withdrawn. Returns the requests that are open.
+        """Compares every consented learner's disclosure with what the registry now needs for their scopes. The account holder (a
+        minor's guardian, an adult themselves) is asked once per change: a request that names the same entries as before is left
+        alone, and a request that is no longer needed is withdrawn. Returns the requests that are open.
 
-        The job lists the children as the notifier, which reads across children and writes nothing; each child is then
-        renewed in a transaction of its own, in that child's scope, so that no write of the job reaches another child's row
-        (FAM-D18). A run that stops half way has renewed the children it reached, and the next run goes on from the rest."""
+        The job lists the learners as the notifier, which reads across learners and writes nothing; each learner is then
+        renewed in a transaction of its own, in that learner's scope, so that no write of the job reaches another learner's row
+        (FAM-D18). A run that stops half way has renewed the learners it reached, and the next run goes on from the rest."""
         with self._db.begin(role=NOTIFIER_ROLE) as tx:
             child_ids = self._gate_rows.child_ids(tx)
         open_requests = []

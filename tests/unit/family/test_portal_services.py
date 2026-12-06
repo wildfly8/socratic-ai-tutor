@@ -1,10 +1,11 @@
-"""What the parent portal asks of the family services and does not get from them yet (specs/004-family FAM-D23): a guardian's read of one
-child's gate and the daily limit, over the public parts of the context; the plain states that a refusal becomes; the deletion's challenge
-and the typed confirmation."""
+"""What the portal asks of the family services and does not get from them yet (specs/004-family FAM-D23, FAM-D35, FAM-D37): an account
+holder's read of one learner's gate and the daily limit within the band's bounds, over the public parts of the context; the plain
+states that a refusal becomes; the deletion's challenge and the typed confirmation."""
 
 from __future__ import annotations
 
 import string
+import unicodedata
 from dataclasses import replace
 from datetime import UTC, date, datetime
 
@@ -13,38 +14,45 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from socratic_ai_tutor.family.adapters.http_portal_routes import challenge_valid, deletion_challenge, refusal_error, typed_matches
-from socratic_ai_tutor.family.adapters.http_portal_security import PortalError
+from socratic_ai_tutor.family.adapters.http_portal_security import PortalError, csrf_token_for
 from socratic_ai_tutor.family.adapters.http_portal_services import (
+    FORBIDDEN_STATES,
     INVALID_STATES,
     NOT_FOUND_CODES,
     PLAIN_STATES,
     UNAVAILABLE,
     ChildState,
-    GuardianGateAccess,
+    GateAccess,
     LimitSet,
     plain_state,
 )
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
+    DEFAULT_LIMITS,
     AcquireLease,
     ChildGate,
     Consent,
+    GrantConsent,
     LedgerDay,
+    LimitBounds,
+    LimitPolicy,
     ReleaseLease,
     RequestDeletion,
     RevokeConsent,
     SetSafetyBlock,
 )
+from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
-from tests.fixtures.family.world import SHOWN, SPEECH, SPEECH_MOVED, START, World
+from tests.fixtures.family.world import SHOWN, SPEECH, SPEECH_MOVED, World
 from tests.unit.family.portal_support import SKIP_IN_MUTATION_RUNS
 
 pytestmark = SKIP_IN_MUTATION_RUNS
 
 
-def access(world: World) -> GuardianGateAccess:
-    return GuardianGateAccess(world.db, world.gate_rows, world.gates, world.registry, world.clock)
+def access(world: World, limits: LimitPolicy = DEFAULT_LIMITS) -> GateAccess:
+    return GateAccess(world.db, world.gate_rows, world.gates, world.registry, world.clock, limits)
 
 
 @pytest.fixture()
@@ -58,12 +66,21 @@ def guardian(world: World) -> tuple[GuardianScope, str]:
     return scope, children[0]
 
 
-# --- the guardian's read of a gate ----------------------------------------------------------------------------------------------------
+@pytest.fixture()
+def adult(world: World) -> LearnerScope:
+    return world.adult()
 
 
-def test_a_child_with_no_consent_has_the_defaults_of_a_new_gate(world: World, guardian: tuple[GuardianScope, str]) -> None:
+# --- the account holder's read of a gate -----------------------------------------------------------------------------------------------
+
+
+def test_a_minor_with_no_consent_has_the_defaults_of_a_new_minors_gate(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
-    assert access(world).state_of(scope, cid) == ChildState(cid, "none", (), 0, 0, 1200, 1200, 0, 1200, None, ())
+    assert access(world).state_of(scope, cid) == ChildState(cid, "minor", "none", (), 0, 0, 1200, 1200, 0, 1200, None, ())
+
+
+def test_an_adult_with_no_consent_has_the_defaults_of_a_new_adults_gate_and_reads_it_as_their_own_party(world: World, adult: LearnerScope) -> None:
+    assert access(world).state_of(adult, adult.child_id) == ChildState(adult.child_id, "adult", "none", (), 0, 0, 3600, 3600, 0, 3600, None, ())
 
 
 def test_the_state_shows_consent_scopes_and_the_epoch(world: World, guardian: tuple[GuardianScope, str]) -> None:
@@ -76,7 +93,15 @@ def test_the_state_shows_consent_scopes_and_the_epoch(world: World, guardian: tu
     assert isinstance(state, ChildState) and (state.consent, state.scopes, state.epoch) == ("deleted", (), 2)
 
 
-def test_the_state_counts_what_a_disclosure_that_changed_leaves_unaccepted_and_only_while_consent_is_granted(world: World, guardian: tuple[GuardianScope, str]) -> None:
+def test_an_adults_consent_is_read_the_same_way(world: World, adult: LearnerScope) -> None:
+    outcome = world.command(adult.child_id, GrantConsent(frozenset({"core"}), "session-synthetic-1", SHOWN, frozenset()))
+    assert not isinstance(outcome, Rejection), outcome
+    state = access(world).state_of(adult, adult.child_id)
+    assert isinstance(state, ChildState) and (state.band, state.consent, state.scopes) == ("adult", "granted", ("core",))
+
+
+def test_the_state_counts_what_a_disclosure_that_changed_leaves_unaccepted_and_only_while_consent_is_granted(
+        world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]
     world.granted_child(cid)
@@ -84,7 +109,7 @@ def test_the_state_counts_what_a_disclosure_that_changed_leaves_unaccepted_and_o
     world.registry.retire(SPEECH.hash)
     assert access(world).state_of(scope, cid).reconsent_missing == 1  # type: ignore[union-attr]
     world.command(cid, RevokeConsent())
-    assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]  # nothing is asked of a guardian who gave none
+    assert access(world).state_of(scope, cid).reconsent_missing == 0  # type: ignore[union-attr]  # nothing is asked of one who gave none
 
 
 class RowsThatKeepScopes:
@@ -100,12 +125,13 @@ class RowsThatKeepScopes:
 
 
 @pytest.mark.parametrize("revoked", [False, True])
-def test_nothing_is_asked_of_a_guardian_who_gave_no_consent_whatever_the_row_still_names(world: World, guardian: tuple[GuardianScope, str], revoked: bool) -> None:
+def test_nothing_is_asked_of_one_who_gave_no_consent_whatever_the_row_still_names(
+        world: World, guardian: tuple[GuardianScope, str], revoked: bool) -> None:
     scope, cid = guardian
     if revoked:
         world.granted_child(cid)
         world.command(cid, RevokeConsent())
-    odd = GuardianGateAccess(world.db, RowsThatKeepScopes(world.gate_rows), world.gates, world.registry, world.clock)  # type: ignore[arg-type]
+    odd = GateAccess(world.db, RowsThatKeepScopes(world.gate_rows), world.gates, world.registry, world.clock)  # type: ignore[arg-type]
     state = odd.state_of(scope, cid)
     assert isinstance(state, ChildState) and state.consent in ("none", "revoked") and state.reconsent_missing == 0
 
@@ -113,7 +139,7 @@ def test_nothing_is_asked_of_a_guardian_who_gave_no_consent_whatever_the_row_sti
 def test_the_state_shows_the_lease_the_reserved_minutes_and_what_was_used(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     world.granted_child(cid)
-    day = date(2027, 1, 18)  # the local day at 09:00 in Korea
+    day = date(2027, 1, 18)  # the local day at 00:00 UTC: the learner's zone is UTC
     world.command(cid, AcquireLease("lesson-1", 720, day))
     held = access(world).state_of(scope, cid)
     assert isinstance(held, ChildState) and held.lesson_session == "lesson-1" and (held.used_s, held.remaining_s, held.today_limit_s) == (0, 480, 1200)
@@ -125,7 +151,7 @@ def test_the_state_shows_the_lease_the_reserved_minutes_and_what_was_used(world:
 def test_the_remaining_time_is_never_shown_as_negative(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     day = date(2027, 1, 18)
-    world.put(ChildGate(cid, consent=Consent.GRANTED, scopes=frozenset({"core"}), epoch=1, ledger=(LedgerDay(day, 1200, 1500),)))  # a state that FAM-I2 forbids
+    world.put(ChildGate(cid, AgeBand.MINOR, consent=Consent.GRANTED, scopes=frozenset({"core"}), epoch=1, ledger=(LedgerDay(day, 1200, 1500),)))  # FAM-I2 forbids it
     state = access(world).state_of(scope, cid)
     assert isinstance(state, ChildState) and state.used_s == 1500 and state.remaining_s == 0
 
@@ -139,7 +165,23 @@ def test_the_state_lists_the_safety_notices_that_wait_in_order(world: World, gua
     assert isinstance(state, ChildState) and state.safety_causes == ("event-a", "event-b")
 
 
-def test_a_guardian_reads_the_gate_of_their_own_child_and_of_no_other(world: World, guardian: tuple[GuardianScope, str]) -> None:
+def test_the_days_numbers_are_those_of_the_learners_local_day(world: World) -> None:
+    scope, children = world.family(children=1, time_zone="America/Los_Angeles")  # 16:00 on the 17th: the 17th has its own ledger line
+    cid = children[0]
+    world.granted_child(cid)
+    world.command(cid, AcquireLease("lesson-1", 720, date(2027, 1, 17)))
+    world.command(cid, ReleaseLease("lesson-1", 300))
+    state = access(world).state_of(scope, cid)
+    assert isinstance(state, ChildState) and (state.used_s, state.remaining_s) == (300, 900)
+    world.clock.advance(8 * 3600)  # 00:00 on the 18th in Los Angeles: a new local day starts with nothing used
+    after = access(world).state_of(scope, cid)
+    assert isinstance(after, ChildState) and (after.used_s, after.remaining_s) == (0, 1200)
+
+
+# --- whose gate a party may read ----------------------------------------------------------------------------------------------------
+
+
+def test_a_guardian_reads_the_gate_of_their_own_minor_and_of_no_other(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     other_scope, other_children = world.family(children=1)
     assert access(world).state_of(scope, other_children[0]) == Refused("not-your-child")
@@ -147,24 +189,39 @@ def test_a_guardian_reads_the_gate_of_their_own_child_and_of_no_other(world: Wor
     assert access(world).state_of(scope, "nobody") == Refused("not-your-child")
 
 
-def test_a_child_whose_gate_row_is_gone_is_unknown(world: World) -> None:
+def test_a_learner_reads_their_own_gate_and_no_other(world: World, guardian: tuple[GuardianScope, str], adult: LearnerScope) -> None:
+    _, cid = guardian
+    assert isinstance(access(world).state_of(LearnerScope(cid), cid), ChildState)  # a minor's own screen may show what is theirs
+    assert access(world).state_of(adult, cid) == Refused("not-your-child")
+    assert access(world).state_of(LearnerScope(cid), adult.child_id) == Refused("not-your-child")
+    assert access(world).state_of(adult, "nobody") == Refused("not-your-child")
+
+
+def test_a_guardian_has_no_view_of_an_adults_gate_unless_their_scope_names_it(world: World, adult: LearnerScope) -> None:
+    scope, _ = world.family(children=1)
+    assert access(world).state_of(scope, adult.child_id) == Refused("not-your-child")
+
+
+def test_a_learner_whose_gate_row_is_gone_is_unknown(world: World) -> None:
     scope = GuardianScope("guardian-x", frozenset({"child-x"}))  # covered by the scope, with no gate behind it
     assert access(world).state_of(scope, "child-x") == Refused("unknown-child")
+    assert access(world).state_of(LearnerScope("child-x"), "child-x") == Refused("unknown-child")
 
 
-def test_the_gate_is_read_in_the_scope_of_the_child_without_a_lock_and_the_display_never_waits_for_a_lesson(world: World, guardian: tuple[GuardianScope, str]) -> None:
+def test_the_gate_is_read_in_the_scope_of_the_learner_without_a_lock_and_the_display_never_waits_for_a_lesson(
+        world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     world.granted_child(cid)
     before = len(world.db.identities)
     holder = world.db.begin(0, scope=LearnerScope(cid))  # a lesson's co-transaction holds the gate FOR UPDATE
     world.gate_rows.read_exclusive(holder, cid)
     try:
-        state = access(world).state_of(scope, cid)  # a display: it must not wait for the lock, or it would hang a guardian's screen
+        state = access(world).state_of(scope, cid)  # a display: it must not wait for the lock, or it would hang a screen
     finally:
         holder.rollback()
     assert isinstance(state, ChildState)
     identities = world.db.identities[before:]
-    assert identities[1:] == [(LearnerScope(cid), "socratic_ai_tutor_app")]  # the holder is the first; the read is the child's own scope, as the application
+    assert identities[1:] == [(LearnerScope(cid), "socratic_ai_tutor_app")]  # the holder is the first; the read is the learner's own scope
 
 
 # --- the daily limit --------------------------------------------------------------------------------------------------------------------
@@ -178,27 +235,61 @@ def test_a_limit_is_set_in_seconds_and_applies_from_the_next_local_day(world: Wo
 
 
 @pytest.mark.parametrize(("at", "applies"), [
-    (datetime(2027, 1, 18, 0, 0, 0, tzinfo=UTC), date(2027, 1, 19)),    # 09:00 in Korea on the 18th
-    (datetime(2027, 1, 18, 14, 59, 59, tzinfo=UTC), date(2027, 1, 19)),  # 23:59:59 in Korea on the 18th
-    (datetime(2027, 1, 18, 15, 0, 0, tzinfo=UTC), date(2027, 1, 20)),   # 00:00:00 on the 19th
+    (datetime(2027, 1, 18, 0, 0, 0, tzinfo=UTC), date(2027, 1, 18)),     # 16:00 on the 17th in Los Angeles: it applies from the 18th
+    (datetime(2027, 1, 18, 7, 59, 59, tzinfo=UTC), date(2027, 1, 18)),   # 23:59:59 on the 17th
+    (datetime(2027, 1, 18, 8, 0, 0, tzinfo=UTC), date(2027, 1, 19)),     # 00:00:00 on the 18th
 ])
-def test_the_next_local_day_is_the_next_day_in_korea_not_in_utc(at: datetime, applies: date) -> None:
+def test_the_next_local_day_is_the_next_day_where_the_learner_declared_their_zone_not_in_utc(at: datetime, applies: date) -> None:
     world = World(start=at)
-    scope, children = world.family(children=1)
+    scope, children = world.family(children=1, time_zone="America/Los_Angeles")
     assert access(world).set_daily_limit(scope, children[0], 900) == LimitSet(900, applies)
 
 
+@pytest.mark.parametrize(("at", "applies"), [
+    (datetime(2027, 1, 18, 10, 59, 59, tzinfo=UTC), date(2027, 1, 19)),  # 23:59:59 on the 18th in Auckland
+    (datetime(2027, 1, 18, 11, 0, 0, tzinfo=UTC), date(2027, 1, 20)),    # 00:00:00 on the 19th
+])
+def test_a_zone_ahead_of_utc_reads_its_own_day_too(at: datetime, applies: date) -> None:
+    world = World(start=at)
+    adult = world.adult(time_zone="Pacific/Auckland")
+    assert access(world).set_daily_limit(adult, adult.child_id, 1800) == LimitSet(1800, applies)
+
+
+def test_a_learner_with_no_declared_zone_has_the_utc_day(world: World) -> None:
+    cid = world.new_child("child-no-profile")  # a gate and nothing else: no household, no zone
+    guardian = GuardianScope("guardian-x", frozenset({cid}))
+    assert access(world).set_daily_limit(guardian, cid, 900) == LimitSet(900, date(2027, 1, 19))
+
+
 @pytest.mark.parametrize("seconds", [599, 3601, 0, -1, 10**9, 10**30])
-def test_a_limit_out_of_range_is_refused_and_nothing_changes(world: World, guardian: tuple[GuardianScope, str], seconds: int) -> None:
+def test_a_minors_limit_out_of_range_is_refused_and_nothing_changes(world: World, guardian: tuple[GuardianScope, str], seconds: int) -> None:
     scope, cid = guardian
     assert access(world).set_daily_limit(scope, cid, seconds) == Refused("limit-out-of-range")
     assert world.gate(cid).limit_setting_s == 1200
 
 
 @pytest.mark.parametrize("seconds", [600, 3600])
-def test_the_edges_of_the_range_are_in_it(world: World, guardian: tuple[GuardianScope, str], seconds: int) -> None:
+def test_the_edges_of_a_minors_range_are_in_it(world: World, guardian: tuple[GuardianScope, str], seconds: int) -> None:
     scope, cid = guardian
     assert access(world).set_daily_limit(scope, cid, seconds) == LimitSet(seconds, date(2027, 1, 19))
+
+
+@pytest.mark.parametrize("seconds", [599, 14401, 0, -1, 10**30])
+def test_an_adults_limit_out_of_range_is_refused_and_nothing_changes(world: World, adult: LearnerScope, seconds: int) -> None:
+    assert access(world).set_daily_limit(adult, adult.child_id, seconds) == Refused("limit-out-of-range")
+    assert world.gate(adult.child_id).limit_setting_s == 3600
+
+
+@pytest.mark.parametrize("seconds", [600, 3600, 14400])
+def test_the_edges_and_the_middle_of_an_adults_range_are_in_it(world: World, adult: LearnerScope, seconds: int) -> None:
+    assert access(world).set_daily_limit(adult, adult.child_id, seconds) == LimitSet(seconds, date(2027, 1, 19))
+    assert world.gate(adult.child_id).limit_setting_s == seconds
+
+
+def test_a_limit_an_adult_may_set_is_one_a_minor_may_not_have(world: World, guardian: tuple[GuardianScope, str], adult: LearnerScope) -> None:
+    scope, cid = guardian
+    assert access(world).set_daily_limit(adult, adult.child_id, 7200) == LimitSet(7200, date(2027, 1, 19))
+    assert access(world).set_daily_limit(scope, cid, 7200) == Refused("limit-out-of-range")  # the minor's bounds are the minor's
 
 
 @pytest.mark.parametrize("seconds", [True, "900", 900.0, None])
@@ -207,26 +298,49 @@ def test_a_limit_that_is_not_a_whole_number_is_an_invalid_request(world: World, 
     assert access(world).set_daily_limit(scope, cid, seconds) == Refused("invalid-request")  # type: ignore[arg-type]
 
 
-def test_a_limit_is_set_for_a_guardians_own_child_only_and_not_for_a_deleted_one(world: World, guardian: tuple[GuardianScope, str]) -> None:
+def test_a_limit_is_set_by_the_account_holder_of_the_learner_and_by_no_one_else(world: World, guardian: tuple[GuardianScope, str],
+                                                                               adult: LearnerScope) -> None:
     scope, cid = guardian
     _, other = world.family(children=1)
     assert access(world).set_daily_limit(scope, other[0], 900) == Refused("not-your-child")
-    assert world.gate(other[0]).limit_setting_s == 1200
+    assert access(world).set_daily_limit(adult, cid, 900) == Refused("not-your-child")
+    assert world.gate(other[0]).limit_setting_s == 1200 and world.gate(cid).limit_setting_s == 1200
+
+
+def test_a_minor_cannot_set_their_own_limit_and_a_guardian_cannot_set_an_adults(world: World, guardian: tuple[GuardianScope, str],
+                                                                               adult: LearnerScope) -> None:
+    _, cid = guardian
+    assert access(world).set_daily_limit(LearnerScope(cid), cid, 900) == Refused("party-not-allowed")  # FAM-D35: the gate decides who may
+    covering = GuardianScope("guardian-x", frozenset({adult.child_id}))
+    assert access(world).set_daily_limit(covering, adult.child_id, 1800) == Refused("party-not-allowed")
+    assert world.gate(cid).limit_setting_s == 1200 and world.gate(adult.child_id).limit_setting_s == 3600
+
+
+def test_a_limit_is_not_set_for_a_deleted_learner(world: World, guardian: tuple[GuardianScope, str]) -> None:
+    scope, cid = guardian
     world.command(cid, RequestDeletion())
     assert world.gate(cid).consent is Consent.DELETED
     assert access(world).set_daily_limit(scope, cid, 900) == Refused("consent-deleted")
 
 
-def test_a_limit_is_set_in_the_scope_of_the_child_the_guardian_acts_for(world: World, guardian: tuple[GuardianScope, str]) -> None:
+def test_a_limit_is_set_in_the_scope_of_the_learner_the_party_acts_for(world: World, guardian: tuple[GuardianScope, str]) -> None:
     scope, cid = guardian
     before = len(world.db.identities)
     access(world).set_daily_limit(scope, cid, 900)
     assert world.db.identities[before:] == [(LearnerScope(cid), "socratic_ai_tutor_app")]  # a guardian's own scope sees no gate row (FAM-D18)
 
 
-def test_a_limit_for_a_child_with_no_gate_is_unknown(world: World) -> None:
+def test_a_limit_for_a_learner_with_no_gate_is_unknown(world: World) -> None:
     scope = GuardianScope("guardian-x", frozenset({"child-x"}))
     assert access(world).set_daily_limit(scope, "child-x", 900) == Refused("unknown-child")
+
+
+def test_the_bounds_a_screen_offers_are_the_ones_the_gate_accepts() -> None:
+    world = World()
+    assert access(world).bounds(AgeBand.MINOR) == LimitBounds(600, 1200, 3600)
+    assert access(world).bounds(AgeBand.ADULT) == LimitBounds(600, 3600, 14400)
+    custom = LimitPolicy(minor=LimitBounds(300, 900, 1800), adult=LimitBounds(300, 1800, 7200))
+    assert access(world, custom).bounds(AgeBand.MINOR) == custom.minor and access(world, custom).bounds(AgeBand.ADULT) == custom.adult
 
 
 # --- plain states -----------------------------------------------------------------------------------------------------------------------
@@ -235,25 +349,35 @@ def test_a_limit_for_a_child_with_no_gate_is_unknown(world: World) -> None:
 GATE_CODES = ("consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder")
 FLOW_CODES = ("scope-not-offered", "ai-notice-not-shown", "research-assent-required", "not-verified", "consent-deleted",
               "consent-already-granted", "core-scope-required", "disclosure-incomplete")
-PROFILE_CODES = ("age-band-not-supported", "interest-not-offered", "limit-out-of-range", "no-such-block", "invalid-request")
+PARTY_CODES = ("party-not-allowed",)
+ENROLMENT_CODES = ("age-under-13", "age-band-not-supported", "band-not-admitted", "jurisdiction-not-admitted", "jurisdiction-invalid",
+                   "time-zone-invalid", "guardian-required", "not-a-minor")
+PROFILE_CODES = ("limit-out-of-range", "no-such-block", "invalid-request")
+ALL_CODES = GATE_CODES + FLOW_CODES + PARTY_CODES + ENROLMENT_CODES + PROFILE_CODES
 
 
-def test_every_refusal_that_can_reach_a_guardian_has_a_plain_state_and_none_is_an_internal_code() -> None:
-    codes = GATE_CODES + FLOW_CODES + PROFILE_CODES
-    assert set(PLAIN_STATES) == set(codes)
-    for code in codes:
+def test_every_refusal_that_can_reach_a_person_has_a_plain_state_and_none_is_an_internal_code() -> None:
+    assert set(PLAIN_STATES) == set(ALL_CODES)
+    for code in ALL_CODES:
         state = plain_state(code)
-        assert state != UNAVAILABLE and state == state.lower() and "-" not in state and state not in codes, code
+        assert state != UNAVAILABLE and state == state.lower() and "-" not in state and state not in ALL_CODES, code
     assert plain_state("something-the-gate-learns-later") == UNAVAILABLE == "unavailable"
     assert plain_state("") == UNAVAILABLE
 
 
+def test_what_a_deployment_has_not_opened_is_one_answer_whether_it_is_the_band_or_the_place() -> None:
+    assert plain_state("band-not-admitted") == plain_state("jurisdiction-not-admitted") == "not_open_yet"  # FAM-D34: no probing of what is open
+
+
 def test_the_plain_states_that_mean_the_request_was_wrong_are_the_ones_a_screen_prevents_and_the_rest_are_the_worlds() -> None:
-    assert {"invalid_request", "age_band_not_supported", "interest_not_offered", "limit_out_of_range", "scope_not_offered"} == INVALID_STATES
-    assert set(PLAIN_STATES.values()) >= INVALID_STATES
+    assert {"invalid_request", "age_under_13", "age_band_not_supported", "jurisdiction_invalid", "time_zone_invalid", "limit_out_of_range",
+            "scope_not_offered", "guardian_required", "not_a_minor"} == INVALID_STATES
+    assert {"not_allowed"} == FORBIDDEN_STATES
+    assert set(PLAIN_STATES.values()) >= INVALID_STATES | FORBIDDEN_STATES
+    assert not INVALID_STATES & FORBIDDEN_STATES
 
 
-def test_a_child_that_is_not_the_guardians_an_unknown_child_and_a_guardian_the_context_lost_are_all_not_found() -> None:
+def test_a_learner_that_is_not_the_partys_an_unknown_learner_and_a_guardian_the_context_lost_are_all_not_found() -> None:
     assert {"not-your-child", "unknown-child", "not-a-guardian-of-this-child", "unknown-guardian"} == NOT_FOUND_CODES
     for code in NOT_FOUND_CODES:
         error = refusal_error(code)
@@ -262,10 +386,13 @@ def test_a_child_that_is_not_the_guardians_an_unknown_child_and_a_guardian_the_c
 
 @pytest.mark.parametrize(("code", "status", "state"), [
     ("limit-out-of-range", 422, "limit_out_of_range"), ("invalid-request", 422, "invalid_request"), ("scope-not-offered", 422, "scope_not_offered"),
+    ("age-under-13", 422, "age_under_13"), ("time-zone-invalid", 422, "time_zone_invalid"), ("guardian-required", 422, "guardian_required"),
+    ("party-not-allowed", 403, "not_allowed"),
     ("consent-not-granted", 409, "consent_needed"), ("safety-block", 409, "safety_notice_pending"), ("lease-held", 409, "lesson_running"),
-    ("no-minutes-left", 409, "daily_limit_reached"), ("brand-new-code", 409, "unavailable"),
+    ("no-minutes-left", 409, "daily_limit_reached"), ("band-not-admitted", 409, "not_open_yet"), ("brand-new-code", 409, "unavailable"),
 ])
-def test_a_refusal_is_a_422_when_the_request_was_wrong_and_a_409_when_the_world_says_no(code: str, status: int, state: str) -> None:
+def test_a_refusal_is_a_422_when_the_request_was_wrong_a_403_for_a_party_that_may_not_and_a_409_when_the_world_says_no(
+        code: str, status: int, state: str) -> None:
     error = refusal_error(code)
     assert (error.status, error.code, error.detail) == (status, "invalid_request" if status == 422 else "refused", state)
     assert refusal_error(code, error="lesson_not_started").code == ("invalid_request" if status == 422 else "lesson_not_started")
@@ -278,51 +405,53 @@ KEY = b"k" * 32
 NOW = 1_800_000_000
 
 
-def test_a_challenge_fits_its_guardian_its_child_and_its_time_only() -> None:
-    challenge = deletion_challenge(KEY, "guardian-1", "child-1", NOW + 600)
-    assert challenge_valid(KEY, challenge, "guardian-1", "child-1", NOW)
-    assert challenge_valid(KEY, challenge, "guardian-1", "child-1", NOW + 599)
-    assert not challenge_valid(KEY, challenge, "guardian-1", "child-1", NOW + 600)  # it ends at its time
-    assert not challenge_valid(KEY, challenge, "guardian-1", "child-1", NOW + 10**6)
-    assert not challenge_valid(KEY, challenge, "guardian-2", "child-1", NOW)
-    assert not challenge_valid(KEY, challenge, "guardian-1", "child-2", NOW)
-    assert not challenge_valid(b"x" * 32, challenge, "guardian-1", "child-1", NOW)  # another key, another run of the server
+def test_a_challenge_fits_its_actor_its_learner_and_its_time_only() -> None:
+    challenge = deletion_challenge(KEY, "actor-1", "child-1", NOW + 600)
+    assert challenge_valid(KEY, challenge, "actor-1", "child-1", NOW)
+    assert challenge_valid(KEY, challenge, "actor-1", "child-1", NOW + 599)
+    assert not challenge_valid(KEY, challenge, "actor-1", "child-1", NOW + 600)  # it ends at its time
+    assert not challenge_valid(KEY, challenge, "actor-1", "child-1", NOW + 10**6)
+    assert not challenge_valid(KEY, challenge, "actor-2", "child-1", NOW)
+    assert not challenge_valid(KEY, challenge, "actor-1", "child-2", NOW)
+    assert not challenge_valid(b"x" * 32, challenge, "actor-1", "child-1", NOW)  # another key, another run of the server
+
+
+def test_an_adults_challenge_names_the_adult_as_actor_and_as_learner_and_fits_no_guardian() -> None:
+    challenge = deletion_challenge(KEY, "child-9", "child-9", NOW + 600)
+    assert challenge_valid(KEY, challenge, "child-9", "child-9", NOW)
+    assert not challenge_valid(KEY, challenge, "guardian-9", "child-9", NOW)
 
 
 def test_a_challenge_is_not_a_csrf_token_nor_the_other_way_round() -> None:
-    from socratic_ai_tutor.family.adapters.http_portal_security import csrf_token_for
-
-    challenge = deletion_challenge(KEY, "guardian-1", "child-1", NOW + 600)
-    assert not challenge_valid(KEY, csrf_token_for(KEY, "session"), "guardian-1", "child-1", NOW)
+    challenge = deletion_challenge(KEY, "actor-1", "child-1", NOW + 600)
+    assert not challenge_valid(KEY, csrf_token_for(KEY, "session"), "actor-1", "child-1", NOW)
     assert csrf_token_for(KEY, challenge) != challenge
 
 
 @given(st.integers(min_value=0, max_value=200), st.sampled_from(string.ascii_letters + string.digits + "-_."))
 def test_a_challenge_that_was_changed_in_one_place_is_not_valid(position: int, character: str) -> None:
-    challenge = deletion_challenge(KEY, "guardian-1", "child-1", NOW + 600)
+    challenge = deletion_challenge(KEY, "actor-1", "child-1", NOW + 600)
     index = position % len(challenge)
     changed = challenge[:index] + character + challenge[index + 1:]
-    assert challenge_valid(KEY, changed, "guardian-1", "child-1", NOW) == (changed == challenge)
+    assert challenge_valid(KEY, changed, "actor-1", "child-1", NOW) == (changed == challenge)
 
 
 @given(st.text(max_size=400))
 def test_whatever_text_is_given_for_a_challenge_is_judged_and_never_raises(text: str) -> None:
-    assert challenge_valid(KEY, text, "guardian-1", "child-1", NOW) is False
+    assert challenge_valid(KEY, text, "actor-1", "child-1", NOW) is False
 
 
 @pytest.mark.parametrize(("typed", "nickname", "expected"), [
     ("Bori", "Bori", True), ("bori", "Bori", True), (" Bori ", "Bori", True), ("BORI", "bori", True), ("\tBori\n", "Bori", True),
     ("Bor", "Bori", False), ("Boriii", "Bori", False), ("", "Bori", False), ("   ", "Bori", False), ("B ori", "Bori", False),
-    ("Bori", "", False), ("", "", False), ("보리", "보리", True),
+    ("Bori", "", False), ("", "", False), ("Élan", "élan", True),
 ])
 def test_the_typed_name_is_the_nickname_in_any_case_with_any_margins(typed: str, nickname: str, expected: bool) -> None:
     assert typed_matches(typed, nickname) is expected
 
 
 def test_the_typed_name_matches_across_unicode_forms() -> None:
-    import unicodedata
-
-    for name in ("보리", "Zoë", "é"):
+    for name in ("Zoë", "é", "άβ"):  # composed letters: a keyboard may produce either form
         assert typed_matches(unicodedata.normalize("NFD", name), unicodedata.normalize("NFC", name))
         assert typed_matches(unicodedata.normalize("NFC", name), unicodedata.normalize("NFD", name))
     assert not typed_matches("​" + "Bori", "Bori")  # an invisible character is a different name
@@ -338,7 +467,3 @@ def test_the_portal_error_carries_a_status_a_code_and_a_detail_and_nothing_else(
     error = PortalError(409, "refused", "consent_needed")
     assert (error.status, error.code, error.detail, str(error)) == (409, "refused", "consent_needed", "refused")
     assert PortalError(404, "not_found").detail is None
-
-
-def test_the_world_the_tests_start_from_is_nine_in_the_morning_in_korea() -> None:
-    assert datetime(2027, 1, 18, 0, 0, tzinfo=UTC) == START and SHOWN

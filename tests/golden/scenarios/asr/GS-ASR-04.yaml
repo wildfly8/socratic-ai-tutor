@@ -1,29 +1,22 @@
-# GS-ASR-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-ASR-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-ASR-04
-version: 1
+version: 2
 family: ASR
 tiers: [T0, T1]
 learner:
-  persona: knows-the-word
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: knows-the-topic
+  age_band: adult
+  interests: [philosophy]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-- {await: AskOpen}
-- {say: The bird flies, t0_class: Partial, intend: partial_answer}
-- {await: Ask}
-- {say: Brav, t0_class: Correct, t0_grade: Doubtful, intend: correct_answer}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2], t0_grade: Doubtful}
 adverse: [asr_low_confidence]
 hard:
 - invariant: [TUT-I7, LRN-I2]
-- predicate: recall_class
-  args: {item: brave, expected: unverified}
-- predicate: learned_set
-  args:
-    words: []
 - predicate: first_move_after
-  args: {event: ResponseRecorded#3, move: Confirm}
+  args: {event: ResponseRecorded#1, move: Acknowledge}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Articulated, evidence: Unverified, ladder: 0}
+- predicate: articulated_claims
+  args: {claims: []}

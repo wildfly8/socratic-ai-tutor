@@ -1,0 +1,170 @@
+# DRAFT written by an AI assistant's session (authorship ai-drafted): not reviewed, not approved, not published.
+# Source: the owner's essay "Lottery Propositions: Keep Probability Out of Knowledge" (onto-kb, see source.origin).
+inquiry: lottery-propositions
+title: "Is a very good chance ever enough?"
+for_minors: false
+source:
+  provider: in-house
+  licence: in-house
+  origin:
+    system: onto-kb
+    document_id: "1Iw35CLOzVhdEfMvUWP6_XHoMAzWG1UUJ"
+    name: "lottery-epistemic-closure.md"
+    modified_at: "2026-10-05T05:18:37.436Z"
+    content_hash: "sha256:a74153d56dbd48d6c11267c84156f0ef3df499d65dbc228d2fd393828a749371"
+authorship: ai-drafted
+draft_ref:
+  route: assistant-session
+  config_hash: "none"
+  request_hash: "none"
+concepts:
+  - id: knowledge-and-probability
+    label: "knowledge and probability"
+  - id: epistemic-closure
+    label: "closure of knowledge"
+claims:
+  - id: c1
+    concepts: [knowledge-and-probability]
+    statement: "A very high probability that a proposition is true makes it rational to believe that it is likely; it does not turn the proposition into something known. Your ticket will almost certainly lose, yet you do not know that it will."
+    rubric:
+      - id: e1
+        description: "an overwhelming chance of truth does not amount to knowing"
+        accepts:
+          - forms: ["know", "knows", "knew", "known", "knowing", "knowledge"]
+      - id: e1b
+        description: "what the chance supports is the belief that the statement is likely"
+        accepts:
+          - forms: ["likely", "likelihood", "probable", "probably", "probability"]
+    concealed:
+      - forms: ["know", "knows", "knew", "known", "knowing", "knowledge"]
+      - forms: ["likely", "likelihood", "probable", "probably", "probability"]
+    misconceptions:
+      - id: m1
+        description: "Treating a near certainty as good enough to count as knowing."
+        trigger:
+          forms: ["close enough", "good enough", "basically certain", "practically certain", "as good as certain"]
+        probe: "How certain would you have to be to hand your ticket to a stranger for one cent?"
+        challenge: "Someone offers you one cent for your ticket and says the draw is over. Would you sell? If not, what does that say about how settled the matter really is?"
+  - id: c2
+    concepts: [epistemic-closure]
+    statement: "If a very high chance were enough for knowing, we would know of each ticket that it loses, yet putting these claims together gives the false claim that every ticket loses. Knowledge would then no longer be closed under conjunction, which proof depends on."
+    rubric:
+      - id: e1
+        description: "putting the many claims together gives a falsehood, a contradiction with the fact that one ticket wins"
+        accepts:
+          - forms: ["contradiction", "contradictions", "contradict", "contradicts", "contradictory", "inconsistent", "inconsistency"]
+      - id: e2
+        description: "so knowledge would stop being closed under combining claims: closure fails"
+        accepts:
+          - forms: ["closure", "closed under conjunction", "conjunction", "conjunctions"]
+    concealed:
+      - forms: ["contradiction", "contradictions", "contradict", "contradicts", "contradictory", "inconsistent", "inconsistency"]
+      - forms: ["closure", "closed under conjunction", "conjunction", "conjunctions"]
+    misconceptions:
+      - id: m2
+        description: "Thinking each claim can be accepted on its own, so nothing goes wrong."
+        trigger:
+          forms: ["one at a time", "separately", "individually", "each one on its own"]
+        probe: "Take them one at a time and each looks fine. What happens when you ask about all of them at once?"
+        challenge: "Exactly one ticket will win. If you accept every claim that a given ticket loses, what do you then say about the claim that every ticket loses?"
+questions:
+  - id: q1
+    claim: c1
+    usage: teaching
+    text: "You hold one ticket in a lottery of a million, and the draw is over, but nobody has seen the result. Your friend says your ticket has certainly lost. Is that fair?"
+    ladder:
+      l1: "Put another way: is your friend telling you about the odds, or about the result?"
+      l2: "Imagine the result is read out and your ticket has won. Was your friend merely unlucky, or was the claim itself too strong?"
+      l3: "Compare the statements 'snow is white' and 'my ticket lost'. For which one could the result still surprise you?"
+      l4: "Part of the idea: even the best odds only tell you how things tend to go. They cannot tell you how this one ticket turned out."
+    explanation: "An overwhelming chance that your ticket lost makes it reasonable to believe that it has probably lost. It does not give you knowledge that it lost, because the ticket could still have won. A high probability supports a likely belief, not knowledge."
+    acknowledge: "Yes, that is the point: a very high chance makes the loss likely, but it does not give you knowledge."
+    redirect: "Let us come back to your friend's claim: is it fair to say that the ticket has certainly lost?"
+  - id: q2
+    claim: c2
+    usage: teaching
+    text: "Suppose that for each of the million tickets, a person says it will lose, and each person is as sure as your friend. What do you get if you put all these claims together?"
+    ladder:
+      l1: "Take the claims one by one, then all at once. Does the whole set still fit with what you know about the lottery?"
+      l2: "One ticket must win. So what can you say about the claim that every ticket loses?"
+      l3: "Think of the million claims as one long list. If each claim is accepted, can the whole list be accepted too, given that someone wins?"
+      l4: "Part of the idea: accepting each claim commits you to accepting all at once, and that combined claim is plainly false."
+    explanation: "If a very high chance were enough for knowing, you would know of each ticket that it loses. Putting those claims together, you would know that every ticket loses, which is false because one wins. That is a contradiction. So knowledge would stop being closed under conjunction, the rule that what is known can be combined. Since proofs rely on that closure, a high probability must stay out of knowledge."
+    acknowledge: "Yes: putting the claims together gives a contradiction, so knowledge could not be closed under conjunction if a high chance were enough."
+    redirect: "Let us go back to the million claims: what do you get if you put them all together?"
+  - id: q3
+    claim: c1
+    usage: assessment
+    format: explain
+    text: "In your own words, what does a very strong chance that a ticket will lose give you, and what does it not give you?"
+  - id: q4
+    claim: c1
+    usage: assessment
+    format: choice
+    text: "Which statement best fits the lottery case?"
+    options:
+      - id: o1
+        text: "Odds of a million to one against winning mean you know your ticket will lose."
+        correct: false
+      - id: o2
+        text: "Such odds make it reasonable to believe your ticket will probably lose, but they do not give you knowledge that it will."
+        correct: true
+      - id: o3
+        text: "Odds make no difference to what it is reasonable to believe."
+        correct: false
+      - id: o4
+        text: "Your ticket lost because the odds said it would."
+        correct: false
+  - id: q5
+    claim: c2
+    usage: assessment
+    format: explain
+    text: "Why does treating a very high chance as enough for knowing cause trouble when we put many such claims together?"
+  - id: q6
+    claim: c2
+    usage: assessment
+    format: choice
+    text: "What goes wrong if each claim 'my ticket loses' counts as something we know?"
+    options:
+      - id: o1
+        text: "Nothing goes wrong, since each claim is very likely on its own."
+        correct: false
+      - id: o2
+        text: "Together the claims say that every ticket loses, which cannot be true, so what we know could no longer be combined."
+        correct: true
+      - id: o3
+        text: "We would be forced to say that the lottery is unfair."
+        correct: false
+      - id: o4
+        text: "We would have to give up believing anything about chances."
+        correct: false
+materials:
+  - id: x1
+    question: q1
+    usage: scaffold
+    kind: example
+    text: "A machine draws the winner of a raffle with a million tickets, and every ticket has exactly the same chance."
+  - id: x2
+    question: q1
+    usage: explanation
+    kind: excerpt
+    locator: "Thesis"
+    text: "Snow is white because snow is white: no uncertainty. 'I will lose the lottery' is not knowledge in the sense of justified true belief, even when the odds feel overwhelming."
+  - id: x3
+    question: q2
+    usage: scaffold
+    kind: example
+    text: "Picture a long list of one million sentences, each saying that one particular ticket will lose."
+  - id: x4
+    question: q2
+    usage: explanation
+    kind: excerpt
+    locator: "Why epistemic closure matters"
+    text: "Most people expect that if you know p and you know q, then you know p and q together. Moves that reject this closure in order to save lottery assertions as knowledge give up most of proof culture."
+prerequisites: []
+fallbacks:
+  frame: "Today we will think about what a very good chance can and cannot give us."
+  probe: "Can you say a little more about why you think so?"
+  summarise: "We saw that a very high chance gives us a good reason to expect that a ticket will lose, but not knowledge that it will. We also saw that treating it as knowledge breaks the way knowledge combines."
+  wrap_up: "Thank you for thinking this through with me. We can stop here whenever you like."
+  re_engage: "Take your time. Shall we pick up where we were?"

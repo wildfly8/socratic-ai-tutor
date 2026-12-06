@@ -1,10 +1,10 @@
 # Invariants: Learner progress
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: the five invariants re-read for understanding per concept, ids and curated mutants unchanged, the mutants' descriptions reworded to be re-made with the code; before: LRN-2026-11-29: `004`'s gate and `003`'s types)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 c: the status lines only, no statement changed: the model is built and the 21 curated patches are re-made with the code, plan.md "As built"; before it LRN-2026-12-03 b: the five invariants re-read for understanding per concept, ids and curated mutants unchanged, the mutants' descriptions reworded to be re-made with the code; before: LRN-2026-11-29: `004`'s gate and `003`'s types)
 
 ## The model
 
-The model of the redefinition (LRN-2026-12-03 b): it is specified, not built, and the code and the 21 patches of the curated mutants of the earlier design (progress per word) are re-made with it (plan.md, "As planned"). The record shapes,
+The model of the redefinition (LRN-2026-12-03 b), built in LRN-2026-12-03 c: the code and the 21 patches of the curated mutants of the earlier design (progress per word) were re-made with it (plan.md, "As built"). The record shapes,
 the tables and the intake mapping are in [data-model.md](./data-model.md); this section states the transition system the proofs are about.
 
 **`LearnerProgress`** (one per learner). An evidence record is `e = {eventId, sessionId, concept, inquiry, claim, outcome, occurredAt, localDay}` with `outcome ∈ {Independent, Unverified, Supported, Explained}`: the `evidence` of `001`'s
@@ -38,7 +38,7 @@ event takes effect wholly or not at all (a crash test between two records of one
 **Standard rehydration and upcasting (O4, O5)**: the snapshot is a cache of `F(E)`; rehydration recomputes it from `E`, which by LRN-I1 gives the stored snapshot; upcasters map evidence records field by field and are property-tested to preserve
 `F`. No upcaster maps the earlier record (a word, an introduction or recall kind) to a concept record: a word is not a concept, and nothing was deployed, so no learner has data in it; the migration of the redefinition drops the earlier rows.
 
-**Kept from the earlier build (LRN-2026-11-28 and LRN-2026-11-29), re-made with the code**: `LearnerProgress` is a frozen value whose methods return the next state and a result (`Applied`, `Duplicate`, `Conflict`); `F` is `step` and `fold` of the concept module; an
+**Kept from the earlier build (LRN-2026-11-28 and LRN-2026-11-29), re-made with the code (done in LRN-2026-12-03 c)**: `LearnerProgress` is a frozen value whose methods return the next state and a result (`Applied`, `Duplicate`, `Conflict`); `F` is `step` and `fold` of the concept module; an
 evidence record carries the inquiry, its version and the claim (read only by the progress view: `σ.lastInquiry`, the inquiry of the last record in canonical order, and the claims resolved per inquiry) and nothing else of the published event. The consumer asks the learner gate in every
 transaction and keeps no token; the tokens are `family.contracts.GateToken`s, and the repository asks the token again before it writes (`require`: for this learner, with consent and the scope `core`, and current, that is, read in a transaction
 that has not ended), so that a hold of the gate that has lapsed refuses the write. `processed_events` has one row per event id: the latest outcome, except that an applied row is never replaced, so an event dropped while consent was not active and
@@ -64,9 +64,9 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `LRN-I1/pt-init`; `LRN-I1/pt-step` (J-states built as `F` of random evidence sets; a new, duplicate, early or late record); `LRN-I1/pt-trace` (random sequences, then the same multiset permuted and duplicated: equal state)
-  - *Mutants*: `LRN-I1/mu-1` the incremental path taken for every new record (to be re-made with the code (2026-12-03)); `LRN-I1/mu-2` the duplicate check removed (`E` as a list) (to be re-made with the code (2026-12-03)); `LRN-I1/mu-3` canonical order by
-    `occurredAt` only (ties broken by arrival) (to be re-made with the code (2026-12-03)); `LRN-I1/mu-4` `lastKey` taken from the arriving record on the recompute path too (it goes backwards on a late record; as first written,
-    "not updated on recompute", the mutant was equivalent: on a recompute the maximum key is unchanged, so a stale `lastKey` is the right one; clarified LRN-2026-11-28; to be re-made with the code (2026-12-03))
+  - *Mutants*: `LRN-I1/mu-1` the incremental path taken for every new record; `LRN-I1/mu-2` the duplicate check removed (`E` as a list); `LRN-I1/mu-3` canonical order by
+    `occurredAt` only (ties broken by arrival); `LRN-I1/mu-4` `lastKey` taken from the arriving record on the recompute path too (it goes backwards on a late record; as first written,
+    "not updated on recompute", the mutant was equivalent: on a recompute the maximum key is unchanged, so a stale `lastKey` is the right one; clarified LRN-2026-11-28)
   - *Unit*: two records with the same `occurredAt` in either arrival order; the two records of one event (two concepts) in either order; a late record before an earlier articulation; the claims resolved per inquiry are exactly the distinct `(inquiry, claim)` pairs of the evidence
   - *Integration*: the unique `(learner_id, event_id, concept_id)` against PostgreSQL; rehydration recomputes the stored snapshot
   - *Golden*: GS-LEARN-03
@@ -93,9 +93,9 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `LRN-I2/pt-init`; `LRN-I2/pt-step` (snapshots `F(E)` for random `E`, one more record of each outcome; the confidence at every state); `LRN-I2/pt-trace`
-  - *Mutants*: `LRN-I2/mu-1` understanding after two sessions on one day (`indepDays` check removed) (to be re-made with the code (2026-12-03)); `LRN-I2/mu-2` a `Supported` articulation counted as independent (to be re-made with the code (2026-12-03));
-    `LRN-I2/mu-3` no demotion after an `Explained` outcome (as first written, after a failed recall; to be re-made with the code (2026-12-03)); `LRN-I2/mu-4` an `Unverified` articulation counted as independent (a doubtful hearing makes a concept understood
-    and its confidence high; to be re-made with the code (2026-12-03))
+  - *Mutants*: `LRN-I2/mu-1` understanding after two sessions on one day (`indepDays` check removed); `LRN-I2/mu-2` a `Supported` articulation counted as independent;
+    `LRN-I2/mu-3` no demotion after an `Explained` outcome (as first written, after a failed recall); `LRN-I2/mu-4` an `Unverified` articulation counted as independent (a doubtful hearing makes a concept understood
+    and its confidence high)
   - *Unit*: two sessions on one day → `Practicing`; two days → `Understood`; understood then explained → `Practicing`; one independent and one unverified articulation on two days → not `Understood`; two independent articulations in one session across midnight → not
     `Understood`; an `Unverified` record after an `Independent` one leaves the confidence high; an `Explained` one makes it low
   - *Integration*: rehydration recomputes the same state from the stored evidence; understanding through the consumer in every delivery order
@@ -123,8 +123,8 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `LRN-I3/pt-init`; `LRN-I3/pt-step` (snapshots with every box and outcome); `LRN-I3/pt-trace` (long runs of independent articulations)
-  - *Mutants*: `LRN-I3/mu-1` the cap at 5 removed (to be re-made with the code (2026-12-03)); `LRN-I3/mu-2` `nextAt` computed from the old box (to be re-made with the code (2026-12-03)); `LRN-I3/mu-3` an `Explained` outcome decrements the box instead of resetting it to 1
-    (as first written, a failed recall; to be re-made with the code (2026-12-03))
+  - *Mutants*: `LRN-I3/mu-1` the cap at 5 removed; `LRN-I3/mu-2` `nextAt` computed from the old box; `LRN-I3/mu-3` an `Explained` outcome decrements the box instead of resetting it to 1
+    (as first written, a failed recall)
   - *Unit*: six independent articulations stay in box 5; intervals per box; an explanation resets the box
   - *Integration*: the due-review query against PostgreSQL returns exactly the concepts with `nextAt ≤ now`
   - *Golden*: n/a
@@ -154,8 +154,8 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
 - **Evidence**:
   - *Property*: `LRN-I4/pt-init`; `LRN-I4/pt-step` (random evidence sets with every outcome, including unverified, supported and explained, and session facts; render, then recompute every field from `E≤v` and `Life≤v`); `LRN-I4/pt-trace` (interleavings of out-of-order
     and duplicated `ApplyEvidence` with `RenderReport`)
-  - *Mutants*: `LRN-I4/mu-1` *put into their own words* lists concepts met with a supported or explained outcome (as first written, introduced words; to be re-made with the code (2026-12-03)); `LRN-I4/mu-2` an `Unverified` articulation is listed as put into the learner's own words (to be re-made with the code (2026-12-03)); `LRN-I4/mu-3` the report states the current `v` over the contents of an older snapshot (the lists come from `E≤v′` with `v′ < v`; the audit that re-renders at the stated cut-off finds it; to be re-made with the code (2026-12-03)); `LRN-I4/mu-4` the template
-    adds a line about how the week went, inferred from typed fields (when the concepts met outnumber those put into words, "some concepts seemed hard": a claim about difficulty that no record holds; to be re-made with the code (2026-12-03))
+  - *Mutants*: `LRN-I4/mu-1` *put into their own words* lists concepts met with a supported or explained outcome (as first written, introduced words); `LRN-I4/mu-2` an `Unverified` articulation is listed as put into the learner's own words; `LRN-I4/mu-3` the report states the current `v` over the contents of an older snapshot (the lists come from `E≤v′` with `v′ < v`; the audit that re-renders at the stated cut-off finds it); `LRN-I4/mu-4` the template
+    adds a line about how the week went, inferred from typed fields (when the concepts met outnumber those put into words, "some concepts seemed hard": a claim about difficulty that no record holds)
   - *Unit*: a report with no evidence; a concept with only unverified articulations appears as met, not as put into words; the learner's text and the guardian's copy render the same fields; the golden English texts byte for byte; no line about feelings, difficulty, effort or comparison
   - *Integration*: against PostgreSQL, a report rendered while evidence is being applied (repeatable read gives one snapshot); the nightly audit re-renders every report; the report endpoint serves a report only to the learner it concerns and, for a minor, to their guardian (`009-platform` PLT-P2)
   - *Golden*: GS-LEARN-04, GS-PRIV-01
@@ -186,9 +186,9 @@ agrees with `σ` for a concept whose first evidence was a supported or explained
 - **Liveness**: (b) under weak fairness of the relay (every undelivered row is eventually delivered, A3) and an available database, every evidence event of a learner with active consent is applied; SC-LRN-1 measures the delay.
 - **Evidence**:
   - *Property*: `LRN-P1/pt-init`; `LRN-P1/pt-step` (protocol states: outbox rows, delivered and processed sets, gate status; any delivery, crash, revoke, delete); `LRN-P1/pt-trace` (random interleavings of publishes, duplicated and reordered deliveries, consumer crashes, revocations and deletions)
-  - *Mutants*: `LRN-P1/mu-1` the gate check removed from the consumer (rewritten for the new reading of the token; to be re-made with the code (2026-12-03)); `LRN-P1/mu-2` the gate token reused across transactions (the first delivery's token cached per learner, as a batch would reuse it; rewritten for the new reading of the
-    token; to be re-made with the code (2026-12-03)); `LRN-P1/mu-3` `processed_events` written after the commit of the state change (to be re-made with the code (2026-12-03)); `LRN-P1/mu-4` (added 2026-11-29) the repository does not ask the token before it writes (to be re-made with the code (2026-12-03)); `LRN-P1/mu-5` (added)
-    the adapter gives the gate row back before the store has committed, so a revocation is not ordered after the write (to be re-made with the code (2026-12-03)); `LRN-P1/mu-6` (added) a token whose status is none of `004`'s is read as no reason to drop (fail open; to be re-made with the code (2026-12-03))
+  - *Mutants*: `LRN-P1/mu-1` the gate check removed from the consumer (rewritten for the new reading of the token); `LRN-P1/mu-2` the gate token reused across transactions (the first delivery's token cached per learner, as a batch would reuse it; rewritten for the new reading of the
+    token); `LRN-P1/mu-3` `processed_events` written after the commit of the state change; `LRN-P1/mu-4` (added 2026-11-29) the repository does not ask the token before it writes; `LRN-P1/mu-5` (added)
+    the adapter gives the gate row back before the store has committed, so a revocation is not ordered after the write; `LRN-P1/mu-6` (added) a token whose status is none of `004`'s is read as no reason to drop (fail open)
   - *Unit*: a delivery for a revoked learner is dropped with its reason recorded; the token is read in every transaction; every status of `004`'s gate maps to its drop reason and an unknown one drops (fail closed); a repository refuses a write under a token that does not permit it, has ended, or was never read in a transaction; an event that credits two concepts is
     applied for both or for neither
   - *Integration*: against PostgreSQL and `004`'s real gate (the family storage on the same database, read as its own role; `tests/integration/cross` runs a revocation, a deletion and a re-consent across progress, vision and safety on it): the consumer killed between statements, and between the two records of one event; a write after the hold of the gate

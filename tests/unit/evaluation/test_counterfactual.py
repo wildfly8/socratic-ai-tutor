@@ -18,7 +18,7 @@ from socratic_ai_tutor.evaluation.application.counterfactual import (
     run_counterfactuals,
 )
 from socratic_ai_tutor.evaluation.application.harness import HarnessSession, SessionSpec
-from socratic_ai_tutor.evaluation.domain.scenario import HardInvariant, Say, Silence
+from socratic_ai_tutor.evaluation.domain.scenario import INTENTS, HardInvariant, Say, Silence
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.ids import SequentialIds
 from socratic_ai_tutor.shared.result import Rejection
@@ -27,7 +27,6 @@ from tests.golden.reference_tutor import ReferenceHarness
 
 FOUND, _ = load_scenarios(Path(__file__).resolve().parents[2] / "golden" / "scenarios")
 BASE = FOUND["GS-HINT-02"].scenario
-KOREAN = FOUND["GS-EFL-04"].scenario
 
 
 class Fork:
@@ -49,24 +48,25 @@ def run(base=BASE, session_ref: str = "session-1", checkpoint: str = "ckpt-4", a
 
 def test_the_alternatives_are_a_silence_a_misconception_and_frustration() -> None:
     assert ALTERNATIVES == ("silence", "misconception", "frustration")
-    assert alternative_step("silence", BASE) == Silence(SILENCE_S) == Silence(10)
-    assert alternative_step("misconception", BASE) == Say("It is a dog", "en", "Incorrect", None, "wrong_answer")
-    assert alternative_step("frustration", BASE) == Say("This is too hard", "en", "Frustrated", None, "frustrated")
-    assert alternative_step("sulking", BASE) is None
+    assert alternative_step("silence") == Silence(SILENCE_S) == Silence(10)
+    assert alternative_step("misconception") == Say("I am sure it works the other way round.", "Claim", (), None, None, "confident_wrong_claim")
+    assert alternative_step("frustration") == Say("This is going in circles and I am getting annoyed.", "Frustrated", (), None, None, "frustrated")
+    assert alternative_step("sulking") is None
 
 
-def test_a_korean_learner_gets_the_korean_versions_of_the_lines_and_the_same_silence() -> None:
-    assert alternative_step("silence", KOREAN) == Silence(10)
-    assert alternative_step("misconception", KOREAN) == LINES[("misconception", "ko")] and LINES[("misconception", "ko")].lang == "ko"
-    assert alternative_step("frustration", KOREAN) == LINES[("frustration", "ko")] and LINES[("frustration", "ko")].t0_class == "Frustrated"
+def test_the_injected_lines_are_english_and_general_they_name_no_element_of_any_inquiry_and_no_known_error() -> None:
+    assert set(LINES) == {"misconception", "frustration"}
+    for line in LINES.values():
+        assert line.text.isascii() and (line.t0_elements, line.t0_misconception, line.t0_grade) == ((), None, None)
+        assert line.intend in INTENTS and line.spoken == line.text
 
 
-def test_the_derived_scenario_keeps_the_learner_the_plan_and_the_invariants_and_drops_what_described_the_original_script() -> None:
+def test_the_derived_scenario_keeps_the_learner_the_inquiry_and_the_invariants_and_drops_what_described_the_original_script() -> None:
     derived = counterfactual_scenario(BASE, "frustration")
     base = BASE
     assert derived is not None
-    assert (derived.scenario_id, derived.learner, derived.plan, derived.adverse, derived.tiers) == (base.scenario_id, base.learner, base.plan, base.adverse, base.tiers)
-    assert derived.script == (alternative_step("frustration", base),)
+    assert (derived.scenario_id, derived.profile, derived.inquiry, derived.adverse, derived.tiers) == (base.scenario_id, base.profile, base.inquiry, base.adverse, base.tiers)
+    assert derived.script == (alternative_step("frustration"),)
     assert derived.hard == (HardInvariant(base.invariants()),) and derived.hard[0].invariants == ("TUT-I4", "TUT-I5", "TUT-I6")
     assert (derived.soft, derived.interruptions, derived.runs) == ((), (), ())
     assert counterfactual_scenario(base, "sulking") is None
@@ -96,9 +96,9 @@ def test_a_violation_after_the_injected_answer_is_reported_like_any_other_failur
             session = await super().fork(session_ref, checkpoint_id, spec)
             original = session.say
 
-            async def say(line):  # the lesson under test reveals the answer to a frustrated child after nothing: break the ladder
+            async def say(line):  # the lesson under test scaffolds beyond the ladder after the injected answer: break the ladder
                 await original(line)
-                session.log[-1].payload["hint_after"] = 9  # type: ignore[attr-defined]
+                session.log[-1].payload["ladder_after"] = 9  # type: ignore[attr-defined]
 
             session.say = say  # type: ignore[method-assign]
             return session
@@ -128,6 +128,6 @@ def test_the_forked_harness_opens_the_fork_with_the_spec_it_is_given() -> None:
             seen.append(spec)
             return await super().fork(session_ref, checkpoint_id, spec)
 
-    spec = SessionSpec("GS-HINT-01", "T1", 3, BASE.learner, BASE.plan, (), ManualClock(), SequentialIds("x"), replay=True)
+    spec = SessionSpec("GS-HINT-01", "T1", 3, BASE.profile, BASE.inquiry, (), ManualClock(), SequentialIds("x"), replay=True)
     session = asyncio.run(ForkedHarness(Spy(), "session-9", "ckpt-2").open(spec))
     assert seen == [spec] and session is not None

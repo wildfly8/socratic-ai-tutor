@@ -1,0 +1,48 @@
+{
+  "description": "The same, but hedged: unverified evidence is kept as it is and is neither promoted nor demoted by the fold.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0002",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-2",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
+      },
+      "concepts": [
+        "c-valid-argument"
+      ],
+      "step": 4,
+      "review": false,
+      "outcome": "Articulated",
+      "evidence": "Unverified",
+      "grade": "Doubtful",
+      "ladder": 2,
+      "follow": 1,
+      "frus": 1
+    }
+  },
+  "expect": {
+    "evidence": [
+      {
+        "concept_id": "c-valid-argument",
+        "outcome": "unverified"
+      }
+    ],
+    "claim": {
+      "inquiry_id": "inq-synthetic-logic",
+      "version": 3,
+      "claim_id": "claim-valid-argument"
+    },
+    "local_day": {
+      "UTC": "2027-01-18",
+      "America/Los_Angeles": "2027-01-17",
+      "Pacific/Auckland": "2027-01-18"
+    }
+  }
+}

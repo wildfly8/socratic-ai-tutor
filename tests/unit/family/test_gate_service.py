@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 
 from socratic_ai_tutor.family.adapters.locks import LockTimeout
-from socratic_ai_tutor.family.application.gate_service import KOREA_UTC_OFFSET, BoundGate, local_day
+from socratic_ai_tutor.family.application.gate_service import BoundGate, local_day
 from socratic_ai_tutor.family.application.ports import UnknownChild
 from socratic_ai_tutor.family.contracts import (
     TOPIC_CONSENT,
@@ -20,6 +20,7 @@ from socratic_ai_tutor.family.contracts import (
     GateToken,
     SafetyAcknowledgement,
 )
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     ChildGate,
@@ -33,18 +34,27 @@ from socratic_ai_tutor.family.domain.child_gate import (
     UpdateConsent,
 )
 from socratic_ai_tutor.shared.result import Rejection
-from socratic_ai_tutor.shared.scope import GuardianScope
-from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, World
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
+from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, World
 
 D0 = date(2027, 1, 18)
 OWN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
 
 
-def test_the_local_day_is_the_calendar_day_in_korea() -> None:
-    assert timedelta(hours=9) == KOREA_UTC_OFFSET
-    assert local_day(datetime(2027, 1, 18, 14, 59, 59, tzinfo=UTC), KOREA_UTC_OFFSET) == date(2027, 1, 18)
-    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=UTC), KOREA_UTC_OFFSET) == date(2027, 1, 19)
-    assert local_day(datetime(2027, 1, 18, 15, 0, 0, tzinfo=UTC), timedelta(0)) == date(2027, 1, 18)
+def test_the_local_day_is_the_calendar_day_in_the_learners_declared_zone_and_the_utc_day_without_one() -> None:
+    assert local_day(datetime(2027, 1, 18, 7, 59, 59, tzinfo=UTC), "America/Los_Angeles") == date(2027, 1, 17)  # 23:59:59 on the 17th
+    assert local_day(datetime(2027, 1, 18, 8, 0, 0, tzinfo=UTC), "America/Los_Angeles") == date(2027, 1, 18)  # midnight
+    assert local_day(datetime(2027, 1, 18, 10, 59, 59, tzinfo=UTC), "Pacific/Auckland") == date(2027, 1, 18)  # UTC+13 in January
+    assert local_day(datetime(2027, 1, 18, 11, 0, 0, tzinfo=UTC), "Pacific/Auckland") == date(2027, 1, 19)
+    assert local_day(datetime(2027, 1, 18, 23, 59, 59, tzinfo=UTC), None) == date(2027, 1, 18)
+    assert local_day(datetime(2027, 1, 19, 0, 0, 0, tzinfo=UTC), "UTC") == date(2027, 1, 19)
+
+
+def test_a_zone_that_the_host_does_not_know_is_read_as_utc_and_a_clock_without_a_zone_is_refused() -> None:
+    assert local_day(datetime(2027, 1, 18, 23, 59, 59, tzinfo=UTC), "Not/A_Zone") == date(2027, 1, 18)
+    assert local_day(datetime(2027, 1, 18, 23, 59, 59, tzinfo=UTC), "../../etc/passwd") == date(2027, 1, 18)
+    with pytest.raises(ValueError, match="^a clock reads a time with its zone$"):
+        local_day(datetime(2027, 1, 18, 12, 0), "UTC")
 
 
 # --- acquire_for_start -----------------------------------------------------------------------------------------------
@@ -72,12 +82,30 @@ def test_a_start_that_is_rolled_back_leaves_no_lease() -> None:
     assert world.gate().lease is None and world.gate().ledger == ()
 
 
-def test_a_start_charges_the_day_in_korea() -> None:
-    world = World(start=datetime(2027, 1, 18, 15, 30, tzinfo=UTC))  # 00:30 on the 19th in Seoul
-    world.granted_child()
-    with world.db.begin(0) as tx:
-        grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
-    assert grant.day == date(2027, 1, 19)
+def test_a_start_charges_the_learners_local_day() -> None:
+    world = World(start=datetime(2027, 1, 18, 15, 30, tzinfo=UTC))  # the 18th in UTC; 00:30 on the 19th in Tokyo; 07:30 on the 18th in Los Angeles
+    _, (tokyo,) = world.family(time_zone="Asia/Tokyo")
+    _, (los_angeles,) = world.family(time_zone="America/Los_Angeles")
+    plain = world.granted_child()  # no profile: the UTC day
+    for child in (tokyo, los_angeles):
+        assert not isinstance(world.command(child, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", SHOWN, frozenset())), Rejection)
+    days = {}
+    for name, child in (("tokyo", tokyo), ("los angeles", los_angeles), ("plain", plain)):
+        with world.begin(0, child) as tx:
+            grant = world.gates.acquire_for_start(tx, child, "session-synthetic-1", 720)
+            assert isinstance(grant, GateGrant)
+            days[name] = grant.day
+    assert days == {"tokyo": date(2027, 1, 19), "los angeles": date(2027, 1, 18), "plain": date(2027, 1, 18)}
+
+
+def test_the_start_gate_reads_the_zone_from_the_learners_own_profile_and_an_adults_zone_counts_as_much() -> None:
+    world = World(start=datetime(2027, 1, 18, 15, 30, tzinfo=UTC))
+    me = world.adult(time_zone="Asia/Tokyo")
+    world.command(me.child_id, GrantConsent(frozenset({"core"}), "vpc-self-synthetic-1", SHOWN, frozenset()))
+    with world.begin(0, me.child_id) as tx:
+        assert world.gates.local_day(tx, me.child_id) == date(2027, 1, 19)
+        grant = world.gates.acquire_for_start(tx, me.child_id, "session-synthetic-1", 720)
+        assert isinstance(grant, GateGrant) and (grant.day, grant.band) == (date(2027, 1, 19), "adult")
 
 
 def test_a_start_is_refused_with_the_gate_s_own_reason() -> None:
@@ -131,7 +159,7 @@ def test_a_commit_check_gives_a_token_bound_to_the_transaction() -> None:
         token = world.gates.check_for_commit(tx, CHILD, "session-synthetic-1", grant.consent_epoch)
         assert isinstance(token, GateToken) and token.consent_granted and token.scopes == frozenset({"core"})
         assert (token.child_id, token.consent_epoch, token.tx) == (CHILD, 1, tx)
-        assert token.disclosure == frozenset({SPEECH.hash, CLAUDE.hash})
+        assert token.disclosure == SHOWN
     assert not token.current  # the transaction ended
 
 
@@ -142,7 +170,7 @@ def test_a_commit_check_refuses_after_a_revocation_and_after_a_revocation_and_a_
     world.command(CHILD, RevokeConsent())
     with world.db.begin(0) as tx:
         assert world.gates.check_for_commit(tx, CHILD, "session-synthetic-1", 1) == GateRefusal("consent-not-granted")
-    world.command(CHILD, GrantConsent(frozenset({"core"}), "form-synthetic-2", frozenset(), frozenset()))
+    world.command(CHILD, GrantConsent(frozenset({"core"}), "form-synthetic-2", frozenset(), frozenset()))  # the account holder again
     with world.db.begin(0) as tx:
         assert world.gates.check_for_commit(tx, CHILD, "session-synthetic-1", grant.consent_epoch) == GateRefusal("epoch-changed")
 
@@ -231,12 +259,12 @@ def test_a_close_by_another_session_or_for_another_child_is_refused() -> None:
 # --- tokens ----------------------------------------------------------------------------------------------------------------
 
 
-def test_a_token_carries_what_the_guardian_consented_to() -> None:
+def test_a_token_carries_what_the_account_holder_consented_to_and_the_learners_band() -> None:
     world = World()
     world.granted_child(scopes=frozenset({"core", "audio"}), disclosure=frozenset({"h1"}))
     with world.db.begin(0) as tx:
         token = world.gates.token(tx, CHILD)
-        assert token == GateToken(True, frozenset({"core", "audio"}), 1, frozenset({"h1"}), CHILD, consent_status="granted")
+        assert token == GateToken(True, frozenset({"core", "audio"}), 1, frozenset({"h1"}), CHILD, consent_status="granted", band="minor")
         assert token.tx is tx and token.bound and token.current
     assert not token.current
 
@@ -244,11 +272,11 @@ def test_a_token_carries_what_the_guardian_consented_to() -> None:
 def test_a_token_of_a_child_without_consent_permits_nothing_even_if_the_row_has_leftovers() -> None:
     world = World()
     world.new_child()
-    leftovers = ChildGate(CHILD, Consent.REVOKED, frozenset({"core", "audio"}), None, frozenset({"h1"}), 2)
+    leftovers = ChildGate(CHILD, AgeBand.MINOR, Consent.REVOKED, frozenset({"core", "audio"}), None, frozenset({"h1"}), 2)
     world.put(leftovers)
     with world.db.begin(0) as tx:
         token = world.gates.token(tx, CHILD)
-    assert token == GateToken(False, frozenset(), 2, frozenset(), CHILD, consent_status="revoked")
+    assert token == GateToken(False, frozenset(), 2, frozenset(), CHILD, consent_status="revoked", band="minor")
 
 
 def test_a_token_for_an_unknown_child_permits_nothing() -> None:
@@ -333,7 +361,7 @@ def test_apply_returns_the_rejection_and_writes_nothing_but_keeps_the_lock() -> 
     world = World()
     world.granted_child()
     tx = world.db.begin(0)
-    outcome = world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "f", frozenset(), frozenset()))
+    outcome = world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "f", frozenset(), frozenset(), OWN))
     assert outcome == Rejection("consent-already-granted")
     other = world.db.begin(0)
     with pytest.raises(LockTimeout):
@@ -351,7 +379,7 @@ def test_every_consent_change_is_announced_in_the_transaction_that_makes_it() ->
     world = World()
     world.granted_child()
     with world.db.begin(0) as tx:
-        world.gates.apply(tx, CHILD, UpdateConsent(frozenset({"core", "audio"}), frozenset(), frozenset()))
+        world.gates.apply(tx, CHILD, UpdateConsent(frozenset({"core", "audio"}), frozenset(), frozenset(), OWN))
         assert len(world.outbox.pending()) == 1  # the grant's row; this transaction's row is not committed yet
     world.command(CHILD, RevokeConsent())
     world.command(CHILD, GrantConsent(frozenset({"core"}), "form-synthetic-2", frozenset(), frozenset()))
@@ -375,7 +403,7 @@ def test_an_acknowledgement_is_announced_to_safety_and_a_rolled_back_change_is_n
         tx.rollback()
     assert [t for t, _ in topics(world)] == [TOPIC_CONSENT]
     world.command(CHILD, AcknowledgeSafety(OWN, "cause-synthetic-1"))
-    assert topics(world)[-1] == (TOPIC_SAFETY_ACK, SafetyAcknowledgement(CHILD, "guardian-synthetic-1", "cause-synthetic-1"))
+    assert topics(world)[-1] == (TOPIC_SAFETY_ACK, SafetyAcknowledgement(CHILD, "guardian-synthetic-1", "cause-synthetic-1", "guardian"))
 
 
 def test_lease_and_block_changes_are_not_announced() -> None:
@@ -432,3 +460,70 @@ def test_the_token_says_which_consent_status_it_was_read_in_and_consent_granted_
     with world.db.begin(0) as tx:
         token = world.gates.token(tx, OTHER_CHILD if which == "none" else CHILD)
     assert token.consent_status == which and token.consent_granted == (which == "granted")
+
+
+# --- the band and the party (FAM-D35, FAM-D36) -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("band", "word"), [(AgeBand.MINOR, "minor"), (AgeBand.ADULT, "adult")])
+def test_the_grant_and_the_token_carry_the_learners_band(band: AgeBand, word: str) -> None:
+    world = World()
+    world.granted_child(band=band)
+    with world.db.begin(0) as tx:
+        grant = world.gates.acquire_for_start(tx, CHILD, "session-synthetic-1", 720)
+        assert isinstance(grant, GateGrant) and grant.band == word and grant.token.band == word
+    with world.db.begin(0) as tx:
+        assert world.gates.token(tx, CHILD).band == word
+        checked = world.gates.check_for_commit(tx, CHILD, "session-synthetic-1", 1)
+        assert isinstance(checked, GateToken) and checked.band == word
+
+
+def test_the_token_of_a_learner_without_a_gate_has_no_band() -> None:
+    world = World()
+    with world.db.begin(0) as tx:
+        assert world.gates.token(tx, "child-synthetic-9").band == ""  # a consumer treats a band that is not known as a minor's
+
+
+def test_the_gate_decides_who_may_consent_and_a_command_with_no_party_changes_nothing() -> None:
+    world = World()
+    world.new_child()
+    guardian_for_a_minor = GrantConsent(frozenset({"core"}), "vpc-synthetic-1", SHOWN, frozenset(), OWN)
+    anonymous = GrantConsent(frozenset({"core"}), "vpc-synthetic-1", SHOWN, frozenset())
+    learner_for_a_minor = GrantConsent(frozenset({"core"}), "vpc-synthetic-1", SHOWN, frozenset(), LearnerScope(CHILD))
+    with world.db.begin(0) as tx:
+        assert world.gates.apply(tx, CHILD, anonymous) == Rejection("party-not-allowed")
+        assert world.gates.apply(tx, CHILD, learner_for_a_minor) == Rejection("party-not-allowed")
+    assert world.gate().consent is Consent.NONE and world.outbox.pending() == ()
+    with world.db.begin(0) as tx:
+        assert world.gates.apply(tx, CHILD, guardian_for_a_minor).basis.value == "guardian"
+    adult = world.adult()
+    with world.db.begin(0) as tx:
+        assert world.gates.apply(tx, adult.child_id, GrantConsent(
+            frozenset({"core"}), "vpc-self-synthetic-1", SHOWN, frozenset(), GuardianScope("g", frozenset({adult.child_id})))
+        ) == Rejection("party-not-allowed")
+        assert world.gates.apply(tx, adult.child_id, GrantConsent(
+            frozenset({"core"}), "vpc-self-synthetic-1", SHOWN, frozenset(), adult)).basis.value == "self"
+
+
+def test_the_account_holder_sets_the_daily_limit_within_the_bands_bounds_and_it_is_applied_from_the_next_day() -> None:
+    world = World()
+    world.granted_child()
+    with world.db.begin(0) as tx:
+        assert world.gates.set_daily_limit(tx, CHILD, OWN, 599) == Rejection("limit-out-of-range")
+        assert world.gates.set_daily_limit(tx, CHILD, OWN, 3601) == Rejection("limit-out-of-range")  # a minor's room ends at 60 minutes
+        assert world.gates.set_daily_limit(tx, CHILD, LearnerScope(CHILD), 1800) == Rejection("party-not-allowed")
+        assert world.gates.set_daily_limit(tx, CHILD, OWN, 1800).limit_setting_s == 1800
+    assert world.gate().ledger == (LedgerDay(D0, 1200, 0),)  # today's own limit was captured before the setting changed
+    adult = world.adult()
+    with world.db.begin(0) as tx:
+        assert world.gates.set_daily_limit(tx, adult.child_id, adult, 14401) == Rejection("limit-out-of-range")
+        assert world.gates.set_daily_limit(tx, adult.child_id, adult, 14400).limit_setting_s == 14400
+        guardian = GuardianScope("guardian-synthetic-1", frozenset({adult.child_id}))  # no household has one; the rule is the gate's
+        assert world.gates.set_daily_limit(tx, adult.child_id, guardian, 1800) == Rejection("party-not-allowed")
+        assert world.gates.set_daily_limit(tx, adult.child_id, OWN, 1800) == Rejection("not-a-guardian-of-this-child")
+
+
+def test_a_learner_without_a_gate_has_no_limit_to_set() -> None:
+    world = World()
+    with world.db.begin(0) as tx, pytest.raises(UnknownChild):
+        world.gates.set_daily_limit(tx, "child-synthetic-9", OWN, 1200)

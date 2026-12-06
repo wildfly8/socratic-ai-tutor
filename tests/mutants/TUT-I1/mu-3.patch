@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
-+++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -63,7 +63,7 @@
-     resume context reads them with a pending `ReEngage` taken as done (§8)."""
-     params = s.plan.params
-     q, classification = s.q, s.phase.classification
--    if q is None:
-+    if True:
-         return frozenset({MoveType.ACKNOWLEDGE}), "7"
-     if classification is Classification.CORRECT:
-         return frozenset({MoveType.CONFIRM}), "8a"
+--- a/src/socratic_ai_tutor/tutoring/domain/session.py
++++ b/src/socratic_ai_tutor/tutoring/domain/session.py
+@@ -403,7 +403,7 @@
+         return replace(s, q=None, resolutions=resolutions)
+     released = s.released | {e.claim}
+     if e.outcome is OutcomeKind.EXPLAINED:  # `phase` and the prompt are the `Explain`'s: the check-in's reply is awaited
+-        return replace(s, q=None, released=released, resolutions=resolutions)
++        return replace(s, q=None, released=released)
+     articulated = s.articulated | {e.claim} if e.evidence is Evidence.INDEPENDENT else s.articulated
+     return replace(s, q=None, released=released, articulated=articulated, resolutions=resolutions, phase=READY, cursor=s.cursor + 1)
+ 

@@ -78,11 +78,11 @@ def test_rows_written_in_a_transaction_reach_every_handler_of_their_topic_once_a
             relay.register(SOURCE, EVIDENCE, "progress.evidence", evidence)
             relay.register(SOURCE, LIFECYCLE, "family.portal", portal)
             relay.register(SOURCE, LIFECYCLE, "outcomes.metrics", metrics)
-            first = await produce(connection, EVIDENCE, '{"event_id": "evt-1", "text": "사과를 먹었어요", "n": 1}')
+            first = await produce(connection, EVIDENCE, '{"event_id": "evt-1", "text": "я ем яблоко", "n": 1}')
             second = await produce(connection, LIFECYCLE, '{"event_id": "evt-2"}')
             await produce(connection, "tutoring.safety", '{"event_id": "evt-3"}')  # no handler
             assert await relay.run_once() == RelayCounts(rows=2, delivered=3, retried=0, dead=0, finished=2)
-            assert evidence.rows[0].payload == {"event_id": "evt-1", "text": "사과를 먹었어요", "n": 1}  # decoded JSON, Korean intact
+            assert evidence.rows[0].payload == {"event_id": "evt-1", "text": "я ем яблоко", "n": 1}  # decoded JSON, non-ASCII text intact
             assert (evidence.rows[0].source, evidence.rows[0].row_id, evidence.rows[0].topic, evidence.rows[0].attempt) == ("tutoring.outbox", str(first), EVIDENCE, 1)
             assert evidence.rows[0].created_at is not None and evidence.rows[0].created_at.tzinfo is not None
             assert [r.row_id for r in portal.rows] == [str(second)] == [r.row_id for r in metrics.rows]

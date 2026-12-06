@@ -14,21 +14,24 @@ export interface FixtureFrame {
   name: string;
   text?: string;
   recipe?: Recipe;
-  message?: { type: string; state?: string; reason?: string; picture_asset_id?: string | null };
+  message?: { type: string; state?: string; reason?: string; speaker?: string; id?: string; text?: string; modality?: string | null };
   error?: string;
 }
 export interface Fixtures {
-  constants: { sample_rate: number; frame_unit_bytes: number; max_audio_frame_bytes: number; max_frame_chars: number; max_token_chars: number };
+  constants: { sample_rate: number; frame_unit_bytes: number; max_audio_frame_bytes: number; max_frame_chars: number; max_token_chars: number; max_text_chars: number };
   gateway_to_tablet: { valid: FixtureFrame[]; invalid: FixtureFrame[] };
   tablet_to_gateway: Array<{
     name: string;
-    kind: 'hello' | 'talk_button';
+    kind: 'hello' | 'talk_button' | 'text' | 'stop';
     text: string;
     session_token?: string;
     connection_id?: string;
     down?: boolean;
+    value?: string;
+    pasted?: boolean;
   }>;
   tablet_hello_refusals: Array<{ name: string; session_token_chars: number; session_token_char: string; connection_id: string }>;
+  tablet_text_refusals: Array<{ name: string; value: string; pasted: boolean }>;
   pcm16: {
     vectors: Array<{ name: string; samples: number[]; hex: string }>;
     float_to_int16: Array<{ float: number; int16: number }>;

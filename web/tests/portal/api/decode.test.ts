@@ -5,13 +5,14 @@ import {
   bool,
   decodeAcknowledged,
   decodeChallenge,
-  decodeChild,
-  decodeChildren,
+  decodeInvitation,
+  decodeLearner,
+  decodeLearners,
+  decodeOwn,
   decodeConsentDone,
   decodeConsentView,
   decodeCsrf,
   decodeDeletionRequested,
-  decodeLessonStarted,
   decodeLessonStopped,
   decodeLimitSet,
   decodeMe,
@@ -27,7 +28,7 @@ import {
   str,
   type Decoder,
 } from '../../../src/portal/api/decode';
-import { challenge, child, consentView, me, progress, texts } from '../support/data';
+import { adultLearner, adultMe, challenge, consentView, guardianMe, learner, minorMe, progress, texts } from '../support/data';
 
 const decodes = <T>(decoder: Decoder<T>, value: unknown): boolean => {
   try {
@@ -90,31 +91,44 @@ describe('the building blocks', () => {
 
 describe('what the server answers', () => {
   it('is a sign-in screen, an account, children, a consent view, texts and a report, as the server writes them', () => {
-    expect(decodeSignInOptions({ kind: 'development', choices: ['alpha'] }, 'a')).toEqual({ kind: 'development', choices: ['alpha'] });
-    expect(decodeMe(me(), 'a')).toEqual(me());
-    expect(decodeChild(child('c1'), 'a')).toEqual(child('c1'));
-    expect(decodeChildren({ children: [child('c1'), child('c2')] }, 'a')).toEqual([child('c1'), child('c2')]);
-    expect(decodeChildren({ children: [] }, 'a')).toEqual([]);
+    const sign = { guardian: { kind: 'development', choices: ['alpha'] }, learner: { kind: 'development', choices: [] }, enrolment: { open: true, bands: ['minor'], jurisdictions: ['region-a'] } };
+    expect(decodeSignInOptions(sign, 'a')).toEqual(sign);
+    expect(decodeMe(guardianMe(), 'a')).toEqual(guardianMe());
+    expect(decodeMe(adultMe(), 'a')).toEqual(adultMe());
+    expect(decodeLearner(learner('c1'), 'a')).toEqual(learner('c1'));
+    expect(decodeLearners({ learners: [learner('c1'), learner('c2')] }, 'a')).toEqual([learner('c1'), learner('c2')]);
+    expect(decodeLearners({ learners: [] }, 'a')).toEqual([]);
     expect(decodeConsentView(consentView('granted'), 'a')).toEqual(consentView('granted'));
     expect(decodeTexts(texts(), 'a')).toEqual(texts());
     expect(decodeProgress(progress(), 'a')).toEqual(progress());
   });
-  it('is a child with no profile once deletion was asked for', () => {
-    const deleted = child('c1', { profile: null, consent: { status: 'deleted', scopes: [], reconsent_needed: false } });
-    expect(decodeChild(deleted, 'a')).toEqual(deleted);
+  it('is a minor whose options carry no limit range, as the server omits it', () => {
+    const { limit_minutes: _omitted, ...options } = minorMe().options;
+    const decoded = decodeMe({ ...minorMe(), options }, 'a');
+    expect(decoded.role).toBe('minor');
+    expect(decoded.options.limit_minutes).toBeNull();
+  });
+  it('is a learner own screen: an adults whole account, a minors nickname alone', () => {
+    expect(decodeOwn({ role: 'adult', ...adultLearner() }, 'a')).toEqual({ role: 'adult', learner: adultLearner() });
+    expect(decodeOwn({ role: 'minor', learner_id: 'm1', profile: { nickname: 'Mina', band: 'minor' } }, 'a')).toEqual({ role: 'minor', learner_id: 'm1', nickname: 'Mina' });
+    expect(decodes(decodeOwn, { role: 'minor', learner_id: 'm1' })).toBe(false);
+  });
+  it('is a learner with no profile once deletion was asked for', () => {
+    const deleted = learner('c1', { profile: null, consent: { status: 'deleted', scopes: [], reconsent_needed: false } });
+    expect(decodeLearner(deleted, 'a')).toEqual(deleted);
   });
   it('is a progress report whose text may be none', () => {
     expect(decodeProgress(progress({ text: null }), 'a').text).toBeNull();
-    expect(decodes(decodeProgress, { ...progress(), language: 'fr' })).toBe(false);
+    expect(decodes(decodeProgress, { ...progress(), met: 'none' })).toBe(false);
   });
   it('is only the four consent states', () => {
-    for (const status of ['none', 'granted', 'revoked', 'deleted']) expect(decodes(decodeChild, { ...child(), consent: { status, scopes: [], reconsent_needed: false } })).toBe(true);
-    for (const status of ['pending', 'GRANTED', '', null]) expect(decodes(decodeChild, { ...child(), consent: { status, scopes: [], reconsent_needed: false } }), String(status)).toBe(false);
+    for (const status of ['none', 'granted', 'revoked', 'deleted']) expect(decodes(decodeLearner, { ...learner(), consent: { status, scopes: [], reconsent_needed: false } })).toBe(true);
+    for (const status of ['pending', 'GRANTED', '', null]) expect(decodes(decodeLearner, { ...learner(), consent: { status, scopes: [], reconsent_needed: false } }), String(status)).toBe(false);
   });
   it('unwraps the small answers of the changes', () => {
     expect(decodeConsentDone({ consent: { status: 'granted', scopes: ['core'], reconsent_needed: false } }, 'a')).toEqual({ status: 'granted', scopes: ['core'], reconsent_needed: false });
     expect(decodeLimitSet({ limit: { minutes: 15, applies_from: '2027-01-19' } }, 'a')).toEqual({ minutes: 15, applies_from: '2027-01-19' });
-    expect(decodeLessonStarted({ lesson: { running: true, budget_minutes: 12 } }, 'a')).toEqual({ running: true, budget_minutes: 12 });
+    expect(decodeInvitation({ invitation: { code: 'c', expires_in_s: 900 } }, 'a')).toEqual({ code: 'c', expires_in_s: 900 });
     expect(decodeLessonStopped({ lesson: { running: false } }, 'a')).toEqual({ running: false });
     expect(decodeAcknowledged({ safety: { pending_count: 1 } }, 'a')).toEqual({ pending_count: 1 });
     expect(decodeChallenge({ deletion: challenge() }, 'a')).toEqual(challenge());
@@ -122,24 +136,25 @@ describe('what the server answers', () => {
     expect(decodeCsrf({ csrf_token: 't' }, 'a')).toEqual({ csrf_token: 't' });
   });
   it('refuses an answer that lacks what the screens need, one key at a time', () => {
-    const whole = child('c1') as unknown as Record<string, unknown>;
+    const whole = learner('c1') as unknown as Record<string, unknown>;
     for (const key of Object.keys(whole)) {
       const { [key]: _gone, ...rest } = whole;
-      expect(decodes(decodeChild, rest), key).toBe(false);
+      expect(decodes(decodeLearner, rest), key).toBe(false);
     }
-    const account = me() as unknown as Record<string, unknown>;
+    const account = guardianMe() as unknown as Record<string, unknown>;
     for (const key of Object.keys(account)) {
       const { [key]: _gone, ...rest } = account;
       expect(decodes(decodeMe, rest), key).toBe(false);
     }
-    expect(decodes(decodeMe, { ...account, options: { ...me().options, purge_days: '7' } })).toBe(false);
+    expect(decodes(decodeMe, { ...account, options: { ...guardianMe().options, purge_days: '7' } })).toBe(false);
   });
 });
 
 describe('a decoder is total', () => {
   const everyDecoder: [string, Decoder<unknown>][] = [
-    ['child', decodeChild],
-    ['children', decodeChildren],
+    ['learner', decodeLearner],
+    ['learners', decodeLearners],
+    ['own', decodeOwn],
     ['me', decodeMe],
     ['consent', decodeConsentView],
     ['texts', decodeTexts],
@@ -161,14 +176,13 @@ describe('a decoder is total', () => {
     }
   });
   it('decodes what was made valid, to the same value', () => {
-    const word = fc.record({ word: fc.string(), day: fc.string() });
+    const word = fc.record({ concept: fc.string(), day: fc.string() });
     const valid = fc.record({
-      language: fc.constantFrom('ko', 'en'),
       cut_off: fc.integer({ min: 0, max: 1000 }),
       met: fc.array(word, { maxLength: 4 }),
-      recalled: fc.array(word, { maxLength: 4 }),
-      mastered: fc.array(fc.string(), { maxLength: 4 }),
-      lessons_completed: fc.integer({ min: 0, max: 100 }),
+      articulated: fc.array(word, { maxLength: 4 }),
+      understood: fc.array(fc.string(), { maxLength: 4 }),
+      sessions_completed: fc.integer({ min: 0, max: 100 }),
       active_minutes: fc.integer({ min: 0, max: 10000 }),
       complete: fc.boolean(),
       text: fc.option(fc.string(), { nil: null }),
@@ -181,8 +195,8 @@ describe('a decoder is total', () => {
   });
   it('names a place in a failure and never quotes what it was given', () => {
     const canary = 'Qx7-canary-nickname';
-    for (const bad of [{ child_id: canary, profile: canary }, { child_id: 5, profile: { nickname: canary } }, canary, [canary], { children: [{ child_id: canary }] }]) {
-      for (const decoder of [decodeChild, decodeChildren]) {
+    for (const bad of [{ learner_id: canary, profile: canary }, { learner_id: 5, profile: { nickname: canary } }, canary, [canary], { learners: [{ learner_id: canary }] }]) {
+      for (const decoder of [decodeLearner, decodeLearners]) {
         try {
           decoder(bad, 'answer');
         } catch (error) {

@@ -6,8 +6,8 @@
 
 -- What the gateway's ledger counted, by hour at UTC, route, model and processor. A row is added to, never replaced: several processes
 -- write the same table, and a flush that is repeated after a failure is the ledger's to avoid (it hands each count over once). `model` is
--- empty for a failed call, which names none. The day a cost belongs to is read at query time in the zone asked for (Korea's by default),
--- so these rows answer for any zone.
+-- empty for a failed call, which names none. The day a cost belongs to is read at query time in the zone the caller names (there is no
+-- default), so these rows answer for any zone.
 CREATE TABLE public.model_usage (
     bucket             timestamptz NOT NULL CHECK (bucket = date_trunc('hour', bucket, 'UTC')),
     route              text        NOT NULL CHECK (route ~ '^[a-z][a-z0-9_.:-]{0,63}$'),

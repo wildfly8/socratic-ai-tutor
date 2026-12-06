@@ -1,15 +1,22 @@
-"""Independent oracles for VOX-I1 and VOX-I2: the predicates of invariants.md written from the spec, not from the code."""
+"""Independent oracles for VOX-I1 and VOX-I2: the predicates of invariants.md written from the spec, not from the code.
+
+A contribution of the learner is a spoken answer (`finalize`), a typed message (`typed`) or a control (`control`, Stop). The last two
+are barge-ins first (VOX-D24): accepted while the tutor speaks, they stop the stream and drop the queue before they are finalized.
+"""
 
 from __future__ import annotations
 
 from socratic_ai_tutor.voice.domain.connection import (
     Mode,
+    PendingTranscript,
     SendTranscript,
     StartSynthesis,
     StopSynthesis,
     VoiceConnection,
 )
 from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
+
+CONTRIBUTIONS = ("finalize", "typed", "control")
 
 # --- VOX-I1 ----------------------------------------------------------------------------------------------------------
 
@@ -59,6 +66,19 @@ def check_i1_step(old: VoiceConnection, new: VoiceConnection, effects: tuple, co
         assert starts and starts[0].speech is new.tts, "a stream is recorded that was never started"
     for queued in new.speech_queue:
         assert not queued.event_id.startswith("forged-"), "unverified speech queued"
+    if command[0] in ("typed", "control"):
+        accepted = command[2] not in old.finalized and old.mode not in (Mode.CONNECTING, Mode.CLOSED)
+        if not accepted:
+            assert new == old and not stops, "a refused contribution stopped or changed something"
+        else:
+            # a barge-in first: no stream, audio flowing; if the tutor was speaking, the stop is the first thing that happens and
+            # the messages waiting their turn are dropped
+            assert new.tts is None and new.forwarding is True, "a typed message or Stop left the tutor speaking"
+            assert new.mode is Mode.THINKING
+            if old.tts is not None:
+                assert effects[0] == StopSynthesis(old.tts.event_id), "the stream was not the first thing stopped"
+                assert new.speech_queue == (), "what the tutor had queued was spoken after the learner interrupted"
+            assert [s.event_id for s in stops] == ([old.tts.event_id] if old.tts is not None else [])
 
 
 # --- VOX-I2 ----------------------------------------------------------------------------------------------------------
@@ -97,7 +117,70 @@ def check_i2_step(old: VoiceConnection, new: VoiceConnection, effects: tuple, co
         assert send.transcript is entry.transcript, "the delivered text is not the finalized text"
         assert send.epoch == new.epoch == old.epoch and send.epoch is not None, "a delivery with another epoch"
     assert new.finalized >= old.finalized, "an id was un-assigned"
-    assert new.finalized - old.finalized <= ({command[2]} if command[0] == "finalize" else set()), "an id assigned outside finalization"
-    if command[0] == "finalize" and command[2] in old.finalized:
+    contribution = command[0] in CONTRIBUTIONS
+    assert new.finalized - old.finalized <= ({command[2]} if contribution else set()), "an id assigned outside finalization"
+    if contribution and command[2] in old.finalized:
         assert new.finalized == old.finalized and new.pending == old.pending, "a duplicate id was assigned again"
+    if contribution and new.finalized != old.finalized:  # accepted: kept for delivery, last, exactly as it came, under the id it was given
+        assert new.pending == (*old.pending, PendingTranscript(command[2], command[1])), "a contribution was altered or reordered"
     assert old.epoch is None or new.epoch == old.epoch, "the connection's epoch changed"
+
+
+# --- the learner's utterance: when it is open (VOX-D14, VOX-D23) -----------------------------------------------------------
+
+
+class UtteranceWatch:
+    """Whether a learner's utterance is open, from the chunks, the button and the window chosen alone: written from the text of
+    VOX-D14 and VOX-D23 and not from `Endpointer`, so that the two can disagree.
+
+    An utterance opens after `start_ms` of consecutive speech (or when the hold-to-talk button goes down), and closes at the decision: when
+    the silence since the last speech reaches the window (unless the button is held), when the button is released, or at the cap. The
+    window an utterance obeys is the one in force when it opened: a choice made meanwhile is for the next.
+    """
+
+    def __init__(self, *, start_ms: int = 120, window_ms: int = 2000, cap_ms: int = 60_000) -> None:
+        self.start_ms, self.window_ms, self.cap_ms = start_ms, window_ms, cap_ms
+        self.chosen_ms = window_ms  # the window of the next utterance
+        self.open = False
+        self.opened_now = False  # this call opened it
+        self.decided_now = False  # this call was the decision
+        self._speech_run = 0
+        self._length = 0
+        self._since_speech = 0
+        self._held = False
+
+    def _begin(self, length: int, *, held: bool) -> None:
+        self.open, self.opened_now = True, True
+        self.window_ms = self.chosen_ms
+        self._length, self._since_speech, self._speech_run, self._held = length, 0, 0, held
+
+    def _decide(self) -> None:
+        self.open, self.decided_now, self._held = False, True, False
+        self._speech_run = 0
+
+    def chunk(self, ms: int, speech: bool) -> None:
+        self.opened_now = self.decided_now = False
+        if not self.open:
+            self._speech_run = self._speech_run + ms if speech else 0
+            if self._speech_run >= self.start_ms:
+                self._begin(self._speech_run, held=False)
+            return
+        self._length += ms
+        self._since_speech = 0 if speech else self._since_speech + ms
+        if (not self._held and self._since_speech >= self.window_ms) or self._length >= self.cap_ms:
+            self._decide()
+
+    def button(self, down: bool) -> None:
+        self.opened_now = self.decided_now = False
+        if down and not self._held:
+            if self.open:
+                self._held = True
+            else:
+                self._begin(0, held=True)
+        elif not down and self._held:
+            self._decide()
+
+    def choose(self, window_ms: int) -> None:
+        self.chosen_ms = window_ms
+        if not self.open:
+            self.window_ms = window_ms

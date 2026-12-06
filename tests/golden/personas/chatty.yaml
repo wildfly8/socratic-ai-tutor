@@ -1,10 +1,17 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
 id: chatty
-description: 'A five-year-old who answers and then keeps talking: about animals, the day, anything the story reminds them of.'
-l1: en
-english: fluent
-behaviours: [adds a remark to every answer, asks the tutor questions, tells stories about pets and friends, needs steering back to the question]
+description: 'An adult learner who answers and then keeps talking: related stories, side remarks, questions of their own.'
+behaviours:
+- 'adds a story or a remark to every answer'
+- 'asks the tutor questions in the middle of an answer'
+- 'needs steering back to the question without being cut off'
+- 'enjoys the conversation more than the destination'
 lines:
-- {text: 'Brave! My dog is brave, he barks at the vacuum!', lang: en}
-- {text: 'Can the bird talk? My grandma has a bird!', lang: en}
-- {text: 'Um, happy? No wait, big!', lang: en}
+- {text: 'Oh, that reminds me of something at work, we had exactly this argument last week, anyway, I think it works like this.', intend: partial_claim}
+- {text: 'Can I ask something first? Is this the same idea as the one before?', intend: ask_clarification}
+- {text: 'Right, right, and then there is also the other thing, but I will stay on topic.'}
+voice:
+  profile: adult-chatty
+  rate_wpm: 190
+  accent: neutral
+  pauses: none

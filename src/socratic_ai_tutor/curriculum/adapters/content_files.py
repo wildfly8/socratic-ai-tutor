@@ -1,30 +1,63 @@
-"""The authoring format (`content/curriculum/*.yaml`, specs/003-curriculum CUR-D7) and its import as drafts (FR-CUR-6).
+"""The authoring format (`content/inquiries/*.yaml`, specs/003-curriculum CUR-D7, contracts/curriculum-api.md) and its reading as drafts
+(FR-CUR-6).
 
-One file per item, per plan and per course, told apart by their first key (`item`, `plan`, `course`). An item file holds a
-word's texts and its lexical data; a plan file lists its items (`id@version`) and the three texts of the plan itself, and the
-importer lays the standard lesson out of them (001 FR-TUT-2): for each new word a concealing story, the question and a use
-question, then one check per word and a recap. Nothing is published by importing: a plan arrives as a draft (a new version
-when the latest one is published), and educators review, approve and publish it (CUR-D4).
+One file per inquiry and per course, told apart by their key (`inquiry` or `course`). An inquiry file holds an inquiry's content
+(data-model §2) as block mappings and lists in the YAML subset of `yaml_lite`; it adds three things the content does not hold:
+`authorship` (`ai-drafted` for a file the drafting step or an AI assistant's session wrote, as imported; a file without it is a person's),
+`person_units` (ids of the units a person wrote or changed in such a file) and `draft_ref` (the model call that proposed the drafted
+units: `route`, `config_hash`, `request_hash`; for a draft written by an assistant's session the route is `assistant-session` and the
+hashes `none`, CUR-D39). A field a draft leaves out is simply missing (the draft is incomplete and the packet says what); a field of the
+wrong type, an unknown field, an id that is not a slug and a form that is not English are refused. Errors name the file and the field and
+never quote a value.
 
-Errors name the file and the field and never quote a value.
+A course file lists `inquiries` in order and the extra `prerequisites` as `[first, then]` pairs.
+
+`dump_inquiry` writes the same format: the drafting step's draft files and the proposals written beside a changed draft. Reading what it
+writes gives the content and the authorship back.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+import os
+import re
+import unicodedata
+from collections.abc import Callable, Mapping
+from datetime import datetime
+from enum import StrEnum
+from functools import partial
 from pathlib import Path
+from typing import TypeVar
 
-from socratic_ai_tutor.shared.lexicon import LeakSpec
-from socratic_ai_tutor.shared.result import Rejection
+from socratic_ai_tutor.shared.lexicon import TermSpec
 
-from ..application.ports import CourseRepository, PlanRepository
-from ..application.workflow import PlanWorkflow
-from ..domain.content import AgeBand, Asset, AssetKind, Language, PlanParams, Source, StepKind, Usage
-from ..domain.course import AddPlan, AddPrerequisite, Course, apply
-from ..domain.item import AssessmentSpec, ItemRef, ItemVersion, Pronunciation
-from ..domain.plan import L1Lines, PlanContent, Status, Step
+from ..application.importer import CourseDocument, InquiryDocument
+from ..application.ports import InquiryDraft
+from ..domain.content import Authorship, DraftRef, Format, MaterialKind, Provenance, Source, Usage, is_slug, require_slug
+from ..domain.course import AddInquiry, AddPrerequisite, Course
+from ..domain.inquiry import (
+    AssessmentQuestion,
+    Claim,
+    Concept,
+    Fallbacks,
+    InquiryContent,
+    Material,
+    Misconception,
+    Option,
+    RubricElement,
+    TeachingQuestion,
+    UnitAuthor,
+)
 from .yaml_lite import YamlError, load
+
+T = TypeVar("T")
+E = TypeVar("E", bound=StrEnum)
+
+INQUIRY_KEYS = frozenset({
+    "inquiry", "title", "for_minors", "source", "authorship", "person_units", "draft_ref", "concepts", "claims", "questions", "materials",
+    "prerequisites", "fallbacks",
+})
+PROPOSAL = re.compile(r".+\.proposal-[0-9a-f]{8}\.ya?ml")
+_FIELD = re.compile(r"[A-Za-z0-9_.-]{1,40}")
 
 
 class ContentError(ValueError):
@@ -32,29 +65,66 @@ class ContentError(ValueError):
 
     def __init__(self, where: str, reason: str) -> None:
         super().__init__(f"{where}: {reason}")
+        self.where = where
+        self.reason = reason
 
 
-def _field(document: Mapping[str, object], key: str, kind: type | tuple[type, ...], where: str, default: object = ...) -> object:
-    if key not in document or document[key] is None:
-        if default is ...:
-            raise ContentError(f"{where}.{key}", "is required")
-        return default
-    value = document[key]
-    if isinstance(value, bool) and kind is not bool:
-        raise ContentError(f"{where}.{key}", "has the wrong type")
-    if not isinstance(value, kind):
-        raise ContentError(f"{where}.{key}", "has the wrong type")
+# --- reading helpers ---------------------------------------------------------------------------------------------------------
+
+
+def _mapping(value: object, where: str) -> dict[str, object]:
+    if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+        raise ContentError(where, "is not a mapping")
     return value
 
 
-def _strings(document: Mapping[str, object], key: str, where: str, default: object = ...) -> tuple[str, ...]:
-    values = _field(document, key, list, where, default)
-    if not all(isinstance(value, str) for value in values):  # type: ignore[union-attr]
-        raise ContentError(f"{where}.{key}", "is a list of texts")
-    return tuple(values)  # type: ignore[arg-type]
+def _list(value: object, where: str) -> list[object]:
+    if not isinstance(value, list):
+        raise ContentError(where, "is not a list")
+    return value
 
 
-def _guarded(where: str, build):
+def _known(mapping: Mapping[str, object], allowed: frozenset[str], where: str) -> None:
+    for key in mapping:
+        if key not in allowed:
+            shown = key if _FIELD.fullmatch(key) else "?"
+            raise ContentError(f"{where}.{shown}", "is not a field of this file")
+
+
+def _text(mapping: Mapping[str, object], key: str, where: str, *, default: str = "") -> str:
+    value = mapping.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ContentError(f"{where}.{key}", "is not text")
+    return value
+
+
+def _required(mapping: Mapping[str, object], key: str, where: str) -> str:
+    value = mapping.get(key)
+    if not isinstance(value, str) or not value:
+        raise ContentError(f"{where}.{key}", "is required")
+    return value
+
+
+def _texts(mapping: Mapping[str, object], key: str, where: str) -> tuple[str, ...]:
+    value = mapping.get(key)
+    if value is None:
+        return ()
+    items = _list(value, f"{where}.{key}")
+    if not all(isinstance(item, str) for item in items):
+        raise ContentError(f"{where}.{key}", "is not a list of texts")
+    return tuple(str(item) for item in items)
+
+
+def _items(mapping: Mapping[str, object], key: str, where: str) -> list[dict[str, object]]:
+    value = mapping.get(key)
+    if value is None:
+        return []
+    return [_mapping(item, f"{where}.{key}[{index}]") for index, item in enumerate(_list(value, f"{where}.{key}"), start=1)]
+
+
+def _guarded(where: str, build: Callable[[], T]) -> T:
     try:
         return build()
     except ContentError:
@@ -63,231 +133,449 @@ def _guarded(where: str, build):
         raise ContentError(where, str(problem)) from None
 
 
-# --- items -------------------------------------------------------------------------------------------------------------
+def _enum(kind: type[E], value: object, where: str, reason: str) -> E:
+    """A member of a string enumeration named by a file's value."""
+    if isinstance(value, str):
+        try:
+            return kind(value)
+        except ValueError:
+            pass
+    raise ContentError(where, reason)
 
 
-@dataclass(frozen=True)
-class BuiltItem:
-    item: ItemVersion
-    assets: tuple[Asset, ...]
-    story: str | None  # asset id of the concealing story (the `narrate` fallback)
-    ask_open: str | None  # asset id of the use question
-    l1: L1Lines | None
+def _identified(item: dict[str, object], where: str) -> tuple[str, str]:
+    """The id of an element and the place it is named in errors: `claims.c1`."""
+    identity = _required(item, "id", where)
+    return identity, f"{where}.{identity}"
 
 
-def _source(document: Mapping[str, object], where: str) -> Source:
-    raw = _field(document, "source", dict, where)
-    return _guarded(f"{where}.source", lambda: Source(
-        str(raw.get("provider")), str(raw.get("licence")), raw.get("external_id")))  # type: ignore[union-attr,arg-type]
+# --- an inquiry file ---------------------------------------------------------------------------------------------------------
 
 
-def build_item(document: object, where: str) -> BuiltItem:
-    """An item file as an item version and its assets. Fields the educators have not written yet may be missing: the
-    item is then a draft that publication will refuse."""
-    if not isinstance(document, dict):
-        raise ContentError(where, "an item file is a mapping")
-    name = str(_field(document, "item", str, where))
-    version = _field(document, "version", int, where, 1)
-    source = _source(document, where)
-    assets: dict[str, Asset] = {}
-
-    def text(role: str, content: object, *, language: Language = Language.EN, usage: Usage = Usage.TEACHING,
-             tags: frozenset[str] = frozenset()) -> str:
-        if not isinstance(content, str):
-            raise ContentError(f"{where}.{role}", "is a text")
-        asset_id = f"{name}.{role}"
-        assets[asset_id] = _guarded(f"{where}.{role}", lambda: Asset(
-            asset_id, AssetKind.TEXT, usage, language, source, content, tags))
-        return asset_id
-
-    def picture(role: str, locator: object, usage: Usage = Usage.TEACHING) -> str:
-        if not isinstance(locator, str):
-            raise ContentError(f"{where}.{role}", "is a picture's locator")
-        asset_id = f"{name}.{role}"
-        assets[asset_id] = _guarded(f"{where}.{role}", lambda: Asset(
-            asset_id, AssetKind.PICTURE, usage, Language.EN, source, locator))
-        return asset_id
-
-    explanation = text("explanation", _field(document, "explanation", str, where))
-    examples = tuple(text(f"example.{n}", value) for n, value in enumerate(_field(document, "examples", list, where, []), 1))
-    seeds = []
-    for n, value in enumerate(_field(document, "story_seeds", list, where, []), 1):
-        if isinstance(value, dict):
-            tags = frozenset(_strings(value, "tags", f"{where}.story_seeds[{n}]", []))
-            seeds.append(text(f"story.{n}", value.get("text"), tags=tags))
-        else:
-            seeds.append(text(f"story.{n}", value))
-    hints = tuple(text(f"hint.{n}", value) for n, value in enumerate(_field(document, "hint_seeds", list, where, []), 1))
-    fallbacks = {str(move): text(f"fb.{move}", value) for move, value in _field(document, "fallbacks", dict, where, {}).items()}  # type: ignore[union-attr]
-    story = text("narrate", document["story"]) if document.get("story") is not None else None
-    ask_open = text("ask_open", document["ask_open"]) if document.get("ask_open") is not None else None
-    korean = _field(document, "korean", dict, where, None)
-    l1 = None
-    if korean:
-        l1 = L1Lines(*(text(f"ko.{slot}", korean[slot], language=Language.KO) if korean.get(slot) is not None else None  # type: ignore[union-attr]
-                       for slot in ("instruction", "meaning_cue", "reexplain")))
-    picture_id = picture("picture", document["picture"]) if document.get("picture") is not None else None
-    assessment = None
-    if document.get("assessment") is not None:
-        spec = _field(document, "assessment", dict, where)
-        choices = tuple(picture(f"assess.{n}", locator, Usage.ASSESSMENT)
-                        for n, locator in enumerate(_field(spec, "pictures", list, f"{where}.assessment"), 1))  # type: ignore[arg-type]
-        target = _field(spec, "target", int, f"{where}.assessment", 0)
-        prompt = text("assess.prompt", spec["prompt"], usage=Usage.ASSESSMENT) if spec.get("prompt") is not None else None  # type: ignore[union-attr]
-        if not 0 <= target < len(choices):  # type: ignore[operator]
-            raise ContentError(f"{where}.assessment.target", "is the position of one of the pictures")
-        assessment = _guarded(f"{where}.assessment", lambda: AssessmentSpec(choices, choices[target], prompt))  # type: ignore[index]
-    band = _ages(document, "age_band", where)
-    pronunciation = _field(document, "pronunciation", dict, where, {})
-    item = _guarded(where, lambda: ItemVersion(
-        ItemRef(name, version),  # type: ignore[arg-type]
-        LeakSpec(str(_field(document, "word", str, where)), _strings(document, "variants", where, []),
-                 _strings(document, "allow_patterns", where, []), _strings(document, "transliterations", where, [])),
-        Pronunciation(_strings(pronunciation, "accepted", f"{where}.pronunciation", []),  # type: ignore[arg-type]
-                      _strings(pronunciation, "korean_transfer", f"{where}.pronunciation", []),  # type: ignore[arg-type]
-                      pronunciation.get("tolerance", 0.8), pronunciation.get("wide_tolerance", 0.6)),  # type: ignore[union-attr]
-        explanation, examples, tuple(seeds), hints, tuple(fallbacks.items()), AgeBand(*band),
-        str(_field(document, "level", str, where)), picture=picture_id, assessment=assessment,
-        word_set=document.get("word_set"),  # type: ignore[arg-type]
-    ))
-    return BuiltItem(item, tuple(assets.values()), story, ask_open, l1)
+def _spec(value: object, where: str) -> TermSpec:
+    mapping = _mapping(value, where)
+    _known(mapping, frozenset({"forms", "allow_patterns"}), where)
+    forms = _texts(mapping, "forms", where)
+    allow = _texts(mapping, "allow_patterns", where)
+    return _guarded(where, lambda: TermSpec(forms, allow))
 
 
-def _ages(document: Mapping[str, object], key: str, where: str) -> tuple[int, int]:
-    values = _field(document, key, list, where)
-    if len(values) != 2 or not all(isinstance(value, int) and not isinstance(value, bool) for value in values):  # type: ignore[arg-type]
-        raise ContentError(f"{where}.{key}", "is two ages")
-    return values[0], values[1]  # type: ignore[index]
+def _specs(mapping: Mapping[str, object], key: str, where: str) -> tuple[TermSpec, ...]:
+    items = _list(mapping.get(key, []), f"{where}.{key}")
+    return tuple(_spec(item, f"{where}.{key}[{index}]") for index, item in enumerate(items, start=1))
 
 
-# --- plans and courses -------------------------------------------------------------------------------------------------
+def _time(value: object, where: str) -> datetime:
+    if not isinstance(value, str):
+        raise ContentError(where, "is not a time")
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        raise ContentError(where, "is not an ISO 8601 time") from None
 
 
-def build_plan(document: object, items: Mapping[str, BuiltItem], where: str) -> tuple[str, PlanContent]:
-    """A plan file as the content of a draft: the standard lesson over its items."""
-    if not isinstance(document, dict):
-        raise ContentError(where, "a plan file is a mapping")
-    plan_id = str(_field(document, "plan", str, where))
-    source = _source(document, where)
-    assets: dict[str, Asset] = {}
-
-    def text(asset_id: str, key: str) -> str:
-        content = _field(document, key, str, where)
-        assets[asset_id] = _guarded(f"{where}.{key}", lambda: Asset(
-            asset_id, AssetKind.TEXT, Usage.TEACHING, Language.EN, source, content))  # type: ignore[arg-type]
-        return asset_id
-
-    built: list[BuiltItem] = []
-    for reference in _strings(document, "items", where):
-        name, _, number = reference.partition("@")
-        found = items.get(name)
-        if found is None or str(found.item.ref.version) != (number or "1"):
-            raise ContentError(f"{where}.items", f"names an item that was not imported: {reference}")
-        built.append(found)
-    for part in built:
-        assets.update({asset.asset_id: asset for asset in part.assets})
-    hints = _field(document, "l1_support", str, where, "none") == "hints"
-    steps: list[Step] = []
-
-    def graded(kind: StepKind, part: BuiltItem, attached: tuple[str, ...]) -> Step:
-        return Step(kind, part.item.ref, attached, part.item.fallbacks, part.l1 if hints else None)
-
-    for part in built:
-        steps.append(Step(StepKind.NARRATE, part.item.ref, part.item.story_seeds,
-                          {"narrate": part.story} if part.story else {}))
-        steps.append(graded(StepKind.ELICIT, part, (part.item.picture,) if part.item.picture else ()))
-        use = {"ask_open": part.ask_open} if part.ask_open else {}
-        steps.append(Step(StepKind.ASK_OPEN, None, (), {**use, **({"acknowledge": dict(part.item.fallbacks)["acknowledge"]}
-                                                                   if "acknowledge" in dict(part.item.fallbacks) else {})}))
-    steps.extend(graded(StepKind.CHECK, part, part.item.examples) for part in built)
-    steps.append(Step(StepKind.RECAP, None, (), {"recap": text(f"{plan_id}.recap", "recap")}))
-    session = {"wrap_up": text(f"{plan_id}.wrap_up", "wrap_up"), "re_engage": text(f"{plan_id}.re_engage", "re_engage")}
-    band = _ages(document, "age_band", where)
-    content = _guarded(where, lambda: PlanContent(
-        tuple(steps), tuple(part.item for part in built), tuple(assets.values()), session, AgeBand(*band),
-        str(_field(document, "level", str, where)), PlanParams(l1_support="hints" if hints else "none")))
-    return plan_id, content
+def _source(document: Mapping[str, object], name: str) -> Source:
+    where = f"{name}.source"
+    if "source" not in document:
+        raise ContentError(where, "is required")
+    mapping = _mapping(document["source"], where)
+    _known(mapping, frozenset({"provider", "licence", "origin"}), where)
+    origin = None
+    if mapping.get("origin") is not None:
+        raw = _mapping(mapping["origin"], f"{where}.origin")
+        _known(raw, frozenset({"system", "document_id", "name", "modified_at", "content_hash"}), f"{where}.origin")
+        origin = _guarded(f"{where}.origin", lambda: Provenance(
+            _text(raw, "system", f"{where}.origin"), _text(raw, "document_id", f"{where}.origin"), _text(raw, "name", f"{where}.origin"),
+            _time(raw.get("modified_at"), f"{where}.origin.modified_at"), _text(raw, "content_hash", f"{where}.origin"),
+        ))
+    return _guarded(where, lambda: Source(_text(mapping, "provider", where), _text(mapping, "licence", where), origin))
 
 
-def build_course(document: object, where: str) -> Course:
-    """A course file, built through the aggregate: a prerequisite that makes a cycle or breaks the order is refused (CUR-I1)."""
-    if not isinstance(document, dict):
-        raise ContentError(where, "a course file is a mapping")
-    course = Course(str(_field(document, "course", str, where)))
-    for index, entry in enumerate(_field(document, "plans", list, where)):  # type: ignore[arg-type]
-        outcome = apply(course, AddPlan(str(_field(entry, "plan", str, f"{where}.plans[{index}]")),  # type: ignore[arg-type]
-                                        _strings(entry, "introduces", f"{where}.plans[{index}]", []), index))  # type: ignore[arg-type]
-        if isinstance(outcome, Rejection):
-            raise ContentError(f"{where}.plans[{index}]", f"{outcome.code}: {outcome.detail}")
-        course = outcome[0]
-    for index, pair in enumerate(_field(document, "prerequisites", list, where, [])):  # type: ignore[arg-type]
-        if not (isinstance(pair, list) and len(pair) == 2 and all(isinstance(word, str) for word in pair)):
-            raise ContentError(f"{where}.prerequisites[{index}]", "is two words")
-        outcome = apply(course, AddPrerequisite(pair[0], pair[1]))
-        if isinstance(outcome, Rejection):
-            raise ContentError(f"{where}.prerequisites[{index}]", f"{outcome.code}: {outcome.detail}")
-        course = outcome[0]
-    return course
-
-
-# --- importing ---------------------------------------------------------------------------------------------------------
-
-
-@dataclass
-class ImportReport:
-    created: list[tuple[str, int]] = field(default_factory=list)  # plan drafts written: (plan id, version)
-    unchanged: list[str] = field(default_factory=list)
-    courses: list[str] = field(default_factory=list)
-    errors: list[str] = field(default_factory=list)
-
-
-def read_documents(directory: Path) -> list[tuple[str, object]]:
-    """Every `*.yaml` file under `directory`, parsed; a file that cannot be read is a `ContentError`."""
+def _concepts(document: Mapping[str, object], name: str) -> tuple[Concept, ...]:
     found = []
-    for path in sorted(directory.rglob("*.yaml")):
-        try:
-            found.append((str(path.relative_to(directory)), load(path.read_text(encoding="utf-8"))))
-        except YamlError as problem:
-            raise ContentError(str(path.relative_to(directory)), str(problem)) from None
-    return found
+    for item in _items(document, "concepts", name):
+        _known(item, frozenset({"id", "label"}), f"{name}.concepts")
+        identity, where = _identified(item, f"{name}.concepts")
+        found.append(_guarded(where, partial(Concept, identity, _text(item, "label", where))))
+    return tuple(found)
 
 
-def import_documents(
-    documents: list[tuple[str, object]], plans: PlanRepository, workflow: PlanWorkflow, courses: CourseRepository
-) -> ImportReport:
-    """Items, then plans, then courses; each plan becomes a draft and nothing is published (CUR-D4). A plan whose latest
-    version is a draft is edited in place, one whose latest version is published or retired gets a new draft version, and
-    one in review is left alone and reported."""
-    report = ImportReport()
-    items: dict[str, BuiltItem] = {}
-    for name, document in documents:
-        if isinstance(document, dict) and "item" in document:
-            try:
-                built = build_item(document, name)
-                items[built.item.item_id] = built
-            except ContentError as problem:
-                report.errors.append(str(problem))
-    for name, document in documents:
-        try:
-            if isinstance(document, dict) and "plan" in document:
-                plan_id, content = build_plan(document, items, name)
-                latest = (plans.versions(plan_id) or [None])[-1]
-                if latest is not None and latest.content == content:
-                    report.unchanged.append(plan_id)
-                elif latest is not None and latest.status is Status.DRAFT:
-                    workflow.edit(plan_id, latest.version, content)
-                    report.created.append((plan_id, latest.version))
-                elif latest is not None and latest.status is Status.IN_REVIEW:
-                    report.errors.append(f"{name}: plan {plan_id} version {latest.version} is in review; send it back first")
-                else:
-                    draft = workflow.create_draft(plan_id, content)
-                    report.created.append((plan_id, draft.version))  # type: ignore[union-attr]
-            elif isinstance(document, dict) and "course" in document:
-                course = build_course(document, name)
-                courses.save(course)
-                report.courses.append(course.course_id)
-            elif not (isinstance(document, dict) and "item" in document):
-                report.errors.append(f"{name}: a content file starts with item, plan or course")
-        except ContentError as problem:
-            report.errors.append(str(problem))
-    return report
+def _claim(item: dict[str, object], name: str) -> Claim:
+    _known(item, frozenset({"id", "concepts", "statement", "rubric", "concealed", "misconceptions"}), f"{name}.claims")
+    identity, where = _identified(item, f"{name}.claims")
+    rubric = []
+    for element in _items(item, "rubric", where):
+        _known(element, frozenset({"id", "description", "accepts"}), f"{where}.rubric")
+        element_id, element_where = _identified(element, f"{where}.rubric")
+        accepts = _specs(element, "accepts", element_where)
+        rubric.append(_guarded(element_where, partial(RubricElement, element_id, _text(element, "description", element_where), accepts)))
+    misconceptions = []
+    for entry in _items(item, "misconceptions", where):
+        _known(entry, frozenset({"id", "description", "trigger", "probe", "challenge"}), f"{where}.misconceptions")
+        misconception_id, m_where = _identified(entry, f"{where}.misconceptions")
+        trigger = _spec(entry["trigger"], f"{m_where}.trigger") if entry.get("trigger") is not None else None
+        misconceptions.append(_guarded(m_where, partial(
+            Misconception, misconception_id, _text(entry, "description", m_where), trigger, _text(entry, "probe", m_where),
+            _text(entry, "challenge", m_where),
+        )))
+    concealed = _specs(item, "concealed", where)
+    return _guarded(where, lambda: Claim(
+        identity, _texts(item, "concepts", where), _text(item, "statement", where), tuple(rubric), concealed, tuple(misconceptions)))
+
+
+def _question(item: dict[str, object], name: str) -> TeachingQuestion | AssessmentQuestion:
+    where = f"{name}.questions"
+    identity, here = _identified(item, where)
+    usage = item.get("usage")
+    claim = _required(item, "claim", here)
+    if usage == "teaching":
+        _known(item, frozenset({"id", "claim", "usage", "text", "ladder", "explanation", "acknowledge", "redirect"}), where)
+        ladder = _mapping(item.get("ladder", {}), f"{here}.ladder")
+        _known(ladder, frozenset({"l1", "l2", "l3", "l4"}), f"{here}.ladder")
+        return _guarded(here, lambda: TeachingQuestion(
+            identity, claim, _text(item, "text", here), _text(ladder, "l1", f"{here}.ladder"), _text(ladder, "l2", f"{here}.ladder"),
+            _text(ladder, "l3", f"{here}.ladder"), _text(ladder, "l4", f"{here}.ladder"), _text(item, "explanation", here),
+            _text(item, "acknowledge", here), _text(item, "redirect", here)))
+    if usage == "assessment":
+        _known(item, frozenset({"id", "claim", "usage", "format", "text", "options"}), where)
+        fmt = _enum(Format, item.get("format"), f"{here}.format", "is explain or choice")
+        options = []
+        for option in _items(item, "options", here):
+            _known(option, frozenset({"id", "text", "correct"}), f"{here}.options")
+            option_id, o_where = _identified(option, f"{here}.options")
+            correct = option.get("correct")
+            if not isinstance(correct, bool):
+                raise ContentError(f"{o_where}.correct", "is true or false")
+            options.append(_guarded(o_where, partial(Option, option_id, _text(option, "text", o_where), correct)))
+        return _guarded(here, lambda: AssessmentQuestion(identity, claim, fmt, _text(item, "text", here), tuple(options)))
+    raise ContentError(f"{here}.usage", "is teaching or assessment")
+
+
+def _material(item: dict[str, object], name: str) -> Material:
+    _known(item, frozenset({"id", "question", "usage", "kind", "text", "locator"}), f"{name}.materials")
+    identity, where = _identified(item, f"{name}.materials")
+    usage = _enum(Usage, item.get("usage"), f"{where}.usage", "is scaffold or explanation")
+    kind = _enum(MaterialKind, item.get("kind"), f"{where}.kind", "is excerpt, example, analogy or counter_example")
+    locator = item.get("locator")
+    if locator is not None and not isinstance(locator, str):
+        raise ContentError(f"{where}.locator", "is not text")
+    return _guarded(where, lambda: Material(identity, _required(item, "question", where), usage, kind, _text(item, "text", where), locator))
+
+
+def _fallbacks(document: Mapping[str, object], name: str) -> Fallbacks:
+    where = f"{name}.fallbacks"
+    mapping = _mapping(document.get("fallbacks", {}), where)
+    _known(mapping, frozenset({"frame", "probe", "summarise", "wrap_up", "re_engage"}), where)
+    return _guarded(where, lambda: Fallbacks(**{key: _text(mapping, key, where) for key in mapping}))
+
+
+def _draft_ref(document: Mapping[str, object], name: str) -> DraftRef | None:
+    if document.get("draft_ref") is None:
+        return None
+    where = f"{name}.draft_ref"
+    mapping = _mapping(document["draft_ref"], where)
+    _known(mapping, frozenset({"route", "config_hash", "request_hash"}), where)
+    return _guarded(where, lambda: DraftRef(
+        _text(mapping, "route", where), _text(mapping, "config_hash", where), _text(mapping, "request_hash", where)))
+
+
+def _for_minors(document: Mapping[str, object], name: str) -> bool | None:
+    value = document.get("for_minors")
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise ContentError(f"{name}.for_minors", "is true or false")
+    return value
+
+
+def parse_inquiry(text: str, name: str) -> InquiryDocument:
+    """An inquiry file's text as an `InquiryDocument`; `name` is the file's name, for errors."""
+    try:
+        loaded = load(text)
+    except YamlError as problem:
+        raise ContentError(name, str(problem)) from None
+    document = _mapping(loaded, name)
+    _known(document, INQUIRY_KEYS, name)
+    inquiry_id = _required(document, "inquiry", name)
+    _guarded(f"{name}.inquiry", lambda: require_slug(inquiry_id, "an inquiry id"))
+    content = _guarded(name, lambda: InquiryContent(
+        title=_text(document, "title", name),
+        for_minors=_for_minors(document, name),
+        source=_source(document, name),
+        concepts=_concepts(document, name),
+        claims=tuple(_claim(item, name) for item in _items(document, "claims", name)),
+        questions=tuple(_question(item, name) for item in _items(document, "questions", name)),
+        materials=tuple(_material(item, name) for item in _items(document, "materials", name)),
+        prerequisites=_texts(document, "prerequisites", name),
+        fallbacks=_fallbacks(document, name),
+    ))
+    draft_ref = _draft_ref(document, name)
+    mark = document.get("authorship")
+    if mark is not None and mark not in (Authorship.AI_DRAFTED.value, Authorship.PERSON.value):
+        raise ContentError(f"{name}.authorship", "is ai-drafted or person")
+    persons = frozenset(_texts(document, "person_units", name))
+    known = {unit.unit_id for unit in content.units}
+    if any(unit_id not in known for unit_id in persons):
+        raise ContentError(f"{name}.person_units", "names a unit that the inquiry does not have")
+    drafted = mark == Authorship.AI_DRAFTED.value
+    if drafted and draft_ref is None:
+        raise ContentError(f"{name}.draft_ref", "is required when the file is ai-drafted")
+    authorship = tuple(
+        UnitAuthor(unit.unit_id, Authorship.AI_DRAFTED, draft_ref)
+        if drafted and unit.unit_id not in persons else UnitAuthor(unit.unit_id, Authorship.PERSON)
+        for unit in content.units
+    )
+    return InquiryDocument(name, inquiry_id, content, authorship, draft_ref)
+
+
+# --- a course file -----------------------------------------------------------------------------------------------------------
+
+
+def parse_course(text: str, name: str) -> CourseDocument:
+    try:
+        loaded = load(text)
+    except YamlError as problem:
+        raise ContentError(name, str(problem)) from None
+    document = _mapping(loaded, name)
+    _known(document, frozenset({"course", "inquiries", "prerequisites"}), name)
+    course_id = _required(document, "course", name)
+    pairs = []
+    for index, pair in enumerate(_list(document.get("prerequisites", []), f"{name}.prerequisites"), start=1):
+        items = _list(pair, f"{name}.prerequisites[{index}]")
+        if len(items) != 2 or not all(isinstance(item, str) for item in items):
+            raise ContentError(f"{name}.prerequisites[{index}]", "is not a pair [first, then]")
+        pairs.append((str(items[0]), str(items[1])))
+    inquiries = _texts(document, "inquiries", name)
+
+    def checked() -> CourseDocument:
+        Course(course_id)  # the ids are what the course aggregate takes: a bad one is a file error, not an exception in the import
+        for member in inquiries:
+            AddInquiry(member, 0)
+        for first, then in pairs:
+            AddPrerequisite(first, then)
+        return CourseDocument(name, course_id, inquiries, tuple(pairs))
+
+    return _guarded(name, checked)
+
+
+# --- a directory -------------------------------------------------------------------------------------------------------------
+
+
+def read_file(path: Path) -> InquiryDocument | CourseDocument:
+    """One authoring file, inquiry or course by its key."""
+    if path.is_symlink() or not path.is_file():
+        raise ContentError(path.name, "is not a regular file")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise ContentError(path.name, "cannot be read as UTF-8 text") from None
+    try:
+        loaded = load(text)
+    except YamlError as problem:
+        raise ContentError(path.name, str(problem)) from None
+    if isinstance(loaded, dict) and "inquiry" in loaded and "course" not in loaded:
+        return parse_inquiry(text, path.name)
+    if isinstance(loaded, dict) and "course" in loaded and "inquiry" not in loaded:
+        return parse_course(text, path.name)
+    raise ContentError(path.name, "is neither an inquiry file nor a course file")
+
+
+def read_documents(location: Path) -> tuple[list[InquiryDocument], list[CourseDocument], list[str]]:
+    """The inquiry and course files of a directory (or the one file given), sorted by name, and the names of the proposal files skipped:
+    a proposal is imported only when it is named on its own."""
+    if location.is_file():
+        found = [read_file(location)]
+        skipped: list[str] = []
+    else:
+        names = sorted(path.name for path in location.iterdir() if path.suffix in (".yaml", ".yml"))
+        skipped = [name for name in names if PROPOSAL.fullmatch(name)]
+        found = [read_file(location / name) for name in names if name not in skipped]
+    inquiries = [document for document in found if isinstance(document, InquiryDocument)]
+    courses = [document for document in found if isinstance(document, CourseDocument)]
+    seen: set[str] = set()
+    for inquiry in inquiries:
+        if inquiry.inquiry_id in seen:
+            raise ContentError(inquiry.name, "names an inquiry that another file names too")
+        seen.add(inquiry.inquiry_id)
+    return inquiries, courses, skipped
+
+
+# --- writing -----------------------------------------------------------------------------------------------------------------
+
+
+def _quote(text: str) -> str:
+    """A double-quoted scalar in the subset `yaml_lite` reads: only `\\`, `"`, newline, tab and carriage return are escaped."""
+    if any(unicodedata.category(char) in ("Cc", "Cs") and char not in "\n\t\r" for char in text):
+        raise ValueError("a text holds a control character that the authoring format cannot carry")
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
+    return f'"{escaped}"'
+
+
+def _flow(items: tuple[str, ...]) -> str:
+    return "[" + ", ".join(_quote(item) for item in items) + "]"
+
+
+def _spec_lines(spec: TermSpec, indent: str, lead: str) -> list[str]:
+    lines = [f"{indent}{lead}forms: {_flow(spec.forms)}"]
+    if spec.allow_patterns:
+        lines.append(f"{indent}{' ' * len(lead)}allow_patterns: {_flow(spec.allow_patterns)}")
+    return lines
+
+
+def dump_inquiry(
+    content: InquiryContent, inquiry_id: str, authorship: tuple[UnitAuthor, ...], draft_ref: DraftRef | None = None, header: str = "",
+) -> str:
+    """The text of an inquiry file for `content`: the same format `parse_inquiry` reads, with the authorship marks of `authorship`."""
+    drafted = [author for author in authorship if author.authorship is Authorship.AI_DRAFTED]
+    persons = sorted(author.unit_id for author in authorship if author.authorship is Authorship.PERSON)
+    if drafted and draft_ref is None:
+        raise ValueError("a file with drafted units needs the draft reference")
+    out = [f"# {line}" if line else "#" for line in header.splitlines()]
+    out += [f"inquiry: {inquiry_id}", f"title: {_quote(content.title)}"]
+    if content.for_minors is not None:
+        out.append(f"for_minors: {'true' if content.for_minors else 'false'}")
+    out += ["source:", f"  provider: {_quote(content.source.provider)}", f"  licence: {_quote(content.source.licence)}"]
+    origin = content.source.origin
+    if origin is not None:
+        out += [
+            "  origin:", f"    system: {_quote(origin.system)}", f"    document_id: {_quote(origin.document_id)}",
+            f"    name: {_quote(origin.name)}", f"    modified_at: {_quote(origin.modified_at.isoformat())}",
+            f"    content_hash: {_quote(origin.content_hash)}",
+        ]
+    if drafted:
+        out.append("authorship: ai-drafted")
+        if persons:
+            out += ["person_units:", *[f"  - {_quote(unit_id)}" for unit_id in persons]]
+        assert draft_ref is not None
+        out += ["draft_ref:", f"  route: {_quote(draft_ref.route)}", f"  config_hash: {_quote(draft_ref.config_hash)}",
+                f"  request_hash: {_quote(draft_ref.request_hash)}"]
+    out.append("concepts:")
+    for concept in content.concepts:
+        out += [f"  - id: {concept.concept_id}", f"    label: {_quote(concept.label)}"]
+    out.append("claims:")
+    for claim in content.claims:
+        out += [
+            f"  - id: {claim.claim_id}", f"    concepts: {_flow(claim.concepts)}", f"    statement: {_quote(claim.statement)}",
+            "    rubric:",
+        ]
+        for element in claim.rubric:
+            out += [f"      - id: {element.element_id}", f"        description: {_quote(element.description)}", "        accepts:"]
+            for spec in element.accepts:
+                out += _spec_lines(spec, "          ", "- ")
+        out.append("    concealed:")
+        for spec in claim.concealed:
+            out += _spec_lines(spec, "      ", "- ")
+        out.append("    misconceptions:")
+        for misconception in claim.misconceptions:
+            out += [f"      - id: {misconception.misconception_id}", f"        description: {_quote(misconception.description)}"]
+            if misconception.trigger is not None:
+                out.append("        trigger:")
+                out += _spec_lines(misconception.trigger, "          ", "")
+            out += [f"        probe: {_quote(misconception.probe)}", f"        challenge: {_quote(misconception.challenge)}"]
+    out.append("questions:")
+    for question in content.questions:
+        if isinstance(question, TeachingQuestion):
+            out += [
+                f"  - id: {question.question_id}", f"    claim: {question.claim_id}", "    usage: teaching",
+                f"    text: {_quote(question.text)}", "    ladder:", f"      l1: {_quote(question.l1)}", f"      l2: {_quote(question.l2)}",
+                f"      l3: {_quote(question.l3)}", f"      l4: {_quote(question.l4)}", f"    explanation: {_quote(question.explanation)}",
+                f"    acknowledge: {_quote(question.acknowledge)}", f"    redirect: {_quote(question.redirect)}",
+            ]
+        else:
+            out += [
+                f"  - id: {question.question_id}", f"    claim: {question.claim_id}", "    usage: assessment",
+                f"    format: {question.format.value}", f"    text: {_quote(question.text)}",
+            ]
+            if question.options:
+                out.append("    options:")
+                for option in question.options:
+                    out += [
+                        f"      - id: {option.option_id}", f"        text: {_quote(option.text)}",
+                        f"        correct: {'true' if option.correct else 'false'}",
+                    ]
+    out.append("materials:")
+    for material in content.materials:
+        out += [
+            f"  - id: {material.material_id}", f"    question: {material.question_id}", f"    usage: {material.usage.value}",
+            f"    kind: {material.kind.value}",
+        ]
+        if material.locator is not None:
+            out.append(f"    locator: {_quote(material.locator)}")
+        out.append(f"    text: {_quote(material.text)}")
+    out.append(f"prerequisites: {_flow(content.prerequisites)}")
+    out.append("fallbacks:")
+    out += [f"  {key}: {_quote(value)}" for key, value in content.fallbacks.items()]
+    return "\n".join(out) + "\n"
+
+
+# --- completing the provenance of a file -------------------------------------------------------------------------------------
+
+
+def _same_time(written: str, moment: datetime) -> bool:
+    """Whether a scalar of a file (`"2026-10-05T05:18:37.492Z"`) is the instant `moment`."""
+    try:
+        return datetime.fromisoformat(written.strip().strip("\"'")) == moment
+    except ValueError:
+        return False
+
+
+def stamp_origin(text: str, origin: Provenance, name: str = "the file") -> str:
+    """The text of an inquiry file with the `name`, `modified_at` and `content_hash` of its `source.origin` replaced by those of `origin`
+    and nothing else changed (comments and layout stay). The `document_id` is the file's own: the caller took `origin` from the essay it
+    names."""
+    lines = text.split("\n")
+    start = next((index for index, line in enumerate(lines) if line.rstrip() == "  origin:"), None)
+    if start is None:
+        raise ContentError(f"{name}.source.origin", "is required")
+    end = start + 1
+    while end < len(lines) and (not lines[end].strip() or lines[end].startswith("    ")):
+        end += 1
+    values = {"name": origin.name, "modified_at": origin.modified_at.isoformat(), "content_hash": origin.content_hash}
+    done: set[str] = set()
+    for index in range(start + 1, end):
+        match = re.fullmatch(r"    (name|modified_at|content_hash):(.*)", lines[index])
+        if match is None or match[1] in done:
+            continue
+        done.add(match[1])
+        if match[1] == "modified_at" and _same_time(match[2], origin.modified_at):
+            continue  # the same instant written another way (`Z` for `+00:00`): the file's own spelling stays
+        lines[index] = f"    {match[1]}: {_quote(values[match[1]])}"
+    if done != set(values):
+        raise ContentError(f"{name}.source.origin", "lacks name, modified_at or content_hash")
+    return "\n".join(lines)
+
+
+# --- the drafting step's output directory ------------------------------------------------------------------------------------
+
+
+class DirectorySink:
+    """Writes the draft files of the drafting step into a directory (`content/inquiries/drafts/`): `<inquiry id>.yaml` for a first draft,
+    `<inquiry id>.proposal-<8 hex>.yaml` for a proposal beside it. A file that exists is never overwritten."""
+
+    def __init__(self, directory: Path) -> None:
+        self._directory = Path(directory)
+
+    def exists(self, name: str) -> bool:
+        return (self._directory / name).exists()
+
+    def write(self, inquiry_id: str, draft: InquiryDraft, proposal_of: str | None = None) -> str:
+        if not is_slug(inquiry_id) or (proposal_of is not None and re.fullmatch(r"[0-9a-f]{8}", proposal_of) is None):
+            raise ValueError("a draft file is named by an inquiry slug and, for a proposal, eight hexadecimal digits")
+        name = f"{inquiry_id}.yaml" if proposal_of is None else f"{inquiry_id}.proposal-{proposal_of}.yaml"
+        if proposal_of is None:
+            header = "DRAFT written by the drafting step (authorship ai-drafted): not reviewed, not approved, not published."
+        else:
+            header = (f"PROPOSAL for {inquiry_id}: the essay changed; compare with {inquiry_id}.yaml. Nothing was replaced; "
+                      "import this file by its own name to use it.")
+        text = dump_inquiry(draft.content, inquiry_id, draft.authorship, draft.draft_ref, header)
+        self._directory.mkdir(parents=True, exist_ok=True)
+        with (self._directory / name).open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        return name
+
+
+def write_atomically(path: Path, text: str) -> None:
+    """Replace a file's text through a temporary file in the same directory, so that a reader never sees a half-written file."""
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(temporary, path)

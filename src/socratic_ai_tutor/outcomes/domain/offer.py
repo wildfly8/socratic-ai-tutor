@@ -1,15 +1,17 @@
-"""The paid continuation offer: its record, its seven-day window and the acceptance import (specs/008-outcomes FR-OUT-12, OUT-D12,
-SC-OUT-11, OUT-Q7; T037).
+"""The paid continuation offer: its record, its seven-day window and the acceptance import (specs/008-outcomes FR-OUT-12, OUT-D12, OUT-Q7;
+T037). **Dormant since 2026-12-03 (T105)**: the willingness-to-pay measure (SC-OUT-11) is withdrawn with the earlier partner strategy, no
+endpoint reads these records and nothing in the pilot makes an offer or states a price. The state machine, its guards and its stream stay
+as a record that nothing performs, for a paid-continuation measure that the owner may define by a new amendment.
 
-Willingness to pay is measured by behaviour: a real offer is made to a completing family, through the product's own billing, on the
-owner's word, and the family has seven days to accept. This module is the *record* of that, as a state machine, and nothing that
-performs it: nothing here contacts a family, sends an offer or charges anything. `RecordOffer` says that the owner has had the offer
-made (the offer's wording and price are the owner's, kept by `terms_ref`, a reference, not text); `ImportAcceptance`
-and `ImportDecline` carry what the billing recorded; `Expire` closes a window that nobody accepted in. Each of the three
-that write a fact about a real family needs the owner's word (`owner.py`). An acceptance after the window closes is not an
-acceptance for SC-OUT-11 and is refused (the billing import reports a late one in its own log).
+An offer, when the owner makes one, is a real one: made to a completing learner, through the product's own billing, on the owner's word,
+with seven days to accept. This module is the *record* of that, as a state machine, and nothing that performs it: nothing here contacts
+a learner, sends an offer or charges anything. `RecordOffer` says that the owner has had the offer made (the offer's wording and price
+are the owner's, kept by `terms_ref`, a reference, not text); `ImportAcceptance` and `ImportDecline` carry what the billing recorded;
+`Expire` closes a window that nobody accepted in. Each of the three that write a fact about a real learner needs the owner's word
+(`owner.py`). An acceptance after the window closes is not an acceptance and is refused (the billing import reports a late one in its own
+log).
 
-The window is `made_at + 7 days`, inclusive. One offer per child.
+The window is `made_at + 7 days`, inclusive. One offer per learner.
 """
 
 from __future__ import annotations
@@ -58,7 +60,7 @@ class RecordOffer:
     word: OwnerWord | None
 
     def __post_init__(self) -> None:
-        require_id(self.child_id, "a child id")
+        require_id(self.child_id, "a learner id")
         require_id(self.terms_ref, "the reference of the offer's terms")
         if not _is_utc(self.made_at):
             raise ValueError("a command is made at a UTC time")
@@ -137,15 +139,15 @@ def decide(state: Offer | None, command: Command) -> tuple[Event, ...] | Rejecti
     if isinstance(command, RecordOffer):
         reference = reference_for(command.word, OwnerAction.RECORD_OFFER)
         if reference is None:
-            return Rejection("owner_word_required", "an offer to families runs only on the owner's word")
+            return Rejection("owner_word_required", "an offer to a learner runs only on the owner's word")
         if state is not None:
             same = (state.terms_ref, state.made_at) == (command.terms_ref, command.made_at)
-            return () if same else Rejection("offer_exists", "one offer per child")
+            return () if same else Rejection("offer_exists", "one offer per learner")
         return (OfferRecorded(command.child_id, command.terms_ref, command.made_at, command.made_at + OFFER_WINDOW, reference),)
     if isinstance(command, (ImportAcceptance, ImportDecline)) and reference_for(command.word, OwnerAction.IMPORT_ACCEPTANCE) is None:
         return Rejection("owner_word_required", "importing what the billing recorded runs only on the owner's word")
     if state is None:
-        return Rejection("no_offer", "no offer was made to this child")
+        return Rejection("no_offer", "no offer was made to this learner")
     if isinstance(command, ImportAcceptance):
         if state.status is OfferStatus.ACCEPTED:
             return () if state.billing_ref == command.billing_ref else Rejection("already_resolved", "the offer is resolved")

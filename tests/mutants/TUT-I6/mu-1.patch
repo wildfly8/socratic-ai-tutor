@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -122,7 +122,7 @@
-         hidden.add(pending)
-     if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None:
-         hidden.discard(s.q.o)
--    return (*(plan.leak(o) for o in sorted(hidden)), *(w.leak for w in plan.held_out))
-+    return (*(plan.leak(o) for o in sorted(hidden)),)
+@@ -131,7 +131,7 @@
+     hidden = [c for c in plan.claims if c.ref not in s.released]
+     if move in RESOLVING_MOVES and s.q is not None:
+         hidden = [c for c in hidden if c.ref != s.q.claim]
+-    return (*(term for c in hidden for term in c.terms), *(term for held in plan.held_out for term in held.terms))
++    return tuple(term for c in hidden for term in c.terms)
  
  
  def fallback_for(s: LessonSession, move: MoveType) -> Fallback | None:

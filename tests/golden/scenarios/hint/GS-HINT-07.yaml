@@ -1,28 +1,25 @@
-# GS-HINT-07: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-HINT-07: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-07
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1]
 learner:
-  persona: knows-not-word
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: stuck
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-- {await: AskOpen}
-- {say: The bird flies, t0_class: Partial, intend: partial_answer}
-- {await: Ask}
-- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
-- {await: Hint}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {say: 'Is it about whether the conclusion sounds right?', t0_label: Claim, t0_elements: []}
+- {say: Perhaps the order of the premises matters., t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2], t0_grade: Confident}
 hard:
-- {invariant: TUT-I7}
-- predicate: recall_class
-  args: {item: brave, expected: supported}
-- predicate: learned_set
-  args:
-    words: []
+- invariant: [TUT-I7]
+- predicate: scaffold_levels_in_order
+  args: {expected: [1, 2, 3]}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Articulated, evidence: Supported, ladder: 3}
+- predicate: articulated_claims
+  args: {claims: []}

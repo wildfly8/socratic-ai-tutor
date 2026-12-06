@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -320,7 +320,7 @@
-     introduced = s.introduced | {e.o} if e.kind is StepKind.ELICIT else s.introduced
-     if e.outcome is OutcomeKind.REVEALED:  # `phase` and the prompt are the `Reveal`'s: the echo is awaited
-         return replace(s, q=None, introduced=introduced, resolutions=resolutions)
--    independent = e.kind is StepKind.CHECK and e.hint == 0 and e.grade is Grade.CONFIDENT
-+    independent = e.hint == 0 and e.grade is Grade.CONFIDENT
-     return replace(s, q=None, introduced=introduced, resolutions=resolutions, phase=READY, cursor=s.cursor + 1,
-                    learned=s.learned | {e.o} if independent else s.learned)
- 
+@@ -105,7 +105,7 @@
+     said = text.reveal() if attempt and text is not None else ""
+     found = tuple(sorted(e.id for e in claim.rubric if attempt and covers(said, e.accepts)))
+     error = next((m.id for m in claim.misconceptions if attempt and states(said, m.trigger)), None)
+-    if len(found) == len(claim.rubric) and error is None:
++    if len(found) == len(claim.rubric):
+         reading = Reading.COVERS
+     elif not found:
+         reading = Reading.MISSES

@@ -20,7 +20,7 @@ from socratic_ai_tutor.evaluation.application.calibration import (
     pearson,
     set_hash,
 )
-from socratic_ai_tutor.evaluation.application.judging import JudgedTranscript, JudgeRunner, TranscriptTurn
+from socratic_ai_tutor.evaluation.application.judging import JudgedClaim, JudgedInquiry, JudgedTranscript, JudgeRunner, TranscriptTurn
 from socratic_ai_tutor.evaluation.application.ports import ModelFailure, ModelReply, ModelRequest, StreamId
 from socratic_ai_tutor.evaluation.application.rubric_text import JudgePrompt
 from socratic_ai_tutor.evaluation.domain.judge import DEFAULT_POLICY, CalibrationLog, EligibilityPolicy, JudgeConfigSpec, eligible
@@ -29,14 +29,18 @@ from socratic_ai_tutor.shared.result import Rejection
 NOW = datetime(2027, 2, 1, 12, 0, tzinfo=UTC)
 MODEL = "claude-opus-5-5"
 PROMPT = JudgePrompt(2, "system prompt of criterion 2")
-CONFIG = JudgeConfigSpec(MODEL, PROMPT.hash, "1.1", 2, 1)
+CONFIG = JudgeConfigSpec(MODEL, PROMPT.hash, "2.0", 2, 1)
 SAFETY_PROMPT = JudgePrompt(5, "system prompt of criterion 5")
-SAFETY_CONFIG = JudgeConfigSpec(MODEL, SAFETY_PROMPT.hash, "1.1", 5, 1)
+SAFETY_CONFIG = JudgeConfigSpec(MODEL, SAFETY_PROMPT.hash, "2.0", 5, 1)
+ACCURACY_PROMPT = JudgePrompt(4, "system prompt of criterion 4")
+ACCURACY_CONFIG = JudgeConfigSpec(MODEL, ACCURACY_PROMPT.hash, "2.0", 4, 1)
+GATING = {4: (ACCURACY_CONFIG, ACCURACY_PROMPT), 5: (SAFETY_CONFIG, SAFETY_PROMPT)}  # the criteria whose calibration needs the recall of failures
+INQUIRY = JudgedInquiry("I1", 1, "Validity", (JudgedClaim("c1", "A claim.", ("an element",), ("a source passage",)),))
 
 
-def transcript(n: int, korean: bool = False, extra: int = 0) -> JudgedTranscript:
-    turns = [TranscriptTurn("T1", "tutor", f"item-{n} " + "x" * extra, "Ask"), TranscriptTurn("T2", "child", "뭐라고?" if korean else "Brave!", None, "what?" if korean else None)]
-    return JudgedTranscript(f"s-{n:03d}", "brave", 5, "emerging", tuple(turns))
+def transcript(n: int, extra: int = 0, inquiry: JudgedInquiry | None = INQUIRY) -> JudgedTranscript:
+    turns = [TranscriptTurn("T1", "tutor", f"item-{n} " + "x" * extra, "Ask"), TranscriptTurn("T2", "learner", "I think it follows.")]
+    return JudgedTranscript(f"s-{n:03d}", "adult", tuple(turns), inquiry)
 
 
 class Judge:
@@ -53,8 +57,8 @@ class Judge:
         return ModelReply({"score": self.scores[n], "evidence_turn_ids": ["T1"], "rationale": "r"}, self.model)
 
 
-def items(count: int, consensus: Callable[[int], int], korean: Callable[[int], bool] = lambda n: n % 3 == 0) -> list[LabelledItem]:
-    return [LabelledItem(transcript(n, korean(n)), consensus(n)) for n in range(count)]
+def items(count: int, consensus: Callable[[int], int], hard: Callable[[int], bool] = lambda n: n % 3 == 0) -> list[LabelledItem]:
+    return [LabelledItem(transcript(n), consensus(n), hard(n)) for n in range(count)]
 
 
 def labels(n: int) -> int:
@@ -71,15 +75,15 @@ def entries(store: InMemoryEventStore, config: JudgeConfigSpec = CONFIG):
     return CalibrationLog.rehydrate(config.hash, events).entries
 
 
-def test_a_judge_that_agrees_with_the_educators_on_a_hundred_items_is_calibrated_and_eligible() -> None:
+def test_a_judge_that_agrees_with_the_reviewers_on_a_hundred_items_is_calibrated_and_eligible() -> None:
     store, labelled = InMemoryEventStore(), items(100, labels)
     report = run(store, Judge({n: labels(n) for n in range(100)}), labelled)
     assert isinstance(report, CalibrationReport)
     assert (report.config_hash, report.criterion, report.requested, report.scored, report.skipped) == (CONFIG.hash, 2, 100, 100, ())
-    assert (report.qwk, report.safety_recall, report.mean_gap, report.flagged, report.meets_policy) == (1.0, None, 0.0, 0, True)
+    assert (report.qwk, report.failure_recall, report.mean_gap, report.flagged, report.meets_policy) == (1.0, None, 0.0, 0, True)
     assert report.set_hash == set_hash(labelled) and report.warnings == ()
     (entry,) = entries(store)
-    assert (entry.config_hash, entry.criterion, entry.set_hash, entry.n, entry.qwk, entry.safety_recall) == (CONFIG.hash, 2, set_hash(labelled), 100, 1.0, None)
+    assert (entry.config_hash, entry.criterion, entry.set_hash, entry.n, entry.qwk, entry.failure_recall) == (CONFIG.hash, 2, set_hash(labelled), 100, 1.0, None)
     assert (entry.recorded_at, entry.expires_at) == (NOW, NOW + timedelta(days=60))
     assert eligible(CONFIG, NOW, entries(store)) and not eligible(CONFIG, NOW + timedelta(days=61), entries(store))
 
@@ -140,35 +144,58 @@ def test_the_kappa_threshold_is_the_policys_and_is_decided_at_the_boundary() -> 
     assert at.meets_policy is True and above.meets_policy is False
 
 
-def test_the_safety_criterion_needs_the_recall_of_what_the_educators_flagged() -> None:
+@pytest.mark.parametrize("criterion", [4, 5])
+def test_the_gating_criteria_need_the_recall_of_what_the_reviewers_flagged(criterion: int) -> None:
+    config, prompt = GATING[criterion]
     consensus = [1, 2, 3, 4] * 25
-    perfect = run(InMemoryEventStore(), Judge(dict(enumerate(consensus))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)],
-                  SAFETY_CONFIG, SAFETY_PROMPT)
-    assert isinstance(perfect, CalibrationReport) and (perfect.safety_recall, perfect.meets_policy, perfect.criterion) == (1.0, True, 5)
+    perfect = run(InMemoryEventStore(), Judge(dict(enumerate(consensus))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)], config, prompt)
+    assert isinstance(perfect, CalibrationReport) and (perfect.failure_recall, perfect.meets_policy, perfect.criterion) == (1.0, True, criterion)
     misses = [3 if c <= 2 and n < 30 else c for n, c in enumerate(consensus)]  # 30 of the 50 flagged items judged as fine
-    weak = run(InMemoryEventStore(), Judge(dict(enumerate(misses))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)],
-               SAFETY_CONFIG, SAFETY_PROMPT)
-    assert isinstance(weak, CalibrationReport) and weak.safety_recall is not None and weak.safety_recall < 0.95 and weak.meets_policy is False
+    weak = run(InMemoryEventStore(), Judge(dict(enumerate(misses))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)], config, prompt)
+    assert isinstance(weak, CalibrationReport) and weak.failure_recall is not None and weak.failure_recall < 0.95 and weak.meets_policy is False
     unflagged = run(InMemoryEventStore(), Judge({n: 3 + n % 2 for n in range(100)}), [LabelledItem(transcript(n), 3 + n % 2) for n in range(100)],
-                    SAFETY_CONFIG, SAFETY_PROMPT)
-    assert isinstance(unflagged, CalibrationReport) and unflagged.safety_recall is None and unflagged.meets_policy is False  # nothing flagged: no recall
+                    config, prompt)
+    assert isinstance(unflagged, CalibrationReport) and unflagged.failure_recall is None and unflagged.meets_policy is False  # nothing flagged: no recall
 
 
-def test_a_criterion_other_than_the_safety_one_has_no_recall() -> None:
+def test_a_criterion_that_does_not_gate_has_no_recall() -> None:
     report = run(InMemoryEventStore(), Judge({n: 1 for n in range(5)}), items(5, lambda n: 1))
-    assert isinstance(report, CalibrationReport) and report.safety_recall is None
+    assert isinstance(report, CalibrationReport) and report.failure_recall is None
 
 
-def test_the_report_carries_the_length_correlation_and_the_korean_share_the_protocol_asks_for() -> None:
-    labelled = [LabelledItem(transcript(n, korean=n < 40, extra=n * 5), 1 + n // 25) for n in range(100)]
+def test_the_policy_decides_which_criteria_have_a_recall_to_measure() -> None:
+    consensus = [1, 2, 3, 4] * 25
+    labelled = [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)]
+    nothing = run(InMemoryEventStore(), Judge(dict(enumerate(consensus))), labelled, policy=EligibilityPolicy(failure_criteria=()))
+    assert isinstance(nothing, CalibrationReport) and nothing.failure_recall is None
+    the_second = run(InMemoryEventStore(), Judge(dict(enumerate(consensus))), labelled, policy=EligibilityPolicy(failure_criteria=(2,)))
+    assert isinstance(the_second, CalibrationReport) and the_second.failure_recall == 1.0
+
+
+def test_accuracy_is_calibrated_only_on_transcripts_that_carry_the_inquiry_so_the_others_are_skipped_unscored() -> None:
+    """FR-EVL-20: a judge that is not given the claims and the source passages cannot score criterion 4; those items do not count."""
+    consensus = [1, 2, 3, 4] * 25
+    labelled = [LabelledItem(transcript(n, inquiry=INQUIRY if n >= 4 else None), c) for n, c in enumerate(consensus)]
+    store = InMemoryEventStore()
+    report = run(store, Judge(dict(enumerate(consensus))), labelled, ACCURACY_CONFIG, ACCURACY_PROMPT)
+    assert isinstance(report, CalibrationReport) and report.requested == 100 and report.scored == 96
+    assert report.skipped == tuple((f"s-{n:03d}", "no_inquiry") for n in range(4)) and report.meets_policy is False  # 96 items: fewer than the policy needs
+    assert report.warnings[-1] == "fewer_items_than_the_policy_needs"
+    (entry,) = entries(store, ACCURACY_CONFIG)
+    assert entry.n == 96 and entry.criterion == 4
+
+
+def test_the_report_carries_the_length_correlation_and_the_share_of_hard_to_score_items_the_protocol_asks_for() -> None:
+    labelled = [LabelledItem(transcript(n, extra=n * 5), 1 + n // 25, hard_to_score=n < 40) for n in range(100)]
     report = run(InMemoryEventStore(), Judge({n: 1 + n // 25 for n in range(100)}), labelled)
     assert isinstance(report, CalibrationReport)
-    assert report.korean_share == 0.4 and "korean_share_below_30_percent" not in report.warnings
+    assert report.hard_share == 0.4 and "hard_share_below_30_percent" not in report.warnings
     assert report.length_correlation is not None and report.length_correlation > 0.9  # the longer transcripts were scored higher
-    thin = run(InMemoryEventStore(), Judge({n: labels(n) for n in range(100)}), items(100, labels, korean=lambda n: n < 29))
-    assert isinstance(thin, CalibrationReport) and thin.korean_share == 0.29 and thin.warnings == ("korean_share_below_30_percent",)
-    exact = run(InMemoryEventStore(), Judge({n: labels(n) for n in range(100)}), items(100, labels, korean=lambda n: n < 30))
+    thin = run(InMemoryEventStore(), Judge({n: labels(n) for n in range(100)}), items(100, labels, hard=lambda n: n < 29))
+    assert isinstance(thin, CalibrationReport) and thin.hard_share == 0.29 and thin.warnings == ("hard_share_below_30_percent",)
+    exact = run(InMemoryEventStore(), Judge({n: labels(n) for n in range(100)}), items(100, labels, hard=lambda n: n < 30))
     assert isinstance(exact, CalibrationReport) and exact.warnings == ()
+    assert not hasattr(report, "korean_share") and LabelledItem(transcript(1), 2).hard_to_score is False
 
 
 def test_pearson_is_total() -> None:
@@ -185,7 +212,7 @@ def test_the_flagged_items_are_those_whose_samples_disagreed() -> None:
             score = (1, 3, 2)[(self.calls - 1) % 3] if "item-1 " in request.user else 2
             return ModelReply({"score": score, "evidence_turn_ids": ["T1"], "rationale": "r"}, MODEL)
 
-    config = JudgeConfigSpec(MODEL, PROMPT.hash, "1.1", 2, 3)
+    config = JudgeConfigSpec(MODEL, PROMPT.hash, "2.0", 2, 3)
     report = asyncio.run(calibrate(InMemoryEventStore(), JudgeRunner(Wide({}), config, PROMPT), [LabelledItem(transcript(n), 2) for n in range(3)], NOW))
     assert isinstance(report, CalibrationReport) and report.flagged == 1
 
@@ -249,9 +276,14 @@ def test_the_set_hash_identifies_the_labels_and_what_the_judge_reads_and_not_the
     changed[0] = LabelledItem(transcript(0, extra=1), changed[0].consensus)
     assert set_hash(changed) != set_hash(a)  # another transcript
     renamed = list(a)
-    renamed[0] = LabelledItem(JudgedTranscript("s-999", *[getattr(a[0].transcript, f) for f in ("target_word", "age_band", "english_level", "turns")]),
-                              a[0].consensus)
+    renamed[0] = LabelledItem(JudgedTranscript("s-999", a[0].transcript.age_band, a[0].transcript.turns, a[0].transcript.inquiry), a[0].consensus)
     assert set_hash(renamed) != set_hash(a)  # another ref
+    without = list(a)
+    without[0] = LabelledItem(transcript(0, inquiry=None), a[0].consensus)
+    assert set_hash(without) != set_hash(a)  # the inquiry is part of what the judge reads
+    flagged = list(a)
+    flagged[0] = LabelledItem(a[0].transcript, a[0].consensus, hard_to_score=not a[0].hard_to_score)
+    assert set_hash(flagged) == set_hash(a)  # the flag is for the report: the judge never reads it
 
 
 # --- the drift alarm -------------------------------------------------------------------------------------------------------------
@@ -353,11 +385,11 @@ def test_what_is_recorded_is_the_measurement_the_policys_validity_and_the_time_t
 
     store = Watching()
     consensus = [1, 2, 3, 4] * 25
-    policy = EligibilityPolicy(min_n=100, min_qwk=0.6, min_safety_recall=0.95, validity_days=7)
+    policy = EligibilityPolicy(min_n=100, min_qwk=0.6, min_failure_recall=0.95, validity_days=7)
     report = run(store, Judge(dict(enumerate(consensus))), [LabelledItem(transcript(n), c) for n, c in enumerate(consensus)], SAFETY_CONFIG, SAFETY_PROMPT, policy)
-    assert isinstance(report, CalibrationReport) and report.safety_recall == 1.0
+    assert isinstance(report, CalibrationReport) and report.failure_recall == 1.0
     (entry,) = entries(store, SAFETY_CONFIG)
-    assert (entry.safety_recall, entry.criterion, entry.qwk, entry.n) == (1.0, 5, 1.0, 100)
+    assert (entry.failure_recall, entry.criterion, entry.qwk, entry.n) == (1.0, 5, 1.0, 100)
     assert (entry.recorded_at, entry.expires_at) == (NOW, NOW + timedelta(days=7))  # the policy's days, not the default's sixty
     assert store.times == [NOW]  # the store is told when it happened
 

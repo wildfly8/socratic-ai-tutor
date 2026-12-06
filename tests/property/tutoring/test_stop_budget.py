@@ -1,9 +1,9 @@
-"""TUT-I9: Stop and time budget are honoured (specs/001-tutoring invariants.md; tasks.md T028).
+"""TUT-I9: Stop and time budget are honoured (specs/001-tutoring invariants.md; tasks.md T149).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I9 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I9 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations
@@ -48,5 +48,5 @@ def test_a_burst_of_commands_preserves_j(js, data: st.DataObject) -> None:
 
 # --- pt-trace ---------------------------------------------------------------------------------------------------------
 
-TestBudgetTrace = trace_case("TUT-I9", "BudgetTrace")
-TestBudgetTrace = pytest.mark.invariant("TUT-I9", "pt-trace")(TestBudgetTrace)
+TestStopBudgetTrace = trace_case("TUT-I9", "StopBudgetTrace")
+TestStopBudgetTrace = pytest.mark.invariant("TUT-I9", "pt-trace")(TestStopBudgetTrace)

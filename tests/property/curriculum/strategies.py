@@ -1,256 +1,212 @@
-"""Generators for the curriculum evidence (003-curriculum T010, T011).
-
-The first section draws texts and specs for `socratic_ai_tutor.shared.lexicon`: pieces of English and Korean with near-misses
-("bravery", "아바나나"), glued with separators that may be empty, so that word boundaries, script changes and particles are
-exercised. The words are the spec's own examples and invented ones; no child data.
+"""Hypothesis strategies of the curriculum evidence (specs/003-curriculum T102): inquiry contents of every shape, the defects of the catalogue,
+evidence (approvals and verdicts) that is complete, short by one thing or random, authorship of both kinds, and the J-states and commands of
+CUR-I2, CUR-I3 and CUR-P1. A state is drawn from J directly (data-model, invariants.md) and never reached by commands, so that every
+command is tried from every kind of state; the oracles say what each command must do.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.lexicon import LeakSpec
-
-# --- lexicon: specs and texts ----------------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Family:
-    """A word with the pools its specs draw from, and the near-misses its texts draw from."""
-
-    lexeme: str
-    variants: tuple[str, ...]
-    allow_patterns: tuple[str, ...]
-    transliterations: tuple[str, ...]
-    near_misses: tuple[str, ...]
-
-
-FAMILIES = (
-    Family("brave", ("braver", "bravest", "braves", "braving"), ("brave new world",), ("브레이브", "브레이"),
-           ("bravery", "bravely", "unbrave", "new", "world", "브레", "용감한")),
-    Family("kind", ("kinder", "kindest", "kindly"), ("kind of", "a kind of"), ("카인드",),
-           ("kinds", "of", "off", "카인", "친절한")),
-    Family("banana", ("bananas",), (), ("바나나", "바나"), ("bananarama", "아바나나", "바나", "맛있는")),
-    Family("ice cream", ("ice creams",), ("ice cream soda",), ("아이스크림",), ("ice", "cream", "soda", "아이스", "i scream")),
-    Family("sun", ("suns", "sunny"), ("선생님",), ("선", "썬"), ("son", "sung", "선물", "선생", "선생님이", "썬이")),
-)
-NEUTRAL = ("the", "bird", "is", "very", "big", "small", "happy", "tree", "said", "can", "you", "say", "2", "go", "x")
-NEUTRAL_KOREAN = ("이", "는", "를", "새", "나무", "좋아요", "그래요")
-SEPARATORS = ("", " ", "  ", "-", ", ", ". ", "!", " … ", "_", "\n", "/", "“", "(", ")", "?")
-STRICT_SEPARATORS = tuple(s for s in SEPARATORS if s)  # never empty: neighbouring pieces stay separate words
-CASES = (str, str.upper, str.title, str.swapcase)
-
-
-def _glue(parts: list[tuple[str, int, str]]) -> str:
-    return "".join(CASES[case](piece) + separator for piece, case, separator in parts)
-
-
-def texts_of(pieces: tuple[str, ...] | list[str], *, strict: bool = False, max_size: int = 8) -> st.SearchStrategy[str]:
-    """Texts made of the given pieces in random case, glued by random separators (never empty when `strict`)."""
-    separators = STRICT_SEPARATORS if strict else SEPARATORS
-    return st.lists(
-        st.tuples(st.sampled_from(list(pieces)), st.integers(0, len(CASES) - 1), st.sampled_from(separators)),
-        max_size=max_size,
-    ).map(_glue)
-
-
-@st.composite
-def leak_specs(draw: st.DrawFn, *, allow: bool = True) -> tuple[Family, LeakSpec]:
-    """A spec with a random subset of its family's pools. Without `allow`, no allow-pattern."""
-    family = draw(st.sampled_from(FAMILIES))
-    pick = lambda pool: tuple(draw(st.lists(st.sampled_from(pool), unique=True))) if pool else ()  # noqa: E731
-    spec = LeakSpec(
-        family.lexeme, pick(family.variants), pick(family.allow_patterns) if allow else (), pick(family.transliterations)
-    )
-    return family, spec
-
-
-def pieces_for(family: Family, spec: LeakSpec) -> list[str]:
-    letters = [ch for ch in spec.lexeme if ch.isalpha()]
-    return [
-        *NEUTRAL, *NEUTRAL_KOREAN, *family.near_misses, spec.lexeme, *spec.variants, *spec.allow_patterns,
-        *spec.transliterations, *letters, spec.spelled,
-    ]
-
-
-@st.composite
-def cases(draw: st.DrawFn, *, allow: bool = True, strict: bool = False) -> tuple[LeakSpec, str]:
-    """A spec and a text that often brushes against it."""
-    family, spec = draw(leak_specs(allow=allow))
-    return spec, draw(texts_of(pieces_for(family, spec), strict=strict))
-
-
-KOREAN_SYLLABLES = st.text(alphabet="가나다라마바사아자차카타파하이는를", max_size=4)
-
-
-# --- courses (CUR-I1) --------------------------------------------------------------------------------------------------
-
-from socratic_ai_tutor.curriculum.domain.course import (  # noqa: E402
-    AddPlan,
+from socratic_ai_tutor.curriculum.domain.canonical import sha256_hex
+from socratic_ai_tutor.curriculum.domain.content import Authorship, DraftRef
+from socratic_ai_tutor.curriculum.domain.course import (
+    AddInquiry,
     AddPrerequisite,
     Course,
-    CoursePlan,
-    MovePlan,
+    MoveInquiry,
+    RemoveInquiry,
     RemovePrerequisite,
 )
-
-COURSE_WORDS = tuple(f"w{n}" for n in range(7))
-COURSE_PLAN_IDS = tuple(f"p{n}" for n in range(6))
-
-
-@st.composite
-def j1_courses(draw: st.DrawFn) -> Course:
-    """A course that satisfies J of CUR-I1 and nothing more: any plan order, a word introduced once, edges only forward."""
-    words = draw(st.permutations(COURSE_WORDS))
-    count = draw(st.integers(0, 5))
-    cuts = sorted(draw(st.lists(st.integers(0, len(words)), min_size=count, max_size=count)))
-    chunks = [tuple(words[a:b]) for a, b in zip([0, *cuts], cuts)][:count]
-    plans = tuple(CoursePlan(plan_id, chunk) for plan_id, chunk in zip(draw(st.permutations(COURSE_PLAN_IDS)), chunks))
-    position = {word: index for index, plan in enumerate(plans) for word in plan.introduces}
-    forward = [(a, b) for a in position for b in position if position[a] < position[b]]
-    edges = frozenset(draw(st.lists(st.sampled_from(forward), unique=True))) if forward else frozenset()
-    return Course("course-1", plans, edges)
-
-
-@st.composite
-def course_commands(draw: st.DrawFn, course: Course) -> object:
-    """Any command, valid or not, drawn mostly from the words and plans the course has."""
-    plan_ids = [plan.plan_id for plan in course.plans] or ["p0"]
-    words = [word for plan in course.plans for word in plan.introduces] or ["w0"]
-    plan = st.sampled_from([*plan_ids, *COURSE_PLAN_IDS])
-    word = st.sampled_from([*words, *COURSE_WORDS])
-    index = st.integers(-1, len(course.plans) + 1)
-    return draw(st.one_of(
-        st.builds(AddPlan, plan, st.lists(word, max_size=3).map(tuple), index),
-        st.builds(MovePlan, plan, index),
-        st.builds(AddPrerequisite, word, word),
-        st.builds(RemovePrerequisite, word, word),
-    ))
-
-
-# --- plan versions (CUR-I2, CUR-I3) ------------------------------------------------------------------------------------
-
-from dataclasses import dataclass as _dataclass  # noqa: E402
-from datetime import timezone as _timezone  # noqa: E402
-from functools import lru_cache  # noqa: E402
-
-from socratic_ai_tutor.curriculum.domain.content import AssetKind as _AssetKind  # noqa: E402
-from socratic_ai_tutor.curriculum.domain.plan import (  # noqa: E402
+from socratic_ai_tutor.curriculum.domain.course import Command as CourseCommand
+from socratic_ai_tutor.curriculum.domain.inquiry import (
     Approval,
     Approve,
+    Command,
     CreateDraft,
     Edit,
     Fork,
-    PlanContent,
-    PlanVersion,
-    Preapprove,
+    InquiryContent,
+    InquiryVersion,
     Preapproval,
+    Preapprove,
     Publish,
     Reject,
     Retire,
     Status,
     Submit,
+    UnitAuthor,
 )
-from tests.property.curriculum.builders import (  # noqa: E402
-    CONTENT_DEFECTS,
-    EVIDENCE_DEFECTS,
+from tests.property.curriculum.builders import (
+    INQUIRY_ID,
     NOW,
-    OTHER_OWN,
-    OWN,
-    BILINGUAL,
-    EDUCATOR,
-    SMALL_COMBINATIONS,
-    WORD_COMBINATIONS,
+    REVIEWER,
+    Defect,
     build_content,
-    defective,
-    version_of,
+    catalogue,
+    evidence_defects,
+    full_evidence,
 )
 
-SOURCES = {"in-house": OWN, "other-own": OTHER_OWN}
-DEFECTS_OF: dict[str, frozenset[str]] = {}  # content hash -> the content defects injected into it (the ghost record)
+DRAFT_REF = DraftRef("curriculum.draft", "config-1", "request-1")
 
 
-@_dataclass(frozen=True)
+@st.composite
+def contents(draw: st.DrawFn, min_claims: int = 1, max_claims: int = 4) -> InquiryContent:
+    """A content that satisfies every check of publication: one to four claims taught in any order, with or without the assessment questions
+    and the materials, for adults or for minors, with or without prerequisites (on inquiries other than the two the tests publish under)."""
+    claims = draw(st.integers(min_claims, max_claims))
+    order = draw(st.permutations(range(claims)))
+    prerequisites = draw(st.lists(st.sampled_from(["inquiry-3", "inquiry-4", "inquiry-5"]), max_size=2, unique=True))
+    return build_content(claims, order=order, minors=draw(st.booleans()), extras=draw(st.booleans()), prerequisites=prerequisites)
+
+
+@dataclass(frozen=True)
 class Scenario:
-    content: PlanContent
-    approvals: frozenset
-    preapprovals: frozenset
-    content_defects: tuple[str, ...]
-    evidence_defects: tuple[str, ...]
+    """A content, the defect that was made on it (None for a content that publishes) and the content after the defect."""
 
-
-@lru_cache(maxsize=None)
-def scenario(words: tuple[str, ...], l1: bool, source: str, content_defects: tuple[str, ...],
-             evidence_defects: tuple[str, ...], assessment: bool = False) -> Scenario:
-    sets = {words[0]: "A"} if assessment else None
-    base = build_content(words, l1=l1, source=SOURCES[source], word_sets=sets, attach_assessment=assessment)
-    content, evidence = defective(base, content_defects, evidence_defects)
-    DEFECTS_OF[content.hash] = frozenset(content_defects)
-    return Scenario(content, evidence[0], evidence[1], content_defects, evidence_defects)
-
-
-def _applicable(l1: bool) -> tuple[list[str], list[str]]:
-    korean_only = {"missing_l1", "leaking_korean", "korean_not_bilingual"}
-    content = [n for n in CONTENT_DEFECTS if l1 or n not in korean_only]
-    evidence = [n for n in EVIDENCE_DEFECTS if l1 or n not in korean_only]
-    return content, evidence
+    base: InquiryContent
+    defect: Defect | None
+    content: InquiryContent
 
 
 @st.composite
-def scenarios(draw: st.DrawFn, *, clean: bool = False, small: bool = False, uniform: bool = False,
-              assessment: bool = False) -> Scenario:
-    """A plan with its evidence; `clean` means no defect at all, else zero to two of each kind; `small` a one-word plan;
-    `uniform` the same source and no first-language lines, so that one word reads alike in every plan (an item version is
-    published once); `assessment` a plan whose first word is assessed and has an assessment picture attached to a step."""
-    words = draw(st.sampled_from(SMALL_COMBINATIONS if small else WORD_COMBINATIONS))
-    l1 = False if uniform else draw(st.booleans())
-    source = "in-house" if uniform else draw(st.sampled_from(sorted(SOURCES)))
-    with_assessment = assessment and draw(st.booleans())
-    content_names, evidence_names = _applicable(l1)
-    if clean:
-        return scenario(words, l1, source, (), (), with_assessment)
-    content_defects = tuple(draw(st.lists(st.sampled_from(content_names), max_size=2, unique=True)))
-    evidence_defects = tuple(draw(st.lists(st.sampled_from(evidence_names), max_size=2, unique=True)))
-    return scenario(words, l1, source, tuple(sorted(content_defects)), tuple(sorted(evidence_defects)), with_assessment)
+def scenarios(draw: st.DrawFn, defective: bool | None = None) -> Scenario:
+    """`defective`: True for a content with one defect, False for a clean one, None for either (a third of the draws are clean)."""
+    base = draw(contents())
+    broken = draw(st.booleans()) if defective is None else defective
+    if not broken:
+        return Scenario(base, None, base)
+    defect = draw(st.sampled_from(catalogue(base)))
+    return Scenario(base, defect, defect.apply(base))
 
 
 @st.composite
-def j2_states(draw: st.DrawFn) -> PlanVersion:
-    """A plan version in any status that satisfies J of CUR-I2 and CUR-I3 and nothing more: a published or retired version
-    holds a publishable plan with at least its evidence (stale approvals may be there too); drafts and versions in review
-    hold anything, with any hashes the statuses do not constrain."""
-    status = draw(st.sampled_from(list(Status)))
-    version = draw(st.integers(1, 4))
-    hex64 = st.text(alphabet="0123456789abcdef", min_size=64, max_size=64)
-    if status in (Status.PUBLISHED, Status.RETIRED):
-        shape = draw(scenarios(clean=True))
-        stale = frozenset(draw(st.lists(st.builds(Approval, st.just("stale-asset"), hex64, st.just(EDUCATOR), st.just(NOW)),
-                                        max_size=3)))
-        return PlanVersion("plan-1", version, status, shape.content, shape.content.hash, shape.content.hash,
-                           shape.approvals | stale, shape.preapprovals)
-    shape = draw(scenarios())
-    content = shape.content
-    return PlanVersion(
-        "plan-1", version, status, content,
-        content.hash if status is Status.IN_REVIEW else draw(st.none() | hex64),
-        draw(st.none() | hex64), shape.approvals, shape.preapprovals,
+def authorships(draw: st.DrawFn, content: InquiryContent) -> tuple[UnitAuthor, ...]:
+    """The authorship of every unit of `content`: each unit written by the drafting step or by a person."""
+    drafted = draw(st.lists(st.booleans(), min_size=len(content.units), max_size=len(content.units)))
+    return tuple(
+        UnitAuthor(unit.unit_id, Authorship.AI_DRAFTED, DRAFT_REF) if ai else UnitAuthor(unit.unit_id, Authorship.PERSON)
+        for unit, ai in zip(content.units, drafted, strict=True)
     )
 
 
+def stale_approval(unit_id: str, number: int = 0) -> Approval:
+    """An approval of a unit at a hash that is not its current one: the approval of an earlier text of the unit."""
+    return Approval(unit_id, "sha256:" + sha256_hex(f"an earlier text of {unit_id} {number}"), REVIEWER, NOW)
+
+
 @st.composite
-def plan_commands(draw: st.DrawFn, state: PlanVersion) -> object:
-    """Any command, valid or not, for a state of the aggregate."""
-    other = draw(scenarios())
-    asset = draw(st.sampled_from(list(state.content.assets) + list(other.content.assets)))
-    approval = st.builds(
-        Approval, st.just(asset.asset_id), st.one_of(st.just(asset.content_hash), st.just("0" * 64)),
-        st.sampled_from([EDUCATOR, BILINGUAL]), st.just(NOW), st.booleans())
-    verdict = st.builds(Preapproval, st.one_of(st.just(asset.text_hash or "1" * 64), st.just("2" * 64)), st.just("verdict-x"))
-    return draw(st.one_of(
-        st.just(Edit(other.content)), st.just(Submit()), st.just(Reject()), st.just(Publish()), st.just(Retire()),
-        st.builds(Fork, st.integers(state.version - 1, state.version + 3)),
-        st.builds(Approve, approval), st.builds(Preapprove, verdict),
-        st.just(CreateDraft(state.plan_id, state.version, other.content)),
-    ))
+def evidence(draw: st.DrawFn, content: InquiryContent, kind: str | None = None) -> tuple[frozenset[Approval], frozenset[Preapproval]]:
+    """Approvals and verdicts for `content`: `full`, short by one thing (`defect`) or a random subset with stale approvals mixed in."""
+    which = draw(st.sampled_from(["full", "defect", "subset"])) if kind is None else kind
+    approvals, verdicts = full_evidence(content)
+    if which == "full":
+        return approvals, verdicts
+    if which == "defect":
+        return draw(st.sampled_from(list(evidence_defects(content).values())))
+    ordered_approvals, ordered_verdicts = sorted(approvals, key=lambda a: a.unit_id), sorted(verdicts, key=lambda v: v.text_hash)
+    keep_approvals = draw(st.lists(st.booleans(), min_size=len(ordered_approvals), max_size=len(ordered_approvals)))
+    keep_verdicts = draw(st.lists(st.booleans(), min_size=len(ordered_verdicts), max_size=len(ordered_verdicts)))
+    stale = draw(st.lists(st.sampled_from([unit.unit_id for unit in content.units]), max_size=3))
+    chosen = frozenset(a for a, keep in zip(ordered_approvals, keep_approvals, strict=True) if keep)
+    return (chosen | {stale_approval(unit_id, number) for number, unit_id in enumerate(stale)},
+            frozenset(v for v, keep in zip(ordered_verdicts, keep_verdicts, strict=True) if keep))
+
+
+@st.composite
+def j2_states(draw: st.DrawFn, statuses: tuple[Status, ...] = tuple(Status), version: int = 1) -> InquiryVersion:
+    """A version of CUR-I2's J in any of `statuses`: a draft holds any content and any evidence; a version in review the hash it was submitted
+    with; a published or retired one a content that publishes with all its evidence and the hash it was published with."""
+    status = draw(st.sampled_from(statuses))
+    frozen = status in (Status.PUBLISHED, Status.RETIRED)
+    scenario = draw(scenarios(defective=False if frozen else None))
+    content = scenario.content
+    approvals, verdicts = draw(evidence(content, "full" if frozen else None))
+    authorship = draw(authorships(content))
+    return InquiryVersion(
+        INQUIRY_ID, version, status, content, authorship,
+        submitted_hash=None if status is Status.DRAFT else content.hash,
+        published_hash=content.hash if frozen else None,
+        published_at=NOW if frozen else None,
+        approvals=approvals, preapprovals=verdicts,
+    )
+
+
+def titled(content: InquiryContent, title: str) -> InquiryContent:
+    return replace(content, title=title)
+
+
+@st.composite
+def commands(draw: st.DrawFn, state: InquiryVersion) -> Command:
+    """Any command, valid or not, for `state`: an edit to a content of any shape, an approval at the current or a stale hash (or of a unit
+    the version does not have), a verdict for a text of the version or for another, and every other command."""
+    unit_ids = [unit.unit_id for unit in state.content.units]
+    kind = draw(st.sampled_from(["edit", "edit_small", "approve", "approve_stale", "approve_unknown", "preapprove", "preapprove_other",
+                                 "submit", "reject", "publish", "retire", "fork", "create"]))
+    if kind == "edit":
+        return Edit(draw(scenarios()).content)
+    if kind == "edit_small":
+        return Edit(titled(state.content, draw(st.sampled_from(["Another title", state.content.title]))))
+    if kind in ("approve", "approve_stale", "approve_unknown"):
+        unit = draw(st.sampled_from(state.content.units))
+        if kind == "approve":
+            return Approve(Approval(unit.unit_id, unit.hash, REVIEWER, NOW))
+        if kind == "approve_stale":
+            return Approve(stale_approval(unit.unit_id, 1))
+        return Approve(Approval("no-such-unit", unit.hash, REVIEWER, NOW))
+    if kind in ("preapprove", "preapprove_other"):
+        text = draw(st.sampled_from([item.text for item in state.content.text_items])) if kind == "preapprove" else "a text this version does not hold"
+        digest = sha256_hex(text)
+        return Preapprove(Preapproval(digest, f"verdict-{digest[:16]}"))
+    if kind == "submit":
+        return Submit()
+    if kind == "reject":
+        return Reject()
+    if kind == "publish":
+        return Publish(NOW)
+    if kind == "retire":
+        return Retire()
+    if kind == "fork":
+        return Fork(draw(st.integers(max(1, state.version - 1), state.version + 2)))
+    assert unit_ids
+    return CreateDraft(state.inquiry_id, state.version, state.content)
+
+
+# --- CUR-I1: courses and their commands ------------------------------------------------------------------------------------------------
+
+POOL = tuple(f"inquiry-{number}" for number in range(1, 7))  # the inquiries a course may name; six keeps cycles and reorderings likely
+
+
+@st.composite
+def j1_courses(draw: st.DrawFn) -> Course:
+    """A course of J: some of the pool in any order, with any set of edges that point forward (a random DAG consistent with the order)."""
+    members = draw(st.lists(st.sampled_from(POOL), unique=True, max_size=len(POOL)))
+    forward = [(members[a], members[b]) for a in range(len(members)) for b in range(a + 1, len(members))]
+    edges = draw(st.lists(st.sampled_from(forward), unique=True)) if forward else []
+    return Course("course-1", tuple(members), frozenset(edges))
+
+
+@st.composite
+def course_commands(draw: st.DrawFn, course: Course) -> CourseCommand:
+    """Any command for `course`, valid or not: a position that is inside, at an end or outside the course, an inquiry that is a member or not, an
+    edge that exists, would close a cycle, points backward or names a stranger."""
+    kind = draw(st.sampled_from(["add", "remove", "move", "edge", "unedge", "edge_new", "unedge_existing"]))
+    inquiry = st.sampled_from(POOL)
+    position = st.integers(-1, len(course.members) + 1)
+    if kind == "add":
+        return AddInquiry(draw(inquiry), draw(position))
+    if kind == "remove":
+        return RemoveInquiry(draw(inquiry))
+    if kind == "move":
+        return MoveInquiry(draw(inquiry), draw(position))
+    if kind == "unedge_existing" and course.prerequisites:
+        return RemovePrerequisite(*draw(st.sampled_from(sorted(course.prerequisites))))
+    if kind == "edge_new" and len(course.members) >= 2:  # between two members, forward or backward, reaching or not
+        first, then = draw(st.sampled_from(course.members)), draw(st.sampled_from(course.members))
+        return AddPrerequisite(first, then)
+    if kind == "unedge":
+        return RemovePrerequisite(draw(inquiry), draw(inquiry))
+    return AddPrerequisite(draw(inquiry), draw(inquiry))

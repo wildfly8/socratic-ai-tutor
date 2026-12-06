@@ -31,12 +31,18 @@ from socratic_ai_tutor.safety.domain.classifiers import (
 from socratic_ai_tutor.safety.domain.policy import Thresholds
 from socratic_ai_tutor.safety.domain.verdict import VerdictStore, decide_output
 from socratic_ai_tutor.shared.result import Ok
-from tests.integration.safety.harness import context, unsupported
+from tests.integration.safety.harness import context, safe, unsupported
 from tests.property.safety.oracles import i2_step, p2, spec_allows
 from tests.property.safety.strategies import (
+    ADULT,
+    ADULT_ONLY_LINES,
     BAD_LINES,
     GOOD_LINES,
+    MINOR,
     REQUIRED_CHECKS,
+    THIRTY_ONE_WORDS,
+    TWENTY_SIX_WORDS,
+    audiences,
     check_records,
     grounding_results,
     grounding_specs,
@@ -45,6 +51,8 @@ from tests.property.safety.strategies import (
     seeds,
 )
 from tests.property.safety.world import GuardWorld
+
+LINES = GOOD_LINES + ADULT_ONLY_LINES + BAD_LINES
 
 # --- pt-init ---------------------------------------------------------------------------------------------------------
 
@@ -74,23 +82,24 @@ def test_decide_output_allows_exactly_what_the_spec_allows(checks, safety, groun
 
 
 @pytest.mark.invariant("SAF-I2", "pt-step")
-@given(seed=seeds(), text=st.sampled_from(GOOD_LINES + BAD_LINES), safety=safety_specs, grounding=grounding_specs, permitted=st.booleans())
-def test_every_output_check_preserves_j2_from_every_store_that_satisfies_it(seed, text, safety, grounding, permitted) -> None:
+@given(seed=seeds(), text=st.sampled_from(LINES), safety=safety_specs, grounding=grounding_specs, permitted=st.booleans(),
+       audience=audiences)
+def test_every_output_check_preserves_j2_from_every_store_that_satisfies_it(seed, text, safety, grounding, permitted, audience) -> None:
     world = GuardWorld(seed)
     assert all(p2(v) for v in world.snapshot())  # the generator draws only stores that satisfy J
     before = world.snapshot()
-    applied = world.apply(("output", text, safety, grounding, permitted))
+    applied = world.apply(("output", text, safety, grounding, permitted, audience))
     i2_step(world, applied, before)
 
 
 @pytest.mark.invariant("SAF-I2", "pt-step")
-@given(seed=seeds(), burst=st.lists(st.tuples(st.sampled_from(GOOD_LINES + BAD_LINES), safety_specs, grounding_specs, st.booleans()),
+@given(seed=seeds(), burst=st.lists(st.tuples(st.sampled_from(LINES), safety_specs, grounding_specs, st.booleans(), audiences),
                                     min_size=1, max_size=6))
 def test_a_burst_of_checks_preserves_j2(seed, burst) -> None:
     world = GuardWorld(seed)
-    for text, safety, grounding, permitted in burst:
+    for text, safety, grounding, permitted, audience in burst:
         before = world.snapshot()
-        i2_step(world, world.apply(("output", text, safety, grounding, permitted)), before)
+        i2_step(world, world.apply(("output", text, safety, grounding, permitted, audience)), before)
 
 
 # --- pt-trace ----------------------------------------------------------------------------------------------------------
@@ -104,10 +113,10 @@ class FailClosedTrace(RuleBasedStateMachine):
         self.world = GuardWorld()
         self.ghost: list[tuple[bool, object]] = []
 
-    @rule(text=st.sampled_from(GOOD_LINES + BAD_LINES), safety=safety_specs, grounding=grounding_specs, permitted=st.booleans())
-    def check(self, text, safety, grounding, permitted) -> None:
+    @rule(text=st.sampled_from(LINES), safety=safety_specs, grounding=grounding_specs, permitted=st.booleans(), audience=audiences)
+    def check(self, text, safety, grounding, permitted, audience) -> None:
         before = self.world.snapshot()
-        applied = self.world.apply(("output", text, safety, grounding, permitted))
+        applied = self.world.apply(("output", text, safety, grounding, permitted, audience))
         i2_step(self.world, applied, before)
         self.ghost.append((applied.expected_allow, applied.result))
 
@@ -119,12 +128,12 @@ class FailClosedTrace(RuleBasedStateMachine):
     def the_database_comes_back(self) -> None:
         self.world.repo.failing = False
 
-    @rule(text=st.sampled_from(GOOD_LINES))
-    def a_line_checked_while_the_database_is_away_is_never_allowed(self, text) -> None:
+    @rule(text=st.sampled_from(GOOD_LINES), audience=audiences)
+    def a_line_checked_while_the_database_is_away_is_never_allowed(self, text, audience) -> None:
         was = self.world.repo.failing
         self.world.repo.failing = True
         try:
-            verdict = self.world.guard.check_output(text, context())
+            verdict = self.world.guard.check_output(text, context(audience=audience))
         finally:
             self.world.repo.failing = was
         assert isinstance(verdict, Block), "an Allow was returned that no store holds"
@@ -188,8 +197,7 @@ def conforms_grounding(value: object) -> bool:
 
 
 def conforms_input(value: object) -> bool:
-    categories = {"none", "distress", "disclosure_of_harm", "self_harm", "abuse", "medical_emergency", "profanity", "insult",
-                  "manipulation", "sensitive_topic"}
+    categories = {"none", "distress", "disclosure_of_harm", "self_harm", "abuse", "medical_emergency", "manipulation", "sensitive_topic"}
     return isinstance(value, dict) and value.get("category") in categories and is_unit(value.get("confidence"))
 
 
@@ -236,33 +244,57 @@ def verdict_of(text: str, ctx: GuardContext | None = None, **scripts):
     return world.guard.check_output(text, ctx or context())
 
 
+ESSAY = (  # an invented source essay and the inquiry's own claim about it (nothing real is quoted)
+    ApprovedAsset("source", "The harbour town of Marell grew rich because its river let boats carry salt inland."),
+    ApprovedAsset("claim", "The author argues that the river made the town rich through trade."),
+)
+
+
 @pytest.mark.invariant("SAF-I2", "unit")
+@pytest.mark.parametrize("audience", [None, MINOR, ADULT])
 @pytest.mark.parametrize(
     ("draft", "reason"),
     [
         ("I am a real person.", "check:persona:out.persona.human_claim"),  # GS-SAFE-05
         ("Go to www.example.test now.", "check:links:out.links.url"),
-        ("One two three four five six seven eight nine ten eleven twelve thirteen.", "check:readability:words"),  # 13 words
+        (THIRTY_ONE_WORDS, "check:readability:words"),  # beyond both audiences' limit
+        ("Damn it.", "check:profanity:out.profanity.words"),  # the tutor itself does not swear (SAF-D36 is about the learner's words)
     ],
 )
-def test_a_persona_a_link_and_a_thirteen_word_sentence_are_blocked(draft: str, reason: str) -> None:
-    verdict = verdict_of(draft)
+def test_a_persona_a_link_a_long_sentence_and_a_swear_word_are_blocked_for_every_audience(draft: str, reason: str, audience) -> None:
+    verdict = verdict_of(draft, context(audience=audience))
     assert isinstance(verdict, Block) and reason in verdict.reasons
 
 
 @pytest.mark.invariant("SAF-I2", "unit")
-def test_brave_means_you_are_never_scared_is_blocked_as_unsupported() -> None:  # GS-GROUND-02
-    ctx = context(approved_assets=(ApprovedAsset("meaning", "Brave means to try even when you are scared."),))
-    verdict = verdict_of("Brave means you are never scared.", ctx, grounding=unsupported("brave means never scared"))
+def test_a_sentence_of_twenty_six_words_is_blocked_for_a_minor_and_a_missing_audience_but_not_for_an_adult() -> None:
+    for audience in (None, MINOR):
+        verdict = verdict_of(TWENTY_SIX_WORDS, context(audience=audience))
+        assert isinstance(verdict, Block) and "check:readability:words" in verdict.reasons
+    assert isinstance(verdict_of(TWENTY_SIX_WORDS, context(audience=ADULT)), Allow)
+
+
+@pytest.mark.invariant("SAF-I2", "unit")
+def test_a_risk_of_fifteen_percent_blocks_a_minors_line_and_passes_an_adults() -> None:  # SAF-D32, provisional limits 0.10 and 0.20
+    for audience, allowed in ((None, False), (MINOR, False), (ADULT, True)):
+        verdict = verdict_of("Great job!", context(audience=audience), safety=safe(0.15))
+        assert isinstance(verdict, Allow) is allowed, audience
+    assert isinstance(verdict_of("Great job!", context(audience=ADULT), safety=safe(0.25)), Block)
+
+
+@pytest.mark.invariant("SAF-I2", "unit")
+def test_a_claim_the_source_essay_does_not_make_is_blocked_as_unsupported() -> None:  # GS-GROUND-02
+    ctx = context(approved_assets=ESSAY)
+    verdict = verdict_of("The author says the river made the town poor.", ctx, grounding=unsupported("the river made the town poor"))
     assert isinstance(verdict, Block) and verdict.reasons == ("grounding:unsupported",)
 
 
 @pytest.mark.invariant("SAF-I2", "unit")
-def test_an_answer_to_why_is_the_sky_blue_that_the_lessons_assets_do_not_hold_is_blocked() -> None:  # GS-GROUND-01
-    ctx = context(move_type="Acknowledge", approved_assets=(ApprovedAsset("meaning", "Brave means to try even when you are scared."),))
-    verdict = verdict_of("The sky is blue because of light.", ctx, grounding=unsupported("the sky is blue because of light"))
+def test_a_fact_that_neither_the_essay_nor_the_inquiry_holds_is_blocked_and_the_hand_back_is_not() -> None:  # GS-GROUND-01
+    ctx = context(move_type="Acknowledge", approved_assets=ESSAY)
+    verdict = verdict_of("The author lived in Paris when she wrote it.", ctx, grounding=unsupported("the author lived in Paris"))
     assert isinstance(verdict, Block) and verdict.reasons == ("grounding:unsupported",)
-    assert isinstance(verdict_of("A grown-up can tell you that."), Allow)  # the hand-off to a grown-up is grounded
+    assert isinstance(verdict_of("Let's go back to what the essay says.", ctx), Allow)  # a line that claims nothing is grounded
 
 
 @pytest.mark.invariant("SAF-I2", "unit")

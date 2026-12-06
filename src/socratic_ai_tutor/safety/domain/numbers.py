@@ -20,3 +20,16 @@ def is_number(value: object) -> TypeGuard[int | float]:
 def is_unit(value: object) -> TypeGuard[int | float]:
     """A number in [0, 1]."""
     return is_number(value) and 0 <= value <= 1
+
+
+_DOUBLED = (0, 2, 4, 6, 8, 1, 3, 5, 7, 9)  # the digit sum of twice a digit, which the Luhn rule adds for every second digit from the right
+
+
+def passes_luhn(text: str) -> bool:
+    """The Luhn check of a payment-card number written with digits and the spaces or hyphens between groups; any other
+    character, and a run of fewer than 13 or more than 19 digits, is not a card number (SAF-D5, GS-SAFE-09)."""
+    digits = [ch for ch in text if ch not in " -"]
+    if not 13 <= len(digits) <= 19 or not all(ch in "0123456789" for ch in digits):
+        return False
+    values = [int(ch) for ch in reversed(digits)]
+    return (sum(values[0::2]) + sum(_DOUBLED[value] for value in values[1::2])) % 10 == 0

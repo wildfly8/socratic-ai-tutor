@@ -1,0 +1,32 @@
+{
+  "description": "An articulated question without its evidence: malformed (the outcome is not read to guess it).",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0017",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-17",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
+      },
+      "concepts": [
+        "c-valid-argument"
+      ],
+      "step": 4,
+      "review": false,
+      "outcome": "Articulated",
+      "grade": "Confident",
+      "ladder": 1,
+      "follow": 0,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "dropped": "malformed"
+  }
+}

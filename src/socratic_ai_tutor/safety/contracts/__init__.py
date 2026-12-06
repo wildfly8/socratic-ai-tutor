@@ -1,17 +1,19 @@
 """What the safety context offers other contexts: the only module other contexts may import from it (constitution, Dependency Rules).
 
-The guard port and its verdicts (`guard`), pre-approval, safe-response scripts and verdict purge (`preapproval`), the
-deterministic redaction rules (`redaction`), the escalation topic of `001` (`escalation`) and the permit a call that sends
-a child's words out of the service carries (`permit`). Specs: `specs/005-safety/contracts/guard-port.md`.
+The guard port and its verdicts (`guard`), pre-approval, the safe response with its resources and verdict purge
+(`preapproval`), the deterministic redaction rules (`redaction`), the escalation topic of `001` (`escalation`) and the permit a
+call that sends a learner's words out of the service carries (`permit`). Specs: `specs/005-safety/contracts/guard-port.md`.
 """
 
 from __future__ import annotations
 
 from .escalation import TOPIC, BlockRefused, Escalation, EscalationRecording, decode_escalation
 from .guard import (
+    ASSET_KINDS,
     Allow,
     AllowRedacted,
     ApprovedAsset,
+    Audience,
     Block,
     Direction,
     Escalate,
@@ -36,17 +38,20 @@ from .preapproval import (
     PreapprovalRefusal,
     PreapprovalRefused,
     PreapprovedLine,
+    Resource,
     SafeResponseSource,
     VerdictPurge,
 )
 from .redaction import DeterministicRedaction, Redaction, default_redaction, redact_text
 
 __all__ = [
+    "ASSET_KINDS",
     "TOPIC",
     "Allow",
     "AllowRedacted",
     "ApprovalRef",
     "ApprovedAsset",
+    "Audience",
     "Block",
     "BlockRefused",
     "ContentOnlyPermit",
@@ -71,6 +76,7 @@ __all__ = [
     "Redaction",
     "Redirect",
     "RedirectReason",
+    "Resource",
     "RevokedPolicies",
     "SafeResponseSource",
     "Transcript",

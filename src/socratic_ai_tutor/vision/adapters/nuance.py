@@ -4,7 +4,8 @@ The client checks the consent's token before any frame leaves (FAM-P2 S3, S5), f
 partner and returns the answer in the neutral payload shape (`domain.observation`). The partner's real response shape is unknown
 until VIS-Q1; a response that is not the neutral shape fails closed as a contract violation, and everything past `translate` is
 vendor-neutral. `ENTRY` is a `family.contracts.ProcessorEntry` since INTEGRATION 1 (2026-11-29, T043); its details are still to be
-confirmed, so no guardian's disclosure can cover it, and no consent permits this adapter until `009`'s registry holds the real entry.
+confirmed, so no disclosure shown to an account holder can cover it, and no consent permits this adapter until `009`'s registry holds
+the real entry.
 """
 
 from __future__ import annotations
@@ -44,6 +45,6 @@ def nuance_adapter(
     send: Send, *, endpoints: Iterable[str], region: str, entry: ProcessorEntry = ENTRY, timeout_s: float = 1.0
 ) -> NuanceAdapter:
     """The adapter for one registry entry. It refuses to be built (`EndpointMismatch`) when the endpoints or the region it is
-    configured with are not all the entry's: a process that would send a child's frame somewhere the guardian was not shown must not
+    configured with are not all the entry's: a process that would send a learner's frame somewhere the account holder was not shown must not
     start (FAM-P2 S5)."""
     return NuanceAdapter(NuanceClient(send, guard=ProcessorGuard(entry, endpoints=endpoints, region=region), timeout_s=timeout_s))

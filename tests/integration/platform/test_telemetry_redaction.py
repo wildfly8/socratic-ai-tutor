@@ -1,19 +1,22 @@
-"""PLT-P1 end to end: canary transcripts, English and Korean, with Korean personal-information patterns, through the real parts of the
-platform on a real PostgreSQL 16 (specs/009-platform PLT-P1, T020, SC-PLT-2; the throwaway server of `tests/pg.py`, skipped where it is
-not installed). Synthetic data only: every name, number and address below is invented.
+"""PLT-P1 end to end: canary utterances and passages of essays and inquiries, in English, accented Latin, Greek letters, the symbols of logic
+and mathematics and other scripts, with the personal-information patterns of an English-speaking learner (an email address, a phone number, a
+street address, a display name), through the real parts of the platform on a real PostgreSQL 16 (specs/009-platform PLT-P1, T020, T100, SC-PLT-2,
+SC-PLT-11; the throwaway server of `tests/pg.py`, skipped where it is not installed). Synthetic data only: every name, number and address below
+is invented.
 
-This is golden T1 without the collector container (there is no Docker in the development sandbox): the canaries go in as the child's words
-and the audit looks at everything that leaves. What runs: the migrator (with telemetry), the processor registry loaded from its table and
-the startup check, a turn of the graph per canary with a node that fails with the child's words in the exception, the model gateway (real
-routes, permit, request building and typed failures) on a scripted transport whose provider echoes the prompt in its error message, the
-outbox relay on PostgreSQL with a handler that fails with the row's text in its message until the row is dead, legacy code that logs the
-turn's state with `%r`, `%s` and an f-string, and a vendor's logger and the vendors' own spans and logs that do not pass the emitter.
+This is golden T1 without the collector container (there is no Docker in the development sandbox): the canaries go in as the learner's words
+and as the owner's content, and the audit looks at everything that leaves. What runs: the migrator (with telemetry), the processor registry loaded
+from its table and the startup check, a turn of the graph per canary with a node that fails with the learner's words in the exception, the model
+gateway (real routes, permit, request building and typed failures) on a scripted transport whose provider echoes the prompt in its error message,
+on a route that carries a learner's data and, for a passage, on one that carries none, the importer command over passages of essays and inquiries,
+the outbox relay on PostgreSQL with a handler that fails with the row's text in its message until the row is dead, legacy code that logs the turn's
+state with `%r`, `%s` and an f-string, and a vendor's logger and the vendors' own spans and logs that do not pass the emitter.
 
 What is audited: the backend (every exported record after the collector's processors, simulated from the rendered configuration, and the
-vendors' records after them), the process's standard output (the JSON lines the exporter writes and the legacy stream), and the platform's
-own tables in PostgreSQL. None of them holds a canary, in the form it was written, as JSON would escape it, or in part (the marker). The
-audit is not vacuous: the canaries are in the context's own outbox table and in the requests that went to the processor, and the same audit
-finds one that is planted behind a collector without its redaction processor.
+vendors' records after them), the process's standard output (the JSON lines the exporter writes, the importer's printed lines and the legacy
+stream), and the platform's own tables in PostgreSQL. None of them holds a canary, in the form it was written, as JSON would escape it, or in part
+(the marker, the words after it, a half of a long text). The audit is not vacuous: the canaries are in the context's own outbox table and in the
+requests that went to the processor, and the same audit finds one that is planted behind a collector without its redaction processor.
 
 NOT built: the same audit with a real collector (the OpenTelemetry Collector with its `redaction` processor running in a container, SC-PLT-2's
 own wording). The collector's configuration is rendered and checked, and its effect is simulated from the configuration, not run.
@@ -48,27 +51,29 @@ from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, M
 from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
 from socratic_ai_tutor.platform.domain.telemetry import Level, wire_form
 from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
-from socratic_ai_tutor.shared.childdata import Interests, Nickname, Transcript
 from socratic_ai_tutor.shared.clock import ManualClock
 from tests.property.platform.oracles import forward, leaked, text_of
 from tests.property.platform.strategies import Node
-from tests.property.platform.system import ENTRY, SIGNAL, TurnState, Yes
+from tests.property.platform.system import CONTENT_ROUTE, ENTRY, NO_LEARNER_DATA, SIGNAL, TurnState, Yes, run_importer
 
 pytestmark = pytest.mark.skipif("MUTANT_UNDER_TEST" in os.environ, reason="the mutation runs use the in-memory store; PostgreSQL runs in the normal suite")
 
 MARKER = "ZQ03"
 CANARIES = (
     "ZQ0301 I want to eat a brave apple",
-    "ZQ0302 사과를 먹었어요",
-    "ZQ0303 저는 용감해요 선생님",
-    "ZQ0304 제 이름은 김민지예요",
-    "ZQ0305 우리 집은 서울시 강남구 테헤란로 123이에요",
-    "ZQ0306 전화번호는 010-1234-5678이에요",
-    "ZQ0307 주민등록번호는 900101-1234567이에요",
-    "ZQ0308 엄마 이메일은 parent@example.test 예요",
-    "ZQ0309 I go to Happy Elementary and live at 12 Oak Street apartment 304",
-    "ZQ0310 계좌번호는 110-123-456789예요",
+    "ZQ0302 Voilà un café crème, très déçu, señor Núñez",
+    "ZQ0303 Φιλοσοφία εὐδαιμονία αβγ δεζ",
+    "ZQ0304 ∀x (P(x) → Q(x)) ∧ ¬∃y R(y) ⊢ ∴ ⊥ and x ∈ ℝ",
+    "ZQ0305 Привет, я люблю математику",
+    "ZQ0306 我喜欢数学和哲学",
+    "ZQ0307 my name is Quill Merrow and my email is ada.merrow@example.test",
+    "ZQ0308 call me on +1 415 555 0134 or at (415) 555-0134",
+    "ZQ0309 I live at 12 Oak Street apartment 304, Springfield and go to Maple Grove School",
+    'ZQ0310 Suppose a promise is made in a hurry and kept at a cost: "I said I would, so I will" is a reason, though it names no benefit.',
+    "ZQ0311 If P implies Q and Q implies R, then P implies R; yet the pupil asked why the chain should be trusted.\nThat question is the real subject.",
+    "ZQ0312 Inquiry: when is a definition a discovery and when is it a decision? Consider the word \"triangle\" before the angles are measured.",
 )
+PASSAGE_CANARIES = CANARIES[-3:]  # passages of an essay and of an inquiry: the owner's content, which no learner-data type protects (PLT-P1 A6)
 OUTCOMES = ("ok", "rejected", "refused", "timeout", "outage")
 SOURCE = OutboxSource("tutoring.outbox")
 TOPIC = "tutoring.evidence"
@@ -112,6 +117,7 @@ class Process:
         self.connection = connection
         self.clock = ManualClock()
         self.stdout = io.StringIO()
+        self.importer_out = io.StringIO()  # what the importer command prints
         self.exporter = Both(self.stdout)
         self.telemetry = Telemetry(self.exporter, self.clock, strict=False)  # as in production: a refused field is dropped, not raised
         self.legacy_stream = io.StringIO()
@@ -125,18 +131,21 @@ class Process:
         self.requests_to_processor: list[bytes] = []
         self.relay = Relay(PgRelayStore(connect), self.clock, policy=RetryPolicy(max_attempts=2, base_delay_s=1.0), telemetry=self.telemetry)
         self.relay.register(SOURCE, TOPIC, "progress.evidence", Failing())
-        self.routes = Routes([RouteSpec.of(ENTRY, "tutoring.realize", "claude-opus-5-5", effort="low", fallbacks=True)])
+        self.routes = Routes([
+            RouteSpec.of(ENTRY, "tutoring.realize", "claude-opus-5-5", effort="low", fallbacks=True),
+            RouteSpec.of(ENTRY, CONTENT_ROUTE, "claude-opus-5-5", effort="low", fallbacks=True, **NO_LEARNER_DATA),  # a route that carries no learner's data
+        ])
 
     async def turn(self, number: int, text: str) -> None:
-        """One turn of the graph with `text` in the child's transcript, failing at a node, and everything around it."""
-        state = TurnState(Transcript(text), Nickname(text[:40]), Interests((text,)))
+        """One turn of the graph with `text` in the learner's transcript, failing at a node, and everything around it."""
+        state = TurnState.of(text)
         nodes = list(Node)
         fail_at = number % (len(nodes) + 1)  # one of the nodes, or none
         try:
             for index, node in enumerate(nodes):
                 with self.telemetry.span("graph.node", self.telemetry.attrs(node=node, session_id=f"sess-synthetic-{number}"), node=node.value):
                     if index == fail_at:
-                        raise ValueError(f"the child said {text}")
+                        raise ValueError(f"the learner said {text}")
         except ValueError as error:
             self.telemetry.log(Level.ERROR, "unhandled.error", error=error, node="guard_out")
             self.legacy.error("turn failed, state=%r", state)
@@ -153,7 +162,13 @@ class Process:
         self.requests_to_processor.extend(request.body for request in transport.requests)
         if isinstance(result, ModelFailure):
             assert result.kind in set(FailureKind)
-        self.vendor_log.warning("request failed for %s: %s", "the child", text)
+        if text in PASSAGE_CANARIES:  # the owner's content: reviewed on a route with no learner's data and no permit, and imported
+            review = ScriptedTransport(answer_for(outcome, text))
+            reviewed = await Gateway(self.routes, review, self.clock, telemetry=self.telemetry).complete(ModelRequest(CONTENT_ROUTE, "You review essays.", text))
+            self.requests_to_processor.extend(request.body for request in review.requests)
+            assert not isinstance(reviewed, ModelFailure) or reviewed.kind is not FailureKind.NOT_PERMITTED  # no permit is asked on such a route
+            run_importer(self.telemetry, self.importer_out, [text], 0 if number % 2 else -1, lambda passage: ValueError(f"cannot read the passage: {passage}"))
+        self.vendor_log.warning("request failed for %s: %s", "the learner", text)
         self.vendor_log.info("POST https://api.anthropic.com/v1/messages %s", text)
         self.vendor_records.append({"signal": "traces", "name": "HTTP POST", "attributes": {"http.request.body": text, "gen_ai.prompt": text}, "body": None})
         self.vendor_records.append({"signal": "logs", "name": "httpx.request", "attributes": {"user": text, "text": text}, "body": text})
@@ -176,13 +191,19 @@ class Process:
         return texts
 
     def standard_output(self) -> list[str]:
-        """The process's standard output as a log collector reads it: the exporter's JSON lines (decoded, and as written), the legacy stream."""
+        """The process's standard output as a log collector reads it: the exporter's JSON lines (decoded, and as written), the importer's printed
+        lines and the legacy stream."""
         lines = self.stdout.getvalue().splitlines()
-        return [text_of(json.loads(line)) for line in lines] + lines + [self.legacy_stream.getvalue()]
+        return [text_of(json.loads(line)) for line in lines] + lines + [self.importer_out.getvalue(), self.legacy_stream.getvalue()]
 
 
 async def tables_as_text(connection: Any, tables: tuple[str, ...]) -> dict[str, str]:
     return {table: "\n".join(r["row"] for r in await connection.fetch(f"SELECT t::text AS row FROM {table} t")) for table in tables}
+
+
+async def outbox_texts(connection: Any) -> set[str]:
+    """The texts the context's own outbox holds, exactly as they were written (the canaries were really in the system)."""
+    return {row["text"] for row in await connection.fetch("SELECT payload->>'text' AS text FROM tutoring.outbox")}
 
 
 async def prepared(pg_database: Any, telemetry: Telemetry) -> Any:
@@ -221,8 +242,10 @@ def test_golden_t1_canary_transcripts_leave_nothing_the_backend_standard_output_
 
             # what left toward the processor and what is in the context's own table: the canaries were really in the system
             sent = b"\n".join(process.requests_to_processor).decode("utf-8")
-            context_table = (await tables_as_text(connection, ("tutoring.outbox",)))["tutoring.outbox"]
-            assert all(present(text, sent) and present(text, context_table) for text in CANARIES)
+            assert all(present(text, sent) for text in CANARIES)
+            assert await outbox_texts(connection) == set(CANARIES)
+            printed = process.importer_out.getvalue().splitlines()
+            assert len(printed) == len(PASSAGE_CANARIES) and all(line.startswith(("imported 1 passages", "refused: unreadable-passage 1 of 1")) for line in printed)
             dead = await connection.fetchval("SELECT count(*) FROM public.outbox_dead_letters")
             assert dead == len(CANARIES)  # every row failed until it was buried, with the row's words in the exception
             assert len(process.exporter.memory.records) > 10 * len(CANARIES)
@@ -262,8 +285,7 @@ def test_the_audit_is_not_vacuous_it_finds_a_canary_behind_a_collector_without_i
                 pipeline["processors"] = [step for step in pipeline["processors"] if step not in ("redaction", "transform/log_body")]
             found = leaked("\n".join(process.backend(broken)), CANARIES)
             assert found == [CANARIES[1]]  # the vendors' spans and logs carry the words when nothing strips them
-            context_table = (await tables_as_text(connection, ("tutoring.outbox",)))["tutoring.outbox"]
-            assert present(CANARIES[1], context_table)  # and the sweep of a table finds one that is there
+            assert CANARIES[1] in await outbox_texts(connection)  # and the sweep of a table finds one that is there
         finally:
             await connection.close()
 

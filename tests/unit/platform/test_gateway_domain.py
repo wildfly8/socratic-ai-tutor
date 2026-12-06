@@ -12,6 +12,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from socratic_ai_tutor.family.contracts import PURPOSE_SCOPES
+from socratic_ai_tutor.platform.domain import routes as routes_module
 from socratic_ai_tutor.platform.domain.model import (
     ERROR_TYPES,
     FailureKind,
@@ -111,6 +113,16 @@ def test_the_hash_of_a_request_follows_what_it_asks_and_nothing_else() -> None:
 def test_a_route_for_each_model_of_the_spec_is_valid() -> None:
     assert OPUS.inference_geo == "us" and OPUS.child_data and OPUS.purpose == "lesson" and OPUS.cache
     assert HAIKU.thinking_off and HAIKU.structured and not HAIKU.fallbacks
+
+
+def test_the_purposes_a_route_may_name_are_exactly_the_purposes_the_consent_scopes_know() -> None:
+    """`004`'s `PURPOSE_SCOPES` is the list; the platform's domain is pure and keeps a copy, and this holds the two to one answer (T106)."""
+    assert set(routes_module._PURPOSES) == set(PURPOSE_SCOPES) == {"lesson", "safety-notice", "audio-review", "research", "vision"}
+    for purpose in PURPOSE_SCOPES:
+        assert dataclasses.replace(OPUS, purpose=purpose).purpose == purpose
+    for refused_purpose in ("guardian-notice", "marketing", "", "Lesson", "lesson "):  # the earlier design's name, and what nobody consented to
+        with pytest.raises(ValueError, match="^a purpose is one the consent scopes know$"):
+            dataclasses.replace(OPUS, purpose=refused_purpose)
 
 
 @pytest.mark.parametrize(
@@ -254,9 +266,9 @@ def test_the_same_request_is_the_same_bytes_whatever_the_order_of_a_schemas_keys
     assert b" " not in first.body.replace(b"The child said: brave.", b"").replace(b"You are a gentle tutor.", b"").replace(b"claude", b"").replace(b"json schema", b"")[:0] + b""
 
 
-def test_korean_text_is_sent_as_it_is_and_a_custom_base_url_is_joined() -> None:
-    wire = build_wire(OPUS, request(user="사과를 먹었어요"), base_url="http://127.0.0.1:8080/")
-    assert "사과를 먹었어요".encode() in wire.body and wire.url == "http://127.0.0.1:8080/v1/messages"
+def test_text_in_another_script_is_sent_as_it_is_and_a_custom_base_url_is_joined() -> None:
+    wire = build_wire(OPUS, request(user="я ем яблоко"), base_url="http://127.0.0.1:8080/")
+    assert "я ем яблоко".encode() in wire.body and wire.url == "http://127.0.0.1:8080/v1/messages"
 
 
 def test_only_slashes_are_taken_off_the_end_of_a_base_url() -> None:

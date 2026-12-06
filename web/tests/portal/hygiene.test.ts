@@ -53,13 +53,15 @@ describe('the only address is the portal’s own server', () => {
   });
   it('writes every address that it asks for under /api/', () => {
     const text = code(join(PORTAL, 'api', 'client.ts'));
-    const whole = text.replace(/this\.at\([^)]*\)/g, ''); // `this.at(id, '/consent')` writes /api/children/<id> and then the rest
+    const whole = text.replace(/this\.at\([^,()]*(?:\([^)]*\))?(?:, [^)]*)?\)/g, ''); // `this.at(subject, '/consent')` writes /api/learners/<id> or /api/self and then the rest
     const paths = [...whole.matchAll(/(['"`])(\/[^'"`]*)\1/g)].map((match) => match[2] ?? '');
     expect(paths.length).toBeGreaterThan(4);
     for (const path of paths) expect(path.startsWith('/api/'), path).toBe(true);
-    const rests = [...text.matchAll(/this\.at\(id, (['"`])(\/[^'"`]*)\1\)/g)].map((match) => match[2] ?? '');
+    const rests = [...text.matchAll(/this\.at\([^,()]*(?:\([^)]*\))?, (['"`])(\/[^'"`]*)\1\)/g)].map((match) => match[2] ?? '');
     expect(rests.length).toBeGreaterThan(8);
-    expect(text).toMatch(/`\/api\/children\/\$\{encodeURIComponent\(id\)\}\$\{rest\}`/);
+    for (const rest of rests) expect(rest.startsWith('/'), rest).toBe(true);
+    expect(text).toMatch(/`\/api\/learners\/\$\{encodeURIComponent\(subject\.id\)\}\$\{rest\}`/);
+    expect(text).toMatch(/`\/api\/self\$\{rest\}`/);
   });
   it('never leaves the page: no new window, no navigation but the fragment', () => {
     expect(scan(/\bwindow\.open\b|\blocation\.(?:href|assign|replace|reload)\b|\bdocument\.location\b|\bhistory\.(?:pushState|replaceState|go|back|forward)\b/)).toEqual([]);
@@ -90,7 +92,7 @@ describe('the page runs only what it shipped', () => {
     expect(scripts[0]).toMatch(/src="\/src\/portal\/main\.tsx"/);
     expect(html).not.toMatch(/<script\b[^>]*>\s*[^<\s]/);
     expect(html).not.toMatch(/<style\b|\sstyle\s*=|\son[a-z]+\s*=|javascript:/i);
-    expect(html).toMatch(/<html lang="ko">/);
+    expect(html).toMatch(/<html lang="en">/);
     expect(html).toMatch(/<meta name="viewport" content="width=device-width, initial-scale=1/);
     expect(html).toMatch(/<meta name="referrer" content="no-referrer"/);
     expect(html).toMatch(/<meta name="robots" content="noindex"/);
@@ -130,7 +132,7 @@ describe('the portal asks the browser for no device', () => {
 
 describe('the portal is a page of its own', () => {
   const IMPORT = /(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\s*['"]([^'"]+)['"]/g;
-  it('imports only its own files, the one catalog of locales that it shares, and packages: no code of the talk screen reaches this page', () => {
+  it('imports only its own files and packages: no code of the talk screen reaches this page', () => {
     for (const file of FILES) {
       const text = readFileSync(file, 'utf8');
       for (const match of text.matchAll(IMPORT)) {
@@ -141,18 +143,10 @@ describe('the portal is a page of its own', () => {
         }
         const resolved = resolve(dirname(file), target);
         const inside = rel(resolved);
-        const allowed = inside.startsWith('src/portal/') || inside === 'src/i18n/messages' || inside === 'src/portal';
+        const allowed = inside.startsWith('src/portal/') || inside === 'src/portal';
         expect(allowed, `${rel(file)} imports ${target}`).toBe(true);
       }
     }
-  });
-  it('shares only the types and the locale picker of the talk screen’s catalog, not its words', () => {
-    const talk = join(ROOT, 'src', 'i18n', 'messages');
-    const importing = FILES.filter((file) => [...readFileSync(file, 'utf8').matchAll(IMPORT)].some((match) => resolve(dirname(file), match[1] ?? match[2] ?? '') === talk));
-    expect(importing.map(rel)).toEqual(['src/portal/i18n/messages.ts']);
-    const text = readFileSync(join(PORTAL, 'i18n', 'messages.ts'), 'utf8');
-    expect(text).toMatch(/import type \{ Locale \} from '\.\.\/\.\.\/i18n\/messages'/);
-    expect(text).toMatch(/export \{ pickLocale \} from '\.\.\/\.\.\/i18n\/messages'/);
   });
 });
 
@@ -198,7 +192,7 @@ describe('no string is written in a component', () => {
     expect(hardCodedText('x.tsx', 'const a = <p>{x} {y}</p>;')).toEqual([]);
   });
   it('writes no human text in an attribute or a message either, apart from the catalog and the sign-in’s technical labels', () => {
-    const outside = FILES.filter((file) => !file.endsWith('messages.ts') && file.endsWith('.ts')).filter((file) => /[가-힣]/.test(readFileSync(file, 'utf8')));
-    expect(outside.map(rel)).toEqual([]); // no Korean outside the catalog: the screens' words are all in it
+    const outside = FILES.filter((file) => file.endsWith('.ts') || file.endsWith('.tsx')).filter((file) => /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(readFileSync(file, 'utf8')));
+    expect(outside.map(rel)).toEqual([]); // no Hangul anywhere in a source of the portal
   });
 });

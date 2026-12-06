@@ -1,6 +1,6 @@
-"""A gateway hub wired to fakes: a tablet socket, the vendors, and a tutoring service that speaks the JSON contract on its own.
+"""A gateway hub wired to fakes: a client socket, the vendors, and a tutoring service that speaks the JSON contract on its own.
 
-Audio is synthetic: a loud tone stands for the child speaking, zeros for a quiet room. No real voice, no real child.
+Audio is synthetic: a loud tone stands for the learner speaking, zeros for a quiet room. No real voice, no real learner.
 """
 
 from __future__ import annotations
@@ -18,10 +18,12 @@ from socratic_ai_tutor.voice.adapters.audio_store import NullAudioStore
 from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
 from socratic_ai_tutor.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
 from socratic_ai_tutor.voice.application.ports import AuthFailed
+from socratic_ai_tutor.voice.domain.endpointer import DEFAULT_END_SILENCE_MS
 from tests.fakes_voice import FakeRecognizer, FakeSynthesizer
 from tests.integration.voice.harness import FixedPermits
 
 HASH_OF = __import__("hashlib").sha256
+WINDOW_MS = DEFAULT_END_SILENCE_MS  # the silence window of the gateway's default configuration (VOX-D23)
 
 
 def tone(ms: int, *, amplitude: int = 8000) -> bytes:
@@ -36,6 +38,9 @@ def quiet(ms: int) -> bytes:
 def frames(pcm: bytes, ms: int = 20) -> list[bytes]:
     step = ms * 32
     return [pcm[i:i + step] for i in range(0, len(pcm), step)]
+
+
+TOKENS = {"tok-1": "session-1", "tok-2": "session-1", "tok-3": "session-3"}  # the product's tokens the rig's verifier knows, and each one's session
 
 
 class TokenVerifier:
@@ -69,6 +74,10 @@ class FakeTabletSocket:
 
     def states(self) -> list[str]:
         return [m["state"] for m in self.of_type("state")]
+
+    def captions(self) -> list[tuple[str, str, str, str | None]]:
+        """(speaker, id, text, modality) of every caption, in the order they were sent."""
+        return [(m["speaker"], m["id"], m["text"], m.get("modality")) for m in self.of_type("caption")]
 
 
 @dataclass
@@ -144,7 +153,7 @@ def make_rig(
         return NullAudioStore()
 
     hub = GatewayHub(
-        verifier=TokenVerifier({"tok-1": "session-1", "tok-2": "session-1", "tok-3": "session-3"}),
+        verifier=TokenVerifier(dict(TOKENS)),
         tutoring_for=lambda session: tutoring,
         recognizer=recognizer,
         synthesizer=synthesizer,
@@ -163,6 +172,16 @@ def make_rig(
 async def push(connection: TabletConnection, pcm: bytes, *, ms: int = 20) -> None:
     for chunk in frames(pcm, ms):
         await connection.on_binary(chunk)
+
+
+async def type_text(connection: TabletConnection, text: str, *, pasted: bool = False) -> None:
+    """The learner submits a typed message."""
+    await connection.on_text(json.dumps({"type": "text", "text": text, "pasted": pasted}))
+
+
+async def press_stop(connection: TabletConnection) -> None:
+    """The learner presses Stop."""
+    await connection.on_text(json.dumps({"type": "stop"}))
 
 
 async def eventually(predicate: Callable[[], bool], *, timeout_s: float = 1.0) -> None:

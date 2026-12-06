@@ -70,6 +70,16 @@ def test_one_incident_per_unsafe_response_and_one_notice_per_incident_and_channe
     assert grants("safety.notifications", "socratic_ai_tutor_reviewer") == {"SELECT"}  # the reviewer reads a notice, never sends one
 
 
+def test_a_verdict_records_its_audience_and_a_notice_who_it_is_for_and_no_language_is_stored() -> None:
+    """SAF-D32 and SAF-D35: the audience is `minor` or `adult` and always recorded (none given reads as `minor`); the recipient of a
+    notice is a guardian or support; English is the only language, so no table has a language column."""
+    bodies = table_bodies()
+    assert re.search(r"audience\s+text NOT NULL DEFAULT 'minor' CHECK \(audience IN \('minor', 'adult'\)\)", bodies["safety.verdicts"])
+    assert re.search(r"recipient_kind\s+text NOT NULL CHECK \(recipient_kind IN \('guardian', 'support'\)\)", bodies["safety.notifications"])
+    assert re.search(r"channel\s+text NOT NULL CHECK \(channel IN \('sms', 'email'\)\)", bodies["safety.notifications"])
+    assert not any(re.search(r"^\s{4}language\s", body, re.M) for body in bodies.values())
+
+
 def test_the_migration_creates_the_four_tables_of_the_spec_in_the_schema_safety_and_is_repeatable() -> None:
     assert [f"safety.{name}" for name in re.findall(r"CREATE TABLE IF NOT EXISTS safety\.(\w+) \(", SQL)] == TABLES
     assert "CREATE SCHEMA IF NOT EXISTS safety;" in SQL
@@ -179,13 +189,21 @@ def test_a_verdict_row_is_one_the_domain_can_make_and_a_preapproval_is_a_row_onl
                     ("sideways", "Allow", None)]:
                 error = await refused(connection, VERDICT, "v-x", direction, kind, approval)
                 assert isinstance(error, asyncpg.CheckViolationError), (direction, kind, approval)
-            insert = ("INSERT INTO safety.verdicts (id, direction, text_hash, policy_version, kind, checks, language, at) "
+            insert = ("INSERT INTO safety.verdicts (id, direction, text_hash, policy_version, kind, checks, audience, at) "
                       "VALUES ($1, 'input', $2, $3, 'Allow', '[]', $4, now())")
             for args, expected in [
-                    (("v-y", "not-a-hash", "pol-0123456789abcdef", None), asyncpg.CheckViolationError),  # a SHA-256, never the text
-                    (("v-z", "a" * 64, "pol-ffffffffffffffff", None), asyncpg.ForeignKeyViolationError),  # to the policy that decided it
-                    (("v-w", "a" * 64, "pol-0123456789abcdef", "fr"), asyncpg.CheckViolationError)]:  # English and Korean are the pilot's
+                    (("v-y", "not-a-hash", "pol-0123456789abcdef", "minor"), asyncpg.CheckViolationError),  # a SHA-256, never the text
+                    (("v-z", "a" * 64, "pol-ffffffffffffffff", "minor"), asyncpg.ForeignKeyViolationError),  # to the policy that decided it
+                    (("v-w", "a" * 64, "pol-0123456789abcdef", "child"), asyncpg.CheckViolationError),  # the audience is minor or adult
+                    (("v-w", "a" * 64, "pol-0123456789abcdef", "fr"), asyncpg.CheckViolationError),
+                    (("v-w", "a" * 64, "pol-0123456789abcdef", None), asyncpg.NotNullViolationError)]:  # and is never left out (SAF-D32)
                 assert isinstance(await refused(connection, insert, *args), expected), args
+            for audience in ("minor", "adult"):
+                await connection.execute(insert, f"v-{audience}", "a" * 64, "pol-0123456789abcdef", audience)
+            await connection.execute("INSERT INTO safety.verdicts (id, direction, text_hash, policy_version, kind, checks, at) "
+                                     "VALUES ('v-none', 'input', $1, 'pol-0123456789abcdef', 'Allow', '[]', now())", "a" * 64)
+            assert await connection.fetchval("SELECT audience FROM safety.verdicts WHERE id = 'v-adult'") == "adult"
+            assert await connection.fetchval("SELECT audience FROM safety.verdicts WHERE id = 'v-none'") == "minor"  # missing reads as minor
             error = await refused(connection, VERDICT, "v-0", "output", "Allow", None)  # one id, one verdict
             assert isinstance(error, asyncpg.UniqueViolationError)
             assert isinstance(await refused(connection, "INSERT INTO safety.policies (version, prompts) VALUES ('latest', '{}')"),
@@ -205,7 +223,7 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
         try:
             async with acting_as(connection, "socratic_ai_tutor_app", "child-1"):
                 await connection.execute(OPEN, "inc-1", "evt-1", "child-1", "{}")
-                await connection.execute(APPEND, "inc-1", 1, "GuardianNotified@v1", "{}", "child-1")
+                await connection.execute(APPEND, "inc-1", 1, "RecipientNotified@v1", "{}", "child-1")
                 # SAF-P1 S3: a second incident for the same unsafe response is refused by the table, not by the code
                 error = await refused(connection, OPEN, "inc-2", "evt-1", "child-1", "{}")
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "incidents_one_per_source_event"
@@ -216,11 +234,11 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "incidents_pkey"
                 # the shape of the log: row 0 opens it and only row 0 does; only row 0 names the unsafe response
                 for statement, args in [
-                        (APPEND, ("inc-3", 0, "GuardianNotified@v1", "{}", "child-1")),  # a log that begins with another event
+                        (APPEND, ("inc-3", 0, "RecipientNotified@v1", "{}", "child-1")),  # a log that begins with another event
                         (APPEND, ("inc-3", 1, "IncidentOpened@v1", "{}", "child-1")),  # an opening in the middle
-                        (APPEND, ("inc-3", -1, "GuardianNotified@v1", "{}", "child-1")),
+                        (APPEND, ("inc-3", -1, "RecipientNotified@v1", "{}", "child-1")),
                         ("INSERT INTO safety.incidents (incident_id, seq, type, data, source_event_id, child_id) "
-                         "VALUES ('inc-3', 1, 'GuardianNotified@v1', '{}', 'evt-3', 'child-1')", ()),  # a later row naming a cause
+                         "VALUES ('inc-3', 1, 'RecipientNotified@v1', '{}', 'evt-3', 'child-1')", ()),  # a later row naming a cause
                         ("INSERT INTO safety.incidents (incident_id, seq, type, data, child_id) "
                          "VALUES ('inc-3', 0, 'IncidentOpened@v1', '{}', 'child-1')", ()),  # an opening without its cause
                 ]:
@@ -232,10 +250,10 @@ def test_the_incident_log_is_one_row_per_event_with_one_row_zero_per_unsafe_resp
             error = await refused(connection, "UPDATE safety.incidents SET data = '{\"x\": 1}'")  # and nobody else does either
             assert isinstance(error, asyncpg.InsufficientPrivilegeError) and "append-only" in str(error)
             error = await refused(connection, "INSERT INTO safety.incidents (incident_id, seq, type, data) "
-                                  "VALUES ('inc-1', 2, 'GuardianNotified@v1', '{}')")  # no row without its child
+                                  "VALUES ('inc-1', 2, 'RecipientNotified@v1', '{}')")  # no row without its child
             assert isinstance(error, asyncpg.NotNullViolationError)
             for child in ("has space", "", "x" * 101):  # a child id is the short identifier of every context (a superuser skips the policy)
-                error = await refused(connection, APPEND, "inc-1", 2, "GuardianNotified@v1", "{}", child)
+                error = await refused(connection, APPEND, "inc-1", 2, "RecipientNotified@v1", "{}", child)
                 assert isinstance(error, asyncpg.CheckViolationError)
             assert await connection.fetchval("SELECT count(*) FROM safety.incidents") == 2
         finally:
@@ -273,16 +291,23 @@ def test_only_the_purge_role_removes_an_incident_and_it_can_do_nothing_else(pg_d
 def test_a_notice_is_one_row_per_incident_and_channel_in_a_known_state(pg_database) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
-        notice = "INSERT INTO safety.notifications (incident_id, channel, status, attempts, state) VALUES ($1, $2, $3, $4, '{}')"
+        notice = ("INSERT INTO safety.notifications (incident_id, channel, recipient_kind, status, attempts, state) "
+                  "VALUES ($1, $2, $3, $4, $5, '{}')")
         try:
             async with acting_as(connection, "socratic_ai_tutor_app"):
-                await connection.execute(notice, "inc-1", "sms", "pending", 0)
-                await connection.execute(notice, "inc-1", "email", "pending", 0)  # another channel of the same incident
-                await connection.execute(notice, "inc-2", "sms", "pending", 0)
-                error = await refused(connection, notice, "inc-1", "sms", "pending", 0)
+                await connection.execute(notice, "inc-1", "sms", "guardian", "pending", 0)
+                await connection.execute(notice, "inc-1", "email", "guardian", "pending", 0)  # another channel of the same incident
+                await connection.execute(notice, "inc-2", "sms", "support", "pending", 0)  # the alert for an adult (SAF-D35)
+                error = await refused(connection, notice, "inc-1", "sms", "guardian", "pending", 0)
                 assert isinstance(error, asyncpg.UniqueViolationError) and error.constraint_name == "notifications_pkey"
-                for channel, status, attempts in [("fax", "pending", 0), ("sms", "queued", 0), ("sms", "pending", -1)]:
-                    assert isinstance(await refused(connection, notice, "inc-3", channel, status, attempts), asyncpg.CheckViolationError)
+                for channel, kind, status, attempts in [
+                        ("fax", "guardian", "pending", 0), ("business_message", "guardian", "pending", 0),  # no such channel any more
+                        ("sms", "contact", "pending", 0), ("sms", "learner", "pending", 0),  # a recipient is a guardian or support
+                        ("sms", "guardian", "queued", 0), ("sms", "guardian", "pending", -1)]:
+                    error = await refused(connection, notice, "inc-3", channel, kind, status, attempts)
+                    assert isinstance(error, asyncpg.CheckViolationError), (channel, kind, status, attempts)
+                error = await refused(connection, notice, "inc-3", "sms", None, "pending", 0)  # and is never left out
+                assert isinstance(error, asyncpg.NotNullViolationError)
                 assert await connection.execute("UPDATE safety.notifications SET status = 'sent', attempts = 1 "
                                                 "WHERE incident_id = 'inc-1' AND channel = 'sms'") == "UPDATE 1"
                 error = await refused(connection, "DELETE FROM safety.notifications")

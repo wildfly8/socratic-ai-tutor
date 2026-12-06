@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -222,7 +222,7 @@
-     """Active or paused: rule 2 has refused the other statuses. A pending response is discarded after a long gap, but never
-     an unsafe one or a request to stop (TUT-I9, TUT-I10)."""
-     pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.classification not in (
--        Classification.UNSAFE, Classification.STOP_REQUEST)
-+        Classification.STOP_REQUEST,)
+@@ -283,7 +283,7 @@
+ def _resume(s: LessonSession, cmd: ResumeSession) -> tuple[Event, ...] | Rejection:
+     """Active or paused: rule 2 has refused the other statuses. A pending contribution is discarded after a long gap, but never a
+     disclosure or a request to stop (TUT-I9, TUT-I10)."""
+-    pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.label not in (Label.DISCLOSURE, Label.STOP)
++    pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.label is not Label.STOP
      discard = pending and cmd.gap_s > s.plan.params.discard_gap_s
      return (SessionResumed(cmd.cmd_id, cmd.now, s.epoch + 1, cmd.gap_s, discard, cmd.connection_id),)
  

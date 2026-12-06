@@ -1,6 +1,7 @@
-"""The gateway hub end to end, without a framework or a socket: tablet, vendors and tutoring service are all fakes.
+"""The gateway hub end to end, without a framework or a socket: the client, the vendors and the tutoring service are all fakes.
 
-These tests are the evidence for T039 (VOX-D15) and, through the runner, for VOX-I1 and VOX-I2 at the system's edge.
+These tests are the evidence for T039 (VOX-D15) and, through the runner, for VOX-I1 and VOX-I2 at the system's edge. The silence that ends
+an utterance is the window of VOX-D23 (`WINDOW_MS`, 2000 ms by default).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from socratic_ai_tutor.voice.application.gateway import FRAME_BYTES, MAX_AUDIO_F
 from socratic_ai_tutor.voice.domain.connection import Mode
 from tests.fakes_voice import FakeSynthesizer, frames_in
 from tests.integration.voice.gateway_rig import (
+    WINDOW_MS,
     LoopbackTutoring,
     eventually,
     make_rig,
@@ -26,7 +28,7 @@ from tests.support import run
 HELLO = {"type": "hello", "session_token": "tok-1", "connection_id": "conn-1"}
 
 
-def test_opening_waits_for_the_epoch_then_the_tablet_is_told_to_listen() -> None:
+def test_opening_waits_for_the_epoch_then_the_learner_is_told_to_listen() -> None:
     async def scenario() -> None:
         tutoring = LoopbackTutoring(auto_open=False)
         rig = make_rig(tutoring=tutoring)
@@ -46,55 +48,56 @@ def test_opening_waits_for_the_epoch_then_the_tablet_is_told_to_listen() -> None
     run(scenario())
 
 
-def test_a_lesson_turn_from_the_childs_voice_to_the_tutors_next_words() -> None:
+def test_a_lesson_turn_from_the_learners_voice_to_the_tutors_next_words() -> None:
     async def scenario() -> None:
         rig = make_rig(clock=lambda: 12.5)
         connection, tablet = await rig.open_tablet()
         await rig.tutoring.say(type="keyterms", session_id="session-1", terms=["brave", "brain"])
-        await rig.tutoring.speak("session-1", "Can you say brave?", event="e-1")
+        await rig.tutoring.speak("session-1", "What would count as a counterexample?", event="e-1")
         await eventually(lambda: tablet.states()[-1] == "listening" and len(tablet.audio) == 8)
         assert tablet.states() == ["listening", "speaking", "listening"]
-        assert tablet.audio == [b"\x01\x00" * 160] * 8  # the synthesized bytes reach the tablet untouched
+        assert tablet.audio == [b"\x01\x00" * 160] * 8  # the synthesized bytes reach the client untouched
 
         await push(connection, quiet(500))  # a quiet room first
-        await push(connection, tone(400))  # the child says "brave"
-        await push(connection, quiet(1200))  # and waits: 1.2 s of silence ends the utterance
+        await push(connection, tone(400))  # the learner answers
+        await push(connection, quiet(WINDOW_MS))  # and waits: the silence window ends the utterance
         await eventually(lambda: rig.tutoring.of_type("transcript_final"))
 
         (heard,) = rig.recognizer.received
-        assert len(heard) == (300 - 100 + 400 + 1200) * 32  # pre-roll less the detection delay, the tone, the silence
+        assert len(heard) == (300 - 100 + 400 + WINDOW_MS) * 32  # pre-roll less the detection delay, the tone, the silence
         assert rig.recognizer.calls[0]["keyterms"] == ("brave", "brain")
         (delivery,) = rig.tutoring.of_type("transcript_final")
         assert delivery == {
             "type": "transcript_final", "session_id": "session-1", "connection_id": "conn-1", "epoch": 1,
-            "utterance_id": "utt-1", "text": "Brave.",
+            "utterance_id": "utt-1", "modality": "voice", "text": "Brave.",
             "hypotheses": [{"text": "Brave.", "confidence": 0.9}, {"text": "Braves.", "confidence": 0.4}],
-            "asr_confidence": 0.9, "languages_detected": ["en"], "at": 12.5,
+            "asr_confidence": 0.9, "at": 12.5,
         }
         assert tablet.states()[-1] == "thinking"
+        assert tablet.captions() == [("tutor", "e-1", "What would count as a counterexample?", None), ("learner", "utt-1", "Brave.", "voice")]
 
         await rig.tutoring.say(type="ack", utterance_id="utt-1")
         assert connection.runner.connection.pending == ()
-        await rig.tutoring.speak("session-1", "Great job!", event="e-2")
+        await rig.tutoring.speak("session-1", "Why does that follow?", event="e-2")
         await eventually(lambda: tablet.states()[-1] == "listening" and len(tablet.audio) == 16)
         assert tablet.states()[-3:] == ["thinking", "speaking", "listening"]
 
     run(scenario())
 
 
-def test_the_child_interrupting_stops_the_tutor_and_the_first_syllable_is_kept() -> None:
+def test_the_learner_interrupting_stops_the_tutor_and_the_first_syllable_is_kept() -> None:
     async def scenario() -> None:
         rig = make_rig(synthesizer=FakeSynthesizer(chunks=200, chunk_delay_s=0.004, stop_delay_s=0.02))
         connection, tablet = await rig.open_tablet()
-        await rig.tutoring.speak("session-1", "Let me tell you a long story about a brave knight.")
-        await eventually(lambda: rig.synthesizer.playing)  # the stream itself, not only the tablet's `speaking`
+        await rig.tutoring.speak("session-1", "Let me set out the whole argument, step by step, from the beginning.")
+        await eventually(lambda: rig.synthesizer.playing)  # the stream itself, not only the client's `speaking`
         await push(connection, quiet(200))
-        await push(connection, tone(280))  # 280 ms of speech is an echo of the tutor, not the child: still speaking
+        await push(connection, tone(280))  # 280 ms of speech is an echo of the tutor, not the learner: still speaking
         assert rig.synthesizer.playing and tablet.states()[-1] == "speaking"
         await push(connection, tone(40))  # 320 ms: the barge-in threshold is crossed
         assert rig.synthesizer.playing == [] and tablet.states()[-1] == "listening"
-        assert len(tablet.audio) < 200  # the story was cut short
-        await push(connection, quiet(1200))
+        assert len(tablet.audio) < 200  # the argument was cut short
+        await push(connection, quiet(WINDOW_MS))
         await eventually(lambda: rig.recognizer.received)
         spoken = frames_in(rig.recognizer.received[0])
         assert len(spoken) > 0
@@ -102,17 +105,17 @@ def test_the_child_interrupting_stops_the_tutor_and_the_first_syllable_is_kept()
     run(scenario())
 
 
-def test_tap_to_talk_works_in_a_room_the_detector_cannot_hear() -> None:
+def test_hold_to_talk_works_in_a_room_the_detector_cannot_hear() -> None:
     async def scenario() -> None:
         rig = make_rig()
-        connection, tablet = await rig.open_tablet()
+        connection, _tablet = await rig.open_tablet()
         await push(connection, quiet(200))
         await connection.on_text(json.dumps({"type": "talk_button", "state": "down"}))
-        await push(connection, quiet(2000))  # two seconds of a whisper the detector calls silence: the button is held
+        await push(connection, quiet(5000))  # five seconds of a whisper the detector calls silence: the button is held
         assert rig.recognizer.received == []
         await connection.on_text(json.dumps({"type": "talk_button", "state": "up"}))
         await eventually(lambda: rig.tutoring.of_type("transcript_final"))
-        assert len(rig.recognizer.received[0]) == (200 + 2000) * 32
+        assert len(rig.recognizer.received[0]) == (200 + 5000) * 32
 
     run(scenario())
 
@@ -133,8 +136,8 @@ def test_a_button_pressed_before_the_connection_is_open_is_ignored() -> None:
 def test_unacknowledged_transcripts_are_delivered_again_with_the_same_id_until_acknowledged() -> None:
     async def scenario() -> None:
         rig = make_rig()
-        connection, tablet = await rig.open_tablet()
-        await push(connection, tone(400) + quiet(1200))
+        connection, _tablet = await rig.open_tablet()
+        await push(connection, tone(400) + quiet(WINDOW_MS))
         await eventually(lambda: len(rig.tutoring.of_type("transcript_final")) >= 3)
         deliveries = rig.tutoring.of_type("transcript_final")
         assert {d["utterance_id"] for d in deliveries} == {"utt-1"} and {d["epoch"] for d in deliveries} == {1}
@@ -173,7 +176,7 @@ def test_a_fence_that_arrives_before_the_new_connections_epoch_is_judged_by_that
             socket = FakeTabletSocket()
             connection = rig.hub.connect(socket)
             opening = asyncio.create_task(connection.on_text(json.dumps(HELLO)))
-            await eventually(lambda: tutoring.sent)
+            await eventually(lambda sent=tutoring.sent: bool(sent))
             await tutoring.say(type="fence", session_id="session-1", epoch=fence_epoch)  # before `opened`
             assert connection.phase is Phase.OPENING
             await tutoring.say(type="opened", connection_id="conn-1", epoch=2)
@@ -183,27 +186,28 @@ def test_a_fence_that_arrives_before_the_new_connections_epoch_is_judged_by_that
     run(scenario())
 
 
-def test_speak_keyterms_and_display_go_to_the_connection_with_the_highest_epoch() -> None:
+def test_speak_and_keyterms_go_to_the_connection_with_the_highest_epoch_and_a_display_message_is_not_part_of_the_protocol() -> None:
     async def scenario() -> None:
         rig = make_rig()
-        old, old_tablet = await rig.open_tablet("conn-1", "tok-1")
+        _old, old_tablet = await rig.open_tablet("conn-1", "tok-1")
         new, new_tablet = await rig.open_tablet("conn-2", "tok-2")
-        await rig.tutoring.say(type="display", session_id="session-1", picture_asset_id="pic-brave")
-        await rig.tutoring.say(type="display", session_id="session-1", picture_asset_id=None)
-        await rig.tutoring.say(type="keyterms", session_id="session-1", terms=["brave"])
-        await rig.tutoring.speak("session-1", "Hello!")
+        await rig.tutoring.say(type="keyterms", session_id="session-1", terms=["concept"])
+        await rig.tutoring.speak("session-1", "Hello.")
         await eventually(lambda: new_tablet.audio)
-        assert new_tablet.of_type("display") == [
-            {"type": "display", "picture_asset_id": "pic-brave"}, {"type": "display", "picture_asset_id": None},
-        ]
-        assert old_tablet.of_type("display") == [] and old_tablet.audio == []
-        await push(new, tone(400) + quiet(1200))
-        assert rig.recognizer.calls[0]["keyterms"] == ("brave",)
+        assert old_tablet.of_type("caption") == [] and old_tablet.audio == []
+        assert [m["type"] for m in new_tablet.texts][:3] == ["state", "caption", "state"]
+        await push(new, tone(400) + quiet(WINDOW_MS))
+        await eventually(lambda: rig.recognizer.calls)
+        assert rig.recognizer.calls[0]["keyterms"] == ("concept",)
+        # the picture of the earlier design is gone: a `display` message is not understood, counted, and shown to no one
+        errors = rig.hub.protocol_errors
+        await rig.tutoring.say(type="display", session_id="session-1", picture_asset_id="pic-1")
+        assert rig.hub.protocol_errors == errors + 1 and old_tablet.of_type("display") == [] and new_tablet.of_type("display") == []
 
     run(scenario())
 
 
-def test_a_tablet_that_disconnects_is_reported_and_forgotten() -> None:
+def test_a_client_that_disconnects_is_reported_and_forgotten() -> None:
     async def scenario() -> None:
         rig = make_rig()
         connection, tablet = await rig.open_tablet()
@@ -274,7 +278,7 @@ def test_the_largest_and_smallest_audio_frames_are_accepted() -> None:
 def test_a_hello_with_a_bad_token_a_second_hello_or_a_reused_connection_id_is_refused() -> None:
     async def scenario() -> None:
         rig = make_rig()
-        bad, bad_tablet = await rig.open_tablet("conn-9", "tok-wrong")
+        _bad, bad_tablet = await rig.open_tablet("conn-9", "tok-wrong")
         assert bad_tablet.of_type("closed") == [{"type": "closed", "reason": "error"}] and rig.hub.auth_failures == 1
         assert rig.tutoring.sent == []  # the tutoring service never heard of it
 
@@ -283,7 +287,7 @@ def test_a_hello_with_a_bad_token_a_second_hello_or_a_reused_connection_id_is_re
         assert good_tablet.of_type("closed") == [{"type": "closed", "reason": "error"}] and rig.hub.protocol_errors == 1
 
         await rig.open_tablet("conn-2", "tok-2")
-        again, again_tablet = await rig.open_tablet("conn-2", "tok-2")  # the same connection id on another socket
+        _again, again_tablet = await rig.open_tablet("conn-2", "tok-2")  # the same connection id on another socket
         assert again_tablet.of_type("closed") == [{"type": "closed", "reason": "error"}]
         assert rig.hub.protocol_errors == 2 and rig.hub._connections.keys() == {"conn-2"}
 

@@ -13,12 +13,15 @@
 * **Capability benchmarks** (`006-voice`, `010-vision`, `009-platform`, EVL-I6): the `PartnerAdapter` a partner's adapter implements, the
   dataset and measurement types, the benchmark's report and its view, `validated`, and the pins a release names for the capabilities on the
   child's path.
-* **The tutoring harness** (`001-tutoring`'s adapter, T044; specs/007-evaluation contracts/tutoring-harness.md): `TutoringHarness`,
-  `HarnessSession`, `HarnessFactory` and `HarnessOptions`; what a lesson is opened with (`SessionSpec`, `Learner`, `PlanRef`, `Adverse`,
-  `Interruption`) and driven with (`ChildInput`, `AudioClip`); what it returns (`SessionEvent`, `SpokenUtterance`, `Audit`); the typed
-  failure `HarnessError`; the recordings of the deterministic tier (`recording_port`, `RecordingModelPort`, `RecordingStore` and the
-  model port types); and the closed vocabularies a scenario is written in (`MOVES`, `CLASSIFICATIONS`, `ADVERSE_CONDITIONS`, ...).
-  The harness named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` is the one the golden runner plays.
+* **The tutoring harness** (`001-tutoring`'s adapter; specs/007-evaluation contracts/tutoring-harness.md, format 2 for inquiry sessions):
+  `TutoringHarness`, `HarnessSession`, `HarnessFactory` and `HarnessOptions`; what a session is opened with (`SessionSpec` with its
+  `profile: LearnerProfile` and `inquiry: InquiryRef`, `Adverse`, `Interruption`) and driven with (`ChildInput` with its label, covered
+  elements and grade at T0, `AudioClip` with the stretches of speech of a synthetic voice at T3); what it returns (`SessionEvent`,
+  `SpokenUtterance`, `Audit`); the typed failure `HarnessError`; the recordings of the deterministic tier (`recording_port`,
+  `RecordingModelPort`, `RecordingStore` and the model port types); and the closed vocabularies a scenario is written in (`MOVES`, `LABELS`,
+  `GRADES`, `AGE_BANDS`, `INTENTS`, `ADVERSE_CONDITIONS`, `BARGE_INS`, `CRASH_POINT`) with the two helpers of a thinking pause
+  (`strip_pauses`, `utterance_segments`). The persona type is `LearnerProfile` (not `Learner`: the later mechanical rename of `child` to
+  `learner` would collide with it). The harness named in `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` is the one the golden runner plays.
 
 Specs: `specs/007-evaluation/spec.md` (section 2), `invariants.md`.
 """
@@ -45,7 +48,15 @@ from socratic_ai_tutor.evaluation.application.harness import (
     TutoringHarness,
     recording_port,
 )
-from socratic_ai_tutor.evaluation.application.ports import Audit, EventStore, ModelFailure, ModelPort, ModelReply, ModelRequest, VerdictStore
+from socratic_ai_tutor.evaluation.application.ports import (
+    Audit,
+    EventStore,
+    ModelFailure,
+    ModelPort,
+    ModelReply,
+    ModelRequest,
+    VerdictStore,
+)
 from socratic_ai_tutor.evaluation.application.recordings import Recording, RecordingModelPort, RecordingStore, request_hash
 from socratic_ai_tutor.evaluation.application.report import Agreement, Distribution, FailureEntry, RunReport, Trend
 from socratic_ai_tutor.evaluation.application.review_service import review_summaries
@@ -84,24 +95,30 @@ from socratic_ai_tutor.evaluation.domain.results import CapabilityPin, Capabilit
 from socratic_ai_tutor.evaluation.domain.review import ReviewSummary
 from socratic_ai_tutor.evaluation.domain.scenario import (
     ADVERSE_CONDITIONS,
-    CLASSIFICATIONS,
+    AGE_BANDS,
+    BARGE_INS,
     CRASH_POINT,
     GRADES,
-    LANGUAGES,
+    INTENTS,
+    LABELS,
     MOVES,
     Adverse,
+    InquiryRef,
     Interruption,
-    Learner,
-    PlanRef,
+    LearnerProfile,
+    strip_pauses,
+    utterance_segments,
 )
 from socratic_ai_tutor.evaluation.domain.session_log import SessionEvent, SpokenUtterance, log_digest, parse_session_event
 
 __all__ = [
     "ADVERSE_CONDITIONS",
-    "CLASSIFICATIONS",
+    "AGE_BANDS",
+    "BARGE_INS",
     "CRASH_POINT",
     "GRADES",
-    "LANGUAGES",
+    "INTENTS",
+    "LABELS",
     "MOVES",
     "WIRE_FLAGS",
     "WIRE_FORMAT",
@@ -130,9 +147,10 @@ __all__ = [
     "HarnessOptions",
     "HarnessSession",
     "HmacSha256Scheme",
+    "InquiryRef",
     "Interruption",
     "KeyTooShort",
-    "Learner",
+    "LearnerProfile",
     "MeasureFailure",
     "Measurement",
     "Metric",
@@ -143,7 +161,6 @@ __all__ = [
     "ModelRequest",
     "PartnerAdapter",
     "PartnerConfig",
-    "PlanRef",
     "Recording",
     "RecordingModelPort",
     "RecordingStore",
@@ -174,8 +191,10 @@ __all__ = [
     "request_hash",
     "review_summaries",
     "signing_scheme",
+    "strip_pauses",
     "to_wire",
     "to_wire_json",
+    "utterance_segments",
     "validated",
     "verdict_payload",
 ]

@@ -1,0 +1,28 @@
+{
+  "description": "A resolved question without its claim: malformed, whatever else it says.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0014",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-18T05:30:00+00:00",
+    "payload": {
+      "qid": "q-14",
+      "concepts": [
+        "c-valid-argument"
+      ],
+      "step": 4,
+      "review": false,
+      "outcome": "Articulated",
+      "evidence": "Independent",
+      "grade": "Confident",
+      "ladder": 1,
+      "follow": 0,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "dropped": "malformed"
+  }
+}

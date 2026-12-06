@@ -52,3 +52,20 @@ def wired_harness_factory() -> Callable[[HarnessOptions], TutoringHarness]:
         return harness
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def neighbours_of_the_wired_harness():  # type: ignore[no-untyped-def]
+    """When the gate names `001`'s adapter, the neighbours answer what they answer at the integration step (`tests/integration/tutoring/
+    golden_neighbours.py`): the same cells pass here as there, and nothing is weakened. Not wired: the reference harness needs none."""
+    target = wired_target()
+    if target is None or not target.startswith("socratic_ai_tutor.tutoring."):
+        yield
+        return
+    from tests.integration.tutoring.golden_neighbours import clear_neighbours, register_neighbours
+
+    register_neighbours()
+    try:
+        yield
+    finally:
+        clear_neighbours()

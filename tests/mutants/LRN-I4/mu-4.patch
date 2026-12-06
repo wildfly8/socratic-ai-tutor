@@ -1,10 +1,11 @@
 --- a/src/socratic_ai_tutor/progress/application/templates.py
 +++ b/src/socratic_ai_tutor/progress/application/templates.py
-@@ -75,5 +75,7 @@
-         lines += [texts["undated"].format(word=labels[item]) for item in view.mastered]
-         lines.append(texts["lessons"].format(count=view.lessons_completed))
-         lines.append(texts["minutes"].format(count=view.active_minutes))
-+        if len(view.met) > len(view.recalled):
-+            lines.append("Some words seemed hard this week." if language == "en" else "이번 주에는 어려워 보인 단어도 있었어요.")
-     lines.append(texts["footer"])
+@@ -65,6 +65,8 @@
+         lines.append(TEXT["definition"])
+         lines.append(TEXT["sessions"].format(count=view.sessions_completed))
+         lines.append(TEXT["minutes"].format(count=view.active_minutes))
++        if len(view.met) > len(view.articulated):
++            lines.append("Some concepts seemed hard this week.")
+     lines.append(TEXT["footer"])
      return "\n".join(lines)
+ 

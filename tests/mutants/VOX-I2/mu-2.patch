@@ -1,9 +1,9 @@
 --- a/src/socratic_ai_tutor/voice/domain/connection.py
 +++ b/src/socratic_ai_tutor/voice/domain/connection.py
-@@ -185,7 +185,7 @@
+@@ -276,7 +276,7 @@
  
      def deliver(self) -> Step:
-         """Send the oldest unacknowledged transcript with its own id and this connection's epoch; call again to retry."""
+         """Send the oldest unacknowledged contribution with its own id and this connection's epoch; call again to retry."""
 -        if self.mode is Mode.CLOSED or self.fenced or self.epoch is None or not self.pending:
 +        if self.epoch is None or not self.pending:
              return self, ()

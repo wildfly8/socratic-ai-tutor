@@ -1,0 +1,48 @@
+{
+  "description": "At 03:30 UTC on the 19th it is 19:30 on the 18th in Los Angeles: the local day depends on the learner's zone.",
+  "row": {
+    "topic": "tutoring.evidence",
+    "event_id": "evt-0008",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "QuestionResolved@v2",
+    "at": "2027-01-19T03:30:00+00:00",
+    "payload": {
+      "qid": "q-8",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
+      },
+      "concepts": [
+        "c-valid-argument"
+      ],
+      "step": 4,
+      "review": false,
+      "outcome": "Articulated",
+      "evidence": "Independent",
+      "grade": "Confident",
+      "ladder": 1,
+      "follow": 0,
+      "frus": 0
+    }
+  },
+  "expect": {
+    "evidence": [
+      {
+        "concept_id": "c-valid-argument",
+        "outcome": "independent"
+      }
+    ],
+    "claim": {
+      "inquiry_id": "inq-synthetic-logic",
+      "version": 3,
+      "claim_id": "claim-valid-argument"
+    },
+    "local_day": {
+      "UTC": "2027-01-19",
+      "America/Los_Angeles": "2027-01-18",
+      "Pacific/Auckland": "2027-01-19"
+    }
+  }
+}

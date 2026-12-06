@@ -19,6 +19,7 @@ from socratic_ai_tutor.vision.application.poc import (
     LabelledInterval,
     LatencySummary,
     Prediction,
+    RecordingSource,
     calibration_table,
     evaluate,
     expected_calibration_error,
@@ -57,6 +58,19 @@ def metrics_of(report, kind: ObservationKind) -> KindMetrics:
     return next(m for m in report.kinds if m.kind is kind)
 
 
+# --- whose recordings (T064, FR-VIS-5, FR-VIS-8) ------------------------------------------------------------------------------
+
+
+def test_the_recording_source_says_whose_recordings_come_first_and_what_a_minors_need_and_that_nothing_is_run() -> None:
+    """The port's contract is a policy, and the docstring is where a reader of the code finds it (VIS-D7, VIS-Q2)."""
+    said = " ".join((RecordingSource.frames.__doc__ or "").split())
+    assert "adult actors or of adult volunteers with their own research consent first" in said
+    assert "of a minor only with the guardian's consent and the owner's word" in said
+    assert "Where they are kept, and in which region, is the owner's to name" in said
+    assert "Nothing is run, and no recording is shared with a partner, without the owner's word" in said
+    assert "children" not in said and "guardians'" not in said, "the earlier design's wording came back"
+
+
 # --- the data types ----------------------------------------------------------------------------------------------------
 
 
@@ -66,9 +80,9 @@ def metrics_of(report, kind: ObservationKind) -> KindMetrics:
         (lambda: LabelledInterval("", GAZE, None, 0.0, 1.0), "an interval belongs to a recording"),
         (lambda: LabelledInterval(5, GAZE, None, 0.0, 1.0), "an interval belongs to a recording"),  # type: ignore[arg-type]
         (lambda: LabelledInterval("r", "gaze", None, 0.0, 1.0), "an interval has a behaviour of the taxonomy"),  # type: ignore[arg-type]
-        (lambda: LabelledInterval("r", GAZE, "ball", 0.0, 1.0), "an interval names a word only for an object"),
-        (lambda: LabelledInterval("r", OBJECT, None, 0.0, 1.0), "an interval names a word only for an object"),
-        (lambda: LabelledInterval("r", OBJECT, "", 0.0, 1.0), "an interval names a word only for an object"),
+        (lambda: LabelledInterval("r", GAZE, "ball", 0.0, 1.0), "an interval names a label only for an object"),
+        (lambda: LabelledInterval("r", OBJECT, None, 0.0, 1.0), "an interval names a label only for an object"),
+        (lambda: LabelledInterval("r", OBJECT, "", 0.0, 1.0), "an interval names a label only for an object"),
         (lambda: LabelledInterval("r", GAZE, None, -1.0, 1.0), "an interval runs from one time to a later one"),
         (lambda: LabelledInterval("r", GAZE, None, 2.0, 1.0), "an interval runs from one time to a later one"),
         (lambda: LabelledInterval("r", GAZE, None, 0.0, math.inf), "an interval runs from one time to a later one"),
@@ -91,8 +105,8 @@ def test_a_point_in_time_is_an_interval() -> None:
     [
         (lambda: Prediction("", 0.0, GAZE, None, 0.5), "a prediction belongs to a recording"),
         (lambda: Prediction("r", 0.0, "gaze", None, 0.5), "a prediction has a behaviour of the taxonomy"),  # type: ignore[arg-type]
-        (lambda: Prediction("r", 0.0, GAZE, "ball", 0.5), "a prediction names a word only for an object"),
-        (lambda: Prediction("r", 0.0, OBJECT, None, 0.5), "a prediction names a word only for an object"),
+        (lambda: Prediction("r", 0.0, GAZE, "ball", 0.5), "a prediction names a label only for an object"),
+        (lambda: Prediction("r", 0.0, OBJECT, None, 0.5), "a prediction names a label only for an object"),
         (lambda: Prediction("r", -0.1, GAZE, None, 0.5), "a prediction has a time and a confidence in [0, 1]"),
         (lambda: Prediction("r", math.nan, GAZE, None, 0.5), "a prediction has a time and a confidence in [0, 1]"),
         (lambda: Prediction("r", 0.0, GAZE, None, 1.1), "a prediction has a time and a confidence in [0, 1]"),
@@ -224,9 +238,9 @@ def test_property_every_prediction_is_in_exactly_one_bin_and_the_error_is_a_shar
     assert (error is None) == (not pairs) and (error is None or 0.0 <= error <= 1.0 + 1e-9)
 
 
-# --- precision and recall against the labels ----------------------------------------------------------------------------------
+# --- precision and recall against the labelled intervals ----------------------------------------------------------------------------------
 
-LABELS = [
+INTERVALS = [
     interval(GAZE, 10.0, 20.0), interval(GAZE, 40.0, 45.0), interval(HAND, 30.0, 31.0),
     interval(OBJECT, 50.0, 55.0, "ball"), interval(OBJECT, 60.0, 62.0, "apple"),
 ]
@@ -240,7 +254,7 @@ RESULTS = [
 
 
 def test_precision_and_recall_per_behaviour_with_a_tolerance() -> None:
-    report = evaluate(RESULTS, LABELS, tolerance_s=0.5, bins=5)
+    report = evaluate(RESULTS, INTERVALS, tolerance_s=0.5, bins=5)
     gaze = metrics_of(report, GAZE)
     assert (gaze.predictions, gaze.true_positives, gaze.false_positives) == (5, 3, 2)
     assert (gaze.intervals, gaze.intervals_found) == (2, 1)
@@ -250,18 +264,18 @@ def test_precision_and_recall_per_behaviour_with_a_tolerance() -> None:
     assert hand.precision == 0.5 and hand.recall == 1.0
     obj = metrics_of(report, OBJECT)
     assert (obj.predictions, obj.true_positives, obj.intervals, obj.intervals_found) == (2, 1, 2, 1)
-    assert obj.precision == 0.5 and obj.recall == 0.5, "an apple is not a ball: the word must match"
+    assert obj.precision == 0.5 and obj.recall == 0.5, "an apple is not a ball: the label must match"
 
 
 def test_a_behaviour_nobody_labelled_has_no_recall_and_every_prediction_of_it_is_false() -> None:
-    face = metrics_of(evaluate(RESULTS, LABELS, tolerance_s=0.5, bins=5), FACE)
+    face = metrics_of(evaluate(RESULTS, INTERVALS, tolerance_s=0.5, bins=5), FACE)
     assert (face.predictions, face.true_positives, face.false_positives) == (3, 0, 3)
     assert face.intervals == 0 and face.intervals_found == 0 and face.precision == 0.0 and face.recall is None
     assert face.expected_calibration_error == pytest.approx((0.99 + 0.98 + 0.97) / 3)  # all confident, none right
 
 
 def test_a_behaviour_nobody_predicted_has_no_precision_and_no_calibration() -> None:
-    none = metrics_of(evaluate(RESULTS, LABELS, tolerance_s=0.5, bins=5), ObservationKind.POINTING_AT_SCREEN)
+    none = metrics_of(evaluate(RESULTS, INTERVALS, tolerance_s=0.5, bins=5), ObservationKind.POINTING_AT_SCREEN)
     assert (none.predictions, none.intervals) == (0, 0)
     assert none.precision is None and none.recall is None and none.calibration == () and none.expected_calibration_error is None
     missed = metrics_of(evaluate([], [interval(HAND, 1.0, 2.0)], tolerance_s=0.0, bins=5), HAND)
@@ -286,19 +300,19 @@ def test_recall_counts_an_interval_once_however_many_predictions_find_it() -> No
 
 
 def test_a_prediction_in_two_overlapping_intervals_is_one_true_positive() -> None:
-    labels = [interval(GAZE, 10.0, 20.0), interval(GAZE, 15.0, 25.0)]
-    gaze = metrics_of(evaluate([answered(prediction(GAZE, 17.0, 0.9))], labels, tolerance_s=0.0, bins=2), GAZE)
+    intervals = [interval(GAZE, 10.0, 20.0), interval(GAZE, 15.0, 25.0)]
+    gaze = metrics_of(evaluate([answered(prediction(GAZE, 17.0, 0.9))], intervals, tolerance_s=0.0, bins=2), GAZE)
     assert (gaze.true_positives, gaze.false_positives, gaze.intervals_found, gaze.recall) == (1, 0, 2, 1.0)
 
 
-def test_predictions_and_labels_of_different_recordings_never_meet() -> None:
+def test_predictions_and_intervals_of_different_recordings_never_meet() -> None:
     results = [answered(prediction(GAZE, 15.0, 0.9, recording="r2"), recording="r2")]
     gaze = metrics_of(evaluate(results, [interval(GAZE, 10.0, 20.0, recording="r1")], tolerance_s=0.5, bins=2), GAZE)
     assert (gaze.true_positives, gaze.false_positives, gaze.intervals_found) == (0, 1, 0)
 
 
 def test_the_calibration_of_a_behaviour_counts_hits_of_that_behaviour_only() -> None:
-    gaze = metrics_of(evaluate(RESULTS, LABELS, tolerance_s=0.5, bins=5), GAZE)
+    gaze = metrics_of(evaluate(RESULTS, INTERVALS, tolerance_s=0.5, bins=5), GAZE)
     assert [(b.low, b.count) for b in gaze.calibration] == [(0.4, 1), (0.6, 2), (0.8, 2)]
     assert gaze.expected_calibration_error == pytest.approx(0.22)
 
@@ -314,7 +328,7 @@ def test_every_behaviour_of_the_taxonomy_has_a_row_in_the_enumeration_order() ->
 
 def test_a_failed_frame_is_counted_apart_and_is_neither_a_hit_nor_a_miss() -> None:
     results = [*RESULTS, failed(at=12.0), failed(at=13.0, latency=1.5)]
-    report = evaluate(results, LABELS, tolerance_s=0.5, bins=5)
+    report = evaluate(results, INTERVALS, tolerance_s=0.5, bins=5)
     assert (report.frames, report.failed_frames) == (12, 2)
     assert metrics_of(report, GAZE).precision == pytest.approx(0.6) and metrics_of(report, GAZE).recall == 0.5
 
@@ -361,12 +375,12 @@ def test_the_report_holds_numbers_and_names_and_no_image() -> None:
 # --- properties --------------------------------------------------------------------------------------------------------
 
 recordings = st.sampled_from(["r1", "r2"])
-labels_st = st.builds(
-    lambda rec, kind, start, length, word: LabelledInterval(rec, kind, word if kind is OBJECT else None, start, start + length),
+intervals_st = st.builds(
+    lambda rec, kind, start, length, label: LabelledInterval(rec, kind, label if kind is OBJECT else None, start, start + length),
     recordings, st.sampled_from([GAZE, HAND, OBJECT, FACE]), st.floats(0, 50), st.floats(0, 10), st.sampled_from(["ball", "apple"]),
 )
 predictions_st = st.builds(
-    lambda rec, kind, at, conf, word: Prediction(rec, at, kind, word if kind is OBJECT else None, conf),
+    lambda rec, kind, at, conf, label: Prediction(rec, at, kind, label if kind is OBJECT else None, conf),
     recordings, st.sampled_from([GAZE, HAND, OBJECT, FACE]), st.floats(0, 60), st.floats(0, 1), st.sampled_from(["ball", "apple"]),
 )
 
@@ -375,9 +389,9 @@ def grouped(predictions: list[Prediction]) -> list[FrameResult]:
     return [answered(p, at=p.time_s, recording=p.recording_id) for p in predictions]
 
 
-@given(st.lists(labels_st, max_size=8), st.lists(predictions_st, max_size=25), st.floats(0, 3))
-def test_property_the_counts_add_up_and_the_shares_are_shares(labels, predictions, tolerance) -> None:
-    report = evaluate(grouped(predictions), labels, tolerance_s=tolerance, bins=5)
+@given(st.lists(intervals_st, max_size=8), st.lists(predictions_st, max_size=25), st.floats(0, 3))
+def test_property_the_counts_add_up_and_the_shares_are_shares(intervals, predictions, tolerance) -> None:
+    report = evaluate(grouped(predictions), intervals, tolerance_s=tolerance, bins=5)
     for kind_metrics in report.kinds:
         assert kind_metrics.true_positives + kind_metrics.false_positives == kind_metrics.predictions
         assert kind_metrics.intervals_found <= kind_metrics.intervals
@@ -387,20 +401,20 @@ def test_property_the_counts_add_up_and_the_shares_are_shares(labels, prediction
         assert kind_metrics.recall is None or 0.0 <= kind_metrics.recall <= 1.0
         assert sum(b.count for b in kind_metrics.calibration) == kind_metrics.predictions
     assert sum(m.predictions for m in report.kinds) == len(predictions)
-    assert sum(m.intervals for m in report.kinds) == len(labels)
+    assert sum(m.intervals for m in report.kinds) == len(intervals)
 
 
-@given(st.lists(labels_st, max_size=8), st.lists(predictions_st, max_size=25), st.floats(0, 3), st.floats(0, 3))
-def test_property_a_wider_tolerance_never_loses_a_hit(labels, predictions, small, extra) -> None:
-    narrow = evaluate(grouped(predictions), labels, tolerance_s=small, bins=5)
-    wide = evaluate(grouped(predictions), labels, tolerance_s=small + extra, bins=5)
+@given(st.lists(intervals_st, max_size=8), st.lists(predictions_st, max_size=25), st.floats(0, 3), st.floats(0, 3))
+def test_property_a_wider_tolerance_never_loses_a_hit(intervals, predictions, small, extra) -> None:
+    narrow = evaluate(grouped(predictions), intervals, tolerance_s=small, bins=5)
+    wide = evaluate(grouped(predictions), intervals, tolerance_s=small + extra, bins=5)
     for a, b in zip(narrow.kinds, wide.kinds, strict=True):
         assert b.true_positives >= a.true_positives and b.intervals_found >= a.intervals_found
 
 
-@given(st.lists(labels_st, max_size=8), st.lists(predictions_st, max_size=25), st.randoms(use_true_random=False))
-def test_property_the_order_of_the_frames_changes_nothing(labels, predictions, random) -> None:
+@given(st.lists(intervals_st, max_size=8), st.lists(predictions_st, max_size=25), st.randoms(use_true_random=False))
+def test_property_the_order_of_the_frames_changes_nothing(intervals, predictions, random) -> None:
     frames = grouped(predictions)
     shuffled = list(frames)
     random.shuffle(shuffled)
-    assert evaluate(shuffled, labels, tolerance_s=0.5, bins=5) == evaluate(frames, labels, tolerance_s=0.5, bins=5)
+    assert evaluate(shuffled, intervals, tolerance_s=0.5, bins=5) == evaluate(frames, intervals, tolerance_s=0.5, bins=5)

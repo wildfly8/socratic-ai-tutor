@@ -9,7 +9,7 @@ for the length of the call (the gate row is held shared meanwhile: a revocation,
 
 The family calls are synchronous (the gate's co-transactions run in the caller's transaction, FAM-D3) and the route is not: each runs
 in a thread, so that a lock that has to be waited for never stops the loop. `begin(child_id)` gives a transaction as a context
-manager that yields a `Tx`, in the child's scope where the platform's unit of work names one (the family storage's `Database.begin`,
+manager that yields a `Tx`, in the learner's scope where the platform's unit of work names one (the family storage's `Database.begin`,
 with the lock timeout the composition root chooses); nothing here reads `family`'s tables.
 
 A gate that cannot be read is `GateUnavailable`, with nothing said of why: the route closes the camera (no token, no camera)."""

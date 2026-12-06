@@ -1,26 +1,30 @@
 """The PostgreSQL progress store (specs/002-learner-progress plan.md; tables of `migrations/0001_progress.sql`), on asyncpg.
 
-It has the semantics of `InMemoryProgressStore`, with the database's own locks doing the work the proofs assume (A1 to A4):
+It has the semantics of `InMemoryProgressStore`, with the database's own locks doing the work the proofs assume (A1 to A5):
 
-- a write transaction holds `004`'s child gate row `FOR SHARE` (`GateAccess.share`: `family.contracts.ChildGate.token`, read by the
+- a write transaction holds `004`'s learner gate row `FOR SHARE` (`GateAccess.share`: `family.contracts.ChildGate.token`, read by the
   family storage on a transaction of its own, since INTEGRATION 1) from before this store's transaction begins until after it has
   committed (FAM-P1: a revocation or deletion, which takes the exclusive lock, either commits before it or waits for it), and then
   locks the learner's row FOR UPDATE, so that two transactions of one learner never interleave (A4). This store's connection holds
   privileges on the schema `progress` and on nothing else: it never touches `family`'s tables;
+- everything a transaction stages is written when its block ends and committed with it, or rolled back with it: the records of one
+  event, the snapshots of the concepts they credit, the version, a report and the `processed_events` row (A5, A2). A worker killed at
+  any statement leaves nothing;
 - a read-only transaction is REPEATABLE READ: σ, E and `Life` are one snapshot (LRN-I4 S4.2), and it takes no lock (the gate is read
   before it begins, in a transaction that ends at once);
 - the repository asks the token again before it writes (A3): a write under a token that does not permit it, or that is no longer
   current (the hold of the gate has lapsed), is refused with `GateRefused`;
-- the unique `(learner_id, event_id)`, `(learner_id, seq)` and `processed_events.event_id` of the migration are what make the set
-  semantics of LRN-I1 and LRN-P1 hold even if a bug in the code did not;
+- the primary keys `(learner_id, event_id, concept_id)` and `(learner_id, event_id)`, the unique `(learner_id, seq)` and
+  `processed_events.event_id` of the migration are what make the set semantics of LRN-I1 and LRN-P1 hold even if a bug in the code
+  did not, and the table constraints of `concept_state` state LRN-I2's and LRN-I3's P of what is cached;
 - `app.child_id` is set from the learner scope in the transaction, so row-level security shows it only that learner (PLT-P2). The
   nightly audits read every learner and every `processed_events` row through `connect_audit`, a role that bypasses row-level
   security (T036); the application's own connection does not.
 
-Reads rehydrate the aggregate from `evidence`, `lessons` and `reports`; `word_state` is a cache of F(E) that is written with
+Reads rehydrate the aggregate from `evidence`, `session_facts` and `reports`; `concept_state` is a cache of F(E) that is written with
 them (for queries in SQL) and never trusted on a read (O4).
 
-Nothing here quotes a child's data in an error: a database error passes up as asyncpg raised it.
+Nothing here quotes a learner's data in an error: a database error passes up as asyncpg raised it.
 """
 
 from __future__ import annotations
@@ -34,32 +38,52 @@ import asyncpg
 
 from socratic_ai_tutor.family.contracts import GateToken
 from socratic_ai_tutor.progress.application.ports import CORE_SCOPE, GateAccess, Handled, ProcessedRecord, ReadOnlyTransaction, drop_reason
-from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
-from socratic_ai_tutor.progress.domain.progress import AppliedEvidence, AppliedLesson, LearnerProgress
-from socratic_ai_tutor.progress.domain.report import DatedItem, GuardianReport, ReportPeriod
+from socratic_ai_tutor.progress.domain.concept import ConceptSnapshot, ConceptState
+from socratic_ai_tutor.progress.domain.evidence import Evidence, Outcome, SessionFact
+from socratic_ai_tutor.progress.domain.progress import AppliedEvidence, AppliedSession, LearnerProgress
+from socratic_ai_tutor.progress.domain.report import DatedConcept, ProgressReport, ReportPeriod
 from socratic_ai_tutor.shared.ids import require_id
 
 Connect = Callable[[], Awaitable[asyncpg.Connection]]
 
+_UPSERT_CONCEPT = (
+    "INSERT INTO progress.concept_state (learner_id, concept_id, state, box, last_at, next_at, indep_sessions, indep_days, "
+    "last_articulation, last_event_id, last_inquiry_id, last_inquiry_version) "
+    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) "
+    "ON CONFLICT (learner_id, concept_id) DO UPDATE SET state = EXCLUDED.state, box = EXCLUDED.box, last_at = EXCLUDED.last_at, "
+    "next_at = EXCLUDED.next_at, indep_sessions = EXCLUDED.indep_sessions, indep_days = EXCLUDED.indep_days, "
+    "last_articulation = EXCLUDED.last_articulation, last_event_id = EXCLUDED.last_event_id, "
+    "last_inquiry_id = EXCLUDED.last_inquiry_id, last_inquiry_version = EXCLUDED.last_inquiry_version")
 
-def report_to_json(report: GuardianReport) -> str:
+
+def report_to_json(report: ProgressReport) -> str:
     return json.dumps({
         "learner_id": report.learner_id, "cut_off": report.cut_off,
         "period": None if report.period is None else [report.period.start.isoformat(), report.period.end.isoformat()],
-        "met": [[d.item_id, d.day.isoformat()] for d in report.met],
-        "recalled": [[d.item_id, d.day.isoformat()] for d in report.recalled],
-        "mastered": list(report.mastered), "lessons_completed": report.lessons_completed, "active_minutes": report.active_minutes,
+        "met": [[d.concept_id, d.day.isoformat()] for d in report.met],
+        "articulated": [[d.concept_id, d.day.isoformat()] for d in report.articulated],
+        "understood": list(report.understood), "sessions_completed": report.sessions_completed, "active_minutes": report.active_minutes,
     }, separators=(",", ":"))
 
 
-def report_from_json(text: str) -> GuardianReport:
+def report_from_json(text: str) -> ProgressReport:
     body = json.loads(text)
     period = None if body["period"] is None else ReportPeriod(date.fromisoformat(body["period"][0]), date.fromisoformat(body["period"][1]))
-    return GuardianReport(
+    return ProgressReport(
         body["learner_id"], body["cut_off"], period,
-        tuple(DatedItem(item, date.fromisoformat(day)) for item, day in body["met"]),
-        tuple(DatedItem(item, date.fromisoformat(day)) for item, day in body["recalled"]),
-        tuple(body["mastered"]), body["lessons_completed"], body["active_minutes"])
+        tuple(DatedConcept(concept, date.fromisoformat(day)) for concept, day in body["met"]),
+        tuple(DatedConcept(concept, date.fromisoformat(day)) for concept, day in body["articulated"]),
+        tuple(body["understood"]), body["sessions_completed"], body["active_minutes"])
+
+
+def _concept_row(learner_id: str, concept_id: str, snapshot: ConceptSnapshot) -> tuple[object, ...]:
+    """The columns of a concept that has evidence: the snapshot of a concept that was never seen has no row (it has no schedule)."""
+    if (snapshot.state is ConceptState.UNSEEN or snapshot.box is None or snapshot.last_at is None or snapshot.next_at is None
+            or snapshot.last_key is None or snapshot.last_inquiry is None):
+        raise ValueError("a concept with evidence has a state, a box, a schedule and a last record")
+    articulation = None if snapshot.last_articulation is None else snapshot.last_articulation.value
+    return (learner_id, concept_id, snapshot.state.value, snapshot.box, snapshot.last_at, snapshot.next_at, sorted(snapshot.indep_sessions),
+            sorted(snapshot.indep_days), articulation, snapshot.last_key[1], snapshot.last_inquiry[0], snapshot.last_inquiry[1])
 
 
 class _Transaction:
@@ -77,16 +101,17 @@ class _Transaction:
 
     async def _read(self) -> LearnerProgress:
         c, learner = self._connection, self._learner_id
-        evidence = [AppliedEvidence(Evidence(r["event_id"], r["session_id"], r["item_id"], r["item_version"], Kind(r["kind"]),
-                                             Outcome(r["outcome"]), r["occurred_at"], r["local_day"]), r["seq"])
-                    for r in await c.fetch("SELECT * FROM progress.evidence WHERE learner_id = $1", learner)]
-        lessons = [AppliedLesson(LessonFact(r["event_id"], r["session_id"], r["closed_at"], r["local_day"], r["completed"],
-                                            r["active_seconds"]), r["seq"])
-                   for r in await c.fetch("SELECT * FROM progress.lessons WHERE learner_id = $1", learner)]
+        evidence = [
+            AppliedEvidence(Evidence(r["event_id"], r["concept_id"], r["session_id"], r["inquiry_id"], r["inquiry_version"], r["claim_id"],
+                                     Outcome(r["outcome"]), r["occurred_at"], r["local_day"]), r["seq"])
+            for r in await c.fetch("SELECT * FROM progress.evidence WHERE learner_id = $1", learner)]
+        sessions = [
+            AppliedSession(SessionFact(r["event_id"], r["session_id"], r["closed_at"], r["local_day"], r["completed"], r["active_seconds"]),
+                           r["seq"])
+            for r in await c.fetch("SELECT * FROM progress.session_facts WHERE learner_id = $1", learner)]
         reports = [report_from_json(r["report"]) for r in await c.fetch(
-            "SELECT report::text AS report FROM progress.reports WHERE learner_id = $1 "
-            "ORDER BY cut_off, period_start NULLS FIRST", learner)]
-        return LearnerProgress.rehydrate(learner, evidence, lessons, reports)
+            "SELECT report::text AS report FROM progress.reports WHERE learner_id = $1 ORDER BY ordinal", learner)]
+        return LearnerProgress.rehydrate(learner, evidence, sessions, reports)
 
     async def load(self) -> LearnerProgress:
         if self._staged is not None:
@@ -135,32 +160,25 @@ class _Transaction:
                 record.event_id, record.topic, record.handled.value, record.reason, record.learner_id)
 
     async def _write(self, progress: LearnerProgress, baseline: LearnerProgress) -> None:
+        """The records that are new, each once and in the order applied; the snapshots of the concepts they credit, and only those; the
+        reports that are new; the version. A stored record is never rewritten (A1)."""
         c, learner = self._connection, self._learner_id
-        new_evidence = [a for event_id, a in progress.evidence.items() if event_id not in baseline.evidence]
-        for a in new_evidence:
-            e = a.evidence
+        new_evidence = sorted((a for key, a in progress.evidence.items() if key not in baseline.evidence), key=lambda a: a.seq)
+        for applied in new_evidence:
+            e = applied.evidence
             await c.execute(
-                "INSERT INTO progress.evidence (learner_id, event_id, seq, session_id, item_id, item_version, kind, outcome, "
-                "occurred_at, local_day) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-                learner, e.event_id, a.seq, e.session_id, e.item_id, e.item_version, e.kind.value, e.outcome.value, e.occurred_at,
-                e.local_day)
-        for event_id, a in progress.lessons.items():
-            if event_id not in baseline.lessons:
-                f = a.fact
-                await c.execute("INSERT INTO progress.lessons (learner_id, event_id, seq, session_id, closed_at, local_day, completed, "
-                                "active_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", learner, f.event_id, a.seq, f.session_id,
-                                f.closed_at, f.local_day, f.completed, f.active_seconds)
-        for item in {a.evidence.item_id for a in new_evidence}:
-            w = progress.words[item]
-            await c.execute(
-                "INSERT INTO progress.word_state (learner_id, item_id, state, box, last_at, next_at, indep_sessions, indep_days, "
-                "last_recall, last_key_at, last_key_event, last_version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) "
-                "ON CONFLICT (learner_id, item_id) DO UPDATE SET state = EXCLUDED.state, box = EXCLUDED.box, last_at = EXCLUDED.last_at, "
-                "next_at = EXCLUDED.next_at, indep_sessions = EXCLUDED.indep_sessions, indep_days = EXCLUDED.indep_days, "
-                "last_recall = EXCLUDED.last_recall, last_key_at = EXCLUDED.last_key_at, last_key_event = EXCLUDED.last_key_event, "
-                "last_version = EXCLUDED.last_version",
-                learner, item, w.state.value, w.box, w.last_at, w.next_at, sorted(w.indep_sessions), sorted(w.indep_days),
-                w.last_recall.value if w.last_recall else None, w.last_key[0], w.last_key[1], w.last_version)
+                "INSERT INTO progress.evidence (learner_id, event_id, concept_id, seq, session_id, inquiry_id, inquiry_version, claim_id, "
+                "outcome, occurred_at, local_day) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                learner, e.event_id, e.concept_id, applied.seq, e.session_id, e.inquiry_id, e.inquiry_version, e.claim_id, e.outcome.value,
+                e.occurred_at, e.local_day)
+        new_sessions = sorted((a for event_id, a in progress.sessions.items() if event_id not in baseline.sessions), key=lambda a: a.seq)
+        for session in new_sessions:
+            f = session.fact
+            await c.execute("INSERT INTO progress.session_facts (learner_id, event_id, seq, session_id, closed_at, local_day, completed, "
+                            "active_seconds) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)", learner, f.event_id, session.seq, f.session_id,
+                            f.closed_at, f.local_day, f.completed, f.active_seconds)
+        for concept in dict.fromkeys(a.evidence.concept_id for a in new_evidence):
+            await c.execute(_UPSERT_CONCEPT, *_concept_row(learner, concept, progress.concepts[concept]))
         for report in progress.reports:
             if report not in baseline.reports:
                 period = report.period
@@ -172,7 +190,7 @@ class _Transaction:
 
 class PgProgressStore:
     """`connect` opens a connection for each transaction (a pool's `acquire` in the service), as the application role; `gate` is `004`'s
-    child gate (`adapters/family.py`); `connect_audit` opens the connection of the nightly audits, as a role that bypasses row-level
+    learner gate (`adapters/family.py`); `connect_audit` opens the connection of the nightly audits, as a role that bypasses row-level
     security, and is the application's own `connect` when none is given (which then sees every learner only as a superuser would)."""
 
     def __init__(self, connect: Connect, gate: GateAccess, *, connect_audit: Connect | None = None) -> None:
@@ -197,7 +215,7 @@ class PgProgressStore:
         try:
             async with connection.transaction(isolation="repeatable_read" if read_only else "read_committed", readonly=read_only):
                 await connection.execute("SELECT set_config('app.child_id', $1, true)", learner_id)
-                if not read_only and drop_reason(token) is None:  # nothing about a child is written once consent has ended
+                if not read_only and drop_reason(token) is None:  # nothing about a learner is written once consent has ended
                     await connection.execute("INSERT INTO progress.learner (learner_id) VALUES ($1) ON CONFLICT DO NOTHING", learner_id)
                     await connection.fetchval("SELECT version FROM progress.learner WHERE learner_id = $1 FOR UPDATE", learner_id)
                 transaction = _Transaction(connection, learner_id, token, read_only)

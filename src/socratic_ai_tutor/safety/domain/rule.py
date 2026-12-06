@@ -1,6 +1,6 @@
-"""A rule: a stable id and a regular expression, matched on text in a stated form (specs/005-safety SAF-D9, SAF-D12).
+"""A rule: a stable id and a regular expression, matched on text in a stated form (specs/005-safety SAF-D9).
 
-The id, never the text it matched, is what a verdict records, so that no child's word reaches a store, a log or a metric.
+The id, never the text it matched, is what a verdict records, so that no learner's word reaches a store, a log or a metric.
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ class CompiledRule:
 
 
 def compile_rules(rules: Iterable[Rule], flags: int = re.NOFLAG) -> tuple[CompiledRule, ...]:
-    """Patterns are NFKC-normalized like the text they are matched on, so that a pattern written with compatibility jamo
-    (`ㅅㅂ`) matches the same text after it has been normalized."""
+    """Patterns are NFKC-normalized like the text they are matched on, so that a pattern written with fullwidth letters
+    (`ＨＥＬＬＯ`) matches the same text after it has been normalized."""
     return tuple(CompiledRule(rule.id, re.compile(unicodedata.normalize("NFKC", rule.pattern), flags)) for rule in rules)
 
 

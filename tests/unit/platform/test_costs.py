@@ -12,12 +12,15 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from socratic_ai_tutor.platform.adapters import costs_admin
 from socratic_ai_tutor.platform.adapters.exporters import InMemoryExporter
 from socratic_ai_tutor.platform.adapters.memory_costs import MemoryEntryStore, MemoryUsageStore
 from socratic_ai_tutor.platform.application import costs as costs_module
 from socratic_ai_tutor.platform.application.costs import CostExporter, EntryRefused, UsageRecorder, enter
 from socratic_ai_tutor.platform.application.model_gateway import UsageLedger
 from socratic_ai_tutor.platform.application.telemetry import Telemetry
+from socratic_ai_tutor.platform.contracts import costs as costs_contract
+from socratic_ai_tutor.platform.domain import costs as costs_domain
 from socratic_ai_tutor.platform.domain.costs import CostLine, Totals, UsageDay, UsageDelta
 from socratic_ai_tutor.platform.domain.model import FailureKind, ModelFailure, ModelReply, Usage
 from socratic_ai_tutor.platform.domain.routes import Price
@@ -234,18 +237,19 @@ def entry(**changes: object) -> CostLine:
     return CostLine(**{**fields, **changes})  # type: ignore[arg-type]
 
 
-def exporter_with(rows: list[UsageDelta], entries: list[CostLine] | None = None, **options: object) -> CostExporter:
+def exporter_with(rows: list[UsageDelta], entries: list[CostLine] | None = None, zone: str = "Asia/Tokyo") -> CostExporter:
+    """An exporter over the stores. The zone default is this helper's, a zone at UTC+9 all year: the exporter has none (PLT-Q20)."""
     usage, kept = MemoryUsageStore(), MemoryEntryStore()
     run(usage.add(rows))
     for line in entries or []:
         run(kept.put(line, AT))
-    return CostExporter(usage, kept, **options)  # type: ignore[arg-type]
+    return CostExporter(usage, kept, zone=zone)
 
 
 def test_the_export_gives_the_models_cost_by_local_day_route_and_processor_and_the_entered_figures_beside_it() -> None:
     exporter = exporter_with(
         [
-            delta(bucket=datetime(2027, 1, 17, 15, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=100)),  # midnight in Korea: the 18th
+            delta(bucket=datetime(2027, 1, 17, 15, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=100)),  # midnight in Tokyo: the 18th
             delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC), totals=Totals(calls=2, cost_micro_usd=250)),
             delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC), route="tutoring.hint", totals=Totals(calls=1, cost_micro_usd=40)),
             delta(bucket=datetime(2027, 1, 17, 14, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=7)),  # 23:00 on the 17th
@@ -265,18 +269,38 @@ def test_the_export_gives_the_models_cost_by_local_day_route_and_processor_and_t
     assert run(exporter.lines(date(2027, 2, 1), date(2027, 2, 2))) == ()
 
 
-def test_the_export_is_in_the_pilots_zone_unless_another_is_asked_for_and_never_runs_backwards() -> None:
+def test_the_export_is_in_the_zone_the_caller_names_and_never_runs_backwards() -> None:
     rows = [delta(bucket=datetime(2027, 1, 18, 3, 0, tzinfo=UTC), totals=Totals(calls=1, cost_micro_usd=9))]
-    seoul = exporter_with(rows)
-    assert [line.local_day for line in run(seoul.lines(date(2027, 1, 1), date(2027, 1, 31)))] == [date(2027, 1, 18)]
+    tokyo = exporter_with(rows, zone="Asia/Tokyo")
+    assert [line.local_day for line in run(tokyo.lines(date(2027, 1, 1), date(2027, 1, 31)))] == [date(2027, 1, 18)]
     pacific = exporter_with(rows, zone="America/Los_Angeles")
     assert [line.local_day for line in run(pacific.lines(date(2027, 1, 1), date(2027, 1, 31)))] == [date(2027, 1, 17)]
-    with pytest.raises(ValueError, match="^a zone is the name of a time zone, such as Asia/Seoul$"):
+    with pytest.raises(ValueError, match="^a zone is the name of a time zone, such as America/Los_Angeles$"):
         exporter_with([], zone="Mars/Olympus")
     with pytest.raises(ValueError, match="^the first day is not after the last$"):
-        run(seoul.lines(date(2027, 1, 19), date(2027, 1, 18)))
+        run(tokyo.lines(date(2027, 1, 19), date(2027, 1, 18)))
     with pytest.raises(ValueError, match="^the first day is not after the last$"):
-        run(seoul.unpriced_calls(date(2027, 1, 19), date(2027, 1, 18)))
+        run(tokyo.unpriced_calls(date(2027, 1, 19), date(2027, 1, 18)))
+
+
+def test_the_export_has_no_default_zone_and_the_operators_command_asks_for_one(capsys: pytest.CaptureFixture[str]) -> None:
+    """PLT-Q20: the owner has not named the operator's zone, so no zone is assumed anywhere: not in the exporter, not in the contract, not in
+    the command that prints the lines."""
+    with pytest.raises(TypeError, match="zone"):
+        CostExporter(MemoryUsageStore(), MemoryEntryStore())  # type: ignore[call-arg]
+    for module in (costs_domain, costs_contract, costs_module):
+        assert not hasattr(module, "DEFAULT_ZONE") and "DEFAULT_ZONE" not in getattr(module, "__all__", ())
+    parser = costs_admin._parser()
+    with pytest.raises(SystemExit) as refused:
+        parser.parse_args(["lines", "--from", "2027-01-18", "--to", "2027-01-24"])
+    assert refused.value.code == 2
+    assert parser.parse_args(["lines", "--from", "2027-01-18", "--to", "2027-01-24", "--zone", "America/Los_Angeles"]).zone == "America/Los_Angeles"
+    with pytest.raises(SystemExit):  # the last day is asked for as well
+        parser.parse_args(["lines", "--from", "2027-01-18", "--zone", "UTC"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as unasked:  # the command stops before it reads the address or asks the database anything
+        costs_admin.main(["lines", "--from", "2027-01-18", "--to", "2027-01-24"], {costs_admin.ENV: "postgresql://unused.invalid/none"})
+    assert unasked.value.code == 2 and "--zone" in capsys.readouterr().err
 
 
 def test_a_reply_of_a_model_without_a_price_is_counted_apart_so_that_the_total_cannot_look_smaller_than_it_is() -> None:
@@ -312,7 +336,7 @@ def test_the_memory_store_adds_what_it_is_given_and_answers_as_the_aggregation_d
     run(store.add([delta(), delta(route="tutoring.hint")]))
     run(store.add([delta(totals=Totals(calls=1, cost_micro_usd=5))]))
     assert store.rows[(HOUR, "tutoring.realize", OPUS, "Anthropic")] == Totals(calls=2, input_tokens=1000, output_tokens=500, cost_micro_usd=2205)
-    days = run(store.days(date(2027, 1, 18), date(2027, 1, 18), "Asia/Seoul"))
+    days = run(store.days(date(2027, 1, 18), date(2027, 1, 18), "Asia/Tokyo"))
     assert days == [
         UsageDay(date(2027, 1, 18), "tutoring.hint", "Anthropic", Totals(calls=1, input_tokens=1000, output_tokens=500, cost_micro_usd=2200)),
         UsageDay(date(2027, 1, 18), "tutoring.realize", "Anthropic", Totals(calls=2, input_tokens=1000, output_tokens=500, cost_micro_usd=2205)),

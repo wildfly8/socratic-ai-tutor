@@ -23,7 +23,8 @@ from socratic_ai_tutor.family.contracts import ProcessorNotPermitted as FamilyNo
 from socratic_ai_tutor.progress.adapters.family import FamilyGate, ProgressPurgeTarget
 from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
 from socratic_ai_tutor.progress.application.consumer import DeliveryResult, EvidenceConsumer
-from socratic_ai_tutor.progress.domain.evidence import Evidence, LessonFact
+from socratic_ai_tutor.progress.application.intake import ConfiguredZone
+from socratic_ai_tutor.progress.domain.evidence import Evidence, SessionFact
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
 from socratic_ai_tutor.safety.application.notifier import EscalationCommit
 from socratic_ai_tutor.safety.contracts import Escalation
@@ -38,15 +39,17 @@ from socratic_ai_tutor.voice.adapters.energy_vad import EnergyVad
 from socratic_ai_tutor.voice.adapters.family_gate import GatePermits
 from socratic_ai_tutor.voice.application.gateway import GatewayConfig, GatewayHub, TabletConnection
 from socratic_ai_tutor.voice.application.ports import ProcessorNotPermitted
+from socratic_ai_tutor.voice.contracts import DEFAULT_END_SILENCE_MS
 from socratic_ai_tutor.voice.domain.recognition import Hypothesis, Recognition, RecognitionStatus
 from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
 from tests.fixtures.family.world import SPEECH as SPEECH_ENTRY
 from tests.fixtures.family.world import World, registry_rows
-from tests.integration.progress.harness import KST, closed_row, evidence_row
+from tests.integration.progress.harness import closed_row, evidence_row
 from tests.integration.progress.pg_world import PgWorld
-from tests.integration.vision.rig import WORDS, FakeCamera, FakeClock, synthetic_frame
+from tests.integration.vision.rig import LABELS, FakeCamera, FakeClock, synthetic_frame
 from tests.integration.voice.gateway_rig import FakeTabletSocket, LoopbackTutoring, TokenVerifier, eventually, push, quiet, tone
 from tests.integration.voice.harness import InMemoryObjects
+from tests.property.progress.strategies import ZONE
 
 CORE_AND_VISION = frozenset({"core", "vision"})
 ALL_SCOPES = frozenset({"core", "audio", "vision"})
@@ -97,13 +100,13 @@ class VendorRecognizer:
         self._vendor = vendor
         self._guard = ProcessorGuard(entry, endpoints=entry.endpoints, region=entry.region)
 
-    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit, keyterms=()) -> Recognition:
+    async def recognize(self, pcm16: bytes, *, sample_rate: int, permit: ProcessorPermit, keyterms=()) -> Recognition:
         try:
             self._guard.call(permit, LESSON, lambda: None)
         except FamilyNotPermitted as refusal:
             raise ProcessorNotPermitted("recognition: the consent in force does not permit the speech vendor") from refusal
         await self._vendor.call("recognition")
-        return Recognition(RecognitionStatus.RECOGNIZED, (Hypothesis("brave", "Brave.", 0.91), Hypothesis("brain", "Brain.", 0.42)), language)
+        return Recognition(RecognitionStatus.RECOGNIZED, (Hypothesis("brave", "Brave.", 0.91), Hypothesis("brain", "Brain.", 0.42)))
 
 
 class VendorSynthesizer:
@@ -171,11 +174,12 @@ class Voice:
         return self
 
     async def child_says(self) -> None:
-        """The child speaks for 0.4 s and is quiet for 1.3 s: the utterance ends, and the call to the vendor is made (or refused)."""
+        """The child speaks for 0.4 s and is then quiet for a little longer than the gateway's silence window (VOX-D23): the utterance ends,
+        and the call to the vendor is made (or refused)."""
         assert self.connection is not None
         await push(self.connection, quiet(300))
         await push(self.connection, tone(400))
-        await push(self.connection, quiet(1300))
+        await push(self.connection, quiet(DEFAULT_END_SILENCE_MS + 100))
 
     @property
     def delivered(self) -> int:
@@ -258,9 +262,9 @@ class Stack:
         """A consent request that shows the guardian everything the scopes need (the registry's `required`)."""
         return self.family.request(scopes, disclosure=self.family.consent.offer(scopes).required, evidence=evidence)
 
-    async def deliver(self, *records: Evidence | LessonFact, child: str | None = None) -> list[DeliveryResult]:
+    async def deliver(self, *records: Evidence | SessionFact, child: str | None = None) -> list[DeliveryResult]:
         who = child or self.child
-        return [await self.consumer.handle(closed_row(r, learner=who) if isinstance(r, LessonFact) else evidence_row(r, learner=who))
+        return [await self.consumer.handle(closed_row(r, learner=who) if isinstance(r, SessionFact) else evidence_row(r, learner=who))
                 for r in records]
 
     async def progress_of(self, child: str | None = None) -> LearnerProgress:
@@ -296,7 +300,7 @@ def build(backend: str, pg_database: Any = None) -> Stack:
         world = World(**options)
         gate = FamilyGate(world.gates, lambda who: world.begin(30, who))
         store = InMemoryProgressStore(gate)
-        consumer = EvidenceConsumer(store, KST)
+        consumer = EvidenceConsumer(store, ConfiguredZone(ZONE))
     guardian, children = world.family(children=2)
     for child in children:
         done = world.consent.grant(guardian, child, world.request(ALL_SCOPES, disclosure=world.consent.offer(ALL_SCOPES).required))
@@ -318,7 +322,7 @@ def build(backend: str, pg_database: Any = None) -> Stack:
     reader = FamilyGateReader(world.gates, lambda who: world.begin(30, who), children[0], gate_open=lambda: True,
                               lesson_epoch=lambda: stack.lesson_epoch[0])
     numbers = itertools.count(1)
-    stack.route = VisionRoute(VisionSession(1, WORDS), gate=reader, partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region),
+    stack.route = VisionRoute(VisionSession(1, LABELS), gate=reader, partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region),
                               camera=camera, clock=clock, new_frame_id=lambda: f"frame-{next(numbers)}")
     stack._pg = pg
     stack._close = pg.close if pg is not None else (lambda: None)

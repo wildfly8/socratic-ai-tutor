@@ -15,15 +15,16 @@ from typing import Any
 from socratic_ai_tutor.shared.ids import require_id
 from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 
-from .categories import Channel, EscalationCategory, Severity
+from .categories import Channel, EscalationCategory, RecipientKind, Severity
 from .incident import (
     AcknowledgementRecorded,
+    AckParty,
     Event,
-    GuardianNotified,
     IncidentClosed,
     IncidentOpened,
     IncidentReviewed,
     NotificationFailed,
+    RecipientNotified,
     SeverityRaised,
 )
 
@@ -57,10 +58,10 @@ def encode_event(event: Event) -> tuple[str, dict[str, Any]]:
         return "IncidentOpened@v1", {
             "incident_id": event.incident_id, "source_event_id": event.source_event_id, "child_id": event.child_id,
             "session_id": event.session_id, "verdict_id": event.verdict_id, "category": event.category.value,
-            "severity": int(event.severity), "language": event.language, "opened_at": event.opened_at.isoformat(),
-            "review_due_at": event.review_due_at.isoformat()}
-    if isinstance(event, GuardianNotified):
-        return "GuardianNotified@v1", {"channel": event.channel.value, "at": event.at.isoformat()}
+            "severity": int(event.severity), "recipient_kind": event.recipient_kind.value,
+            "opened_at": event.opened_at.isoformat(), "review_due_at": event.review_due_at.isoformat()}
+    if isinstance(event, RecipientNotified):
+        return "RecipientNotified@v1", {"channel": event.channel.value, "at": event.at.isoformat()}
     if isinstance(event, NotificationFailed):
         return "NotificationFailed@v1", {"reason": event.reason, "at": event.at.isoformat()}
     if isinstance(event, SeverityRaised):
@@ -68,29 +69,27 @@ def encode_event(event: Event) -> tuple[str, dict[str, Any]]:
     if isinstance(event, IncidentReviewed):
         return "IncidentReviewed@v1", {"reviewer": event.reviewer, "note": event.note, "at": event.at.isoformat()}
     if isinstance(event, AcknowledgementRecorded):
-        return "AcknowledgementRecorded@v1", {"at": event.at.isoformat()}
+        return "AcknowledgementRecorded@v1", {"at": event.at.isoformat(), "party": event.party.value}
     if isinstance(event, IncidentClosed):
         return "IncidentClosed@v1", {"at": event.at.isoformat()}
     raise TypeError("not an incident event")
 
 
 def _opened(data: dict[str, Any]) -> Event:
-    language = data["language"]
-    if language is not None and language not in ("en", "ko"):
-        raise ValueError  # a language is en, ko or unknown
     return IncidentOpened(
         require_id(data["incident_id"]), require_id(data["source_event_id"]), require_id(data["child_id"]),
         require_id(data["session_id"]), require_id(data["verdict_id"]), EscalationCategory(data["category"]),
-        _severity(data["severity"]), language, _time(data["opened_at"]), _time(data["review_due_at"]))
+        _severity(data["severity"]), RecipientKind(data["recipient_kind"]), _time(data["opened_at"]),
+        _time(data["review_due_at"]))
 
 
 _DECODERS: dict[Any, Callable[[Any], Event]] = {  # by the stored type, which names its version; what is stored is untrusted
     "IncidentOpened@v1": _opened,
-    "GuardianNotified@v1": lambda d: GuardianNotified(Channel(d["channel"]), _time(d["at"])),
+    "RecipientNotified@v1": lambda d: RecipientNotified(Channel(d["channel"]), _time(d["at"])),
     "NotificationFailed@v1": lambda d: NotificationFailed(_text(d["reason"], 40), _time(d["at"])),
     "SeverityRaised@v1": lambda d: SeverityRaised(_severity(d["severity"]), _time(d["at"])),
     "IncidentReviewed@v1": lambda d: IncidentReviewed(require_id(d["reviewer"]), _text(d["note"], 2000), _time(d["at"])),
-    "AcknowledgementRecorded@v1": lambda d: AcknowledgementRecorded(_time(d["at"])),
+    "AcknowledgementRecorded@v1": lambda d: AcknowledgementRecorded(_time(d["at"]), AckParty(d["party"])),
     "IncidentClosed@v1": lambda d: IncidentClosed(_time(d["at"])),
 }
 

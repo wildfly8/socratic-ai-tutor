@@ -67,13 +67,39 @@ spec first and with the gate green:
 | Area | Today | Becomes | Task |
 |---|---|---|---|
 | Names | `ChildGate`, `child_id`, `lesson_epoch`; docstrings about the child and the guardian | `learner_*` and "session epoch", with the mechanical rename (`004`'s gate, `001`'s epoch); no behaviour changes | T060 |
-| Label set of `object_shown` | `word_list: frozenset[str]` in `domain/observation.py`, `domain/session.py`, `application/route.py` and `application/poc.py`; the test "an object is shown only if it is a word of the lesson" | `labels`: the closed list the session is given, empty until the owner answers VIS-Q5; an empty list drops every object detection and makes no object cue; the test is renamed and an empty-list case added | T061 |
-| Evidence of VIS-I1, VIS-I2, VIS-P1 | written for a child and a guardian | re-read for adult learners: an adult's own consent with the gate closed captures nothing; consent withdrawn by the learner or by a minor's guardian stops the next batch; synthetic data only | T062 |
-| Curated mutants | patches against today's lines (3, 4 and 10 of them) | those that the rename or the label set stops applying are re-made with `tools/make_mutant.py`; the counts stay | T063 |
-| PoC recordings | `RecordingSource`'s docstring: "adult actors first; children only with guardians' research consent" | adult actors or adult volunteers with their own research consent first, a minor's only with the guardian's consent and the owner's word; the place and region are the owner's (VIS-Q2); nothing is run | T064 |
+| Label set of `object_shown` | `word_list: frozenset[str]` in `domain/observation.py`, `domain/session.py`, `application/route.py` and `application/poc.py`; the test "an object is shown only if it is a word of the lesson" | `labels`: the closed list the session is given, empty until the owner answers VIS-Q5; an empty list drops every object detection and makes no object cue; the test is renamed and an empty-list case added | T061 (built 2026-12-03 c) |
+| Evidence of VIS-I1, VIS-I2, VIS-P1 | written for a child and a guardian | re-read for adult learners: an adult's own consent with the gate closed captures nothing; consent withdrawn by the learner or by a minor's guardian stops the next batch; synthetic data only | T062 (built 2026-12-03 c) |
+| Curated mutants | patches against today's lines (3, 4 and 10 of them) | those that the rename or the label set stops applying are re-made with `tools/make_mutant.py`; the counts stay | T063 (what T061 moved built 2026-12-03 c: `VIS-I1/mu-1`; what T060 moves, after T060) |
+| PoC recordings | `RecordingSource`'s docstring: "adult actors first; children only with guardians' research consent" | adult actors or adult volunteers with their own research consent first, a minor's only with the guardian's consent and the owner's word; the place and region are the owner's (VIS-Q2); nothing is run | T064 (built 2026-12-03 c) |
 | Gate tripwire | `VOICE_CODE_TOKENS` scan `voice` and `web/` for a camera, a screen or an automatic subscription | unchanged; re-read if the redesigned talk screen (`006`) adds a module; amending it needs the owner's word | T065 |
 
 ## As built and measurements (newest first)
+
+- **2026-12-03 c** (VIS-2026-12-03 c), T061, T062 and T064 built, and T063 for what T061 moved (T060, the mechanical rename, and T065 are not part of
+  it). The gate stays closed: nothing was opened, wired or sent, and no frame, recording or image of a person was added. *Built*: `labels` for
+  `word_list` in `domain/observation.py` (`translate(payload, *, labels=frozenset())`), `domain/session.py` (`VisionSession.labels`),
+  `application/route.py` and `application/poc.py` (`run_poc(..., labels=frozenset(), intervals=...)`: what people marked in a recording is
+  `intervals` now), empty by default, so that until VIS-Q5 is answered every object detection is dropped and counted and no object observation and
+  no object cue exists, tested at every tier; the docstrings and comments of the context say "learner" and "account holder" where they said the child
+  and the guardian (the identifiers wait for T060); `tests/unit/vision/test_capture_guard.py` (new, 32 tests) and the real-gate tests, which run for
+  both holders of the consent (46 tests, in memory and on PostgreSQL 16), name the two cases of T062. *Measured on 2026-12-03 c*:
+  `tests/{unit,property,integration,contract}/vision` **670 passed in about 30 seconds** (572 on 2026-12-03 b: 315, 91, 129 and 37; now 375, 92, 166
+  and 37); the tests marked as evidence: VIS-I1 128, VIS-I2 46 and VIS-P1 194 (94, 36 and 136 on 2026-11-29). The 17 curated mutants (3, 4 and 10) are
+  all KILLED, each by its own invariant's tests: `VIS-I1/mu-1` was re-made with `tools/make_mutant.py` (its context line, the comment of
+  `OBJECT_SHOWN`, moved with the label set; the same defect) and the other 16 apply as they were. The run is `tools/run_mutants.py`'s own logic
+  without `tests/golden/test_vision_partner.py`, which cannot be imported today (`tutoring`'s golden harness imports `PublishedItem` from
+  `curriculum.contracts`, which another context's work in progress has not provided yet); its three checkers `vis_i1`, `vis_i2` and `vis_p1` were
+  driven directly and hold, and the plain command is to be run as it is when that module collects. `mutmut` on `vision/domain` and
+  `vision/application`, from a fresh working copy: domain 353 of 354 (99.7 %), application 680 of 686 (99.1 %). The seven survivors are the four
+  equivalent mutants of 2026-11-28 (the route's ticket counter and its floor, `<=` for `<` in `tick`, `and` for `or` in the anti-corruption layer) and
+  three more that account for the 686 against 683 mutants and are equivalent too: `strict` of `zip(predictions, hits, strict=True)` in the PoC's
+  `_kind_metrics`, where `hits` has one entry per prediction by construction, so `strict` can never raise. `python3 tools/check_invariants.py --code
+  --only VIS`: every VIS patch applies and every marker is present (seen in a copy of the tree, because the checker's artifact stage stops in the
+  real one on a decision that another context's `specs/003-curriculum/spec.md` refers to and does not define yet, before it reaches ours). Lint: mypy 0 (16 source
+  files, strict domain), ruff 0 in `src/socratic_ai_tutor/vision` and its test trees, `lint-imports` 9 kept and 0 broken. `tests/unit/vision/test_gate_closed.py`
+  (T065, only re-run, not started) 28 passed against the tree as it is. *Not built, and why*: T060 and, with it, the re-making of the patches that it
+  moves (`VIS-P1/mu-2` and `mu-3` quote `view.lesson_epoch`; T063), T065, and what the entries below list as not built (all of it behind the owner's
+  word).
 
 - **2026-12-03 b** (VIS-2026-12-03 b), re-read for adult learners: no code changed. Run on 2026-12-03 b: `tests/{unit,property,integration,contract}/vision`, **572 passed in 20 seconds** (559 on 2026-11-29; the real-gate tests ran on PostgreSQL 16); the gate's `ruff` step reports no finding under `src/socratic_ai_tutor/vision` or its test trees. Nothing else was re-run, so the curated-mutant results and the mutation scores below stand as measured on 2026-11-29 and 2026-12-03, and the code still names `ChildGate`, `child_id`, `lesson_epoch` and `word_list`.
 

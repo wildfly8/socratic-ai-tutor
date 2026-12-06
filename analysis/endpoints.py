@@ -1,11 +1,13 @@
-"""The learning endpoints and their sensitivity analyses, from a snapshot's tables (specs/008-outcomes pilot-protocol.md, Analysis).
+"""The learning endpoints and their sensitivity analyses, from a snapshot's tables (specs/008-outcomes pilot-protocol.md, Analysis; T106).
 
-The primary estimand is the difference in gains: for each child who completed the pilot, (accuracy at the test minus accuracy at the
-pre-test) on the taught words, minus the same on the held-out words, in percentage points, averaged over children; its 95 % interval
-is a seeded bootstrap over children. SC-OUT-4 is the delayed receptive test, SC-OUT-4b the delayed expressive test, SC-OUT-4c the
-immediate post-test. A child missing a cell (no items of a condition at a test) has no gain difference and is counted as excluded.
-Sensitivity analyses are reported, never decisive: the paired t interval, without the children whose guardians report outside
-exposure to an assessed word, by stratum, and with the non-completers counted as no gain.
+The primary estimand is the difference in gains: for each learner who completed the pilot, (score at the test minus score at the pre-test)
+on the taught claims, minus the same on the held-out claims, in percentage points, averaged over learners; its 95 % interval is a seeded
+bootstrap over learners. A question scores a number in [0, 1]: 0 or 1 for a `choice` question (the option that holds was chosen, no grader),
+the share of the claim's rubric elements found for an `explain` question. A learner's score at a test, for a condition, is the mean
+of their questions' scores. SC-OUT-4 is the delayed test on `choice` questions (primary), SC-OUT-4b the delayed test on `explain`
+questions, SC-OUT-4c the immediate post-test on both formats. A learner missing a cell (no questions of a condition at a test) has no
+gain difference and is counted as excluded. Sensitivity analyses of SC-OUT-4 are reported, never decisive: the paired t interval,
+without the learners who report outside exposure to an assessed topic, by stratum, and with the non-completers counted as no gain.
 """
 
 from __future__ import annotations
@@ -20,23 +22,24 @@ Row = Mapping[str, Any]
 HUNDRED = Fraction(100)
 
 
-def accuracy(rows: Sequence[Row], key: str, test: str, condition: str, item_type: str) -> Fraction | None:
-    mine = [r for r in rows
-            if r["participant_key"] == key and r["test"] == test and r["condition"] == condition and r["item_type"] == item_type]
-    return Fraction(sum(1 for r in mine if r["correct"]), len(mine)) if mine else None
+def mean_score(rows: Sequence[Row], key: str, test: str, condition: str, fmt: str | None) -> Fraction | None:
+    """The mean score of one learner's questions of a condition at a test, in one format or in both (`fmt` none), or none if no question."""
+    mine = [Fraction(r["score"]) for r in rows
+            if r["participant_key"] == key and r["test"] == test and r["condition"] == condition and (fmt is None or r["format"] == fmt)]
+    return sum(mine, Fraction(0)) / len(mine) if mine else None
 
 
-def gain_difference(rows: Sequence[Row], key: str, test: str, item_type: str) -> Fraction | None:
-    """(test - pre) on taught words minus (test - pre) on held-out words, as a fraction of one, or none if a cell is missing."""
-    taught_pre, taught_test = accuracy(rows, key, "pre", "taught", item_type), accuracy(rows, key, test, "taught", item_type)
-    held_pre, held_test = accuracy(rows, key, "pre", "held_out", item_type), accuracy(rows, key, test, "held_out", item_type)
+def gain_difference(rows: Sequence[Row], key: str, test: str, fmt: str | None) -> Fraction | None:
+    """(test - pre) on taught claims minus (test - pre) on held-out claims, as a fraction of one, or none if a cell is missing."""
+    taught_pre, taught_test = mean_score(rows, key, "pre", "taught", fmt), mean_score(rows, key, test, "taught", fmt)
+    held_pre, held_test = mean_score(rows, key, "pre", "held_out", fmt), mean_score(rows, key, test, "held_out", fmt)
     if taught_pre is None or taught_test is None or held_pre is None or held_test is None:
         return None
     return (taught_test - taught_pre) - (held_test - held_pre)
 
 
 def estimate(values: list[Fraction], draws: int, percent: int, seed: int) -> dict[str, Any]:
-    """The mean of per-child values in percentage points and its bootstrap interval."""
+    """The mean of per-learner values in percentage points and its bootstrap interval."""
     if not values:
         return {"value": None, "lower": None, "upper": None, "n": 0}
     mean = HUNDRED * sum(values, Fraction(0)) / len(values)
@@ -50,13 +53,15 @@ def completers(enrollments: Sequence[Row]) -> list[str]:
     return sorted(e["participant_key"] for e in enrollments if e["status"] == "completed")
 
 
+ENDPOINTS = (("SC-OUT-4", "delayed", "choice"), ("SC-OUT-4b", "delayed", "explain"), ("SC-OUT-4c", "post", None))
+
+
 def learning(tables: Mapping[str, Any], draws: int, percent: int, seed: int) -> dict[str, dict[str, Any]]:
-    """SC-OUT-4, SC-OUT-4b and SC-OUT-4c for the completers, and how many children each excluded."""
+    """SC-OUT-4, SC-OUT-4b and SC-OUT-4c for the completers, and how many learners each excluded."""
     rows, keys = tables["assessments"], completers(tables["enrollments"])
     out = {}
-    for endpoint_id, test, item_type in (
-            ("SC-OUT-4", "delayed", "receptive"), ("SC-OUT-4b", "delayed", "expressive"), ("SC-OUT-4c", "post", "receptive")):
-        values = [d for d in (gain_difference(rows, key, test, item_type) for key in keys) if d is not None]
+    for endpoint_id, test, fmt in ENDPOINTS:
+        values = [d for d in (gain_difference(rows, key, test, fmt) for key in keys) if d is not None]
         out[endpoint_id] = {**estimate(values, draws, percent, seed), "excluded": len(keys) - len(values)}
     return out
 
@@ -66,7 +71,7 @@ def sensitivity(tables: Mapping[str, Any], draws: int, percent: int, seed: int) 
     rows, enrollments = tables["assessments"], tables["enrollments"]
     gains: dict[str, Fraction] = {}
     for key in completers(enrollments):
-        found = gain_difference(rows, key, "delayed", "receptive")
+        found = gain_difference(rows, key, "delayed", "choice")
         if found is not None:
             gains[key] = found
     exposed = {s["participant_key"] for s in tables["surveys"] if s["instrument_id"] == "end" and s["outside_exposure"]}

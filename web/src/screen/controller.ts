@@ -1,17 +1,52 @@
 /**
  * The talk screen's shell: it joins the gateway session, the browser's audio and the pure reducer (`state.ts`), performs
- * the reducer's effects in order, and gives React a small stable view to read. Everything the child's tablet does with the
+ * the reducer's effects in order, and gives React a small stable view to read. Everything the client does with the
  * microphone and the speaker is decided in the reducer; this class only does it.
  *
- * Nothing here keeps audio or words: a frame goes from the microphone to the socket and is dropped, the tutor's chunk
- * goes from the socket to the player and is dropped, and no log line is written.
+ * Nothing here keeps audio: a frame goes from the microphone to the socket and is dropped, the tutor's chunk goes from the
+ * socket to the player and is dropped, and no log line is written. The words are kept in one place and for one purpose:
+ * the transcript that the learner may show, in this page's memory, bounded, and gone with the page (FR-VOX-14, VOX-D18).
  */
 
 import type { AudioPorts } from '../audio/webaudio';
 import { VoiceDetector, type VoiceConfig, DEFAULT_VOICE } from '../audio/voice';
 import type { GatewaySession, SessionEvent } from '../client/session';
 import { PcmReassembler, bytesToPcm16 } from '../protocol/audio';
-import { INITIAL, captureMuted, micOpen, phaseOf, reduce, talkEnabled, type Effect, type Phase, type ScreenEvent, type ScreenState } from './state';
+import { textError, type TextError } from '../protocol/encode';
+import { EMPTY_TRANSCRIPT, appendCaption, type TranscriptEntry } from './transcript';
+import {
+  INITIAL,
+  activityOf,
+  captureMuted,
+  micOpen,
+  phaseOf,
+  reduce,
+  stopEnabled,
+  talkEnabled,
+  typedEnabled,
+  type Activity,
+  type Effect,
+  type Phase,
+  type ScreenEvent,
+  type ScreenState,
+} from './state';
+
+/**
+ * How long the tutor waits through a pause before it takes the learner to have finished (VOX-D23): quick, standard or
+ * patient. The gateway's silence window is what changes (about 1.2, 2 and 3.5 seconds, provisional until VOX-Q18); the page
+ * only names the choice and tells whoever holds it.
+ */
+export type WindowSetting = 'quick' | 'standard' | 'patient';
+export const WINDOW_SETTINGS: readonly WindowSetting[] = ['quick', 'standard', 'patient'];
+
+/**
+ * Where the learner's choice of window lives: the account's settings or the session's start (VOX-Q18, open), since the page
+ * keeps nothing. Without one the screen offers no choice and the gateway's configured window applies.
+ */
+export interface WindowChoicePort {
+  readonly current: WindowSetting;
+  choose(setting: WindowSetting): void;
+}
 
 export interface ControllerDeps {
   readonly audio: AudioPorts;
@@ -19,27 +54,52 @@ export interface ControllerDeps {
   readonly createSession: (onEvent: (event: SessionEvent) => void) => GatewaySession | null;
   readonly now: () => number;
   readonly voice?: VoiceConfig;
+  readonly windowChoice?: WindowChoicePort;
 }
+
+/** What became of a typed message: it went, or why it did not (the draft stays with the learner then). */
+export type SubmitResult = 'sent' | TextError | 'not_connected' | 'failed';
 
 export interface ScreenView {
   readonly phase: Phase;
+  /** What the tutor is doing while the connection is up (also in `blocked`, which keeps it); null otherwise. */
+  readonly activity: Activity | null;
   readonly micOpen: boolean;
   readonly talkEnabled: boolean;
   readonly talkHeld: boolean;
-  readonly picture: string | null;
+  readonly typedEnabled: boolean;
+  readonly stopEnabled: boolean;
+  readonly stopping: boolean;
   readonly retry: ScreenState['retry'];
+  readonly transcript: readonly TranscriptEntry[];
+  /** The learner's choice of silence window, when the account holds it; null when the screen offers none. */
+  readonly windowChoice: { readonly current: WindowSetting } | null;
 }
 
 const LEVEL_INTERVAL_MS = 50;
 const NO_CHUNK = new Uint8Array(0);
 
-function viewOf(state: ScreenState): ScreenView {
-  return { phase: phaseOf(state), micOpen: micOpen(state), talkEnabled: talkEnabled(state), talkHeld: state.talkHeld, picture: state.picture, retry: state.retry };
+function viewOf(state: ScreenState, transcript: readonly TranscriptEntry[], window: WindowSetting | null): ScreenView {
+  return {
+    phase: phaseOf(state),
+    activity: activityOf(state),
+    micOpen: micOpen(state),
+    talkEnabled: talkEnabled(state),
+    talkHeld: state.talkHeld,
+    typedEnabled: typedEnabled(state),
+    stopEnabled: stopEnabled(state),
+    stopping: state.stopping,
+    retry: state.retry,
+    transcript,
+    windowChoice: window === null ? null : { current: window },
+  };
 }
 
 function sameView(a: ScreenView, b: ScreenView): boolean {
   return (
-    a.phase === b.phase && a.micOpen === b.micOpen && a.talkEnabled === b.talkEnabled && a.talkHeld === b.talkHeld && a.picture === b.picture &&
+    a.phase === b.phase && a.activity === b.activity && a.micOpen === b.micOpen && a.talkEnabled === b.talkEnabled && a.talkHeld === b.talkHeld &&
+    a.typedEnabled === b.typedEnabled && a.stopEnabled === b.stopEnabled && a.stopping === b.stopping && a.transcript === b.transcript &&
+    a.windowChoice?.current === b.windowChoice?.current && (a.windowChoice === null) === (b.windowChoice === null) &&
     a.retry?.attempt === b.retry?.attempt && a.retry?.gaveUp === b.retry?.gaveUp && (a.retry === null) === (b.retry === null)
   );
 }
@@ -52,9 +112,13 @@ export class TalkController {
   readonly #reassembler = new PcmReassembler();
   readonly #listeners = new Set<() => void>();
   readonly #levelListeners = new Set<(level: number) => void>();
+  readonly #windowChoice: WindowChoicePort | null;
   #state: ScreenState = INITIAL;
-  #view: ScreenView = viewOf(INITIAL);
+  #transcript: readonly TranscriptEntry[] = EMPTY_TRANSCRIPT;
+  #window: WindowSetting | null;
+  #view: ScreenView;
   #session: GatewaySession | null = null;
+  #sent: SubmitResult = 'failed'; // what the last `send-text` effect achieved; read by `submitText` right after the reducer ran
   #chunk: Uint8Array = NO_CHUNK;
   #micToken = 0;
   #micStop: (() => void) | null = null;
@@ -65,6 +129,9 @@ export class TalkController {
     this.#createSession = deps.createSession;
     this.#now = deps.now;
     this.#detector = new VoiceDetector(deps.voice ?? DEFAULT_VOICE);
+    this.#windowChoice = deps.windowChoice ?? null;
+    this.#window = deps.windowChoice?.current ?? null;
+    this.#view = viewOf(INITIAL, this.#transcript, this.#window);
     this.#audio.setOnDrained(() => this.#dispatch({ type: 'playback-drained' }));
   }
 
@@ -91,7 +158,7 @@ export class TalkController {
     return { phase: this.#view.phase };
   }
 
-  // --- what the child and the page do ------------------------------------------------------------------------------
+  // --- what the learner and the page do -----------------------------------------------------------------------------
 
   start(): void {
     this.#dispatch({ type: 'tap-start' });
@@ -110,6 +177,32 @@ export class TalkController {
     this.#dispatch({ type: 'talk-up' });
   }
 
+  /**
+   * The learner sends a typed message (a contribution like a spoken one: it stops the tutor). Nothing is sent that the gateway
+   * would refuse, and nothing when the connection is not up; the answer says which, so that the screen keeps the draft.
+   */
+  submitText(text: string, pasted: boolean): SubmitResult {
+    const refused = textError(text);
+    if (refused !== null) return refused;
+    if (!typedEnabled(this.#state)) return 'not_connected';
+    this.#sent = 'failed';
+    this.#dispatch({ type: 'submit-text', text, pasted });
+    return this.#sent;
+  }
+
+  /** The learner ends the lesson from the screen. */
+  stop(): void {
+    this.#dispatch({ type: 'press-stop' });
+  }
+
+  /** The learner picks a silence window; the choice goes to whoever holds it, and the gateway applies it from the next utterance. */
+  chooseWindow(setting: WindowSetting): void {
+    if (this.#windowChoice === null || !WINDOW_SETTINGS.includes(setting) || setting === this.#window) return;
+    this.#window = setting;
+    this.#windowChoice.choose(setting);
+    this.#publish();
+  }
+
   // --- the reducer and its effects --------------------------------------------------------------------------------------
 
   #dispatch(event: ScreenEvent): void {
@@ -120,7 +213,7 @@ export class TalkController {
   }
 
   #publish(): void {
-    const next = viewOf(this.#state);
+    const next = viewOf(this.#state, this.#transcript, this.#window);
     if (sameView(next, this.#view)) return;
     this.#view = next;
     for (const listener of [...this.#listeners]) listener();
@@ -146,6 +239,14 @@ export class TalkController {
       case 'send-talk':
         this.#session?.sendTalkButton(effect.down);
         break;
+      case 'send-text': {
+        const result = this.#session?.sendText(effect.text, effect.pasted);
+        this.#sent = result === undefined ? 'failed' : result.ok ? 'sent' : result.reason === 'not_open' ? 'not_connected' : result.reason;
+        break;
+      }
+      case 'send-stop':
+        this.#session?.sendStop();
+        break;
       case 'play-chunk': {
         const samples = this.#reassembler.push(this.#chunk);
         this.#chunk = NO_CHUNK;
@@ -168,7 +269,7 @@ export class TalkController {
   #startSession(): void {
     if (this.#session === null) this.#session = this.#createSession((event) => this.#onSession(event));
     if (this.#session === null) {
-      this.#dispatch({ type: 'session', status: { name: 'gave_up' } }); // no gateway to connect to: ask a grown-up
+      this.#dispatch({ type: 'session', status: { name: 'gave_up' } }); // no gateway to connect to
       return;
     }
     this.#session.start();
@@ -183,8 +284,9 @@ export class TalkController {
         if (event.state === 'speaking') this.#reassembler.reset(); // a new stream: half a sample of the last one is not part of it
         this.#dispatch({ type: 'gateway-state', state: event.state, at: this.#now() });
         break;
-      case 'display':
-        this.#dispatch({ type: 'display', asset: event.pictureAssetId });
+      case 'caption':
+        this.#transcript = appendCaption(this.#transcript, event.caption);
+        this.#publish();
         break;
       case 'audio':
         this.#chunk = event.bytes;

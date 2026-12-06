@@ -1,18 +1,19 @@
-"""The parent portal's HTTP application: the guardian-facing API of `004-family` over its finished services (FAM-I1 to FAM-P2),
-and the built web client (`web/portal.html`) when it is given the build's directory.
+"""The portal's HTTP application: the API of `004-family` over its finished services (FAM-I1 to FAM-P2) for a minor's guardian, an
+adult learner and a minor learner (FAM-D38), and the built web client (`web/portal.html`) when it is given the build's directory.
 
-`create_portal_app` takes the services (`PortalServices`), a `GuardianAuthenticator`, the catalog of legal texts and a
-`PortalConfig`, and returns a FastAPI application whose every response carries the headers of `http_portal_security`, whose every
-state-changing request is guarded against cross-site forgery, and whose every route that is not the sign-in works for the guardian
-that the authenticator names and for nobody else's household (`http_portal_routes`).
+`create_portal_app` takes the services (`PortalServices`), the two authenticators (`Authenticators`: a guardian's and a learner's), the
+catalog of legal texts and a `PortalConfig`, and returns a FastAPI application whose every response carries the headers of
+`http_portal_security`, whose every state-changing request is guarded against cross-site forgery, and whose every route that is not
+a sign-in or an enrolment works for the person that an authenticator names and for nobody else's rows (`http_portal_routes`).
 
 The configuration is checked when the application is made (`configuration_problems`). A production profile is refused while any
-legal text is still a draft (the consent texts and the AI notice await the owner, FAM-Q3 and FAM-Q6), while the authenticator is the
-development fake (a real guardian verification is a vendor and an owner decision), and while the allowed origins are not named
-and secure. A profile that is not named, or not known, is production: unknown means strict. A development or test profile is served,
-and says what it would be refused for in its log.
+legal text is still a draft (the consent texts and the AI notice await the owner, FAM-Q3 and FAM-Q18), while an authenticator is
+the development fake (a real sign-in is a vendor and an owner decision, FAM-Q9), while the allowed origins are not named and secure,
+and while an admitted jurisdiction names no legal review (FAM-D34). What is admitted is the deployment's configuration, closed by
+default: nobody can enrol until it says otherwise. A profile that is not named, or not known, is production: unknown means strict.
+A development or test profile is served, and says what it would be refused for in its log.
 
-Run it behind TLS and without a server access log (a path holds a child's id): `uvicorn --no-access-log`. What the application logs
+Run it behind TLS and without a server access log (a path holds a learner's id): `uvicorn --no-access-log`. What the application logs
 is counts only: the method, the route's template, the status and the time.
 """
 
@@ -24,6 +25,7 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -32,7 +34,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from socratic_ai_tutor.family.adapters.http_portal_auth import GuardianAuthenticator
+from socratic_ai_tutor.family.adapters.http_portal_auth import Authenticators
 from socratic_ai_tutor.family.adapters.http_portal_models import BODY_FIELDS
 from socratic_ai_tutor.family.adapters.http_portal_routes import build_api
 from socratic_ai_tutor.family.adapters.http_portal_security import (
@@ -49,7 +51,7 @@ from socratic_ai_tutor.family.adapters.http_portal_security import (
 from socratic_ai_tutor.family.adapters.http_portal_services import PortalServices
 from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
 from socratic_ai_tutor.family.application.consent import PILOT_SCOPES
-from socratic_ai_tutor.family.application.household_service import DEFAULT_INTERESTS
+from socratic_ai_tutor.family.application.enrolment import CLOSED, EnrolmentPolicy, EnrolmentService
 from socratic_ai_tutor.family.domain.child_gate import CORE
 from socratic_ai_tutor.shared.clock import Clock, SystemClock
 
@@ -57,7 +59,6 @@ ENV_VAR = "SOCRATIC_AI_TUTOR_ENV"  # the name only: the platform's variable, rea
 PROFILES = frozenset({"development", "test", "production"})
 PORTAL_DOCUMENT = "portal.html"
 ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable"  # the build names its assets by their content
-LESSON_BUDGET_S = 12 * 60  # `001` TUT-D6: a lesson's active budget, capped by the day's remainder
 
 
 def profile_of(environ: Mapping[str, str]) -> str:
@@ -71,8 +72,7 @@ class PortalConfig:
     profile: str = "production"  # a profile that is not development or test is production
     allowed_origins: frozenset[str] = frozenset()  # the origins that a state-changing request may come from; none: the request's own
     offered_scopes: frozenset[str] = PILOT_SCOPES  # what the consent screen offers (`ConsentPolicy.allowed_scopes`)
-    offered_interests: frozenset[str] = DEFAULT_INTERESTS  # what a profile may hold (`HouseholdService`'s list)
-    lesson_budget_s: int = LESSON_BUDGET_S
+    enrolment: EnrolmentPolicy = CLOSED  # the bands and jurisdictions admitted: closed by default, the deployment's to open (FAM-D34)
     max_body_bytes: int = MAX_BODY_BYTES
     deletion_ttl_s: int = 10 * 60  # how long the step between asking for a deletion and confirming it lasts
 
@@ -89,15 +89,17 @@ class PortalConfigurationError(Exception):
         self.codes = codes
 
 
-def configuration_problems(config: PortalConfig, authenticator: GuardianAuthenticator, texts: PortalTextCatalog) -> tuple[str, ...]:
+def configuration_problems(config: PortalConfig, authenticators: Any, texts: PortalTextCatalog) -> tuple[str, ...]:
     """What a production profile would be refused for, as codes; the same list for any profile, so that a development server can say
-    what is left to do."""
+    what is left to do. `authenticators` is the pair (`Authenticators`) or one authenticator: any that declares itself development-only
+    is refused."""
     problems = [f"draft-text:{text_id}" for text_id in texts.draft_ids()]
-    if getattr(authenticator, "development_only", False):
+    if getattr(authenticators, "development_only", False):
         problems.append("development-authenticator")
     if not config.allowed_origins:
         problems.append("no-allowed-origins")
     problems += [f"insecure-origin:{origin}" for origin in sorted(config.allowed_origins) if not origin.startswith("https://")]
+    problems += [f"enrolment:{problem}" for problem in config.enrolment.problems()]
     return tuple(problems)
 
 
@@ -131,7 +133,7 @@ class _PortalFiles(StaticFiles):
 
 def create_portal_app(
     services: PortalServices,
-    authenticator: GuardianAuthenticator,
+    authenticators: Authenticators,
     texts: PortalTextCatalog,
     config: PortalConfig,
     *,
@@ -143,7 +145,7 @@ def create_portal_app(
     wiring = wiring_problems(services, texts, config)
     if wiring:
         raise PortalConfigurationError(wiring)  # a defect in any profile, not a question of what a profile may serve
-    problems = configuration_problems(config, authenticator, texts)
+    problems = configuration_problems(config, authenticators, texts)
     if config.is_production and problems:
         raise PortalConfigurationError(problems)
     if problems:
@@ -160,9 +162,8 @@ def create_portal_app(
         return {"status": "ok"}
 
     app.include_router(build_api(
-        services=services, authenticator=authenticator, texts=texts, clock=clock, csrf_key=csrf_key,
-        offered_scopes=config.offered_scopes, offered_interests=config.offered_interests, lesson_budget_s=config.lesson_budget_s,
-        deletion_ttl_s=config.deletion_ttl_s, logger=log))
+        services=services, authenticators=authenticators, enrolment=EnrolmentService(services.household, config.enrolment), texts=texts,
+        clock=clock, csrf_key=csrf_key, offered_scopes=config.offered_scopes, deletion_ttl_s=config.deletion_ttl_s, logger=log))
 
     # --- answers that never echo what was sent --------------------------------------------------------------------------------
 

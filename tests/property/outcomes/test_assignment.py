@@ -1,8 +1,8 @@
-"""OUT-I3: the word assignment is the locked list's entry for a never-reused sequence number, and never changes (specs/008-outcomes
+"""OUT-I3: the assignment of a set is the locked list's entry for a never-reused sequence number, and never changes (specs/008-outcomes
 invariants.md).
 
 pt-init: a register opened under a locked protocol satisfies J. pt-step: from every register that satisfies J (cohorts of any size
-with withdrawn and completed children) and nothing else, every command, valid or not, leaves a register that satisfies J, is accepted
+with withdrawn and completed learners) and nothing else, every command, valid or not, leaves a register that satisfies J, is accepted
 exactly when the spec says, and changes no assignment. pt-trace: random runs from Init with a ghost record of every number handed
 out and the arm it was given; rehydration (O4) folds the log back to the same register.
 """
@@ -46,7 +46,7 @@ def step(register: E.EnrollmentRegister | None, command, protocol: ProtocolState
     arms = protocol.content.randomization
     assert oracles.j3(new, arms) and oracles.milestones_ok(new), (command, new)
     if register is not None:
-        # (a) no command changes an assignment, a number, a child or a participant key
+        # (a) no command changes an assignment, a number, a learner or a participant key
         for before, after in zip(register.enrollments, new.enrollments, strict=False):
             assert (before.seq, before.arm, before.child_id, before.participant_key) == (after.seq, after.arm, after.child_id, after.participant_key)
         assert len(new.enrollments) in (len(register.enrollments), len(register.enrollments) + 1)
@@ -99,10 +99,10 @@ def test_every_command_on_any_protocol_and_register_preserves_j3_when_there_is_a
 
 @pytest.mark.invariant("OUT-I3", "pt-step")
 @given(locked_protocols(), st.data())
-def test_a_withdrawn_childs_number_is_never_given_again(protocol: ProtocolState, data: st.DataObject) -> None:
-    """The mutant that counts only the active children hands out a number twice once somebody has withdrawn."""
+def test_a_withdrawn_learners_number_is_never_given_again(protocol: ProtocolState, data: st.DataObject) -> None:
+    """The mutant that counts only the active learners hands out a number twice once somebody has withdrawn."""
     register = data.draw(registers_for(protocol, max_size=6))
-    for command in [E.Withdraw(e.child_id, "guardian", at(days=30)) for e in register.enrollments]:
+    for command in [E.Withdraw(e.child_id, "owner_decision", at(days=30)) for e in register.enrollments]:
         register = step(register, command, protocol)
     seqs_before = [e.seq for e in register.enrollments]
     new = step(register, data.draw(valid_enroll_commands(register)), protocol)
@@ -116,7 +116,7 @@ def test_a_withdrawn_childs_number_is_never_given_again(protocol: ProtocolState,
 
 class AssignmentTrace(RuleBasedStateMachine):
     """Random runs from Init: enrollments (valid and not), withdrawals, windows and completions. The ghost record, kept outside the
-    aggregate, is every (number, arm, child) handed out when it was handed out."""
+    aggregate, is every (number, arm, learner) handed out when it was handed out."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -141,8 +141,8 @@ class AssignmentTrace(RuleBasedStateMachine):
     @precondition(lambda self: self.register.enrollments)
     @rule(data=st.data())
     def somebody_withdraws(self, data) -> None:
-        child = data.draw(st.sampled_from([e.child_id for e in self.register.enrollments]))
-        outcome = E.decide(self.register, E.Withdraw(child, "guardian", at(days=30)), self.protocol)
+        person = data.draw(st.sampled_from([e.child_id for e in self.register.enrollments]))
+        outcome = E.decide(self.register, E.Withdraw(person, "owner_decision", at(days=30)), self.protocol)
         if not isinstance(outcome, Rejection):
             for event in outcome:
                 self.log.append(event)
@@ -153,7 +153,7 @@ class AssignmentTrace(RuleBasedStateMachine):
         assert oracles.j3(self.register, self.protocol.content.randomization) and oracles.milestones_ok(self.register)
 
     @invariant()
-    def every_number_handed_out_is_still_the_same_childs_with_the_same_arm(self) -> None:
+    def every_number_handed_out_is_still_the_same_learners_with_the_same_arm(self) -> None:
         assert [(e.seq, e.arm, e.child_id) for e in self.register.enrollments] == self.ghost
         assert [seq for seq, _, _ in self.ghost] == list(range(1, len(self.ghost) + 1))  # consecutive, never reused
 

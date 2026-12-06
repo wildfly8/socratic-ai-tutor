@@ -12,9 +12,9 @@ from __future__ import annotations
 from datetime import date
 from typing import Protocol
 
-from socratic_ai_tutor.platform.domain.costs import CATEGORY_MODEL, DEFAULT_ZONE, CostLine
+from socratic_ai_tutor.platform.domain.costs import CATEGORY_MODEL, CostLine
 
-__all__ = ["CATEGORY_MODEL", "DEFAULT_ZONE", "CostExport", "CostLine"]
+__all__ = ["CATEGORY_MODEL", "CostExport", "CostLine"]
 
 
 class CostExport(Protocol):

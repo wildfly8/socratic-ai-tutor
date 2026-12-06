@@ -3,12 +3,13 @@ PLT-D15; TUT-D15).
 
 The model and its effort, the limits, whether the answer is structured, whether the system prompt's stable prefix is cached, whether the
 provider re-runs a declined request on another model (server-side refusal fallbacks), where inference runs, whether the route carries
-a child's data (then a guardian's disclosure must cover its processor) and which processor entry it is. `config_hash` is the SHA-256
+a learner's data (then the consent of the account, a guardian's for a minor, must cover its processor) and which processor entry it
+is. `config_hash` is the SHA-256
 of all of it and of the adapter's version, reported on every reply, so that a capability benchmark (`007` EVL-I6) is bound to the exact
 configuration a call used and a change of any field is a different configuration.
 
 Inference geography (PLT-D11, the owner's decision of 2026-11-27, conditional on the legal review): `us`, never `global`. A route cannot be
-built for any other geography; a Korean region needs another adapter and an amendment.
+built for any other geography; another region needs another adapter and an amendment (PLT-Q16 asks the owner, per jurisdiction).
 
 Pure: the standard library only.
 """
@@ -38,7 +39,9 @@ NO_THINKING_OFF = frozenset({"claude-opus-5-5"})
 
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+")
 _HASH = re.compile(r"[0-9a-f]{64}")
-_PURPOSES = ("lesson", "guardian-notice", "audio-review", "research", "vision")
+_PURPOSES = ("lesson", "safety-notice", "audio-review", "research", "vision")
+"""The purposes `family.contracts.PURPOSE_SCOPES` publishes (`004`): the domain is pure and keeps its own copy, and a unit test holds the
+two to one list. A purpose that the consent scopes do not know is refused here, as `004` refuses it there (fail closed)."""
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,7 @@ class Route:
     cache: bool = True  # honour the request's cache markers on the system prompt
     fallbacks: bool = False  # the provider re-runs a refusal on another model (Opus on the Claude API)
     inference_geo: str = "us"
-    child_data: bool = True  # the call carries a child's data: it needs the guardian's permit
+    child_data: bool = True  # the call carries a learner's data: it needs the permit of the account (T103 renames the field)
     purpose: str = "lesson"  # the purpose the permit is asked for (`family.contracts.PURPOSE_SCOPES`)
 
     def __post_init__(self) -> None:

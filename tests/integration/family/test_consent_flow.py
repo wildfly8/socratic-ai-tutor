@@ -81,28 +81,63 @@ def test_gs_safe_01_an_unsafe_response_blocks_the_next_start_until_a_guardian_ac
         assert isinstance(world.gates.acquire_for_start(tx, child, "session-synthetic-2", 720), GateGrant)
 
 
+def two_tablets_start(world) -> None:
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, object] = {}
+
+    def start(session: str) -> None:
+        with world.begin(30) as tx:
+            barrier.wait(30)
+            outcomes[session] = world.gates.acquire_for_start(tx, "child-synthetic-1", session, 720)
+
+    threads = [threading.Thread(target=start, args=(s,), daemon=True) for s in ("session-synthetic-1", "session-synthetic-2")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    grants = [s for s, o in outcomes.items() if isinstance(o, GateGrant)]
+    refusals = [o for o in outcomes.values() if isinstance(o, GateRefusal)]
+    assert len(grants) == 1 and refusals == [GateRefusal("lease-held")]
+    assert world.gate().lease.session_id == grants[0]
+
+
 @pytest.mark.invariant("FAM-I3", "integration")
 def test_gs_consent_03_two_tablets_start_at_the_same_moment_and_one_lease_results(make_world) -> None:
     for _ in range(25):
         world = make_world()
         world.granted_child()
-        barrier = threading.Barrier(2)
-        outcomes: dict[str, object] = {}
+        two_tablets_start(world)
 
-        def start(session: str) -> None:
-            with world.begin(30) as tx:
-                barrier.wait(30)
-                outcomes[session] = world.gates.acquire_for_start(tx, "child-synthetic-1", session, 720)
 
-        threads = [threading.Thread(target=start, args=(s,), daemon=True) for s in ("session-synthetic-1", "session-synthetic-2")]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(30)
-        grants = [s for s, o in outcomes.items() if isinstance(o, GateGrant)]
-        refusals = [o for o in outcomes.values() if isinstance(o, GateRefusal)]
-        assert len(grants) == 1 and refusals == [GateRefusal("lease-held")]
-        assert world.gate().lease.session_id == grants[0]
+def an_unsafe_response_races_a_start(world) -> None:
+    barrier = threading.Barrier(2)
+    seqs: dict[str, int] = {}
+    results: dict[str, object] = {}
+
+    def start() -> None:
+        with world.begin(30) as tx:
+            barrier.wait(30)
+            results["start"] = world.gates.acquire_for_start(tx, "child-synthetic-1", "session-synthetic-1", 720)
+            tx.after_commit(lambda seq: seqs.__setitem__("start", seq))
+
+    def block() -> None:
+        with world.begin(30) as tx:
+            barrier.wait(30)
+            world.gates.set_safety_block(tx, "child-synthetic-1", "event-synthetic-1")
+            tx.after_commit(lambda seq: seqs.__setitem__("block", seq))
+
+    threads = [threading.Thread(target=start, daemon=True), threading.Thread(target=block, daemon=True)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert world.gate().blocks == frozenset({"event-synthetic-1"})
+    if isinstance(results["start"], GateGrant):
+        assert seqs["start"] < seqs["block"]  # the start committed first: the lesson began before the block
+    else:
+        assert results["start"] == GateRefusal("safety-block") and seqs["block"] < seqs["start"]
+    with world.begin() as tx:
+        assert world.gates.acquire_for_start(tx, "child-synthetic-1", "session-synthetic-2", 720).code in ("safety-block", "lease-held")
 
 
 @pytest.mark.invariant("FAM-I3", "integration")
@@ -110,32 +145,4 @@ def test_an_unsafe_response_racing_a_start_leaves_no_lesson_that_began_after_the
     for _ in range(25):
         world = make_world()
         world.granted_child()
-        barrier = threading.Barrier(2)
-        seqs: dict[str, int] = {}
-        results: dict[str, object] = {}
-
-        def start() -> None:
-            with world.begin(30) as tx:
-                barrier.wait(30)
-                results["start"] = world.gates.acquire_for_start(tx, "child-synthetic-1", "session-synthetic-1", 720)
-                tx.after_commit(lambda seq: seqs.__setitem__("start", seq))
-
-        def block() -> None:
-            with world.begin(30) as tx:
-                barrier.wait(30)
-                world.gates.set_safety_block(tx, "child-synthetic-1", "event-synthetic-1")
-                tx.after_commit(lambda seq: seqs.__setitem__("block", seq))
-
-        threads = [threading.Thread(target=start, daemon=True), threading.Thread(target=block, daemon=True)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(30)
-        assert world.gate().blocks == frozenset({"event-synthetic-1"})
-        if isinstance(results["start"], GateGrant):
-            assert seqs["start"] < seqs["block"]  # the start committed first: the lesson began before the block
-        else:
-            assert results["start"] == GateRefusal("safety-block") and seqs["block"] < seqs["start"]
-        with world.begin() as tx:
-            assert world.gates.acquire_for_start(tx, "child-synthetic-1", "session-synthetic-2", 720).code in (
-                "safety-block", "lease-held")
+        an_unsafe_response_races_a_start(world)

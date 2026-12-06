@@ -23,7 +23,7 @@ from socratic_ai_tutor.vision.domain.session import (
     VisionSession,
 )
 
-WORDS = frozenset({"ball", "apple"})
+LABELS = frozenset({"ball", "apple"})  # a closed list a test gives the session; the product has none until VIS-Q5 is answered
 PROVENANCE = Provenance("nuance", "m-1", 1.0)
 FACE, OBJECT = ObservationKind.FACE_PRESENT, ObservationKind.OBJECT_SHOWN
 NOT_AN_OBSERVATION = Refused("publish", "not an observation of the taxonomy")
@@ -34,7 +34,7 @@ def view(**changes) -> GateView:
 
 
 def streaming() -> VisionSession:
-    session, _ = VisionSession(7, WORDS).batch(view(), 0.0)
+    session, _ = VisionSession(7, LABELS).batch(view(), 0.0)
     session, _ = session.camera_on()
     return session
 
@@ -62,18 +62,23 @@ def test_the_constants_of_the_invariants() -> None:
 
 
 def test_a_new_session_holds_nothing_and_is_not_closed() -> None:
-    session = VisionSession(7, WORDS)
-    assert (session.conn_epoch, session.word_list) == (7, WORDS)
+    session = VisionSession(7, LABELS)
+    assert (session.conn_epoch, session.labels) == (7, LABELS)
     assert (session.armed, session.camera, session.buffer, session.published, session.closed, session.now) == (
         False, False, (), (), False, 0.0,
     )
+
+
+def test_a_new_session_is_given_no_labels_unless_it_is_told_which() -> None:
+    """VIS-Q5 is open: until the owner answers, the list of labels a session may show is empty."""
+    assert VisionSession(7).labels == frozenset() and VisionSession(7) == VisionSession(7, frozenset())
 
 
 # --- the camera -------------------------------------------------------------------------------------------------------------
 
 
 def test_every_message_to_the_client_and_every_refusal_has_its_exact_words() -> None:
-    fresh = VisionSession(7, WORDS)
+    fresh = VisionSession(7, LABELS)
     assert fresh.camera_on()[1] == (Refused("camera_on", "the capture guard has not passed"),)
     assert fresh.capture("f0", 1.0)[1] == (Refused("capture", "the camera is not allowed"),)
     assert fresh.process("f0", 1.0)[1] == (Refused("process", "the frame is not held"),)
@@ -90,32 +95,32 @@ def test_camera_on_sends_a_message_each_time_it_is_asked_under_a_passing_check()
 
 
 def test_camera_off_says_nothing_when_the_camera_is_already_off() -> None:
-    session, _ = VisionSession(7, WORDS).batch(view(), 0.0)
+    session, _ = VisionSession(7, LABELS).batch(view(), 0.0)
     assert session.camera_off() == (session, ())
     off, effects = streaming().camera_off()
     assert effects == (CameraOff(),) and off.camera is False and off.armed is True
 
 
 def test_a_failed_batch_with_the_camera_off_and_nothing_held_says_nothing() -> None:
-    session = VisionSession(7, WORDS)
+    session = VisionSession(7, LABELS)
     after, effects = session.batch(view(gate_open=False), 4.0)
     assert effects == () and after == replace(session, now=4.0)
 
 
 def test_a_batch_that_passes_arms_and_moves_time_and_changes_nothing_else() -> None:
-    session = VisionSession(7, WORDS)
+    session = VisionSession(7, LABELS)
     after, effects = session.batch(view(), 2.5)
     assert effects == () and after == replace(session, armed=True, now=2.5)
 
 
 def test_the_view_may_carry_any_other_scope_and_any_consent_epoch() -> None:
-    session, _ = VisionSession(7, WORDS).batch(view(consent_epoch=99, scopes=frozenset({"vision"})), 0.0)
+    session, _ = VisionSession(7, LABELS).batch(view(consent_epoch=99, scopes=frozenset({"vision"})), 0.0)
     assert session.armed is True
 
 
 @pytest.mark.parametrize("event", ["revoked", "scope_changed", "gate_changed"])
 def test_an_event_on_a_session_that_holds_nothing_changes_nothing_but_the_armed_flag(event: str) -> None:
-    session, _ = VisionSession(7, WORDS).batch(view(), 1.0)
+    session, _ = VisionSession(7, LABELS).batch(view(), 1.0)
     stopped, effects = getattr(session, event)()
     assert effects == () and stopped == replace(session, armed=False)
 
@@ -218,14 +223,14 @@ def test_whole_numbers_are_times_too_and_a_time_that_goes_back_is_ignored() -> N
 def test_a_valid_observation_of_every_kind_is_published_in_the_order_it_was_offered() -> None:
     plain = [Observation(k, 0.5, PROVENANCE) for k in ObservationKind if k is not OBJECT]
     offered = [*plain, Observation(OBJECT, 0.0, PROVENANCE, "ball"), Observation(OBJECT, 1, PROVENANCE, "apple")]
-    session, effects = VisionSession(7, WORDS).publish(offered)
+    session, effects = VisionSession(7, LABELS).publish(offered)
     assert effects == () and session.published == tuple(offered)
     more, _ = session.publish((Observation(FACE, 1.0, PROVENANCE),))  # a tuple is a list of observations
     assert len(more.published) == len(offered) + 1 and more.published[-1].confidence == 1.0
 
 
 def test_publish_adds_to_what_is_there_and_refuses_each_invalid_one_once() -> None:
-    session, _ = VisionSession(7, WORDS).publish([Observation(FACE, 0.5, PROVENANCE)])
+    session, _ = VisionSession(7, LABELS).publish([Observation(FACE, 0.5, PROVENANCE)])
     after, effects = session.publish([corrupted(confidence=2.0), Observation(FACE, 0.7, PROVENANCE), corrupted(kind="confused")])
     assert [o.confidence for o in after.published] == [0.5, 0.7]
     assert effects == (NOT_AN_OBSERVATION, NOT_AN_OBSERVATION)
@@ -247,17 +252,24 @@ def test_publish_adds_to_what_is_there_and_refuses_each_invalid_one_once() -> No
     ],
 )
 def test_publish_refuses_whatever_is_not_a_complete_observation_of_the_taxonomy(candidate: object) -> None:
-    session, effects = VisionSession(7, WORDS).publish([candidate])
+    session, effects = VisionSession(7, LABELS).publish([candidate])
     assert session.published == () and effects == (NOT_AN_OBSERVATION,)
 
 
 @pytest.mark.parametrize("offer", ["face", None, 5, {"a": 1}, Observation(FACE, 0.5, PROVENANCE), (x for x in [1])])
 def test_publish_wants_a_list_or_a_tuple(offer: object) -> None:
-    session = VisionSession(7, WORDS)
+    session = VisionSession(7, LABELS)
     assert session.publish(offer) == (session, (Refused("publish", "not a list of observations"),))
 
 
-def test_an_object_observation_must_name_a_word_of_this_sessions_lesson() -> None:
-    session, effects = VisionSession(7, frozenset({"brave"})).publish([Observation(OBJECT, 0.9, PROVENANCE, "ball")])
+def test_an_object_observation_must_carry_a_label_of_the_list_this_session_is_given() -> None:
+    session, effects = VisionSession(7, frozenset({"cup"})).publish([Observation(OBJECT, 0.9, PROVENANCE, "ball")])
     assert session.published == () and effects == (NOT_AN_OBSERVATION,)
     assert VisionSession(7, frozenset({"ball"})).publish([Observation(OBJECT, 0.9, PROVENANCE, "ball")])[1] == ()
+
+
+def test_a_session_with_no_labels_publishes_no_object_and_everything_else() -> None:
+    """The empty list (the default, until VIS-Q5 is answered): an object is refused whatever it names; the other kinds publish."""
+    for session in (VisionSession(7), VisionSession(7, frozenset())):
+        shown, effects = session.publish([Observation(OBJECT, 1.0, PROVENANCE, "ball"), Observation(FACE, 0.5, PROVENANCE)])
+        assert [o.kind for o in shown.published] == [FACE] and effects == (NOT_AN_OBSERVATION,)

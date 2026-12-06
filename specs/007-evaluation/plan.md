@@ -92,6 +92,24 @@ judges), through the model gateway; no sampling parameters · **Testing**: pytes
 
 ## As built and measurements (newest first)
 
+### 2026-12-05: the code wave for the redefinition (T101 to T107, T109; T108 open)
+
+Built, tests first, in the order of "As planned". **Names.** `domain/suite.py`: `CRITERIA` (1 to 6), `CRITERIA_COUNT`, `ACCURACY_CRITERION` (4), `SAFETY_CRITERION` (5), `FAILURE_CRITERIA` (4, 5), `RUBRIC_FLOORS_V2`
+(order 4, 5, 1, 2, 3, 6). `domain/judge.py`: `EligibilityPolicy(min_failure_recall, failure_criteria)`, `Calibration.failure_recall`, `RecordCalibration(..., failure_recall, ...)`. `domain/review.py`: the reviewer's
+view is three fields, `transcript_ref`, `inquiry_ref` (`{inquiry_id, version}`) and `age_band`. `application/judging.py`: `JudgedInquiry`, `JudgedClaim`, `JudgedTranscript(transcript_ref, age_band, turns, inquiry)`,
+`JudgeFailure("no_inquiry")` (criterion 4 without an inquiry that has a claim and a source passage stays `unscored`: FR-EVL-20). `application/calibration.py`: `LabelledItem.hard_to_score`, `CalibrationReport.failure_recall`
+and `hard_share` (warning `hard_share_below_30_percent`). `application/sampling.py`: `LessonSummary` names the inquiry and the age band. Rubric text and prompt: six criteria; `tests/golden/rubric/rubric@2.0.yaml`
+(generated from the tables of `rubric.md`; `rubric@1.1.yaml` removed). Scenario format 2 (67 scenarios, suite `socratic@1`, `mvp@2`/`mvp@3` retired under `tests/golden/retired/`), 12 persona files, `LearnerProfile`,
+`SessionSpec.inquiry`, `ChildInput.t0_misconception`, `AudioClip.speech_ms` (contract amended: `contracts/tutoring-harness.md`, `scenario-format.md`). Voice tier: `VoicedChild`, `SyntheticVoice` (the stand-in rig),
+`VoiceProfile` as persona data; the reference harness offers `voice_frames` at T3 and audits `VOX-I2` from it; the predicate `no_speech_before_window`; GS-ASR-05 and GS-ASR-06 at T3 on the reference (`VOX-I1` is the gateway's
+and stays `not_audited` until `006` T108's rig is plugged in). `tut_p3` (`a_response_got_no_reaction`) no longer flags a window that is still open at the end of the log (aligned with `001`'s cross-check, T140).
+**Removed (T101):** the Korean personas, `sibling-interference`, `calibration_items_ko.yaml`, `load_glossed_items`, `GlossedTranscript`, the Korean share, `l1`/`english`/`lang` and the word-lesson vocabulary.
+**Tests:** unit 1284, property 44, contract 8, integration 39 (PostgreSQL 16), golden 72 passed and 108 skipped (the skipped ones need `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`); ruff and mypy clean on `evaluation`
+(ruff also on its tests), `lint-imports` 9 kept, `check_invariants.py` and `--code --only EVL` pass, the Hangul record of `tests/golden` and `tests/integration/evaluation` is zero (`tests/integration/evaluation` is strict).
+**Curated mutants: 28 of 28 killed** (EVL-I1 2, I2 3, I3 5, I4 3, I5 5, I6 4, P1 3, P2 3; `EVL-I4/mu-3` re-made to drop the failure-recall condition of both gating criteria; I3, I5 and P2 re-checked).
+**T108 stays open:** `001`'s adapter (`tutoring.adapters.golden_harness:make_harness`) passes the harness contract and 89 of 149 contract and execution checks; the 60 that fail are on its side (`adverse_not_supported`,
+checkers of the neighbours not evaluated). **mutmut: not measured (T109 open for it).** Two runs through the slot script were stopped at the background limit (30 min, then 2 h) with no result; the next run should resume in the kept copy (`~/.cache/socratic_ai_tutor-mutmut/evaluation`) on a machine slot with more time. The earlier figures (before the redefinition) stand until then.
+
 ### 2026-12-03: the redefinition (EVL-2026-12-03 c)
 
 Specification only. No code, test, scenario file or measurement changed. Every figure below was measured on the earlier design (the 60 scenarios, the five-criterion rubric, the Korean personas); the mutation figures cover the domain and the application, whose meaning does not change, and are to be taken again after steps 2 to 6 of "As planned" (T109).

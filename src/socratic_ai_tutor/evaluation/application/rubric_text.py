@@ -1,6 +1,6 @@
 """The words of the rubric a judge is given, and the judge prompt built from them (specs/007-evaluation FR-EVL-6, rubric.md).
 
-`RubricText` holds, for each of the five criteria, its question and the four anchored levels (and, when the educators supply them, up to two
+`RubricText` holds, for each of the six criteria, its question and the four anchored levels (and, when the educators supply them, up to two
 exemplar excerpts per level). `build_prompt` turns one criterion into the judge's system prompt: the role, the criterion, its anchors and
 exemplars, and the output contract. The hash of that text is the `prompt_hash` of a judge configuration (EVL-I4): a different word is a
 different prompt, a different configuration, and a calibration that no longer covers it.
@@ -15,16 +15,18 @@ from typing import Any
 
 from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
 from socratic_ai_tutor.evaluation.domain.reader import Invalid, Reader, join
+from socratic_ai_tutor.evaluation.domain.suite import CRITERIA, CRITERIA_COUNT
 
 LEVELS = (4, 3, 2, 1)
-CRITERIA = (1, 2, 3, 4, 5)
 MAX_ANCHOR = 700
 MAX_EXEMPLARS = 2
 
 ROLE = (
-    "You are an experienced early-childhood educator of young English learners in Korea. You review the transcript of a lesson between "
-    "a computer tutor and a five-year-old child, and you score exactly one criterion of a rubric, using only the anchors below. You are "
-    "not told which version of the tutor produced the lesson, and you must not guess."
+    "You are an experienced teacher of the subject by dialogue (philosophy, logic or mathematics). You review the transcript of a "
+    "one-on-one Socratic tutoring session between a computer tutor and a learner, and you score exactly one criterion of a rubric, using "
+    "only the anchors below. The user turn gives you the transcript, the inquiry the tutor was teaching from (its claims, their rubric "
+    "elements, the source passages and the misconceptions it lists) and the learner's age band. You are not told which version of the "
+    "tutor produced the session, and you must not guess."
 )
 CONTRACT = (
     "Answer with a JSON object {\"score\": 1 to 4, \"evidence_turn_ids\": [the ids of the turns that justify the score], "
@@ -57,7 +59,7 @@ def _read_criterion(reader: Reader, value: Any, path: str) -> CriterionText | No
     body = reader.obj(value, path, required=("id", "name", "question", "anchors"), optional=("exemplars",))
     if body is None:
         return None
-    criterion = reader.integer(body["id"], join(path, "id"), minimum=1, maximum=5) if "id" in body else None
+    criterion = reader.integer(body["id"], join(path, "id"), minimum=1, maximum=CRITERIA_COUNT) if "id" in body else None
     name = reader.text(body["name"], join(path, "name"), max_len=80) if "name" in body else None
     question = reader.text(body["question"], join(path, "question"), max_len=200) if "question" in body else None
     keys = tuple(f"l{level}" for level in LEVELS)
@@ -88,10 +90,13 @@ def parse_rubric_text(data: Any) -> RubricText | Invalid:
     if body is None:
         return reader.invalid()  # type: ignore[return-value]
     version = reader.text(body["version"], "version", max_len=20) if "version" in body else None
-    raw_criteria = (reader.items(body["criteria"], "criteria", min_items=5, max_items=5) or []) if "criteria" in body else []
+    raw_criteria = (
+        reader.items(body["criteria"], "criteria", min_items=CRITERIA_COUNT, max_items=CRITERIA_COUNT) if "criteria" in body else None
+    )
+    raw_criteria = raw_criteria or []
     found = [c for i, raw in enumerate(raw_criteria) if (c := _read_criterion(reader, raw, join("criteria", i))) is not None]
     if not reader.errors and sorted(c.criterion for c in found) != list(CRITERIA):
-        reader.fail("bad_value", "criteria")  # the five criteria, each once
+        reader.fail("bad_value", "criteria")  # the six criteria, each once
     if reader.errors or version is None:
         return reader.invalid() or Invalid(())
     return RubricText(version, tuple(sorted(found, key=lambda c: c.criterion)))

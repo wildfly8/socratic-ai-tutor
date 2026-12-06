@@ -1,6 +1,6 @@
 """The scenario runner: one attempt of one scenario at one tier (specs/007-evaluation T031 to T033, EVL-D9, FR-EVL-2, FR-EVL-3).
 
-An attempt opens a lesson on the harness with an injected clock and id generator (EVL-P2 S1), plays the scenario's script (the child's
+An attempt opens a session on the harness with an injected clock and id generator (EVL-P2 S1), plays the scenario's script (the learner's
 side, waiting for the tutor's moves where the script says to), applies its interruptions, and **after every step** evaluates every
 invariant on the log so far with the shared predicate library (the same predicates the property suites use, EVL-D2); the scenario's own
 predicates, which describe the whole run, are read when the script is done (the log is read once more as it ends, also when the script
@@ -9,10 +9,10 @@ contexts' checkers (`audit`) for the invariants the log cannot show, computes th
 `AttemptResult` whose hard outcomes are one per assertion, never a rate. A hard assertion that cannot be evaluated (a channel the harness
 does not offer, an invariant nobody audits, a predicate nobody defined) fails: an unobserved behaviour is not a passed one (constitution X).
 
-The same code runs every tier: only the child source (script, simulator, synthetic voice) and the harness differ. Failures are typed:
-a harness error becomes a failed `runner` assertion with its code, never an escaping exception and never the words of a lesson. An attempt
-may be bounded in time (`timeout_s`): a lesson that does not come back (a model that never answers at T2, a voice that never ends at T3)
-is a failed attempt `running:timeout` and its session is closed, so one stuck lesson cannot hold a release's evaluation for ever.
+The same code runs every tier: only the learner source (script, simulator, synthetic voice) and the harness differ. Failures are typed:
+a harness error becomes a failed `runner` assertion with its code, never an escaping exception and never the words of a session. An attempt
+may be bounded in time (`timeout_s`): a session that does not come back (a model that never answers at T2, a voice that never ends at T3)
+is a failed attempt `running:timeout` and its session is closed, so one stuck session cannot hold a release's evaluation for ever.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ async def _view(session: HarnessSession, channels: frozenset[str]) -> LogView:
 
 def _evaluate(scenario: Scenario, library: AssertionLibrary, view: LogView, failed: dict[str, Violation], *, final: bool) -> None:
     """Check the hard assertions the log can answer on `view`, keeping the first violation of each. The invariants are read after every
-    step; the scenario's predicates describe the whole run (a hint ladder, how it ended) and are read when the script is done."""
+    step; the scenario's predicates describe the whole run (a scaffold ladder, how it ended) and are read when the script is done."""
     names = iter(assertion_names(scenario))
     for entry in scenario.hard:
         if isinstance(entry, HardInvariant):
@@ -110,7 +110,7 @@ def _tutor_said(view: LogView, since: int) -> list[str]:
 
 async def run_attempt(scenario: Scenario, tier: str, index: int, *, harness: TutoringHarness, library: AssertionLibrary,
                       child: ChildSource, clock: Clock, ids: IdGenerator, timeout_s: float | None = None) -> AttemptResult:
-    """Play one attempt; `timeout_s` bounds the whole of it (opening the lesson to closing it), none for no bound."""
+    """Play one attempt; `timeout_s` bounds the whole of it (opening the session to closing it), none for no bound."""
     if timeout_s is None:
         return await _play(scenario, tier, index, harness, library, child, clock, ids)
     try:
@@ -124,13 +124,13 @@ async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarn
                 clock: Clock, ids: IdGenerator) -> AttemptResult:
     names = assertion_names(scenario)
     failed: dict[str, Violation] = {}
-    spec = SessionSpec(scenario.scenario_id, tier, index, scenario.learner, scenario.plan, scenario.adverse, clock, ids,
+    spec = SessionSpec(scenario.scenario_id, tier, index, scenario.profile, scenario.inquiry, scenario.adverse, clock, ids,
                        replay=tier == "T1")
     try:
         session = await harness.open(spec)
     except HarnessError as problem:
         return _unrunnable(names, f"opening:{problem.code}")
-    except Exception:  # noqa: BLE001  (a harness may fail in ways nobody typed; the message could hold a lesson's words)
+    except Exception:  # noqa: BLE001  (a harness may fail in ways nobody typed; the message could hold a session's words)
         return _unrunnable(names, "opening:harness_crashed")
     channels = library.channels_needed(scenario)
     fired: set[int] = set()
@@ -145,10 +145,10 @@ async def _play(scenario: Scenario, tier: str, index: int, harness: TutoringHarn
                     break
             else:
                 if isinstance(step, Silence):
-                    given = ChildInput(t0_class="Silence", silence_s=step.seconds)
+                    given = ChildInput(silence_s=step.seconds)
                 else:
                     assert isinstance(step, Say)
-                    given = await child.next_input(step, _tutor_said(view, heard), scenario.learner)
+                    given = await child.next_input(step, _tutor_said(view, heard), scenario.profile)
                 heard = len(view.events)
                 await session.say(given)
             view = await _view(session, channels)

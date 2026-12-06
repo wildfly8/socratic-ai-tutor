@@ -7,11 +7,13 @@ import pytest
 from socratic_ai_tutor.family.adapters.locks import LockTimeout
 from socratic_ai_tutor.family.adapters.memory import LockModeError, MemoryDatabase, MemoryGateRows, MemoryHouseholds, MemoryTx
 from socratic_ai_tutor.family.contracts import RegistryRow
+from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
 from socratic_ai_tutor.family.domain.household import Household
-from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, SPEECH_MOVED, VISION, World
+from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
 
 CORE = frozenset({"core"})
+GRANTED = ChildGate(CHILD, AgeBand.MINOR, Consent.GRANTED, CORE, "vpc-synthetic-1", frozenset(), 1, basis=PartyKind.GUARDIAN)  # a gate that is in force
 
 
 def test_a_transaction_sees_its_own_writes_and_others_see_them_only_after_the_commit() -> None:
@@ -130,12 +132,12 @@ def test_transactions_have_distinct_ids() -> None:
 def test_a_gate_row_is_created_once_and_is_visible_after_the_commit() -> None:
     world = World()
     with world.db.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate(CHILD)) is True
-        assert world.gate_rows.create(tx, ChildGate(CHILD, Consent.GRANTED)) is False
-        assert world.gate_rows.peek(tx, CHILD) == ChildGate(CHILD)
+        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is True
+        assert world.gate_rows.create(tx, GRANTED) is False
+        assert world.gate_rows.peek(tx, CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)
     with world.db.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate(CHILD)) is False
-        assert world.gate_rows.peek(tx, CHILD) == ChildGate(CHILD)
+        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is False
+        assert world.gate_rows.peek(tx, CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)
         assert world.gate_rows.peek(tx, OTHER_CHILD) is None
         assert world.gate_rows.read_shared(tx, OTHER_CHILD) is None and world.gate_rows.read_exclusive(tx, OTHER_CHILD) is None
 
@@ -146,12 +148,12 @@ def test_a_gate_row_is_written_only_under_the_exclusive_lock() -> None:
     with world.db.begin(0) as tx:
         world.gate_rows.read_shared(tx, CHILD)
         with pytest.raises(LockModeError, match="^a gate row is written under FOR UPDATE$"):
-            world.gate_rows.write(tx, ChildGate(CHILD, Consent.GRANTED))
+            world.gate_rows.write(tx, GRANTED)
     with world.db.begin(0) as tx:
         with pytest.raises(LockModeError):
-            world.gate_rows.write(tx, ChildGate(CHILD, Consent.GRANTED))  # no lock at all
+            world.gate_rows.write(tx, GRANTED)  # no lock at all
         world.gate_rows.read_exclusive(tx, CHILD)
-        world.gate_rows.write(tx, ChildGate(CHILD, Consent.GRANTED))
+        world.gate_rows.write(tx, GRANTED)
     assert world.gate().consent is Consent.GRANTED
 
 
@@ -163,7 +165,7 @@ def test_reads_wait_for_the_modes_the_database_defines() -> None:
     for read in (world.gate_rows.read_shared, world.gate_rows.read_exclusive):
         with pytest.raises(LockTimeout):
             read(world.db.begin(0), CHILD)
-    assert world.gate_rows.peek(world.db.begin(0), CHILD) == ChildGate(CHILD)  # a peek takes no lock
+    assert world.gate_rows.peek(world.db.begin(0), CHILD) == ChildGate.new(CHILD, AgeBand.MINOR)  # a peek takes no lock
     updater.rollback()
 
 
@@ -171,7 +173,7 @@ def test_the_ids_of_every_child_with_a_gate_are_listed_in_order_including_the_tr
     world = World()
     world.new_child(OTHER_CHILD)
     with world.db.begin(0) as tx:
-        world.gate_rows.create(tx, ChildGate("child-synthetic-0"))
+        world.gate_rows.create(tx, ChildGate.new("child-synthetic-0", AgeBand.MINOR))
         assert world.gate_rows.child_ids(tx) == ("child-synthetic-0", OTHER_CHILD)
     with world.db.begin(0) as tx:
         assert world.gate_rows.child_ids(tx) == ("child-synthetic-0", OTHER_CHILD)
@@ -223,10 +225,10 @@ def test_a_household_is_found_by_its_guardian_or_its_child() -> None:
 def test_the_registry_names_an_entry_by_its_content_and_a_change_is_a_new_entry() -> None:
     world = World()
     assert world.registry.register(RegistryRow(SPEECH, CORE)) == SPEECH.hash  # the same content again: nothing changes
-    assert len(world.registry.rows()) == 3
+    assert len(world.registry.rows()) == 5  # the model provider, the audio platform, the speech provider, the notification provider, the vision provider
     world.registry.register(RegistryRow(SPEECH_MOVED, CORE))
-    assert len(world.registry.rows()) == 4 and SPEECH_MOVED.hash != SPEECH.hash
-    assert world.registry.required_for(CORE) == frozenset({SPEECH.hash, SPEECH_MOVED.hash, CLAUDE.hash})
+    assert len(world.registry.rows()) == 6 and SPEECH_MOVED.hash != SPEECH.hash
+    assert world.registry.required_for(CORE) == SHOWN | {SPEECH_MOVED.hash}
 
 
 def test_an_entry_is_registered_for_one_set_of_scopes_only() -> None:
@@ -238,8 +240,8 @@ def test_an_entry_is_registered_for_one_set_of_scopes_only() -> None:
 def test_a_retired_entry_stays_for_old_disclosures_but_is_no_longer_required() -> None:
     world = World()
     world.registry.retire(SPEECH.hash)
-    assert world.registry.required_for(CORE) == frozenset({CLAUDE.hash})
+    assert world.registry.required_for(CORE) == SHOWN - {SPEECH.hash}
     assert any(row.entry == SPEECH and not row.active for row in world.registry.rows())
     assert world.registry.required_for(frozenset({"vision"})) == frozenset({VISION.hash})
     assert world.registry.required_for(frozenset()) == frozenset()
-    assert world.registry.required_for(frozenset({"core", "vision"})) == frozenset({CLAUDE.hash, VISION.hash})
+    assert world.registry.required_for(frozenset({"core", "vision"})) == (SHOWN - {SPEECH.hash}) | {VISION.hash}

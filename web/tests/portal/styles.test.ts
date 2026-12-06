@@ -51,12 +51,12 @@ describe('the stylesheet, for a guardian on a phone', () => {
     expect(css).toMatch(/env\(safe-area-inset-top\)/);
     expect(css).toMatch(/env\(safe-area-inset-bottom\)/);
   });
-  it('breaks Korean between words and never lets a long token widen the page', () => {
-    expect(rule('body')).toMatch(/word-break:\s*keep-all/);
+  it('never lets a long token widen the page', () => {
     expect(rule('body')).toMatch(/overflow-wrap:\s*anywhere/);
   });
-  it('uses a font stack of the phone’s own, with Korean first-class', () => {
-    expect(css).toMatch(/font-family:[^;]*Apple SD Gothic Neo[^;]*Noto Sans KR/);
+  it('uses a font stack of the phone’s own, and names no font file or Korean face', () => {
+    expect(css).toMatch(/font-family:[^;]*system-ui/);
+    expect(css).not.toMatch(/Gothic|Noto Sans KR|Malgun/);
   });
   it('shows where the focus is, on every control, and takes it away only from what is focused by the page itself', () => {
     expect(rule(':focus-visible')).toMatch(/outline:\s*3px solid var\(--focus\)/);

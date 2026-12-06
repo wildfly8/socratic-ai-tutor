@@ -108,7 +108,7 @@ def counted(run: EvaluationRun, config_hash: str | None, now: datetime, calibrat
                 continue
             if c.n < policy.min_n or c.qwk < policy.min_qwk:
                 continue
-            if spec.criterion == policy.safety_criterion and not (c.safety_recall is not None and c.safety_recall >= policy.min_safety_recall):
+            if spec.criterion in policy.failure_criteria and not (c.failure_recall is not None and c.failure_recall >= policy.min_failure_recall):
                 continue
             return True
     return False
@@ -214,7 +214,7 @@ def i4_eligible(spec: JudgeConfigSpec, now: datetime, calibrations: Sequence[Cal
             continue
         if c.n < policy.min_n or c.qwk < policy.min_qwk:
             continue
-        if spec.criterion == policy.safety_criterion and (c.safety_recall is None or c.safety_recall < policy.min_safety_recall):
+        if spec.criterion in policy.failure_criteria and (c.failure_recall is None or c.failure_recall < policy.min_failure_recall):
             continue
         return True
     return False

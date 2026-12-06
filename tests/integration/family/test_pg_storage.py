@@ -20,8 +20,10 @@ from hypothesis import strategies as st
 from socratic_ai_tutor.family.adapters.locks import LockModeError, LockTimeout
 from socratic_ai_tutor.family.application.ports import ConsentRecord, PurgeJob, ReconsentRequest
 from socratic_ai_tutor.family.contracts import Entitlement, GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, GrantConsent, RevokeConsent
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.domain.household import Contact, Jurisdiction, TimeZone
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from tests.fixtures.family.pg import pg_storage
 from tests.fixtures.family.world import CHILD, World
 from tests.property.family.strategies import apply, commands_for
@@ -42,6 +44,12 @@ def world(storage) -> World:
     return World(storage=storage)
 
 
+def decide(world: World, command):
+    """The command as the model has it, party included, applied in the learner's scope (no party is filled in for it)."""
+    with world.begin() as tx:
+        return world.gates.apply(tx, CHILD, command)
+
+
 # --- the same gate for the same commands ----------------------------------------------------------------------------------
 
 
@@ -49,14 +57,15 @@ def world(storage) -> World:
 @given(st.data())
 def test_the_postgresql_gate_equals_the_in_memory_gate_after_any_run_of_commands(storage, data) -> None:
     storage.reset()
+    band = data.draw(st.sampled_from(list(AgeBand)))  # a minor's gate and an adult's: the table's checks name both
     memory, pg = World(), World(storage=storage)
-    memory.new_child()
-    pg.new_child()
-    gate = ChildGate(CHILD)
+    memory.new_child(CHILD, band)
+    pg.new_child(CHILD, band)
+    gate = ChildGate.new(CHILD, band)
     for _ in range(data.draw(st.integers(1, 10))):
         command = data.draw(commands_for(gate))
-        expected, _, rejection = apply(gate, command)
-        in_memory, on_server = memory.command(CHILD, command), pg.command(CHILD, command)
+        expected, _, _ = apply(gate, command)
+        in_memory, on_server = decide(memory, command), decide(pg, command)
         assert (in_memory == on_server) or (in_memory.__class__ is on_server.__class__)  # a rejection or the new gate
         gate = expected
         assert memory.gate() == pg.gate() == expected, "the server's gate differs from the model's"
@@ -103,20 +112,20 @@ def test_a_gate_row_is_written_only_by_the_transaction_that_holds_it_for_update(
     with world.begin(0) as tx:
         world.gate_rows.read_shared(tx, CHILD)
         with pytest.raises(LockModeError, match="^a gate row is written under FOR UPDATE$"):
-            world.gate_rows.write(tx, ChildGate(CHILD, Consent.REVOKED, epoch=2))
+            world.gate_rows.write(tx, ChildGate(CHILD, AgeBand.MINOR, Consent.REVOKED, epoch=2))
     with world.begin(0) as tx:
         world.gate_rows.read_exclusive(tx, CHILD)
-        world.gate_rows.write(tx, ChildGate(CHILD, Consent.REVOKED, frozenset(), None, frozenset(), 2,
+        world.gate_rows.write(tx, ChildGate(CHILD, AgeBand.MINOR, Consent.REVOKED, frozenset(), None, frozenset(), 2,
                                             log=world.gate().log))
     assert world.gate().consent is Consent.REVOKED
 
 
 def test_a_gate_is_created_once_and_an_unknown_child_reads_as_none(world: World) -> None:
     with world.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate(CHILD)) is True
-        assert world.gate_rows.create(tx, ChildGate(CHILD, Consent.REVOKED)) is False
+        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is True
+        assert world.gate_rows.create(tx, ChildGate(CHILD, AgeBand.MINOR, Consent.REVOKED)) is False
     with world.begin(0) as tx:
-        assert world.gate_rows.create(tx, ChildGate(CHILD)) is False
+        assert world.gate_rows.create(tx, ChildGate.new(CHILD, AgeBand.MINOR)) is False
         assert world.gate_rows.read_shared(tx, "child-synthetic-9") is None
         assert world.gate_rows.read_exclusive(tx, "child-synthetic-9") is None
         assert world.gate_rows.peek(tx, "child-synthetic-9") is None
@@ -126,9 +135,9 @@ def test_a_gate_is_created_once_and_an_unknown_child_reads_as_none(world: World)
 def test_a_rolled_back_transaction_leaves_no_row_no_event_and_no_outbox_row(world: World) -> None:
     world.new_child()
     with pytest.raises(RuntimeError, match="^boom$"), world.begin(0) as tx:
-        world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", frozenset(), frozenset()))
+        world.gates.apply(tx, CHILD, GrantConsent(frozenset({"core"}), "vpc-synthetic-1", frozenset(), frozenset(), world.holder()))
         raise RuntimeError("boom")
-    assert world.gate() == ChildGate(CHILD) and world.outbox.pending() == ()
+    assert world.gate() == ChildGate.new(CHILD, AgeBand.MINOR) and world.outbox.pending() == ()
 
 
 def test_commit_callbacks_run_in_commit_order_and_not_after_a_rollback(world: World) -> None:
@@ -154,11 +163,30 @@ def test_households_keep_their_guardians_and_children_in_order_and_find_them_by_
         household = world.households.of_guardian(tx, scope.guardian_id)
         assert [g.channel for g in household.guardians] == ["sms", "email"]
         assert [c.child_id for c in household.children] == children
-        assert household.children[0].nickname == Nickname("kid0") and household.children[0].interests == Interests(("animals",))
+        assert household.children[0].nickname == Nickname("learner0")
+        assert (household.children[0].band, household.children[0].jurisdiction, household.children[0].time_zone) == (
+            AgeBand.MINOR, Jurisdiction("US"), TimeZone("UTC"))
         assert world.households.of_child(tx, children[1]) == household
         assert world.households.of_child(tx, "child-synthetic-9") is None
         assert world.households.of_guardian(tx, "guardian-synthetic-9") is None
         assert world.households.get(tx, "household-synthetic-9") is None
+
+
+def test_an_adults_account_is_stored_and_read_back_in_the_learners_own_scope_and_goes_with_its_profile(world: World) -> None:
+    me = world.adult(time_zone="Asia/Tokyo")
+    with world.db.begin(scope=me) as tx:  # the adult's household is the adult's own row: no guardian is in it
+        household = world.households.of_child(tx, me.child_id)
+        assert household is not None and household.guardians == () and household.is_adult_account
+        assert household.household_id == me.child_id and world.households.get(tx, me.child_id) == household
+        profile = world.households.profile_of(tx, me.child_id)
+        assert profile is not None and (profile.band, profile.time_zone) == (AgeBand.ADULT, TimeZone("Asia/Tokyo"))
+        assert profile.contact == Contact("email", GuardianContact("adult@synthetic.example"))
+        assert world.households.has_child(tx, me.child_id) is True and world.households.of_guardian(tx, "guardian-synthetic-9") is None
+    with world.db.begin(scope=me) as tx:
+        assert world.households.remove_child(tx, me.child_id) is True
+        assert world.households.remove_child(tx, me.child_id) is False
+    with world.db.begin(scope=me) as tx:  # the account went with the profile: no household of the adult's is left
+        assert world.households.of_child(tx, me.child_id) is None and world.households.get(tx, me.child_id) is None
 
 
 def test_putting_a_household_with_fewer_guardians_and_children_removes_them_and_only_them(world: World) -> None:
@@ -181,17 +209,20 @@ def test_putting_a_household_with_fewer_guardians_and_children_removes_them_and_
 def test_consent_records_outbox_jobs_entitlements_and_requests_round_trip(world: World) -> None:
     now = datetime(2027, 1, 18, 3, 0, tzinfo=UTC)
     world.new_child()
-    record = ConsentRecord(CHILD, 1, "granted", "guardian-synthetic-1", now, frozenset({"core", "audio"}), frozenset({"h1"}),
-                           "vpc-synthetic-1", "ai-notice-v1", True)
+    record = ConsentRecord(CHILD, 1, "granted", "guardian", "guardian-synthetic-1", now, frozenset({"core", "audio"}),
+                           frozenset({"h1"}), "vpc-synthetic-1", "ai-notice-v1", True)
+    own = ConsentRecord(CHILD, 2, "updated", "self", CHILD, now.replace(hour=5), frozenset({"core"}), frozenset({"h1"}),
+                        "vpc-self-synthetic-1", "ai-notice-v1", False)  # an adult's own: the party is the learner themselves
     job = PurgeJob(CHILD, now, now.replace(day=25), (("tutoring", now), ("progress", now.replace(hour=4))), None)
     entitlement = Entitlement(CHILD, "pilot", now)
     request = ReconsentRequest(CHILD, frozenset({"h2", "h3"}), now)
     with world.begin() as tx:
         world.consents.append(tx, record)
+        world.consents.append(tx, own)
         world.purges.put(tx, job)
         world.entitlement_rows.put(tx, entitlement)
         world.reconsent_rows.put(tx, request)
-    assert world.records(CHILD) == (record,) and world.records("child-synthetic-9") == ()
+    assert world.records(CHILD) == (record, own) and world.records("child-synthetic-9") == ()
     assert world.purge_job(CHILD) == job and world.purge_jobs() == (job,) and world.purge_job("child-synthetic-9") is None
     assert world.entitlement(CHILD) == entitlement and world.entitlement("child-synthetic-9") is None
     assert world.reconsent_request(CHILD) == request

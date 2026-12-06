@@ -1,9 +1,9 @@
-"""TUT-I8: The five recovery items are always derivable (specs/001-tutoring invariants.md; tasks.md T027).
+"""TUT-I8: Resume context is a function of the log (specs/001-tutoring invariants.md; tasks.md T148).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I8 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I8 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations
@@ -48,5 +48,5 @@ def test_a_burst_of_commands_preserves_j(js, data: st.DataObject) -> None:
 
 # --- pt-trace ---------------------------------------------------------------------------------------------------------
 
-TestRecoveryTrace = trace_case("TUT-I8", "RecoveryTrace")
-TestRecoveryTrace = pytest.mark.invariant("TUT-I8", "pt-trace")(TestRecoveryTrace)
+TestResumeContextTrace = trace_case("TUT-I8", "ResumeContextTrace")
+TestResumeContextTrace = pytest.mark.invariant("TUT-I8", "pt-trace")(TestResumeContextTrace)

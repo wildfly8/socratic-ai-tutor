@@ -23,7 +23,7 @@ from socratic_ai_tutor.platform.application.telemetry import Telemetry
 from socratic_ai_tutor.shared.clock import ManualClock
 
 CLAUDE = ProcessorEntry("claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"))
-SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "koreacentral", ("stt.speech-platform.example", "tts.speech-platform.example"),
+SPEECH = ProcessorEntry("speech-platform", "Speech Vendor", "eu-central", ("stt.speech-platform.example", "tts.speech-platform.example"),
                         "recognition and synthesis", ("child speech audio",))
 RETIRED = ProcessorEntry("old-speech", "Somebody", "us", ("old.example",), "recognition", ("child speech audio",))
 ROWS = (RegistryRow(CLAUDE, frozenset({"core"})), RegistryRow(SPEECH, frozenset({"core", "audio"})), RegistryRow(RETIRED, frozenset({"core"}), active=False))
@@ -100,7 +100,7 @@ def test_one_declaration_can_have_several_problems_and_none_stops_the_others_bei
                         Problem("region-mismatch", "claude-api"))
 
 
-@given(st.lists(st.sampled_from(["api.anthropic.com", "other.example", "third.example"]), max_size=3), st.sampled_from(["us", "global", "koreacentral"]))
+@given(st.lists(st.sampled_from(["api.anthropic.com", "other.example", "third.example"]), max_size=3), st.sampled_from(["us", "global", "eu-central"]))
 def test_the_check_agrees_with_the_family_contracts_verify_startup(endpoints: list[str], region: str) -> None:
     problems = check_declarations(Registry(ROWS), [declaration(CLAUDE, endpoints=tuple(endpoints), region=region)])
     try:
@@ -135,7 +135,7 @@ def test_the_gateway_declares_every_route_to_the_startup_check() -> None:
 
 
 def test_a_text_becomes_a_sql_literal_with_its_quotes_doubled() -> None:
-    assert sql_literal("plain") == "'plain'" and sql_literal("it's") == "'it''s'" and sql_literal("") == "''" and sql_literal("사과") == "'사과'"
+    assert sql_literal("plain") == "'plain'" and sql_literal("it's") == "'it''s'" and sql_literal("") == "''" and sql_literal("яблоко") == "'яблоко'"
     assert sql_literal("a'; DROP TABLE x; --") == "'a''; DROP TABLE x; --'"
     with pytest.raises(ValueError, match="^a literal holds no NUL character$"):
         sql_literal("a\x00b")

@@ -1,32 +1,20 @@
 --- a/src/socratic_ai_tutor/curriculum/domain/course.py
 +++ b/src/socratic_ai_tutor/curriculum/domain/course.py
-@@ -137,18 +137,25 @@
- Event = PlanAdded | PlanMoved | PrerequisiteAdded | PrerequisiteRemoved
+@@ -128,8 +128,17 @@
+ Event = InquiryAdded | InquiryRemoved | InquiryMoved | PrerequisiteAdded | PrerequisiteRemoved
  
  
-+_CLOSURE: dict[tuple[str, str], bool] = {}  # answers computed before the last edge was added
++_MEMO: dict[tuple[str, str], bool] = {}
 +
 +
  def _reaches(edges: frozenset[Edge], source: str, target: str) -> bool:
-     """Whether `target` can be reached from `source` along prerequisites; a word reaches itself."""
-+    if (source, target) in _CLOSURE:
-+        return _CLOSURE[(source, target)]
+     """Whether `target` can be reached from `source` along prerequisites; an inquiry reaches itself."""
++    if (source, target) not in _MEMO:
++        _MEMO[(source, target)] = _reaches_now(edges, source, target)
++    return _MEMO[(source, target)]
++
++
++def _reaches_now(edges: frozenset[Edge], source: str, target: str) -> bool:
      seen: set[str] = set()
      stack = [source]
--    while stack:
-+    found = False
-+    while stack and not found:
-         word = stack.pop()
-         if word == target:
--            return True
--        if word not in seen:
-+            found = True
-+        elif word not in seen:
-             seen.add(word)
-             stack.extend(then for first, then in edges if first == word)
--    return False
-+    _CLOSURE[(source, target)] = found
-+    return found
- 
- 
- def _order_holds(plans: tuple[CoursePlan, ...], edges: frozenset[Edge]) -> bool:
+     while stack:

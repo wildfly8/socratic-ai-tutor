@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 const page = (name: string): string => fileURLToPath(new URL(name, import.meta.url));
 
 // The talk screen's page is served by the voice gateway (`create_app(hub, static_dir=...)`), which speaks to its own origin only; the
-// development server stands in for it by forwarding the two paths that the page uses to a gateway on this machine. The portal's page
+// development server stands in for it by forwarding the one path that the page uses (`/voice`) to a gateway on this machine. The portal's page
 // speaks to `/api` of its own server (`python -m tests.e2e.portal_server`), which the development server forwards the same way.
 const GATEWAY = 'http://127.0.0.1:8000';
 const PORTAL = 'http://127.0.0.1:8098';
@@ -24,7 +24,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    proxy: { '/voice': { target: GATEWAY, ws: true }, '/pictures': { target: GATEWAY }, '/api': { target: PORTAL } },
+    proxy: { '/voice': { target: GATEWAY, ws: true }, '/api': { target: PORTAL } },
   },
   test: {
     include: ['tests/**/*.test.{ts,tsx}'],

@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import type { Me, PortalPorts, Texts } from '../api/types';
-import { catalogs, type Locale } from '../i18n/messages';
+import { t } from '../i18n/messages';
 import { isSignedOut, messageKeyFor } from '../logic/errors';
-import { HOME, formatRoute, parseRoute, type Route } from '../logic/route';
+import { HOME, formatRoute, parseRoute, type Route, type Section } from '../logic/route';
 import type { LocationPort } from '../location';
-import { ChildPage } from './ChildPage';
-import { NewChild } from './ChildForm';
+import { AccountPage } from './AccountPage';
 import { ConsentScreen } from './ConsentScreen';
 import { DeletionScreen } from './DeletionScreen';
 import { Home } from './Home';
+import { NewLearner } from './LearnerForm';
 import { LimitScreen } from './LimitScreen';
+import { MinorHome } from './MinorHome';
 import { NoticeScreen } from './NoticeScreen';
 import { ProgressScreen } from './ProgressScreen';
 import { SafetyScreen } from './SafetyScreen';
 import { SignIn } from './SignIn';
+import { SignUp } from './SignUp';
 import { PortalCtx, type PortalContext } from './context';
+import type { Subject } from '../api/types';
 
 type Session = { phase: 'loading' } | { phase: 'signedOut' } | { phase: 'failed'; error: unknown } | { phase: 'ready'; me: Me; texts: Texts };
 
@@ -26,49 +29,59 @@ interface Page {
 
 export interface AppProps {
   api: PortalPorts;
-  initialLocale: Locale;
   location: LocationPort;
   page?: Page; // the document, for the language and the title (a test gives it a fake)
+  defaultTimeZone?: string; // the browser's own, offered at sign-up
 }
 
-function screenFor(route: Route): ReactNode {
-  switch (route.name) {
-    case 'home':
-      return <Home />;
-    case 'notice':
-      return <NoticeScreen />;
-    case 'newChild':
-      return <NewChild />;
-    case 'child':
-      return <ChildPage id={route.id} />;
-    case 'section':
-      switch (route.section) {
-        case 'consent':
-          return <ConsentScreen id={route.id} />;
-        case 'limit':
-          return <LimitScreen id={route.id} />;
-        case 'safety':
-          return <SafetyScreen id={route.id} />;
-        case 'progress':
-          return <ProgressScreen id={route.id} />;
-        case 'deletion':
-          return <DeletionScreen id={route.id} />;
-      }
+function sectionScreen(subject: Subject, section: Section): ReactNode {
+  switch (section) {
+    case 'consent':
+      return <ConsentScreen subject={subject} />;
+    case 'limit':
+      return <LimitScreen subject={subject} />;
+    case 'safety':
+      return <SafetyScreen subject={subject} />;
+    case 'progress':
+      return <ProgressScreen subject={subject} />;
+    case 'deletion':
+      return <DeletionScreen subject={subject} />;
   }
 }
 
-/** The portal: a shell (the skip link, the language, the sign-out), the session, and the screen that the address names. */
-export function PortalApp({ api, initialLocale, location, page = document }: AppProps) {
-  const [locale, setLocale] = useState<Locale>(initialLocale);
+/** The screen that an address names, for the role that is signed in: no role is shown a screen of another's (the server refuses them as well). */
+function screenFor(route: Route, me: Me): ReactNode {
+  if (route.name === 'notice') return <NoticeScreen />;
+  if (me.role === 'guardian') {
+    switch (route.name) {
+      case 'newLearner':
+        return <NewLearner />;
+      case 'learner':
+        return <AccountPage subject={{ kind: 'learner', id: route.id }} />;
+      case 'section':
+        return route.subject.kind === 'learner' ? sectionScreen(route.subject, route.section) : <Home />;
+      default:
+        return <Home />;
+    }
+  }
+  if (me.role === 'adult') {
+    return route.name === 'section' && route.subject.kind === 'self' ? sectionScreen(route.subject, route.section) : <AccountPage subject={{ kind: 'self' }} />;
+  }
+  // a minor's own screen is read-only: their progress and the notice
+  return route.name === 'section' && route.subject.kind === 'self' && route.section === 'progress' ? <ProgressScreen subject={route.subject} /> : <MinorHome />;
+}
+
+/** The portal: a shell (the skip link, the sign-out), the session, and the screen that the address names. */
+export function PortalApp({ api, location, page = document, defaultTimeZone = '' }: AppProps) {
   const [session, setSession] = useState<Session>({ phase: 'loading' });
+  const [signingUp, setSigningUp] = useState(false);
   const hash = useSyncExternalStore(location.subscribe, location.getHash);
   const route = parseRoute(hash);
-  const t = catalogs[locale];
 
   useEffect(() => {
-    page.documentElement.lang = locale;
+    page.documentElement.lang = 'en';
     page.title = `${t.appName} ${t.portalTitle}`;
-  }, [page, locale, t]);
+  }, [page]);
 
   const start = useCallback(() => {
     setSession({ phase: 'loading' });
@@ -100,6 +113,7 @@ export function PortalApp({ api, initialLocale, location, page = document }: App
       () => undefined, // whatever the server said, this page has no session now
     );
     location.setHash(formatRoute(HOME));
+    setSigningUp(false);
     setSession({ phase: 'signedOut' });
   };
   const skip = (event: MouseEvent): void => {
@@ -108,8 +122,8 @@ export function PortalApp({ api, initialLocale, location, page = document }: App
   };
 
   const context = useMemo<PortalContext | null>(
-    () => (session.phase === 'ready' ? { api, t, locale, me: session.me, texts: session.texts, refreshTexts, go, fail } : null),
-    [api, t, locale, session, refreshTexts, go, fail],
+    () => (session.phase === 'ready' ? { api, me: session.me, texts: session.texts, refreshTexts, go, fail } : null),
+    [api, session, refreshTexts, go, fail],
   );
 
   let body: ReactNode;
@@ -129,9 +143,13 @@ export function PortalApp({ api, initialLocale, location, page = document }: App
       </div>
     );
   } else if (session.phase === 'signedOut') {
-    body = <SignIn api={api} t={t} onSignedIn={start} />;
+    body = signingUp ? (
+      <SignUp api={api} defaultTimeZone={defaultTimeZone} onSignedIn={start} onBack={() => setSigningUp(false)} />
+    ) : (
+      <SignIn api={api} onSignedIn={start} onCreate={() => setSigningUp(true)} />
+    );
   } else if (context !== null) {
-    body = <PortalCtx.Provider value={context}>{screenFor(route)}</PortalCtx.Provider>;
+    body = <PortalCtx.Provider value={context}>{screenFor(route, session.me)}</PortalCtx.Provider>;
   }
 
   return (
@@ -145,14 +163,6 @@ export function PortalApp({ api, initialLocale, location, page = document }: App
         </a>
         <span className="product">{t.portalTitle}</span>
         <div className="tools">
-          <div className="langs" role="group" aria-label={t.language}>
-            <button type="button" lang="ko" aria-pressed={locale === 'ko'} onClick={() => setLocale('ko')} data-testid="lang-ko">
-              {t.languageNameKo}
-            </button>
-            <button type="button" lang="en" aria-pressed={locale === 'en'} onClick={() => setLocale('en')} data-testid="lang-en">
-              {t.languageNameEn}
-            </button>
-          </div>
           {session.phase === 'ready' ? (
             <button type="button" className="btn small" onClick={signOut} data-testid="sign-out">
               {t.signOut}
@@ -165,7 +175,7 @@ export function PortalApp({ api, initialLocale, location, page = document }: App
           {t.draftBanner}
         </p>
       ) : null}
-      <main id="content" className="page" tabIndex={-1} key={session.phase === 'ready' ? formatRoute(route) : session.phase}>
+      <main id="content" className="page" tabIndex={-1} key={session.phase === 'ready' ? formatRoute(route) : `${session.phase}${signingUp ? '-up' : ''}`}>
         {body}
       </main>
     </div>

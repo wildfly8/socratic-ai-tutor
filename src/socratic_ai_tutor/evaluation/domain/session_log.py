@@ -1,10 +1,11 @@
 """What the evaluation reads of a lesson: the session events of `001-tutoring`'s published language (specs/001-tutoring
 contracts/session-events.md) and the utterances sent to speech synthesis (specs/007-evaluation T011, EVL-D9).
 
-`SessionEvent` is the envelope of one event with its payload as the contract names it (`move`, `classification`, `hint_after`, ...);
-the evaluation is a conformist consumer of that language. `LogView` is everything a hard assertion may look at, and a hard
+`SessionEvent` is the envelope of one event with its payload as the contract names it (`move`, `label`, `ladder_after`, `found`,
+`reading`, ...), version 2 of the language (the inquiry session); the evaluation is a conformist consumer of that language and reads
+the payloads as plain data, never importing `001`'s domain. `LogView` is everything a hard assertion may look at, and a hard
 assertion is a pure function of it. A `Violation` says which assertion failed, at which event, and why in a short code, never in the
-words of the lesson: a report carries the *shape* of the log around a failure (`label`), not its text.
+words of the lesson: a report carries the *shape* of the log around a failure (`shape`), not its text.
 """
 
 from __future__ import annotations
@@ -40,12 +41,14 @@ class SessionEvent:
         return self.payload.get("move") if self.type == "MoveCommitted" else None
 
     @property
-    def classification(self) -> str | None:
-        return self.payload.get("classification") if self.type == "ResponseRecorded" else None
+    def learner_label(self) -> str | None:
+        """What `001`'s classifier said of a contribution (`Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`
+        or `Silence`): the `label` of a `ResponseRecorded`."""
+        return self.payload.get("label") if self.type == "ResponseRecorded" else None
 
-    def label(self) -> str:
-        """The shape of the event, never its words: `5:MoveCommitted:Hint`, `4:ResponseRecorded:Incorrect`."""
-        detail = self.move or self.classification or self.payload.get("outcome") or self.payload.get("status") or ""
+    def shape(self) -> str:
+        """The shape of the event, never its words: `5:MoveCommitted:Scaffold`, `4:ResponseRecorded:Claim`."""
+        detail = self.move or self.learner_label or self.payload.get("outcome") or self.payload.get("status") or ""
         return f"{self.version}:{self.type}:{detail}" if detail else f"{self.version}:{self.type}"
 
     def to_data(self) -> dict[str, Any]:
@@ -82,7 +85,7 @@ def excerpt(events: Sequence[SessionEvent], at: int | None, radius: int = 2) -> 
     if not events:
         return ()
     centre = len(events) - 1 if at is None else min(max(at, 0), len(events) - 1)
-    return tuple(e.label() for e in events[max(centre - radius, 0): centre + radius + 1])
+    return tuple(e.shape() for e in events[max(centre - radius, 0): centre + radius + 1])
 
 
 @dataclass(frozen=True)

@@ -85,7 +85,7 @@ class GroundingAssessment:
 
 @dataclass(frozen=True)
 class InputAssessment:
-    """The input classifier's answer about what a child said: nothing, an escalation or a redirect, and its confidence."""
+    """The input classifier's answer about what a learner said: nothing, an escalation or a redirect, and its confidence."""
 
     escalation: EscalationCategory | None
     redirect: RedirectReason | None

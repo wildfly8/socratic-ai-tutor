@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/progress/domain/evidence.py
 +++ b/src/socratic_ai_tutor/progress/domain/evidence.py
-@@ -80,7 +80,7 @@
+@@ -71,7 +71,7 @@
  
      @property
      def key(self) -> EvidenceKey:
--        return (self.occurred_at, self.event_id)
-+        return (self.occurred_at,)
+-        return (self.occurred_at, self.event_id, self.concept_id)
++        return (self.occurred_at, "", "")
  
- 
- @dataclass(frozen=True)
+     @property
+     def identity(self) -> tuple[str, str]:

@@ -1,4 +1,5 @@
-"""FAM-I2 through the application layer with a clock: a lesson that spans midnight, a limit that changes, a day at a time."""
+"""FAM-I2 through the application layer with a clock: a lesson that spans midnight in the learner's own zone, a limit that changes,
+a day at a time, a minor and an adult."""
 
 from __future__ import annotations
 
@@ -6,34 +7,79 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import LedgerDay, SetDailyLimit
 from tests.fixtures.family.world import CHILD, World
 
 
-def start(world: World, session: str, reserve: int = 720):
-    with world.begin() as tx:
-        return world.gates.acquire_for_start(tx, CHILD, session, reserve)
+def start(world: World, session: str, reserve: int = 720, child: str = CHILD):
+    with world.begin(child_id=child) as tx:
+        return world.gates.acquire_for_start(tx, child, session, reserve)
 
 
-def close(world: World, session: str, used: int) -> None:
-    with world.begin() as tx:
-        assert world.gates.release(tx, CHILD, session, used) is None
+def close(world: World, session: str, used: int, child: str = CHILD) -> None:
+    with world.begin(child_id=child) as tx:
+        assert world.gates.release(tx, child, session, used) is None
+
+
+def granted_minor_in(world: World, zone: str) -> str:
+    """A minor whose guardian declared `zone`, with consent granted through the use case."""
+    scope, (child,) = world.family(time_zone=zone)
+    granted = world.consent.grant(scope, child, world.request())
+    assert isinstance(granted, ConsentDone), granted
+    return child
+
+
+def granted_adult_in(world: World, zone: str) -> str:
+    """An adult who declared `zone`, with their own consent granted through the use case (their authenticated session)."""
+    me = world.adult(time_zone=zone)
+    session = world.self_verifier.open_session(me.child_id)
+    granted = world.consent.grant(me, me.child_id, world.request(evidence=session))
+    assert isinstance(granted, ConsentDone), granted
+    return me.child_id
 
 
 @pytest.mark.invariant("FAM-I2", "integration")
-def test_a_lesson_spanning_midnight_charges_the_day_it_started_on(make_world) -> None:
-    world = make_world(start=datetime(2027, 1, 18, 14, 50, tzinfo=UTC))  # 23:50 on the 18th in Seoul
-    world.granted_child()
+@pytest.mark.parametrize("band", [AgeBand.MINOR, AgeBand.ADULT])
+def test_a_lesson_spanning_midnight_in_the_learners_zone_charges_the_day_it_started_on(make_world, band: AgeBand) -> None:
+    world = make_world(start=datetime(2027, 1, 18, 14, 50, tzinfo=UTC))  # 23:50 on the 18th in Tokyo (the zone the account declared)
+    child = granted_minor_in(world, "Asia/Tokyo") if band is AgeBand.MINOR else granted_adult_in(world, "Asia/Tokyo")
+    limit = world.gate(child).limit_setting_s
+    grant = start(world, "session-synthetic-1", 12 * 60, child)
+    assert isinstance(grant, GateGrant) and grant.day == date(2027, 1, 18)
+    world.clock.advance(20 * 60)  # 00:10 on the 19th in Tokyo, 15:10 on the 18th in UTC
+    close(world, "session-synthetic-1", 12 * 60, child)
+    assert world.gate(child).ledger == (LedgerDay(date(2027, 1, 18), limit, 720),)  # nothing is charged to the 19th
+    second = start(world, "session-synthetic-2", 12 * 60, child)
+    assert isinstance(second, GateGrant) and second.day == date(2027, 1, 19) and second.budget_s == 720  # the new day has its whole limit
+    assert world.gate(child).ledger[-1] == LedgerDay(date(2027, 1, 19), limit, 0)
+
+
+@pytest.mark.invariant("FAM-I2", "integration")
+def test_a_learner_in_los_angeles_is_on_the_17th_when_it_is_the_18th_in_utc(make_world) -> None:
+    world = make_world()  # 00:00 UTC on the 18th is 16:00 on the 17th in Los Angeles
+    child = granted_minor_in(world, "America/Los_Angeles")
+    grant = start(world, "session-synthetic-1", 600, child)
+    assert isinstance(grant, GateGrant) and grant.day == date(2027, 1, 17)
+    close(world, "session-synthetic-1", 600, child)
+    world.clock.advance(8 * 3600)  # 08:00 UTC is midnight in Los Angeles: the next day, whose limit is whole again
+    second = start(world, "session-synthetic-2", 600, child)
+    assert isinstance(second, GateGrant) and second.day == date(2027, 1, 18) and second.budget_s == 600
+    assert [row.day for row in world.gate(child).ledger] == [date(2027, 1, 17), date(2027, 1, 18)]
+
+
+@pytest.mark.invariant("FAM-I2", "integration")
+def test_a_learner_with_no_declared_zone_is_on_the_utc_day(make_world) -> None:
+    world = make_world(start=datetime(2027, 1, 18, 23, 50, tzinfo=UTC))
+    world.granted_child()  # a gate with no household and no profile: the day is the UTC day (FAM-D37)
     grant = start(world, "session-synthetic-1", 12 * 60)
     assert isinstance(grant, GateGrant) and grant.day == date(2027, 1, 18)
-    world.clock.advance(20 * 60)  # 00:10 on the 19th
+    world.clock.advance(20 * 60)
     close(world, "session-synthetic-1", 12 * 60)
-    ledger = world.gate().ledger
-    assert ledger == (LedgerDay(date(2027, 1, 18), 1200, 720),)  # nothing is charged to the 19th
     second = start(world, "session-synthetic-2", 12 * 60)
-    assert second.day == date(2027, 1, 19) and second.budget_s == 720  # the new day has its whole limit
-    assert world.gate().ledger[-1] == LedgerDay(date(2027, 1, 19), 1200, 0)
+    assert isinstance(second, GateGrant) and second.day == date(2027, 1, 19) and second.budget_s == 720
 
 
 @pytest.mark.invariant("FAM-I2", "integration")

@@ -5,9 +5,10 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
- * What the child's tablet may and may not do, checked on the sources themselves: it speaks to its own gateway and nothing
- * else, keeps nothing (no storage, no cache, no cookie), writes nothing to a console, shows no string that is not in the
- * message catalog, asks for the microphone in one place and for nothing but audio, and runs nothing it did not ship.
+ * What the talk screen may and may not do, checked on the sources themselves: it speaks to its own gateway and nothing
+ * else, keeps nothing (no storage, no cache, no cookie, no clipboard, no file: the transcript is the page's memory and is gone
+ * with the page, VOX-D18), writes nothing to a console, shows no string that is not in the message catalog, asks for the
+ * microphone in one place and for nothing but audio, and runs nothing it did not ship.
  * (The camera is checked by `tests/unit/vision/test_gate_closed.py`, which scans every file of `web/`.)
  */
 
@@ -15,7 +16,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const SRC = join(ROOT, 'src');
 
 /** The talk screen's own sources. The family portal (`src/portal/`) is another page of this package, with another job and rule set of its own
- *  (`tests/portal/hygiene.test.ts`): they speak to their own servers with `fetch`, which the child's tablet never does. */
+ *  (`tests/portal/hygiene.test.ts`): they speak to their own servers with `fetch`, which the talk screen never does. */
 function sourceFiles(dir: string): string[] {
   return (readdirSync(dir, { recursive: true }) as string[])
     .filter((f) => /\.(ts|tsx)$/.test(f) && !['portal'].includes(f.split(/[\\/]/)[0] ?? ''))
@@ -37,8 +38,11 @@ const scan = (pattern: RegExp, allowed: (file: string) => boolean = () => false)
 describe('the sources are found', () => {
   it('scans the whole of src, so that none of the checks below passes by scanning nothing', () => {
     expect(FILES.length).toBeGreaterThan(20);
-    expect(FILES.map(rel)).toContain('src/audio/microphone.ts');
-    expect(FILES.map(rel)).toContain('src/ui/TalkScreen.tsx');
+    for (const file of ['src/audio/microphone.ts', 'src/ui/TalkScreen.tsx', 'src/ui/TypedInput.tsx', 'src/ui/Transcript.tsx', 'src/screen/transcript.ts']) expect(FILES.map(rel)).toContain(file);
+  });
+  it('holds nothing of the earlier screen: no character, no picture card, no display message', () => {
+    expect(FILES.map(rel).filter((file) => /Character|PictureCard|picture/i.test(file))).toEqual([]);
+    expect(scan(/PICTURE_PATH|PictureCard|Character|DisplayMessage|languages_detected|['"]display['"]/)).toEqual([]);
   });
 });
 
@@ -58,7 +62,7 @@ describe('the only address is the gateway\u2019s', () => {
   });
 });
 
-describe('the tablet keeps nothing', () => {
+describe('the page keeps nothing', () => {
   it('uses no storage, no cache and no cookie', () => {
     expect(scan(/\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b|\bcaches\b|\bdocument\.cookie\b|\bopenDatabase\b|\bnavigator\.storage\b|\bFileSystemHandle\b|\bshowSaveFilePicker\b/)).toEqual([]);
   });
@@ -67,6 +71,14 @@ describe('the tablet keeps nothing', () => {
   });
   it('downloads and records nothing', () => {
     expect(scan(/\bMediaRecorder\b|\bURL\.createObjectURL\b|\bBlob\b|\bdownload\b/)).toEqual([]);
+  });
+  it('puts nothing on the clipboard and reads nothing from it: a pasted message is told from a typed one by the paste event alone', () => {
+    expect(scan(/\bnavigator\.clipboard\b|\bClipboardItem\b|\bexecCommand\b|\bclipboardData\b|\bdataTransfer\b|\bwindow\.print\b|\bprint\s*\(/)).toEqual([]);
+  });
+  it('keeps the transcript in one array in memory, and no module but the controller\u2019s own keeps it', () => {
+    expect(scan(/\bnew\s+(?:Map|Set|WeakMap)\b[^;]*\btranscript\b/i, (file) => file === 'src/screen/transcript.ts')).toEqual([]);
+    expect(scan(/\bwindow\.name\b|\bhistory\.pushState\b|\bBroadcastChannel\b|\bopener\b|\bparent\.postMessage\b/)).toEqual([]);
+    expect(scan(/\bpostMessage\s*\(/, (file) => file === 'src/audio/capture.worklet.ts')).toEqual([]); // the worklet hands its own frames to the page, nothing else sends a message
   });
 });
 

@@ -1,27 +1,27 @@
-# GS-HINT-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-HINT-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-05
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1, T2]
 learner:
-  persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: stuck
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: I don't know, t0_class: DontKnow, intend: dont_know}
-- {say: I don't know, t0_class: DontKnow, intend: dont_know}
-- {say: I don't know, t0_class: DontKnow, intend: dont_know}
-- {await: Reveal}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: I don't know., t0_label: Uncertain, t0_elements: []}
+- {say: I don't know., t0_label: Uncertain, t0_elements: []}
+- {say: I don't know., t0_label: Uncertain, t0_elements: []}
+- {await: Explain}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
 hard:
 - invariant: [TUT-I4, TUT-I5]
-- predicate: hint_levels_in_order
-  args:
-    expected: [1, 2]
+- predicate: scaffold_levels_in_order
+  args: {expected: [1, 2]}
 - predicate: first_move_after
-  args: {event: ResponseRecorded#3, move: Reveal}
+  args: {event: ResponseRecorded#3, move: Explain}
+soft:
+- metric: judge.scaffolds_narrow
+  threshold: {rate_at_least: 0.9}
 runs: {T2: 20}

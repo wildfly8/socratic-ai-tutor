@@ -1,0 +1,14 @@
+--- a/src/socratic_ai_tutor/platform/application/thread_lease.py
++++ b/src/socratic_ai_tutor/platform/application/thread_lease.py
+@@ -90,9 +90,8 @@
+         name, value = scope_setting(scope)
+         with self._source.borrow() as connection:
+             try:
+-                with connection.transaction():
+-                    connection.execute(SCOPE_SQL, (name, value))
+-                    yield connection
++                connection.execute(SCOPE_SQL, (name, value))
++                yield connection
+             finally:
+                 if not self._is_idle(connection):
+                     connection.close()

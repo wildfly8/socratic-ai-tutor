@@ -12,9 +12,10 @@ import pytest
 from socratic_ai_tutor.family.application.audit import RegistryFinding, audit_registry
 from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.contracts import LESSON, GateToken, ProcessorGuard, ProcessorNotPermitted, RegistryRow
-from tests.fixtures.family.world import CHILD, CLAUDE, SPEECH, SPEECH_MOVED, World
+from tests.fixtures.family.world import CHILD, MODEL, SHOWN, SPEECH, SPEECH_MOVED, World
 
 CORE = frozenset({"core"})
+MOVED = (SHOWN - {SPEECH.hash}) | {SPEECH_MOVED.hash}  # what the account holder must have accepted once the vendor has moved
 SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor"
 
 
@@ -47,29 +48,29 @@ def test_gs_consent_04_a_vendor_that_moves_receives_nothing_until_the_guardian_r
     world.new_child(child)
     scope = type(scope)(scope.guardian_id, frozenset({child}))
     assert world.consent.grant(scope, child, world.request(disclosure=world.consent.offer(CORE).required)) == ConsentDone(child, 1, "granted")
-    korea, japan = RecordingProcessor("region-a"), RecordingProcessor("region-b")
-    old_guard = adapter_for(SPEECH, korea)
-    assert send(world, old_guard, korea, "audio-1") == "ok" and korea.received == ["audio-1"]
+    old_host, new_host = RecordingProcessor("region-a"), RecordingProcessor("region-b")
+    old_guard = adapter_for(SPEECH, old_host)
+    assert send(world, old_guard, old_host, "audio-1") == "ok" and old_host.received == ["audio-1"]
 
     world.registry.register(RegistryRow(SPEECH_MOVED, CORE))  # the vendor moves its processing: a new entry, not an edit
     world.registry.retire(SPEECH.hash)
-    new_guard = adapter_for(SPEECH_MOVED, japan)  # the adapter is reconfigured with the new entry
+    new_guard = adapter_for(SPEECH_MOVED, new_host)  # the adapter is reconfigured with the new entry
     with pytest.raises(ProcessorNotPermitted):
-        send(world, new_guard, japan, "audio-2")
-    assert japan.received == []  # nothing was sent: the lesson uses the disclosed fallback or pauses (GS-CONSENT-04)
+        send(world, new_guard, new_host, "audio-2")
+    assert new_host.received == []  # nothing was sent: the lesson uses the disclosed fallback or pauses (GS-CONSENT-04)
     assert [r.child_id for r in world.reconsent.scan()] == [child] and world.notifier.asked == [(child, frozenset({SPEECH_MOVED.hash}))]
     assert audit_registry(world.registry.rows(), [world.gate(child)]) == (RegistryFinding("uncovered", child, SPEECH_MOVED.hash),)
 
-    refused = world.consent.update(scope, child, world.request(disclosure=frozenset({SPEECH.hash, CLAUDE.hash})))
+    refused = world.consent.update(scope, child, world.request(disclosure=SHOWN))
     assert refused.code == "disclosure-incomplete"  # an old screen does not cover the new entry
     offer = world.consent.offer(CORE)
-    assert SPEECH_MOVED.hash in offer.required and SPEECH.hash not in offer.required
+    assert offer.required == MOVED and SPEECH_MOVED.hash in offer.required and SPEECH.hash not in offer.required
     assert world.consent.update(scope, child, world.request(disclosure=offer.required)) == ConsentDone(child, 2, "updated")
-    assert send(world, new_guard, japan, "audio-3") == "ok" and japan.received == ["audio-3"]
+    assert send(world, new_guard, new_host, "audio-3") == "ok" and new_host.received == ["audio-3"]
     assert audit_registry(world.registry.rows(), [world.gate(child)]) == ()  # the disclosure covers the registry again
     with pytest.raises(ProcessorNotPermitted):
-        send(world, old_guard, korea, "audio-4")  # the old entry is no longer accepted: the guardian re-consented to the new one
-    assert korea.received == ["audio-1"] and world.reconsent.scan() == ()
+        send(world, old_guard, old_host, "audio-4")  # the old entry is no longer accepted: the account holder re-consented to the new one
+    assert old_host.received == ["audio-1"] and world.reconsent.scan() == ()
 
 
 @pytest.mark.invariant("FAM-P2", "integration")
@@ -77,14 +78,14 @@ def test_a_consent_without_the_vision_scope_refuses_the_vision_adapter_and_a_rev
     from tests.fixtures.family.world import VISION
 
     world = make_world()
-    world.granted_child(scopes=CORE, disclosure=frozenset({SPEECH.hash, CLAUDE.hash, VISION.hash}))
-    camera = RecordingProcessor("kr")
+    world.granted_child(scopes=CORE, disclosure=SHOWN | {VISION.hash})
+    camera = RecordingProcessor("region-c")
     guard = adapter_for(VISION, camera)
     with pytest.raises(ProcessorNotPermitted):
         send(world, guard, camera, "frame", "vision")
     from socratic_ai_tutor.family.domain.child_gate import RevokeConsent, UpdateConsent
 
-    world.command(CHILD, UpdateConsent(frozenset({"core", "vision"}), frozenset({SPEECH.hash, CLAUDE.hash, VISION.hash}), frozenset()))
+    world.command(CHILD, UpdateConsent(frozenset({"core", "vision"}), SHOWN | {VISION.hash}, frozenset()))
     assert send(world, guard, camera, "frame", "vision") == "ok"
     world.command(CHILD, RevokeConsent())
     with pytest.raises(ProcessorNotPermitted):
@@ -96,9 +97,9 @@ def test_a_consent_without_the_vision_scope_refuses_the_vision_adapter_and_a_rev
 def test_the_model_gateway_in_record_mode_sends_only_what_the_token_permits(make_world) -> None:
     """A stand-in for `platform.model_gateway`: it calls the guard with the request's own token and records every send."""
     world = make_world()
-    world.granted_child(disclosure=frozenset({CLAUDE.hash}))  # the guardian accepted the model provider, not the speech vendor
-    model, speech = RecordingProcessor("us"), RecordingProcessor("region-a")
-    sends = [("model", adapter_for(CLAUDE, model), model), ("speech", adapter_for(SPEECH, speech), speech)]
+    world.granted_child(disclosure=frozenset({MODEL.hash}))  # the account holder accepted the model provider, not the speech vendor
+    model, speech = RecordingProcessor("region-a"), RecordingProcessor("region-a")
+    sends = [("model", adapter_for(MODEL, model), model), ("speech", adapter_for(SPEECH, speech), speech)]
     outcomes = []
     for name, guard, processor in sends:
         try:

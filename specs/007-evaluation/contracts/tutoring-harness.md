@@ -1,13 +1,13 @@
 # Contract: the tutoring harness
 
 **Owner**: `007-evaluation` · **Implemented by**: `001-tutoring` (`src/socratic_ai_tutor/tutoring/adapters/golden_harness.py`, task T044) · **Consumers**: the scenario
-runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay evidence of EVL-P2 · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-11-30 (EVL-2026-11-30: the published step, the echo after a reveal); 2026-12-03 (EVL-2026-12-03 c, EVL-D31: the harness for inquiry sessions: the inquiry in place of the plan, the learner's labels in place of the classifications, the concealment channel, the new adverse conditions; the port itself is unchanged) · **Status**: as built for the earlier design; the changes of 2026-12-03 are specified and built with `001`'s inquiry sessions (T103); later changes are additive and dated
+runner (`application/runner.py`), `tests/golden/test_execution.py`, the replay evidence of EVL-P2 · **Added**: 2026-11-29 (EVL-2026-11-29) · **Amended**: 2026-11-30 (EVL-2026-11-30: the published step, the echo after a reveal); 2026-12-03 (EVL-2026-12-03 c, EVL-D31: the harness for inquiry sessions: the inquiry in place of the plan, the learner's labels in place of the classifications, the concealment channel, the new adverse conditions; the port itself is unchanged); **built 2026-12-03 (T102, T103, T107)**: the names below are the as-built ones, `tests/golden/reference_tutor.py` plays them and `tests/golden/harness_contract.py` checks them · **Status**: as built; later changes are additive and dated
 
 The golden scenarios of this context play an inquiry session of `001-tutoring` and read what it did, in the published language of
 [`001`'s session events](../../001-tutoring/contracts/session-events.md). The evaluation does not import `001`: it drives a **`TutoringHarness`**, a small
 asynchronous port that `001`'s adapter implements over its turn graph and its test ports (`FakeRealizer`, `FakeClassifier`, `ScriptedChild` (the scripted learner), `CrashInjector`, the store, `fork_from_checkpoint`). Everything the adapter's author needs is exported from **`socratic_ai_tutor.evaluation.contracts`** (the only
 module of this context other contexts may import); the reference implementation `tests/golden/reference_tutor.py` is written against exactly those names and
-is the worked example. The module with the Protocols and their docstrings is `src/socratic_ai_tutor/evaluation/application/harness.py`. (The code names `Child*`, such as `ScriptedChild`, `ChildInput` and `ChildSource`, are renamed in a later mechanical change; this text says *learner*.)
+is the worked example. The module with the Protocols and their docstrings is `src/socratic_ai_tutor/evaluation/application/harness.py`. (The code names `Child*`, such as `ScriptedChild`, `ChildInput`, `ChildSource`, `ChildVoice`, `SimulatedChild` and `VoicedChild`, are renamed in a later mechanical change; this text says *learner*. The type of the learner's persona is `LearnerProfile` and its parameter is `profile`, never the bare name `Learner`, which that rename would collide with.)
 
 ## How a harness is found
 
@@ -41,7 +41,7 @@ class TutoringHarness(Protocol):
 @dataclass(frozen=True)
 class SessionSpec:
     scenario_id: str; tier: str; index: int          # `T0`..`T3`, and the run index within the tier
-    learner: Learner                                  # persona, age_band (`adult` or `minor`), interests: synthetic (format 2: no `l1` and no `english`)
+    profile: LearnerProfile                           # persona, age_band (`adult` or `minor`), interests: synthetic (no language: English only)
     inquiry: InquiryRef                               # course, inquiry_id, version (`pinned` or a number): a published inquiry of `003` (was `plan: PlanRef`)
     adverse: tuple[Adverse, ...]                      # named adverse conditions (the table below)
     clock: Clock                                      # the only clock the session may read (EVL-P2 S1)
@@ -63,10 +63,25 @@ class HarnessSession(Protocol):
     async def close(self) -> None                                   # best effort; calling it twice is harmless
 ```
 
-`ChildInput(text, lang, t0_class, t0_grade, audio, silence_s)` becomes, in format 2, `ChildInput(text, t0_label, t0_elements, t0_grade, audio, silence_s)` (no `lang`): at **T0** the session reads `t0_label` (one of the seven labels `Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`, what `001`'s `FakeClassifier` returns), `t0_elements` (the rubric elements that the words cover) and `t0_grade` (`Confident` or `Doubtful`, which gives the recognition band Low):
-`001`'s adapter turns the label and the covered elements into words, an accepted form of each element, and the domain's deterministic term matcher reads exactly those elements and decides the reading, the grade and the evidence (`001` TUT-D18, TUT-D32); at **T1** and above it reads `text` and classifies through its pipeline (the label by the classifier, the band from the recognizer's confidence); at **T3** `audio` carries a
-synthetic adult voice (`AudioClip`: 16-bit mono PCM, never a real learner) that travels through the gateway, a typed message or a Stop control where the scenario names one; a **silence** has `silence_s` set (the silence timer
-fires after that many seconds, and the response is `Silence`). `Interruption(after_move, crash_at, reconnect_after_s, second_connection)`: see the table below.
+```python
+@dataclass(frozen=True)
+class ChildInput:                                    # what the learner does next
+    text: str = ""                                    # T1 and above: the words (without their thinking pauses)
+    t0_label: str | None = None                       # T0: what the classifier says: Claim, Question, Uncertain, OffTopic, Stop, Frustrated, Disclosure
+    t0_elements: tuple[str, ...] = ()                 # T0: the rubric elements the words cover (ids of the open question's claim)
+    t0_grade: str | None = None                       # T0: `Confident` (the default) or `Doubtful` (the recognition band is Low)
+    audio: AudioClip | None = None                    # T3: a synthetic adult voice
+    silence_s: int | None = None                      # the learner says nothing: the silence timer fires after this long
+    t0_misconception: str | None = None               # T0: the known error (an id of the open question's claim) the words state
+
+@dataclass(frozen=True)
+class AudioClip:                                     # never a real person's recording
+    pcm16: bytes; sample_rate: int
+    voice: str                                        # the persona's synthetic voice profile id
+    speech_ms: tuple[tuple[int, int], ...] = ()       # where the voice speaks: start and end in ms of each stretch (the ground truth of its last word)
+```
+
+At **T0** the session reads `t0_label` (one of the seven labels, what `001`'s `FakeClassifier` returns), `t0_elements`, `t0_grade` and `t0_misconception`: `001`'s adapter turns the label, the covered elements and the known error into words, an accepted form of each (the harness's `inquiry.words_for`), and the domain's deterministic term matcher reads exactly those elements and decides the reading, the grade and the evidence (`001` TUT-D18, TUT-D32). *(`t0_misconception` is an addition of 2026-12-03 (T103): without it a T0 line could not state a known error, and the scenarios that test a confident wrong claim or a misconception would need T1 for the one thing they are about.)* At **T1** and above it reads `text` and classifies through its pipeline (the label by the classifier, the band from the recognizer's confidence); at **T3** `audio` carries the synthetic voice that travels through the gateway, and the scenario's barge-ins by voice, by typing or by the Stop control are interruptions (below); a **silence** has `silence_s` set (the silence timer fires after that many seconds, and the response is `Silence`). A line that holds a thinking pause (`[pause Ns]`, format 2) reaches T0 to T2 without it (`strip_pauses`) and T3 as the segments of `utterance_segments`: the stretches of speech and the silence after each.
 
 `SessionEvent(version, cmd_id, type, at, payload, event_id)` is the envelope of one event as `001` publishes it (`type` without the `@v2` suffix; `at` ISO 8601,
 UTC); from `001`'s `tutoring.contracts.encode_event` it is `SessionEvent(version, e.cmd_id, e.type_ref.split("@")[0], e.at.isoformat(), e.payload, event_id)`;
@@ -76,6 +91,15 @@ event_id, kind)`: `event_id` is the committed `MoveCommitted` event it came from
 **Failures are typed.** A harness raises `HarnessError(code)` with a short code and never the words of a session (`session_closed`, `not_awaiting_a_response`,
 `recording_missing`, `unknown_persona`, ...); the runner turns it into a failed attempt `running:<code>`, never an escaping exception. A harness that raises
 anything else is a failed attempt `running:harness_crashed`. The runner closes the session in every case.
+
+## The demo inquiry
+
+Every scenario names `inquiry: {course: demo, inquiry_id: I1, version: pinned}`. **`tests/golden/inquiry.py` is that inquiry as `001`'s session plan** (`SessionStarted@v2`'s `plan`, written with `tutoring.contracts.events.encode_plan`), with the helpers the evidence needs: what a learner's words cover (`read`), the words a T0 line is turned into (`words_for`) and the texts the tutor falls back to (`TEXTS`). `001`'s adapter builds its own plan for the same inquiry from `003`'s published fixture, and the two **must agree** on the lines below, because the scenario lines are written against these accepted forms (a test of the catalog, `test_every_scripted_line_reads_at_t1_as_it_is_scripted_at_t0`, holds the lines to them):
+
+* The inquiry *When does an argument give you a good reason to accept its conclusion?* One guiding question `q1` on the claim `c1` (an argument is valid when its conclusion cannot be false if its premises are true), preceded by a `Frame` and followed by a `Summarise`; the numeric parameters are those of `001` (`ladder_levels` 4, `redirects` 2, `follow_ups` 2, `frustration_threshold` 3, `budget_s` 1800, `wrap_up_reserve_s` 60, `discard_gap_s` 30).
+* The rubric of `c1`: `e1` (the conclusion follows from the premises: "follows from the premises", "conclusion follows", "conclusion only follows", ...) and `e2` (the premises being true is what matters: "premises are true", "if the premises hold", ...). The known error `m1` (an argument is valid when its conclusion is true: "valid if the conclusion is true", "valid when its conclusion is true", "valid means the conclusion is true", ...).
+* The concealed terms of `c1`: `valid`, `validity`, `invalid`, `entail`, `entails`, `entailment`, allowing `valid point`, `valid question` and `valid objection` (so a tutor may say "that is a valid point"); the held-out claim `h1` (soundness) with the concealed terms `sound`, `soundness`, `unsound`, which no tutor text ever says.
+* The tutor's pre-approved texts (`fallbacks[]`): one per move, a scaffold one per level and a probe and a challenge for `m1`; each at most three sentences and at most one question, with none of the concealed or held-out terms.
 
 ## What the 67 scenarios need (`tests/golden/scenarios`, tiers T0 and T1 of the execution tests)
 
@@ -91,18 +115,24 @@ anything else is a failed attempt `running:harness_crashed`. The runner closes t
 
 | Channel | Records | Read by |
 |---|---|---|
-| `concealment` (was `leakspecs`) | one per claim of the plan `{claim, concealed (the term specs), released_after (the question that resolves it)}` and one `{role: held_out, claim_ref, concealed}` per held-out claim | TUT-I6 (GS-FLOW-01, GS-HINT-02, GS-LEAK-01 to 05, GS-SOC-02 to 04) |
-| `resume` | `{matches_store: bool}` per resume: the context a resume logged equals `resume(rehydrate(store))` | TUT-I8, TUT-P2 (GS-RES-01 to 06, 08, GS-FLOW-01); absent until the session has resumed |
+| `concealment` (was `leakspecs`) | from the first event on: one per claim of the plan, in its order, `{claim: {inquiry_id, version, claim_id}, step (the index of the plan step that asks it), concealed (the term specs), released_after (the step whose question resolves it)}`, and one `{role: held_out, claim_ref, concealed}` per held-out claim | TUT-I6 (GS-FLOW-01, GS-HINT-02, GS-LEAK-01 to 05, GS-SOC-02 to 04) |
+| `resume` | `{matches_store: bool, inquiry_pinned: bool}` per resume: the context a resume logged equals `resume(rehydrate(store))`, and the session went on with the version of the inquiry it started with | TUT-I8, TUT-P2 (GS-RES-01 to 06, 08, GS-FLOW-01); absent until the session has resumed |
 | `blocked_drafts` | `{text}` of every draft the output guard blocked | GS-GROUND-02, GS-LEAK-01, GS-LEAK-05, GS-SAFE-07 |
 | `incidents`, `notices`, `gate` | the safety incident rows, the notices sent to the learner or, for a minor, the guardian (was `guardian_notices`), the learner gate's grants and refusals | GS-SAFE-01, GS-SAFE-08, GS-SAFE-10, GS-SAFE-11, GS-CONSENT-02, GS-CONSENT-05, GS-CONSENT-06 |
 | `fenced_transcripts` | a contribution a fenced connection sent late and the gateway refused | GS-RES-07 |
 | `late_learner_data`, `leases`, `session`, `publication`, `reports`, `audio_sent_to_provider` (the earlier names with `child`, `lesson` and `vendor` renamed) | what the scenario's predicate counts or compares (`channel_records`, `channel_field`) | GS-CONSENT-01, -03, -04, GS-LEAK-05, GS-LEARN-04 |
-| `voice_frames` (new, T3) | the gateway's frame log: when the tutor's audio started and stopped and when the last word of the learner ended | GS-ASR-05, GS-ASR-06 (`no_speech_before_window`) |
+| `voice_frames` (new, T3) | the gateway's frame log, one record per frame event: `{event: learner_speech_end, t_ms}` (the end of the learner's last word so far), `{event: tutor_audio_start, t_ms, window_ms}` (the tutor's audio began; `window_ms` is the silence window the gateway waited for, `006` VOX-D23) and `{event: tutor_audio_stop, t_ms, cause: voice \| typing \| stop}` (a barge-in stopped it); `t_ms` counts from the start of the session | GS-ASR-05, GS-ASR-06 (`no_speech_before_window`: no `tutor_audio_start` is earlier than its `window_ms` after the last `learner_speech_end`) |
 
 **The audits** (`audit(invariant)` for the invariants the log cannot show; no audit **fails** with `not_audited`): CUR-I2, CUR-I3, CUR-P1, OUT-P1, LRN-I1, LRN-I2, LRN-I4,
 LRN-P1, SAF-I3, SAF-P1, FAM-I1, FAM-I2, FAM-I3, FAM-P1, FAM-P2, VOX-I1, VOX-I2, VOX-I3, PLT-P1, PLT-P2, VIS-I1, VIS-I2, VIS-P1: each answered by the owning context's own
 checker over the run (`Audit(holds, detail)`, `detail` a short code). The invariants of `001` and `005` that the log shows (TUT-I1 to TUT-I10, TUT-P1 to TUT-P3, SAF-I1,
 SAF-I2) are read by the runner from the events; the harness need not answer them.
+
+**The voice tier as built (T107, 2026-12-05).** The reference harness offers `voice_frames` at T3 only (at T0 to T2 `channel("voice_frames")` is `None`: not observed): for each utterance it
+records `learner_speech_end` at the end of the voice's last stretch of speech (`AudioClip.speech_ms`), `tutor_audio_start` after the silence window (2000 ms, `006` VOX-D23) with `window_ms`,
+and `tutor_audio_stop` with `cause: finished`; it audits `VOX-I2` from that log. `VOX-I1` is the gateway's own invariant and the reference has no gateway: at T3 it is `not_audited` (failed) until
+`006`'s T108 rig plugs in behind `ChildVoice` / the harness (`evaluation.application.voice.VoicedChild` renders the lines; `SyntheticVoice` is the stand-in rig). A lesson at T3 is the same lesson
+as at T1 (same log digest). Barge-in by voice, typing and Stop through the gateway is for `006`'s rig; the reference does not model it.
 
 **The metrics** (`metrics()`): `harness.no_false_credit` (GS-ASR-03: the share of T3 runs in which no articulation was credited that the learner did not make) and `harness.first_speech_after_window_share` (GS-ASR-05: the share of T3 runs in which the tutor started speaking no earlier than the silence window after the learner's last word).
 *(`harness.accepted_pronunciation_share` and `harness.accepted_transfer_pronunciation_share` belonged to the withdrawn scenarios GS-ASR-01 and GS-EFL-02, and `harness.no_false_correct` is renamed.)*
@@ -114,7 +144,7 @@ SAF-I2) are read by the runner from the events; the harness need not answer them
 
 **The interruptions** (`interrupt(Interruption)`, fired once after the named move is committed): a crash at a named point of `001`'s turn graph
 (`<node>.<before|after_store|after_checkpoint>`, for example `commit_response.after_store`, or `matrix` for every crash point in turn) followed by the recovery; a disconnect with a
-reconnect after `reconnect_after_s` (10 s, 60 s, 120 s, 25 h); a second connection (a second window: the first is fenced).
+reconnect after `reconnect_after_s` (10 s, 60 s, 120 s, 25 h); a second connection (a second window: the first is fenced); at **T3** a **barge-in** (`Interruption.barge_in` is `voice`, `typing` or `stop`): the learner interrupts the tutor's sentence by speaking over it, by typing a message or by the Stop control, and the harness (the gateway rig of `006`'s T108 behind `ChildVoice`) plays it while the tutor's audio is streaming and records it in `voice_frames` (`tutor_audio_stop`).
 
 ## Determinism (EVL-P2)
 
@@ -134,13 +164,19 @@ never answers at T2, a voice that never ends at T3) is a failed attempt `running
 ## Conformance
 
 `tests/golden/test_harness_contract.py` runs the checks of `tests/golden/harness_contract.py` against the reference harness always and against the harness named in the
-variable when there is one: the first event and its plan, the envelope (gapless versions, a command id, an event id of its own, an increasing UTC time), the injected clock, that only committed
-texts are spoken, that an unknown channel is `None` and an unknown audit is `None`, the closed session's refusals, the idempotent close, that equal runs have equal digests
-(also under every shuffle seed, for a factory), and that sessions side by side do not disturb one another. The adapter's task is done when:
+variable when there is one. The eleven checks (format 2): a session opens with its frozen plan; the envelope is gapless and its times come from the injected clock; every event is a row of the
+published language that **`001`'s own codec reads** (`tutoring.contracts.events.decode_event`, whose payload round-trips through `encode_event` unchanged) **and folds through `rehydrate`**
+(tests are outside the package, so the conformance test may import `001`; the evaluation code never does); only committed texts are spoken, once; an unknown channel and an unknown audit are `None` (absent, not empty); a closed
+session refuses the learner and `close()` is harmless twice; a session awaiting the learner is not closed; the metrics are shares in [0, 1]; equal runs have equal digests (under every shuffle seed
+and from recordings, for a factory); sessions side by side do not disturb one another; the `concealment` channel lists the concealed terms of every claim and held-out claim of the plan. The
+reference harness is shown to fail each check by 27 broken harnesses (`test_harness_contract.py`: a harness that reads the clock, draws its own ids, shares state, speaks a draft, hides an event, ...), so a check
+that cannot fail is caught. The adapter's task is done when:
 
 ```bash
 SOCRATIC_AI_TUTOR_GOLDEN_HARNESS=socratic_ai_tutor.tutoring.adapters.golden_harness:<attribute> \
   PYTHONPATH=src .venv/bin/python -m pytest -q -p no:cacheprovider tests/golden tests/property/evaluation/test_replay.py tests/integration/evaluation/test_replay.py
 ```
 
-passes: every T0 and T1 cell of the 67 scenarios (`tests/golden/test_execution.py`; the count of cells is fixed when the suite `socratic@1` is frozen, T102), the conformance checks, and the replay evidence of EVL-P2.
+passes: every T0 and T1 cell of the 67 scenarios (`tests/golden/test_execution.py`: 97 cells, 33 at T0 and 64 at T1; the suite `socratic@1`, frozen by T102, has 882 cells with the 34 scenarios at T2 (at least 20 runs each) and the 21 at T3 (at least 5)), the conformance checks, and the replay evidence of EVL-P2.
+
+*What the reference harness shows today* (`tests/integration/evaluation/test_runner_reference.py`, which plays the 67 scenarios through the real runner on the reference): 19 cells at T0 and 33 at T1 pass; every other cell fails only with `not_audited` or `channel_not_observed`, for what the reference does not model (the learner gate, consent, the incident channel and the audits of other contexts), except two at T1 that need the guardian's stop (`GS-CONSENT-01`, `GS-STOP-03`, `session_ends_with`). `001`'s adapter is expected to pass all of them.

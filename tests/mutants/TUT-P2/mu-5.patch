@@ -1,12 +1,14 @@
---- a/src/socratic_ai_tutor/tutoring/application/runner.py
-+++ b/src/socratic_ai_tutor/tutoring/application/runner.py
-@@ -575,6 +575,9 @@
-             self._d.observer.fenced(None)
-             return RunResult(FENCED)
-         event = next((s for s in stored if s.event_id == committed.event_id), None)
-+        if event is not None and turn.draft is not None:  # MUTANT: speaks its own draft, under a verdict that matches it
-+            own = replace(event.event.verdict, text_hash=sha256(turn.draft.text))
-+            event = replace(event, event=replace(event.event, text=turn.draft.text, verdict=own))
-         if event is not None:
-             with suppress(NotSpeakable):  # a policy revoked since the commit: nothing is said that the guard no longer stands behind
-                 self._d.speech.speak(SpeakableUtterance.from_committed(event, self._d.revoked.revoked()))
+--- a/src/socratic_ai_tutor/tutoring/application/nodes.py
++++ b/src/socratic_ai_tutor/tutoring/application/nodes.py
+@@ -810,6 +810,11 @@
+         item = next((it for it in stored if it.event_id == committed["event_id"]), None)
+         if item is None:  # a store that lost what the checkpoint remembers: start again from what it holds
+             return {"goto": "entry"}
++        if state.get("draft") is not None:  # MUTANT: speaks its own draft, under a verdict that matches it
++            from dataclasses import replace
++
++            own = replace(item.event.verdict, text_hash=text_hash(state["draft"]["text"]))
++            item = replace(item, event=replace(item.event, text=state["draft"]["text"], verdict=own))
+         try:
+             utterance = SpeakableUtterance.from_committed(item, self._p.revoked.revoked())
+         except NotSpeakable:

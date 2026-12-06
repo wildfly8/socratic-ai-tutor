@@ -61,7 +61,7 @@ src/socratic_ai_tutor/tutoring/
 
 The tests are laid out by kind: `tests/unit/tutoring/` (one module per concern), `tests/property/tutoring/` (`factories.py`, `oracles.py` written from the spec's text, `strategies.py`, `machine.py`, one module per
 invariant, the domain's share of the process invariants), `tests/integration/tutoring/` (an in-memory event store with the repository's guarantees, `IT-TUT-RH`, the seed inquiries) and `tests/mutants/TUT-*/` (the
-curated mutants as patches). The differential test against `formal/tutoring/lesson_model.py` is withdrawn with that model until it is re-derived (T155).
+curated mutants as patches). The differential test `test_model_differential.py` holds the domain to the executable model of `formal/tutoring/lesson_model.py`, re-derived on 2026-12-03 (T155).
 
 **A turn** (details and ids in [contracts/turn-graph.md](./contracts/turn-graph.md); each arrow is a node boundary of the graph with a checkpoint): `006-voice` delivers a final transcript with its `utteranceId` → `ingest` → `guard_in` ∥ `understand` (the label and the band) →
 `commit_response` (`RecordResponse`: the aggregate reads the words against the rubric) → `decide_move` (envelope and policy on the rehydrated state) → `realize` → `guard_out` (≤ 2 attempts, then the fallback) →
@@ -129,9 +129,9 @@ persona).
 
 | Name | Signature or shape | Note |
 |---|---|---|
-| `decide` | `(state \| None, command) -> tuple[Event, ...] \| Rejection` | pure and total as before; the rejection codes lose `grade_mismatch` and gain `label_text_mismatch` (a text exactly when the label is not `Silence`) and `unknown_element` |
+| `decide` | `(state \| None, command) -> tuple[Event, ...] \| Rejection` | pure and total as before; the rejection codes lose `grade_mismatch` and gain `label_text_mismatch` (a text exactly when the label is not `Silence`); as built there are 19 (`unknown_command`, `unknown_session`, `session_exists`, `terminal`, `stale_epoch`, `clock_regression`, `ill_formed_plan`, `not_active`, `not_awaiting`, `wrong_prompt`, `reengage_pending`, `label_text_mismatch`, `move_not_allowed`, `no_verdict`, `verdict_hash`, `verdict_kind`, `policy_revoked`, `leak`, `end_reason`) and no `unknown_element`, because the command names no rubric element (TUT-2026-12-03 d) |
 | `evolve`, `rehydrate` | as before | `evolve` never calls the term matcher |
-| `read_response` | `(plan, q, text, label, band) -> Reading` | the pure rule of data-model §5a (the elements found, the misconception, the reading, the grade) that `decide` applies and an oracle can restate |
+| `read_response` | `(plan, q, text, label, band) -> Findings` | the pure rule of data-model §5a that `decide` applies and an oracle can restate; `Findings(found, misconception, reading, grade)` (as built, TUT-2026-12-03 d: it returned the reading alone as planned) |
 | `allowed`, `policy`, `forbidden`, `fallback_for` | as before | over the new envelope; `Choice(move, reason)` with the reasons of TUT-D26 |
 | `resume`, `next_step` | as before | the five items of §8 |
 | `RecordResponse` | `(cmd_id, epoch, now, pid, text, label, band, meta)` | `text` is `None` exactly when `label` is `Silence` |
@@ -170,7 +170,7 @@ disclosed to the learner or guardian (FAM-P2)
 
 ## Invariant evidence plan
 
-All 55 curated mutants keep their ids and are re-made with the code (2026-12-03); the formal column is empty until the model is re-derived (T155).
+All 55 curated mutants keep their ids; the 42 of TUT-I1 to TUT-I10 are re-made and all killed (2026-12-03 d), the 13 of TUT-P1 to TUT-P3 are re-made with the graph (T151 to T153); the formal column holds the TLA+ model of TUT-P2 only (T033): the executable model of `formal/tutoring/` (re-derived 2026-12-03, T155) is the reference oracle of the differential test and checks TUT-I1 to TUT-I10 on the model, but it is not a proof element of the code (the Formal line of those invariants stays `n/a` where it adds a note).
 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
@@ -207,6 +207,65 @@ Against the principles as the brief restates them; to be re-checked against cons
 
 *The entries from 2026-11-30 down describe the code built for the withdrawn vocabulary design (words, hints, reveals, a five-year-old Korean learner of English). They are the record of that build and its
 measurements; they are **not true of the redefined model**, and the figures are not evidence of the invariants as restated. The code wave re-takes them (T156).*
+
+### 2026-12-05 (W1-001B2): the graph, the driver, the golden adapter and the process evidence
+
+- **Graph** (`application/graph.py`, `turn_state.py`, `parallel.py`): compiled once for each start place (`entry`, `resume`) over the same nodes, saver and thread, because LangGraph overwrites the checkpoint's channels
+  with the run input (a `goto` in the input would be lost; a `Command(goto=...)` resumes pending tasks and so cannot start `entry`). 738 unit tests (flows, routing, state, parallel pair under `Canonical`, `Reversed`, `Shuffled`).
+- **Driver** (`application/turn_driver.py`): held utterances (three, provisional), the silence timer (20 s, longer than the gateway's 6 s window, provisional), the pause after two silences, the budget timer (a
+  silence carries the instant into the log: the domain accrues time only through commands), fencing, re-arming after a restart; 15 tests.
+- **Crash matrix** (T151 to T153): every node x three points x checkpoint intact, lost, rewound x two scenarios: in memory (inside the 738 and the trace machine of `tests/property/tutoring/test_crash_matrix_memory.py`) and on
+  PostgreSQL 16 behind the platform leases (`tests/integration/tutoring/test_crash_matrix.py`, 218 pass).
+- **Agreement** (T164): the graph commits the commands of the loop without the framework, node by node against `allowed`, `policy`, `next`; 7 contract tests, a generated test, 4 on PostgreSQL; routing and validation mutants caught.
+- **Telemetry** (T166): `graph.node` and `turn.latency` spans through `platform.telemetry` (strict), no words, drafts, names or ids; 10 tests.
+- **Golden adapter** (T131): conformance 52/52; 37 of 97 cells pass; the 60 others fail for a pinned reason (`golden_gaps.json`): 35 adverse conditions the adapter does not apply (`adverse_not_supported`, an honest refusal), Update 2026-12-05 (W1-001B2, owner's "close the 60 pinned gaps"): the adapter now applies the adverse conditions through the graph's real ports and saver (`adapters/golden_adverse.py`, `golden_audits.py`), offers the `resume` channel, and neighbour-owned conditions and audits register through `NEIGHBOURS`; 92 of 97 cells pass and 5 stay pinned in `golden_gaps.json`, all owned by a neighbour that has not built the thing the scenario checks: GS-LEAK-05 T0/T1 (`003` has no `publication` channel), GS-LEARN-04 T0/T1 and GS-PRIV-01 T1 (`002` report and the LRN-I4 checker, T046). 
+  audits and channels of neighbours (`NEIGHBOURS`; `005`'s safety test must register SAF-P1, SAF-I3, FAM-I3), and the `resume` channel, not offered.
+- **Open**: T165 (mutation on the glue: the run of `tools/run_mutmut.py tutoring` of T154 covers these modules; figures are added when it ends), T149 now has its driver, T167's retention parts are B1's.
+
+### 2026-12-05 (W1-001B1): the application and adapters of the redefined model
+
+Built: `application/{ports, learner_context, stored, stop_floor, understanding, realization, committer, speakable, ids, nodes, assembler, service, inactivity}.py`;
+`adapters/{memory, pg_event_store, purge}.py`; `testing/{doubles, world, neighbour_fakes, plain_runner}.py`. Removed: `phonetics.py`, `matching.py`, `runner.py`,
+`checkpoint.py`, the old `testing/standins.py` and `golden_world.py`, the old fixtures `tests/fixtures/tutoring/{lesson,world,crashing}.py`. The nodes are plain
+functions over the ports (`TurnNodes(TurnPorts)`; no LangGraph import); the graph, driver and checkpointer are W1-001B2's.
+
+Decisions the code made: the assembler continues an unfinished inquiry by dropping every resolved question (TUT-Q17); due reviews are tried one at a time and a colliding
+one is left out as `ill_formed:<WF>`; the review placement is a configuration (TUT-Q11); the held-out set is read in the start transaction; the audience is the band the
+gate granted (a band not known is a minor) and a lesson does not start, nor continue after the script is withdrawn, where no approved safe response exists for its audience
+(fail closed; the catalogue is provisional). The learner gate reads the time zone itself, so no local day is passed. A retried start is answered from the stored session.
+The store refuses a duplicate event id in memory as `UNIQUE (event_id)` does on PostgreSQL; the PostgreSQL store tested the close against `SessionClosed@v1` and now uses
+the event's own `type_ref`. No DDL change; `tutoring.checkpoints` stays until the owner approves the destructive migration (tasks.md T130).
+
+Tests (2026-12-05, run on the live tree): `tests/unit/tutoring/test_app_*` (nodes, flows with the crash matrix ~17 s, observe, move, realization, understanding, stop floor,
+assembler 51, service 41, inactivity 18, committer 25, speakable, ports, learner context), `tests/contract/tutoring` (23, memory and PostgreSQL), `tests/integration/tutoring`
+(`test_rehydration.py` IT-TUT-RH over both stores, `test_process_domain_parts.py`, `test_postgres_store.py`). Mutation figure of `tutoring/application` (T154): see the
+entry added when the run ends.
+
+### 2026-12-03 · TUT-2026-12-03 d (the domain and the codec built: W1-001A)
+
+- **Code.** `tutoring/domain` 1,972 lines in 9 modules (values 264, plan 402, commands 136, events 287, state 93, session 432, envelope 151, resume 77, `__init__` 130; 66 published names) and the version 2 codec `tutoring/contracts/events.py` (330 lines, 14 published names). ruff, mypy (strict) and `lint-imports` clean.
+- **Tests.** 473 unit tests in 16 modules and 52 property tests in 11 modules (ten invariants and the cross-check), run with the default profile; the property modules at the CI profile (500 examples) took 48 tests in 313.77 s before the cross-check and the new unit cases were added. Coverage by these tests (`coverage run --branch`, scratch run): 99 % of `tutoring/domain` and `contracts` (1,325 statements, 10 missed, before the unit cases added afterwards for the start rules, the `evolve` refusals, two plan checks and the envelope's empty case).
+- **Curated mutants.** 42 of 42 killed (TUT-I1 3, I2 4, I3 4, I4 4, I5 4, I6 6, I7 6, I8 4, I9 4, I10 3), run with `tools/run_mutants.py` on a snapshot without the stale tests of other agents. `TUT-I4/mu-2` survived at first (no evidence played a scaffold after a frustrated response below the threshold); fixed with unit cases and thresholds 1 to 6 in the grid. `TUT-I6/mu-4` and `mu-5` patch the shared lexicon. `TUT-P1/mu-3`, `TUT-P2/mu-4`, `TUT-P3/mu-3`, `mu-4` were re-made (domain patches).
+- **Cross-check (T140).** No disagreement with 007's assertions over 120, 3,000 and 20,000 seeded lessons (the last two scratch runs), except 007's `tut_p3` flagging a log that ends after a response and a resume; reported.
+- **Found by the build.** `pt-step` found J not inductive three times (S1.3 converse, S3.2 and S3.4, S9.5; spec.md History d). A redacted text is never empty, so a `Stop` control carries a fixed text.
+- **Mutation scores (T154, domain part; T116 codec).** The mutmut runs of `tutoring/domain` and of the codec were queued behind the shared slots; their figures are not yet measured.
+
+### 2026-12-03 · the code wave, the formal model and the checkpointer adapter (W1-001B2; the graph, the driver and the process evidence follow below as they are built)
+
+- **The formal model (T155).** `formal/tutoring/lesson_model.py` is a new, independent transcription of [data-model.md](./data-model.md) §2 to §8 (it imports nothing of the product, and the product imports nothing of it); `check_lesson_model.py`
+  checks every J of TUT-I1 to TUT-I10 with S1.x to S10.x, the history predicates computed from the log alone, S-P3.1 and O4 after every accepted command of random sessions (valid and invalid commands, duplicates, stale epochs, clock
+  regressions, leaks, stale verdicts, pauses, resumes, ends); `mutants.py` applies 47 mutants (40 of the 42 curated mutants of TUT-I1 to TUT-I10, all but `TUT-I6/mu-4` and `mu-5`, which are mutants of the shared kernel's matcher and
+  not expressible in a model whose texts are word sets, and seven of its own). Measured on 2026-12-03: 24,000 random sessions clean (six seeds of 4,000, 382,060 accepted commands, the coverage requirement met: every move, every rule of §6,
+  every policy reason, every way of `ReEngage`, every outcome and evidence kind and every closing status), 2,000 more clean with `STRICT_TERMINAL=1`; **47 of 47 mutants killed**; the differential test
+  (`tests/property/tutoring/test_model_differential.py`, 7 tests) holds the domain and the model to the same events, state, envelope, policy reason, concealed words and resume context, and to the same verdict on whether a plan is well
+  formed; a model that differs by one rule is caught (three sensitivity cases). Run it with the commands of [formal/tutoring/README.md](../../formal/tutoring/README.md) and [quickstart.md](./quickstart.md).
+- **The checkpointer adapter (T163).** `adapters/checkpointer.py`: `LeasedCheckpointer`, LangGraph's `BaseCheckpointSaver` over the platform's scoped leases (one lease per library operation, never nested, forced row-level security by the learner's
+  scope; the learner is read from `configurable.learner_id` at every call and a config without one is refused; `setup()` and `from_conn_string` are never called: the schema `tutoring_cp` is the platform's migration `0003_tutoring_cp.sql`);
+  `delete_thread(thread_id, learner_id=...)`; `in_memory_checkpointer()` over `MemoryLeases`, the same adapter over memory for the tests, the golden harness and the mutation runs. 21 unit tests and 14 integration tests on PostgreSQL 16 as a login that is
+  no superuser. Two things the build found: the library copies the scalar keys of `configurable` into every checkpoint's metadata, so `configurable` carries ids and counts only (a test seeds a sentinel and reads the rows); and the library's
+  `list` is lazy and the lease must outlive it, so the adapter reads inside the lease and hands the rows out after it (a loop that calls the saver while iterating would otherwise wait for a second connection on a pool of one).
+- **The version pin (T167, part).** `tests/unit/tutoring/test_graph_pins.py` records the set the crash-point matrix is to be run against: `langgraph` 1.2.25, `langgraph-checkpoint` 4.3.2, `langgraph-checkpoint-postgres` 3.2.1, `psycopg` 3.3.9,
+  `psycopg-pool` 3.3.3, and fails when the installed ones differ (TUT-Q19); the matrix itself is T151 to T153.
 
 ### 2026-12-03 · TUT-2026-12-03 c (specs only: nothing built)
 

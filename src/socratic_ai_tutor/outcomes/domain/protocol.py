@@ -10,14 +10,15 @@ endpoints are in percentage points (20 points is `20`), the net promoter score i
 share is a fraction of the target monthly price. Nothing here is a float (`canonical.py`).
 
 The draft of `specs/008-outcomes/pilot-protocol.md` is `draft_protocol.draft_content()`: its thresholds are *proposed* (OUT-Q3), so
-its endpoints are not ratified, and its word sets and randomization list are for the educators to decide (CUR-D1), so
-it cannot be locked: `Lock` refuses incomplete content. Locking the real protocol is the owner's word (`owner.py`).
+its endpoints are not ratified, its item sets and randomization list are for the owner and the authors to decide (OUT-Q13, OUT-Q20), and
+it has no enrollment days (OUT-Q5) and no target monthly price (OUT-Q4), so it cannot be locked: `Lock` refuses incomplete content.
+Locking the real protocol is the owner's word (`owner.py`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import Enum
 from fractions import Fraction
@@ -26,9 +27,13 @@ from socratic_ai_tutor.shared.ids import require_id
 from socratic_ai_tutor.shared.result import Rejection
 
 from .canonical import digest
+from .claims import ARMS, ItemSets, QuestionsPerClaim
 from .owner import OwnerAction, OwnerWord, reference_for
 from .schedule import ScheduleRules
-from .words import ARMS, WordSets
+
+BAND_ADULT = "adult"  # declared 18 and over: the learner gives their own consent and has no assent
+BAND_MINOR = "minor"  # declared 13 to 17: a guardian is the account holder and the learner assents
+BANDS = frozenset({BAND_ADULT, BAND_MINOR})  # the declared age bands of `004-family`'s gate (a contract test pins them to the gate's)
 
 
 class Role(Enum):
@@ -67,13 +72,13 @@ class Endpoint:
 
 
 # The endpoints that the decision rule of acceptance-criteria.md judges, with the role the rule gives each: five guardrails, and the
-# primary groups SC-OUT-1, SC-OUT-3b and 3c (two shares), SC-OUT-5, SC-OUT-6a and 6b, SC-OUT-11. The learning endpoint (SC-OUT-4) is named
-# by the rule itself. The rule judges what is in the content, so content that lacks one of these, or only reports it, would lock a
-# decision that ignores it (a missing safety guardrail is a decision that ignores safety): the lock refuses it.
+# seven primary shares SC-OUT-1, SC-OUT-3b and 3c (two shares), SC-OUT-5, SC-OUT-6a and 6b (SC-OUT-11 is withdrawn, OUT-D12). The learning
+# endpoint (SC-OUT-4) is named by the rule itself. The rule judges what is in the content, so content that lacks one of these, or only
+# reports it, would lock a decision that ignores it (a missing safety guardrail is a decision that ignores safety): the lock refuses it.
 RULE_ENDPOINTS = {
     "SC-OUT-2a": Role.GUARDRAIL, "SC-OUT-3a": Role.GUARDRAIL, "SC-OUT-7": Role.GUARDRAIL, "SC-OUT-8": Role.GUARDRAIL,
     "SC-OUT-9": Role.GUARDRAIL, "SC-OUT-1": Role.PRIMARY, "SC-OUT-3b": Role.PRIMARY, "SC-OUT-3c1": Role.PRIMARY,
-    "SC-OUT-3c2": Role.PRIMARY, "SC-OUT-5": Role.PRIMARY, "SC-OUT-6a": Role.PRIMARY, "SC-OUT-6b": Role.PRIMARY, "SC-OUT-11": Role.PRIMARY,
+    "SC-OUT-3c2": Role.PRIMARY, "SC-OUT-5": Role.PRIMARY, "SC-OUT-6a": Role.PRIMARY, "SC-OUT-6b": Role.PRIMARY,
 }
 
 
@@ -101,10 +106,19 @@ class AnalysisPlan:
 
 @dataclass(frozen=True)
 class Eligibility:
-    """FR-OUT-2: a child aged 4½ to 6 (international age), in months."""
+    """FR-OUT-2: the declared age bands the pilot admits (`adult`; `minor` only if the owner decides, OUT-Q10). No birth date is asked."""
 
-    min_age_months: int
-    max_age_months: int
+    bands: tuple[str, ...] = ("adult",)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "bands", tuple(self.bands))
+
+    def admits(self, band: str) -> bool:
+        return band in self.bands
+
+    def valid(self) -> bool:
+        """At least one band, none twice, every one a band that the gate knows."""
+        return bool(self.bands) and len(set(self.bands)) == len(self.bands) and set(self.bands) <= BANDS
 
 
 @dataclass(frozen=True)
@@ -112,15 +126,15 @@ class ProtocolContent:
     version: int
     eligibility: Eligibility
     schedule: ScheduleRules
-    word_sets: WordSets
+    item_sets: ItemSets
     randomization: tuple[str, ...]  # one arm per sequence number: blocks of four, two of each arm (FR-OUT-3)
     randomization_seed: int  # recorded with the list (pilot-protocol.md, Design)
     endpoints: tuple[Endpoint, ...]
     rule: DecisionRule
     analysis: AnalysisPlan
     target_enrolled: int
-    target_monthly_price_cents: int  # OUT-D13: the price that SC-OUT-9's ceiling is a share of (about $125 a month)
-    receptive_sets_per_word: int = 2
+    target_monthly_price_cents: int | None = None  # OUT-D13, OUT-Q4: the owner's price that SC-OUT-9's ceiling is a share of
+    questions_per_claim: QuestionsPerClaim = field(default_factory=QuestionsPerClaim)
     blind_review_percent: int = 20
 
     def endpoint(self, endpoint_id: str) -> Endpoint | None:
@@ -136,8 +150,8 @@ class ProtocolContent:
             problems.append("threshold_not_ratified")
         if not balanced(self.randomization, self.target_enrolled):
             problems.append("randomization_invalid")
-        if self.word_sets.problems():
-            problems.append("word_sets_invalid")
+        if self.item_sets.problems():
+            problems.append("item_sets_invalid")
         if self.schedule.problems():
             problems.append("schedule_invalid")
         if self.analysis.draws < 1 or not 0 < self.analysis.interval_percent < 100:
@@ -145,11 +159,11 @@ class ProtocolContent:
         if not all(found is not None and found.role is role and found.op is not Op.REPORTED
                    for found, role in ((self.endpoint(i), r) for i, r in RULE_ENDPOINTS.items())):
             problems.append("rule_endpoints_missing")
-        if not 0 <= self.eligibility.min_age_months <= self.eligibility.max_age_months:
+        if not self.eligibility.valid():
             problems.append("eligibility_invalid")
-        if self.receptive_sets_per_word < 1 or not 0 <= self.blind_review_percent <= 100:
+        if self.questions_per_claim.choice < 1 or self.questions_per_claim.explain < 0 or not 0 <= self.blind_review_percent <= 100:
             problems.append("assessment_invalid")
-        if self.target_monthly_price_cents < 1:
+        if self.target_monthly_price_cents is None or self.target_monthly_price_cents < 1:
             problems.append("price_invalid")
         if not 0 <= self.rule.tolerance <= 1 or self.rule.max_missed_groups < 0:
             problems.append("rule_invalid")

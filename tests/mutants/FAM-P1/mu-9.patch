@@ -4,8 +4,8 @@
  class PurgeService:
      def __init__(self, db: Database, gates: GateService, households: HouseholdRows, jobs: PurgeJobs,
                   targets: Sequence[PurgeTarget], clock: Clock, within: timedelta = PURGE_WITHIN,
--                 expected: Collection[str] = CHILD_DATA_SCHEMAS) -> None:
-+                 expected: Collection[str] = ()) -> None:
+-                 expected: Collection[str] = CHILD_DATA_SCHEMAS, limits: LimitPolicy = DEFAULT_LIMITS) -> None:
++                 expected: Collection[str] = (), limits: LimitPolicy = DEFAULT_LIMITS) -> None:
          schemas = [target.schema for target in targets]
          if len(set(schemas)) != len(schemas) or FAMILY_SCHEMA in schemas:
              raise ValueError("a schema has one manifest, and the family schema is this service's own")

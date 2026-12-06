@@ -1,23 +1,24 @@
 """Fakes of the safety context's neighbours, shared by the unit, property and integration tests: scripted classifiers, a model
-gateway, a guardian directory, a notification provider, the child gate, an outbox and the transaction that binds them.
-Synthetic data only: every id, word and contact below is invented.
+gateway, the guardians of a minor and support's roster, a notification provider, the learner gate, an outbox and the transaction
+that binds them. Synthetic data only: every id, word and contact below is invented.
 """
 
 from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from socratic_ai_tutor.family.contracts import NoticeRecipient
 from socratic_ai_tutor.safety.application.ports import (
     GatewayFailure,
     GatewayReply,
-    NoticeTarget,
     OutboundNotice,
     RawReply,
+    SupportContact,
 )
 from socratic_ai_tutor.safety.contracts import GuardContext, ProcessorEntry
 from socratic_ai_tutor.safety.domain.categories import Channel
@@ -25,7 +26,7 @@ from socratic_ai_tutor.safety.domain.classifiers import ClassifierFailure, Failu
 from socratic_ai_tutor.safety.domain.notice import AttemptOutcome
 from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
 
 START = datetime(2027, 1, 18, 17, 0, tzinfo=UTC)
 
@@ -54,7 +55,7 @@ def new_ids(prefix: str = "id") -> SequentialIds:
 
 
 class AllowAll:
-    """A permit for tests whose text is synthetic: no child's data reaches a processor (FAM-P2)."""
+    """A permit for tests whose text is synthetic: no learner's data reaches a processor (FAM-P2)."""
 
     def permits(self, entry: ProcessorEntry, purpose: str) -> bool:
         return True
@@ -164,35 +165,50 @@ def gateway_failure(kind: FailureKind) -> GatewayFailure:
     return GatewayFailure(kind)
 
 
-# --- the guardian and the provider -------------------------------------------------------------------------------------
+# --- the guardians, support and the provider --------------------------------------------------------------------------
 
 
-def korean_guardian(*, sms: bool = True, business: bool = True, language: str = "ko") -> NoticeTarget:
-    contacts: list[tuple[Channel, GuardianContact]] = []
-    if business:
-        contacts.append((Channel.BUSINESS_MESSAGE, GuardianContact("synthetic-business-contact")))
-    if sms:
-        contacts.append((Channel.SMS, GuardianContact("synthetic-sms-contact")))
-    return NoticeTarget("KR", language, tuple(contacts))
+def guardian_contact(
+    address: str = "guardian@example.test", *, guardian_id: str = "guardian-1", channel: str = Channel.EMAIL.value
+) -> NoticeRecipient:
+    """One guardian of a minor, as `004` publishes them: an id, the channel's name and a contact (all invented)."""
+    return NoticeRecipient(guardian_id, channel, GuardianContact(address))
 
 
-def american_guardian() -> NoticeTarget:
-    return NoticeTarget("US", "en", ((Channel.EMAIL, GuardianContact("guardian@example.test")),))
+def support_contact(address: str = "support@example.test") -> SupportContact:
+    return SupportContact(Channel.EMAIL, GuardianContact(address))
 
 
-class FakeDirectory:
-    """`004-family`'s guardian contact, by child. A child that is not listed has no guardian on record."""
+class FakeContacts:
+    """`004-family`'s `NoticeContacts`: the guardians on record of a minor, by learner. A learner that is not listed has none, as an
+    adult, an unknown learner and a deleted learner have none; with no mapping at all every learner has the default guardian. `asked`
+    lists the learners it was asked about: an adult's incident must never ask it (SAF-D35)."""
 
-    def __init__(self, targets: Mapping[str, NoticeTarget] | None = None, default: NoticeTarget | None = None) -> None:
-        self._targets = dict(targets or {})
-        self._default = default if default is not None else korean_guardian()
+    def __init__(
+        self, by_learner: Mapping[str, Sequence[NoticeRecipient]] | None = None, default: Sequence[NoticeRecipient] | None = None
+    ) -> None:
+        self._by_learner = {learner: tuple(recipients) for learner, recipients in (by_learner or {}).items()}
+        self._default = tuple(default) if default is not None else (guardian_contact(),)
         self.asked: list[str] = []
 
-    def notice_target(self, scope: Any) -> NoticeTarget | None:
-        self.asked.append(scope.child_id)
-        if self._targets:
-            return self._targets.get(scope.child_id)
+    def contacts_for(self, child_id: ChildId) -> tuple[NoticeRecipient, ...]:
+        self.asked.append(child_id)
+        if self._by_learner:
+            return self._by_learner.get(child_id, ())
         return self._default
+
+
+class FakeSupport:
+    """`SupportRoster`: where the alert for an adult goes. The default roster is one invented mailbox; `()` is an empty roster, which
+    fails the alert at once. `asked` counts how often the roster was read: a minor's incident must never read it (SAF-D35)."""
+
+    def __init__(self, contacts: Sequence[SupportContact] | None = None) -> None:
+        self._contacts = tuple(contacts) if contacts is not None else (support_contact(),)
+        self.asked = 0
+
+    def contacts(self) -> tuple[SupportContact, ...]:
+        self.asked += 1
+        return self._contacts
 
 
 class ProcessCrash(BaseException):
@@ -201,16 +217,16 @@ class ProcessCrash(BaseException):
 
 class FakeProvider:
     """A notification provider that answers from a script and honours the idempotency key as a provider must (assumption A4 of
-    SAF-P1): however often a key is sent, the guardian receives one notice per key."""
+    SAF-P1): however often a key is sent, the recipient receives one notice per key."""
 
-    entry = ProcessorEntry("fake-provider", "Synthetic Provider", "kr", ("https://provider.example.test",), "guardian notice",
-                           ("guardian contact",))
+    entry = ProcessorEntry("fake-provider", "Synthetic Provider", "us", ("https://provider.example.test",), "safety notice",
+                           ("recipient contact",))
 
     def __init__(self, *outcomes: object, honour_keys: bool = True) -> None:
         self._outcomes = list(outcomes)
         self._honour = honour_keys
         self.requests: list[OutboundNotice] = []
-        self.received: list[OutboundNotice] = []  # what a guardian actually got
+        self.received: list[OutboundNotice] = []  # what a recipient actually got
         self._lock = threading.Lock()
 
     def send(self, notice: OutboundNotice, *, timeout_s: float) -> AttemptOutcome:
@@ -219,7 +235,7 @@ class FakeProvider:
             outcome: Any = self._outcomes.pop(0) if self._outcomes else AttemptOutcome.DELIVERED
             if isinstance(outcome, BaseException):
                 raise outcome
-            if outcome == "deliver_then_crash":  # the guardian got it, then the process or the network died
+            if outcome == "deliver_then_crash":  # the recipient got it, then the process or the network died
                 self._receive(notice)
                 raise ProcessCrash()
             if outcome == "deliver_then_error":
@@ -241,7 +257,7 @@ class FakeProvider:
         return counts
 
 
-# --- the child gate, the outbox and the transaction that binds them (the co-transaction of FAM-D3) ---------------------
+# --- the learner gate, the outbox and the transaction that binds them (the co-transaction of FAM-D3) --------------------
 
 
 class Transaction:
@@ -291,7 +307,7 @@ class StartResult:
 
 
 class FakeGate:
-    """`004-family`'s child gate, the safety-block part (FAM-I3): a block per cause; a start is refused while any cause is
+    """`004-family`'s learner gate, the safety-block part (FAM-I3): a block per cause; a start is refused while any cause is
     unacknowledged; an acknowledgement clears the cause it names and no other."""
 
     def __init__(self, database: Database) -> None:

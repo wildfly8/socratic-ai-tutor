@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
-from socratic_ai_tutor.family.application.consent import ConsentDone, ConsentOffer, ConsentPolicy, ConsentRequest, DisclosureItem
-from socratic_ai_tutor.family.application.ports import ConsentRecord, ReconsentRequest, VerificationRequest
+from socratic_ai_tutor.family.application.consent import (
+    BandRules,
+    ConsentDone,
+    ConsentOffer,
+    ConsentPolicy,
+    ConsentRequest,
+    DisclosureItem,
+)
+from socratic_ai_tutor.family.application.ports import ConsentRecord, ReconsentRequest, SelfConsentRequest, VerificationRequest
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import TOPIC_CONSENT, TOPIC_DELETION, ChildDeleted, ConsentChanged, RegistryRow
+from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
 from socratic_ai_tutor.family.domain.child_gate import Consent, SetSafetyBlock
-from socratic_ai_tutor.shared.scope import GuardianScope
-from tests.fixtures.family.world import CHILD, CLAUDE, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
+from tests.fixtures.family.world import CHILD, CORE_ENTRIES, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
 
 CORE = frozenset({"core"})
 
@@ -28,24 +38,27 @@ def test_the_offer_lists_every_processor_the_scopes_need_and_the_notice_version(
     world = World()
     offer = world.consent.offer(CORE)
     assert offer.ai_notice_version == "ai-notice-v1" and offer.required == SHOWN
-    assert {item.entry_hash for item in offer.items} == SHOWN and len(offer.items) == 2
+    assert {item.entry_hash for item in offer.items} == SHOWN and len(offer.items) == 4  # the model, the audio platform, the speech and the notification provider
     speech = next(item for item in offer.items if item.processor == "Speech platform (open)")
     assert speech == DisclosureItem(SPEECH.hash, "Speech platform (open)", "Vendor Inc.", "region-a", SPEECH.purpose,
-                                   SPEECH.data_categories, frozenset({"core"}))
+                                   SPEECH.data_categories, frozenset({"core"}), SPEECH.retention)
+    assert speech.retention.startswith("draft:")  # the retention is on the screen with the rest (FR-FAM-8)
+    assert all(item.retention for item in offer.items)
 
 
 def test_the_offer_for_other_scopes_lists_their_processors_only() -> None:
     world = World()
     assert world.consent.offer(frozenset({"audio"})) == ConsentOffer("ai-notice-v1", frozenset(), ())
     offer = world.consent.offer(frozenset({"core", "vision"}))
-    assert offer.required == SHOWN | {VISION.hash} and len(offer.items) == 3
+    assert offer.required == SHOWN | {VISION.hash} and len(offer.items) == 5
 
 
 def test_the_offer_leaves_out_a_processor_that_is_retired() -> None:
     world = World()
     world.registry.retire(SPEECH.hash)
     offer = world.consent.offer(CORE)
-    assert offer.required == {CLAUDE.hash} and [i.processor for i in offer.items] == ["Claude API"]
+    assert offer.required == SHOWN - {SPEECH.hash} and SPEECH.processor not in [i.processor for i in offer.items]
+    assert sorted(i.processor for i in offer.items) == sorted(e.processor for e in CORE_ENTRIES if e is not SPEECH)
 
 
 # --- the grant ---------------------------------------------------------------------------------------------------------
@@ -61,8 +74,8 @@ def test_a_verified_guardian_grants_consent_with_the_disclosure_they_accepted() 
     assert world.verifier.requests == [VerificationRequest("guardian-synthetic-1", CHILD, "form-synthetic-1",
                                                            frozenset({"core", "audio"}))]
     (record,) = world.records(CHILD)
-    assert record == ConsentRecord(CHILD, 1, "granted", "guardian-synthetic-1", world.clock.now(), frozenset({"core", "audio"}),
-                                   SHOWN, "vpc-synthetic-1", "ai-notice-v1", False)
+    assert record == ConsentRecord(CHILD, 1, "granted", "guardian", "guardian-synthetic-1", world.clock.now(),
+                                   frozenset({"core", "audio"}), SHOWN, "vpc-synthetic-1", "ai-notice-v1", False)
     assert [(row.topic, row.payload) for row in world.outbox.pending()] == [(TOPIC_CONSENT, ConsentChanged(CHILD, 1, "granted"))]
 
 
@@ -248,8 +261,8 @@ def test_a_revocation_moves_the_epoch_and_is_announced() -> None:
     assert world.consent.revoke(scope, CHILD) == ConsentDone(CHILD, 2, "revoked")
     assert world.gate().consent is Consent.REVOKED
     record = world.records(CHILD)[1]
-    assert record == ConsentRecord(CHILD, 2, "revoked", "guardian-synthetic-1", world.clock.now(), frozenset(), frozenset(),
-                                   None, None, False)
+    assert record == ConsentRecord(CHILD, 2, "revoked", "guardian", "guardian-synthetic-1", world.clock.now(), frozenset(),
+                                   frozenset(), None, None, False)
     assert world.outbox.pending()[-1].payload == ConsentChanged(CHILD, 2, "revoked")
 
 
@@ -297,3 +310,164 @@ def test_a_pending_safety_block_does_not_change_what_consent_does() -> None:
 def test_the_policy_allows_the_pilot_scopes_and_vision_only_when_its_gate_is_open() -> None:
     assert ConsentPolicy().allowed_scopes == frozenset({"core", "audio", "research"})
     assert ConsentPolicy(vision_gate_open=True).allowed_scopes == frozenset({"core", "audio", "research", "vision"})
+
+
+def test_the_policy_has_rules_per_band_and_the_minors_assent_is_the_difference_that_FAM_D2_states() -> None:
+    minor, adult = ConsentPolicy().rules_for(AgeBand.MINOR), ConsentPolicy().rules_for(AgeBand.ADULT)
+    assert minor == BandRules(frozenset({"core", "audio", "research"}), research_needs_assent=True)
+    assert adult == BandRules(frozenset({"core", "audio", "research"}), research_needs_assent=False)  # an adult's consent is their own
+    open_gate = ConsentPolicy(vision_gate_open=True)
+    assert "vision" in open_gate.rules_for(AgeBand.MINOR).scopes and "vision" in open_gate.rules_for(AgeBand.ADULT).scopes
+    assert "vision" not in minor.scopes and "vision" not in adult.scopes  # closed by default, for both bands
+
+
+def test_a_band_that_the_policy_does_not_offer_a_scope_is_refused_it_whoever_asks() -> None:
+    """The rules of a band decide what is offered to it: a policy that takes `audio` from minors refuses a guardian's request for it
+    and still lets an adult have it."""
+
+    class NoAudioForMinors(ConsentPolicy):
+        def rules_for(self, band: AgeBand) -> BandRules:
+            rules = super().rules_for(band)
+            return replace(rules, scopes=rules.scopes - {"audio"}) if band is AgeBand.MINOR else rules
+
+    world = World(policy=NoAudioForMinors())
+    scope, (minor,) = world.family()
+    assert world.consent.grant(scope, minor, world.request(frozenset({"core", "audio"}))) == Refused("scope-not-offered")
+    me = world.adult()
+    session = world.self_verifier.open_session(me.child_id)
+    assert world.consent.grant(me, me.child_id, world.request(frozenset({"core", "audio"}), evidence=session)).kind == "granted"
+
+
+def test_the_research_scope_needs_a_minors_assent_and_an_adults_own_consent_is_the_assent() -> None:
+    world = World()
+    scope, (minor,) = world.family()
+    research = frozenset({"core", "research"})
+    assert world.consent.grant(scope, minor, world.request(research)) == Refused("research-assent-required")
+    assert world.consent.grant(scope, minor, world.request(research, research_assent=True)) == ConsentDone(minor, 1, "granted")
+    assert world.records(minor)[-1].research_assent is True
+    me = world.adult()
+    session = world.self_verifier.open_session(me.child_id)
+    assert world.consent.grant(me, me.child_id, world.request(research, evidence=session)) == ConsentDone(me.child_id, 1, "granted")
+    assert world.records(me.child_id)[-1].research_assent is True  # recorded as given: the adult consented to it themselves
+    assert world.records(me.child_id)[-1].party_kind == "self" and world.records(minor)[-1].party_kind == "guardian"
+
+
+def test_a_grant_without_research_records_no_assent_for_either_band() -> None:
+    world = World()
+    scope, (minor,) = world.family()
+    me = world.adult()
+    world.consent.grant(scope, minor, world.request(frozenset({"core"}), research_assent=False))
+    world.consent.grant(me, me.child_id, world.request(frozenset({"core"}), evidence=world.self_verifier.open_session(me.child_id)))
+    assert world.records(minor)[-1].research_assent is False and world.records(me.child_id)[-1].research_assent is False
+
+
+# --- an adult's own consent (FAM-D5, FAM-D35; FAM-I1 (b)) ---------------------------------------------------------------------
+
+
+def ready_adult(world: World | None = None) -> tuple[World, LearnerScope]:
+    world = world or World()
+    return world, world.adult()  # opened through the household service: the adult alone, no guardian
+
+
+def test_an_adult_consents_for_themself_in_an_authenticated_session_and_the_record_says_so() -> None:
+    world, me = ready_adult()
+    session = world.self_verifier.open_session(me.child_id)
+    outcome = world.consent.grant(me, me.child_id, world.request(frozenset({"core", "audio"}), evidence=session))
+    assert outcome == ConsentDone(me.child_id, 1, "granted")
+    gate = world.gate(me.child_id)
+    assert (gate.consent, gate.basis, gate.band, gate.vpc_ref) == (Consent.GRANTED, PartyKind.SELF, AgeBand.ADULT, "vpc-self-synthetic-1")
+    assert world.self_verifier.requests == [SelfConsentRequest(me.child_id, session, frozenset({"core", "audio"}))]
+    assert world.verifier.requests == []  # no guardian verification is asked of an adult
+    (record,) = world.records(me.child_id)
+    assert (record.party_kind, record.party_id, record.research_assent) == ("self", me.child_id, False)
+    assert [(row.topic, row.payload) for row in world.outbox.pending()][-1] == (TOPIC_CONSENT, ConsentChanged(me.child_id, 1, "granted"))
+
+
+def test_an_adults_consent_to_research_is_their_own_assent_and_is_recorded_as_such() -> None:
+    world, me = ready_adult()
+    session = world.self_verifier.open_session(me.child_id)
+    request = world.request(frozenset({"core", "research"}), evidence=session)  # no separate assent: the consent is the adult's own
+    assert world.consent.grant(me, me.child_id, request) == ConsentDone(me.child_id, 1, "granted")
+    assert world.records(me.child_id)[0].research_assent is True
+
+
+def test_an_adult_updates_revokes_grants_again_and_deletes_their_own_consent() -> None:
+    world, me = ready_adult()
+    learner = me.child_id
+    assert world.consent.grant(me, learner, world.request(evidence=world.self_verifier.open_session(learner))) == ConsentDone(learner, 1, "granted")
+    assert world.consent.update(me, learner, world.request(frozenset({"core", "audio"}), evidence="")) == ConsentDone(learner, 2, "updated")
+    assert world.gate(learner).basis is PartyKind.SELF and world.gate(learner).scopes == frozenset({"core", "audio"})
+    assert world.consent.revoke(me, learner) == ConsentDone(learner, 3, "revoked")
+    assert world.gate(learner).basis is None
+    again = world.request(evidence=world.self_verifier.open_session(learner))
+    assert world.consent.grant(me, learner, again) == ConsentDone(learner, 4, "granted")
+    assert world.consent.delete(me, learner) == ConsentDone(learner, 5, "deleted")
+    assert [(r.kind, r.party_kind, r.party_id) for r in world.records(learner)] == [
+        ("granted", "self", learner), ("updated", "self", learner), ("revoked", "self", learner), ("granted", "self", learner),
+        ("deleted", "self", learner)]
+
+
+def test_a_session_that_is_not_the_learners_gives_no_consent() -> None:
+    world, me = ready_adult()
+    someone = world.adult()
+    their_session = world.self_verifier.open_session(someone.child_id)
+    assert world.consent.grant(me, me.child_id, world.request(evidence=their_session)) == Refused("not-verified", "unknown-session")
+    assert world.consent.grant(me, me.child_id, world.request(evidence="session-never-opened")) == Refused("not-verified", "unknown-session")
+    assert world.gate(me.child_id).consent is Consent.NONE and world.records(me.child_id) == ()
+    assert world.outbox.pending() == ()
+
+
+def test_an_adults_consent_is_refused_while_no_verification_of_sessions_is_configured() -> None:
+    world, me = ready_adult()
+    world.consent._self_verifier = None  # fail closed: a deployment that has none gives an adult no way to consent
+    outcome = world.consent.grant(me, me.child_id, world.request(evidence="session-synthetic-1"))
+    assert outcome == Refused("not-verified", "no-self-verification") and world.gate(me.child_id).consent is Consent.NONE
+
+
+def test_the_adults_prechecks_are_the_minors_too() -> None:
+    world, me = ready_adult()
+    session = world.self_verifier.open_session(me.child_id)
+    stale = ConsentRequest(CORE, SHOWN, "ai-notice-v0", session)
+    assert world.consent.grant(me, me.child_id, stale) == Refused("ai-notice-not-shown")
+    assert world.consent.grant(me, me.child_id, world.request(frozenset({"core", "vision"}), evidence=session)) == Refused("scope-not-offered")
+    assert world.consent.grant(me, me.child_id, world.request(frozenset({"audio"}), evidence=session)) == Refused("core-scope-required")
+    assert world.self_verifier.requests == [SelfConsentRequest(me.child_id, session, frozenset({"audio"}))]  # only the gate's own rule was left
+    assert world.gate(me.child_id).consent is Consent.NONE
+
+
+def test_a_guardian_cannot_consent_for_an_adult_and_a_minor_cannot_consent_for_themself() -> None:
+    world, me = ready_adult()
+    guardian = GuardianScope("guardian-synthetic-1", frozenset({me.child_id}))  # no household has one; the rule is the gate's
+    assert world.consent.grant(guardian, me.child_id, world.request()) == Refused("party-not-allowed")
+    assert world.verifier.requests == [] and world.gate(me.child_id).consent is Consent.NONE
+    minor_world, _ = ready()
+    own = LearnerScope(CHILD)
+    session = minor_world.self_verifier.open_session(CHILD)
+    assert minor_world.consent.grant(own, CHILD, minor_world.request(evidence=session)) == Refused("party-not-allowed")
+    assert minor_world.self_verifier.requests == [] and minor_world.gate().consent is Consent.NONE
+    assert minor_world.records(CHILD) == () and minor_world.outbox.pending() == ()
+
+
+def test_only_the_account_holder_updates_revokes_or_deletes_and_a_minor_cannot_withdraw_their_own_consent() -> None:
+    world, scope = ready()
+    world.consent.grant(scope, CHILD, world.request())
+    own = LearnerScope(CHILD)
+    assert world.consent.update(own, CHILD, world.request(frozenset({"core", "audio"}))) == Refused("party-not-allowed")
+    assert world.consent.revoke(own, CHILD) == Refused("party-not-allowed")  # FAM-Q16: a minor cannot revoke or delete
+    assert world.consent.delete(own, CHILD) == Refused("party-not-allowed")
+    assert world.gate().consent is Consent.GRANTED and world.gate().epoch == 1 and len(world.records(CHILD)) == 1
+    adult_world, me = ready_adult()
+    adult_world.consent.grant(me, me.child_id, adult_world.request(evidence=adult_world.self_verifier.open_session(me.child_id)))
+    guardian = GuardianScope("guardian-synthetic-1", frozenset({me.child_id}))
+    assert adult_world.consent.revoke(guardian, me.child_id) == Refused("party-not-allowed")
+    assert adult_world.consent.delete(guardian, me.child_id) == Refused("party-not-allowed")
+    assert adult_world.gate(me.child_id).consent is Consent.GRANTED
+
+
+def test_another_learners_scope_is_not_a_party_to_this_learners_consent() -> None:
+    world, me = ready_adult()
+    other = world.adult()
+    assert world.consent.grant(other, me.child_id, world.request()) == Refused("not-your-child")
+    assert world.consent.revoke(other, me.child_id) == Refused("not-your-child")
+    assert world.consent.delete(other, me.child_id) == Refused("not-your-child")
+    assert world.gate(me.child_id).consent is Consent.NONE

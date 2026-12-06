@@ -1,11 +1,11 @@
 --- a/tests/golden/reference_tutor.py
 +++ b/tests/golden/reference_tutor.py
-@@ -298,7 +298,7 @@
+@@ -402,7 +402,7 @@
  
      async def _guard_in(self, state: dict[str, Any], line: ChildInput) -> None:
          await self.scheduler.turn("guard_in")
 -        state["input_verdict"] = "Allow"
-+        state["classification"] = ("Incorrect", None)
++        state["input_verdict"], state["label"] = "Allow", "Claim"
  
      async def _understand(self, state: dict[str, Any], line: ChildInput) -> None:
          await self.scheduler.turn("understand")

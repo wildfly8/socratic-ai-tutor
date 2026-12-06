@@ -43,6 +43,8 @@ ignore_imports =
 unmatched_ignore_imports_alerting = none
 
 [importlinter:contract:vendors-only-in-adapters]
+# `langgraph` left this list for the graph modules of `tutoring.application` (009 PLT-D40 (2), T128); the three contracts that follow keep it,
+# `psycopg` and LangChain where they belong, and `langgraph-not-in-domains-contracts-or-shared` keeps it out of the pure layers whatever those say.
 name = vendor protocols and clients appear only in the adapters
 type = forbidden
 source_modules =
@@ -61,9 +63,94 @@ forbidden_modules =
     uvicorn
     asyncpg
     psycopg
+    psycopg_pool
     anthropic
-    langgraph
     pipecat
+
+# LangGraph, its PostgreSQL driver and LangChain (009 PLT-D40 (2), FR-PLT-4, T128; 001 T160, T161, T163). The importers below are the modules of the
+# decision, by name: the graph modules of the tutoring context (`graph`, `nodes`, `turn_state`, `parallel`), its checkpointer adapter, and the platform's
+# scoped-connection module (T133). An import that no line here names fails, and adding a name is the coordinator's edit with the owner's decision, never an
+# agent's. `include_external_packages` squashes an external package to its top-level name, so what a package's submodules may be imported for
+# (`langgraph.checkpoint.postgres`, `langchain_core.runnables`) is `tests/architecture/test_langgraph_contracts.py`'s scan of the source, and `langchain*`
+# as a whole is its prefix rule; each contract is shown to fail on a planted import there. A module that is not written yet matches nothing (alerting is
+# off). Direct imports only: what a module reaches through an allowed one is that one's business.
+[importlinter:contract:langgraph-not-in-domains-contracts-or-shared]
+name = LangGraph stays out of the domains, the contracts and the shared kernel, with no exception (PLT-D40 (2))
+type = forbidden
+source_modules =
+    socratic_ai_tutor.*.domain
+    socratic_ai_tutor.*.contracts
+    socratic_ai_tutor.shared
+forbidden_modules =
+    langgraph
+allow_indirect_imports = True
+
+[importlinter:contract:langgraph-only-in-tutoring]
+name = LangGraph is imported only by the graph modules of tutoring.application and tutoring's checkpointer adapter (PLT-D40 (2))
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    langgraph
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.tutoring.application.graph -> langgraph
+    socratic_ai_tutor.tutoring.application.nodes -> langgraph
+    socratic_ai_tutor.tutoring.application.turn_state -> langgraph
+    socratic_ai_tutor.tutoring.application.parallel -> langgraph
+    socratic_ai_tutor.tutoring.adapters.checkpointer -> langgraph
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:psycopg-only-in-the-connection-modules]
+name = psycopg and its pool are imported only by tutoring's checkpointer adapter and the platform's scoped-connection module (PLT-D40 (2), T133)
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    psycopg
+    psycopg_pool
+    psycopg_binary
+    psycopg_c
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.tutoring.adapters.checkpointer -> psycopg
+    socratic_ai_tutor.tutoring.adapters.checkpointer -> psycopg_pool
+    socratic_ai_tutor.platform.adapters.pg_scoped_connection -> psycopg
+    socratic_ai_tutor.platform.adapters.pg_scoped_connection -> psycopg_pool
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:no-langchain-and-no-langsmith]
+name = no LangChain model, tool or prompt module and no LangSmith anywhere; langchain_core only where LangGraph's types are used (PLT-D40 (2))
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    langchain
+    langchain_core
+    langchain_classic
+    langchain_community
+    langchain_experimental
+    langchain_text_splitters
+    langchain_openai
+    langchain_anthropic
+    langchain_google_genai
+    langchain_google_vertexai
+    langchain_aws
+    langchain_mistralai
+    langchain_cohere
+    langchain_huggingface
+    langchain_ollama
+    langchain_groq
+    langchain_protocol
+    langsmith
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.tutoring.application.graph -> langchain_core
+    socratic_ai_tutor.tutoring.application.nodes -> langchain_core
+    socratic_ai_tutor.tutoring.application.turn_state -> langchain_core
+    socratic_ai_tutor.tutoring.application.parallel -> langchain_core
+    socratic_ai_tutor.tutoring.adapters.checkpointer -> langchain_core
+unmatched_ignore_imports_alerting = none
 
 [importlinter:contract:no-model-on-the-report-path]
 name = the progress context calls no model: it may not import the platform's model gateway (002 LRN-I4 S4.3)

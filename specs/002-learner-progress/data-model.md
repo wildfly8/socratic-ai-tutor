@@ -1,10 +1,10 @@
 # Data model: Learner progress
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Contract**: [contracts/progress-api.md](./contracts/progress-api.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: new file, the concept model)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Contract**: [contracts/progress-api.md](./contracts/progress-api.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 c: as built, §3 and §5 say what the code does; before: LRN-2026-12-03 b, new file, the concept model)
 
 The transition system the proofs are about (the state `E`, `Life`, `σ`, the fold `F`, the commands, the assumptions) is "The model" of [invariants.md](./invariants.md). This file gives the **shapes**: the values, the records that intake
-keeps, the report, the mapping from `001`'s published language, and the tables of the schema `progress`. The code that will implement it (plan.md, "As planned") is `src/socratic_ai_tutor/progress/domain/` (`evidence.py`, `concept.py`, `progress.py`,
-`report.py`) and `application/intake.py`. Names in `code font` are the names in code, in snake_case. The earlier shapes (a word, an introduction or recall kind, the lesson fact, the guardian report in Korean) are withdrawn (spec.md, History). Nothing here is built yet.
+keeps, the report, the mapping from `001`'s published language, and the tables of the schema `progress`. The code that implements it (plan.md, "As built") is `src/socratic_ai_tutor/progress/domain/` (`evidence.py`, `concept.py`, `progress.py`,
+`report.py`) and `application/intake.py`. Names in `code font` are the names in code, in snake_case. The earlier shapes (a word, an introduction or recall kind, the lesson fact, the guardian report in Korean) are withdrawn and deleted (spec.md, History).
 
 ## 1. Values
 
@@ -62,24 +62,32 @@ A **`ProgressReport`** is a closed record of typed fields, rendered by `build_re
 | `sessions_completed` | closed sessions with `completed` in the period |
 | `active_minutes` | whole minutes of the active time of every closed session in the period |
 
-The audience (the learner, or a minor's guardian) is a parameter of the **rendering**, not a field: the same record gives both texts (LRN-D16). The text is a closed catalogue of English templates filled only from typed fields: a name that `004` passes (for the guardian's
-copy), dates, counts and the concepts' labels from `003` (a concept without a label is left out and no text is made for it). **Provisional wording** (LRN-Q2, reviewed by the owner before any learner or guardian sees it):
+The audience (the learner, or a minor's guardian) is a parameter of the **rendering**, not a field: the same record gives both texts (LRN-D16). The text is a closed catalogue of English templates (`TEXT` of `application/templates.py`) filled only from typed fields: a name that `004`
+passes (for the guardian's copy; the portal may pass none), dates, counts and the concepts' labels from `003`. A concept without a label is left out of the lists and no text is made for it: an opaque id is never shown to a reader, and the counts stay the report's own (the count line says
+how many concepts the report states, the list shows those that have a label). **Provisional wording** (LRN-Q2, reviewed by the owner before any learner or guardian sees it):
 
 ```text
-title (learner)             Your progress
-title (guardian's copy)     {name}'s progress
-period                      Period: {start} to {end}
-met                         Concepts met: {count}
-articulated (learner)       Concepts you put into your own words: {count}
-articulated (guardian)      Concepts {name} put into their own words: {count}
-dated line                  - {concept} ({day})
-understood                  Concepts understood: {count}
-definition                  A concept counts as understood after it was put into words, independently, in two sessions on two different days.
-sessions                    Sessions completed: {count}
-minutes                     Active minutes: {count}
-nothing                     Nothing has been recorded yet.
-footer                      This shows only what the sessions recorded.
+title (learner)                  Your progress
+title (guardian's copy)          {name}'s progress
+title (guardian's copy, no name) The learner's progress
+period                           Period: {start} to {end}                  (only when the report has a period)
+met                              Concepts met: {count}
+articulated (learner)            Concepts you put into your own words: {count}
+articulated (guardian)           Concepts {name} put into their own words: {count}
+articulated (guardian, no name)  Concepts the learner put into their own words: {count}
+dated line                       - {concept} ({day})                       (under met and under articulated)
+understood                       Concepts understood: {count}
+undated line                     - {concept}                               (under understood)
+definition                       A concept counts as understood after it was put into words, independently, in two sessions on two different days.
+sessions                         Sessions completed: {count}
+minutes                          Active minutes: {count}
+nothing                          Nothing has been recorded yet.
+footer                           This shows only what the sessions recorded.
 ```
+
+The lines come in this order: the title, the period, then the met count and its dated lines, the articulated count and its dated lines, the understood count and its undated lines, the definition, the sessions and the minutes, and the footer; a report whose every field is empty
+(no concept, no completed session, no minute) has the `nothing` line in place of everything between the period and the footer. A learner whose consent is not active is served that empty report: nothing about them is read (FAM-I3, FAM-P1). The two copies differ in the title and in the
+articulated line, and in nothing else.
 
 No line states a feeling, effort, difficulty, praise, comparison, score, percentage, ranking or streak, and none is computed from a typed field to say so (`LRN-I4/mu-4`).
 
@@ -101,16 +109,16 @@ The consumer applies **every record of one event in one transaction** with the e
 
 ## 5. Persistence (schema `progress`)
 
-The migration `0001_progress.sql` is rewritten for concepts rather than superseded: nothing was deployed, so the earlier tables hold only test data (plan.md, "As planned", step 6). Row-level security is enabled and forced on every table that holds a learner's data,
-keyed by the transaction's learner scope (`app.child_id` until the mechanical rename, `009` PLT-P2).
+The migration `0001_progress.sql` is rewritten for concepts rather than superseded: nothing was deployed, so the earlier tables held only test data (plan.md, "As planned", step 6; built, "As built"). Row-level security is enabled and forced on every table that holds a learner's data,
+keyed by the transaction's learner scope (`app.child_id` until the mechanical rename, `009` PLT-P2); the platform's migrator lints it (`platform.domain.rls`) and finds nothing.
 
 | Table | Content | Rules |
 |---|---|---|
 | `learner` | `learner_id`, `version` | the row a write transaction locks `FOR UPDATE` after the gate's share lock (A4) |
 | `evidence` | the evidence records of §2, with `seq` | primary key `(learner_id, event_id, concept_id)` (A1); unique `(learner_id, seq)`; `outcome` is one of the four values |
 | `session_facts` | the session facts of §2, with `seq` | primary key `(learner_id, event_id)`; unique `(learner_id, seq)`; `active_seconds` between 0 and 86,400 |
-| `concept_state` | the snapshot `σ(c)` | primary key `(learner_id, concept_id)`; LRN-I3's P as a constraint (`box` 1 to 5; `next_at = last_at` plus the interval of the box, counted in hours so that a zone's daylight saving time cannot move it); `state` is `Met`, `Practicing` or `Understood`; `last_articulation` is `Independent`, `Supported` or `Explained` or null |
-| `reports` | the immutable snapshots, `report jsonb` the closed record of §3 | unique `(learner_id, cut_off, period)`; never updated |
+| `concept_state` | the snapshot `σ(c)`, with `last_event_id` and `last_inquiry_*` (the key of the last record in canonical order is `(last_at, last_event_id, concept_id)`) | primary key `(learner_id, concept_id)`; the proofs' P as table constraints, so that a bug cannot write a snapshot that breaks them: LRN-I3's P (`box` 1 to 5; `next_at = last_at` plus the interval of the box, counted in hours so that a zone's daylight saving time cannot move it) and LRN-I2's P with its converse (`state` is `Understood` exactly when `indep_sessions` and `indep_days` each hold two or more and `last_articulation` is `Independent`; `Met` exactly when there is no independent record; the two sets are empty together; only a `Met` concept may have no `last_articulation`); `state` is `Met`, `Practicing` or `Understood` (an `Unseen` concept has no row); `last_articulation` is `Independent`, `Supported` or `Explained` or null |
+| `reports` | the immutable snapshots, `report jsonb` the closed record of §3 (a JSON object) | unique `(learner_id, cut_off, period)` (`reports_once`, the open ends of a period counted as one value); `ordinal`, an identity column, keeps the order of rendering, which the aggregate's `reports` keeps; never updated |
 | `processed_events` | one row per event id: `topic`, `handled` (`applied`, `duplicate`, `conflict`, `dropped`, `ignored`), `reason`, `learner_id` | unique `event_id`; an applied row is never replaced; a drop for lack of consent carries no learner (FAM-P1) |
 
 The store's connection has privileges on the schema `progress` and on nothing else (LRN-D11); the nightly audits read through the audit connection of a role that bypasses row-level security (LRN-D13).

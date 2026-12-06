@@ -1,4 +1,4 @@
-"""`ConnectionRunner`: performs the effects of a `VoiceConnection` against the tablet, the speech vendors and `001`.
+"""`ConnectionRunner`: performs the effects of a `VoiceConnection` against the client, the speech vendors and `001`.
 
 It is what the Pipecat frame processors of the gateway call (006-voice VOX-D8, VOX-D9; the pipeline is T031). One lock
 makes every input an atomic step of the aggregate, even though performing its effects awaits I/O.
@@ -6,9 +6,19 @@ makes every input an atomic step of the aggregate, even though performing its ef
 The ordering rule of VOX-I1 lives in `_step`: a stream is stopped before the state that lets captured audio through is
 installed, so that the tutor's own voice never reaches recognition.
 
-Every call to a speech vendor takes its permit from the child's gate for the length of that call and no longer (VOX-D20, 004 FAM-P2):
+A typed message and Stop (`on_typed`, `on_stop`) are contributions like a spoken answer (VOX-D24): redacted at the edge, one id from
+`new_utterance_id`, delivered with the epoch until acknowledged, and, while the tutor speaks, barge-ins that stop the stream in the very
+step that finalizes them.
+
+The tutor never fills a pause (VOX-D23): from the moment an utterance starts (`on_vad_start`) to the decision (`on_end_of_speech`
+returning), what `001` sends to be spoken is held, not started: the learner's audio would otherwise be dropped while the stream plays,
+and a thoughtful pause would be answered. At the decision the held messages are spoken, in order, if nothing was finalized (silence,
+a failed recognition); a contribution of the learner, spoken, typed or Stop, supersedes them as it supersedes a queue (VOX-I1), and
+they are dropped and counted.
+
+Every call to a speech vendor takes its permit from the learner's gate for the length of that call and no longer (VOX-D20, 004 FAM-P2):
 one block of `PermitSource.permit()` around each recognition and around each synthesis stream. The permit is the gate's token, bound to
-a transaction that holds the child's gate row shared, so a revocation waits for the call and the call after it is refused; a gate that
+a transaction that holds the learner's gate row shared, so a revocation waits for the call and the call after it is refused; a gate that
 cannot be read is a failed call and nothing is sent.
 """
 
@@ -23,6 +33,7 @@ from ..domain.connection import (
     CloseConnection,
     Effect,
     Refused,
+    SendCaption,
     SendState,
     SendTranscript,
     StartSynthesis,
@@ -32,7 +43,7 @@ from ..domain.connection import (
     VoiceConnection,
 )
 from ..domain.recognition import Recognition, keyterms_of
-from ..domain.speech import ENGLISH, SpeakMessage, VerifiedSpeech
+from ..domain.speech import SpeakMessage, VerifiedSpeech
 from .ports import (
     AudioNotPermitted,
     AudioSink,
@@ -45,6 +56,7 @@ from .ports import (
 )
 
 _MAX_PCM_BYTES = MAX_UTTERANCE_SECONDS * SAMPLE_RATE * 2
+MAX_HELD_MESSAGES = 16  # what the tutoring service may have sent during one utterance; a longer list is not kept
 
 
 class ConnectionRunner:
@@ -61,21 +73,22 @@ class ConnectionRunner:
         new_utterance_id: Callable[[], str],
         redact: Callable[[str], str],
         clock: Callable[[], float],
-        language: str = ENGLISH,
     ) -> None:
         self._conn = connection
         self._tablet, self._channel = tablet, channel
         self._recognizer, self._synthesizer, self._permits = recognizer, synthesizer, permits
         self._audio: AudioSink | None = audio
         self._new_utterance_id, self._redact, self._clock = new_utterance_id, redact, clock
-        self._language = language
         self._keyterms: tuple[str, ...] = ()
         self._lock = asyncio.Lock()
         self._stream: asyncio.Task[None] | None = None
         self._pcm = bytearray()
         self._segments = 0
+        self._utterance_open = False  # the learner is speaking or pausing: the tutor waits for the decision (VOX-D23)
+        self._held: list[SpeakMessage] = []
         # counts only: no text, no audio (constitution VIII)
         self.refused = 0
+        self.held_dropped = 0  # held for the tutor and superseded by the learner's contribution, or more than the hold keeps
         self.speech_failures = 0
         self.recognition_failures = 0
         self.send_failures = 0
@@ -90,6 +103,11 @@ class ConnectionRunner:
         """Whether a synthesis stream is in flight."""
         return self._stream is not None
 
+    @property
+    def held(self) -> tuple[str, ...]:
+        """The event ids of what `001` sent during the utterance under way, waiting for its decision (VOX-D23)."""
+        return tuple(message.event_id for message in self._held)
+
     # --- inputs ----------------------------------------------------------------------------------------------------
 
     async def on_opened(self, epoch: int) -> None:
@@ -102,40 +120,92 @@ class ConnectionRunner:
             self._pcm.extend(frame)
 
     async def on_keyterms(self, terms: Sequence[str]) -> None:
-        """The open question's target, variants and distractors; they stay until the next list replaces them."""
+        """The open question's concept names and rubric terms (VOX-D4); they stay until the next list replaces them."""
         self._keyterms = keyterms_of(terms)
 
     async def on_vad_start(self) -> None:
+        """An utterance starts: a barge-in if the tutor is speaking; from here to the decision the tutor is silent (VOX-D23)."""
         async with self._lock:
+            self._utterance_open = True
             await self._step(self._conn.vad_start())
 
     async def on_end_of_speech(self) -> None:
+        """The decision: the utterance has ended (the silence window passed, the button was released, or the cap was reached)."""
+        superseded = False
+        try:
+            superseded = await self._decide()
+        finally:
+            async with self._lock:
+                self._utterance_open = False
+                held, self._held = self._held, []
+                if superseded:
+                    self.held_dropped += len(held)
+                else:
+                    for message in held:  # nothing was said that the tutor has to answer: its words stand
+                        await self._step(self._conn.speak(message))
+
+    async def _decide(self) -> bool:
+        """Recognize the utterance and finalize it; whether a contribution was finalized."""
         async with self._lock:
             pcm, self._pcm = bytes(self._pcm), bytearray()
             index = self._segments
             if pcm:
                 self._segments += 1
         if not pcm:
-            return
+            return False
         await self._keep_audio(index, pcm)
         try:
             async with self._permits.permit() as permit:  # one permit for this one call (VOX-D20)
-                recognition = await self._recognizer.recognize(
-                    pcm, sample_rate=SAMPLE_RATE, language=self._language, permit=permit, keyterms=self._keyterms
-                )
+                recognition = await self._recognizer.recognize(pcm, sample_rate=SAMPLE_RATE, permit=permit, keyterms=self._keyterms)
         except SpeechError:  # a refusal, a gate that could not be read and a vendor's failure alike: nothing is recognized
             self.recognition_failures += 1
-            return
+            return False
         transcript = self._transcript_of(recognition)
         if transcript is None:
-            return
+            return False
+        utterance_id = self._new_utterance_id()
         async with self._lock:
-            await self._step(self._conn.finalize(transcript, self._new_utterance_id()))
+            await self._step(self._conn.finalize(transcript, utterance_id))
+            finalized = utterance_id in self._conn.finalized
         await self.retry_deliveries()
+        return finalized
+
+    async def on_typed(self, text: str, *, pasted: bool) -> None:
+        """The learner submitted a typed message (VOX-D24): redacted like a transcript, then a contribution of its own."""
+        redacted = self._redact(text)
+        if not redacted.strip():  # nothing is left to say: counted, not delivered
+            self.refused += 1
+            return
+        transcript = Transcript.typed(redacted, self._clock(), pasted=pasted)
+        utterance_id = self._new_utterance_id()
+        async with self._lock:
+            await self._step(self._conn.typed(transcript, utterance_id))
+            self._supersede_held(utterance_id)
+        await self.retry_deliveries()
+
+    async def on_stop(self) -> None:
+        """The learner pressed Stop (VOX-D24, FR-VOX-16): a contribution of its own, with no text."""
+        transcript = Transcript.stop(self._clock())
+        utterance_id = self._new_utterance_id()
+        async with self._lock:
+            await self._step(self._conn.control(transcript, utterance_id))
+            self._supersede_held(utterance_id)
+        await self.retry_deliveries()
+
+    def _supersede_held(self, utterance_id: str) -> None:
+        """A contribution of the learner makes what the tutor had waiting stale, as it does the queue of a stream that it stops."""
+        if utterance_id in self._conn.finalized:
+            self.held_dropped += len(self._held)
+            self._held.clear()
 
     async def on_speak(self, message: SpeakMessage) -> None:
         async with self._lock:
-            await self._step(self._conn.speak(message))
+            if not self._utterance_open:
+                await self._step(self._conn.speak(message))
+            elif len(self._held) < MAX_HELD_MESSAGES:
+                self._held.append(message)  # the tutor does not fill the learner's pause (VOX-D23)
+            else:
+                self.held_dropped += 1
 
     async def on_ack(self, utterance_id: str) -> None:
         async with self._lock:
@@ -176,6 +246,8 @@ class ConnectionRunner:
             await self._cancel_stream()
         elif isinstance(effect, SendState):
             await self._tablet.send_state(effect.state)
+        elif isinstance(effect, SendCaption):
+            await self._tablet.send_caption(effect.speaker, effect.caption_id, effect.text, effect.modality)
         elif isinstance(effect, SendTranscript):
             try:
                 await self._channel.send_transcript(
@@ -185,10 +257,11 @@ class ConnectionRunner:
                     utterance_id=effect.utterance_id,
                     transcript=effect.transcript,
                 )
-            except Exception:  # the channel failed: the transcript stays pending and the next retry sends it again
+            except Exception:  # noqa: BLE001  (the channel failed, however it fails: the transcript stays pending and the next retry sends it again)
                 self.send_failures += 1
         elif isinstance(effect, CloseConnection):
             await self._cancel_stream()
+            self._held.clear()  # nothing is spoken on a connection that has ended
             await self._tablet.close(effect.reason)
         elif isinstance(effect, Refused):
             self.refused += 1
@@ -198,7 +271,7 @@ class ConnectionRunner:
             async with self._permits.permit() as permit:  # held for the length of the stream, and no longer (VOX-D20)
                 async for chunk in self._synthesizer.stream(speech, permit=permit):
                     await self._tablet.send_audio(chunk)
-        except Exception:  # a failing vendor must not leave the connection speaking for ever
+        except Exception:  # noqa: BLE001  (a failing vendor, however it fails, must not leave the connection speaking for ever)
             self.speech_failures += 1
         async with self._lock:
             if self._conn.tts is speech:
@@ -235,6 +308,5 @@ class ConnectionRunner:
             text=hypotheses[0][0],
             hypotheses=tuple(hypotheses),
             asr_confidence=recognition.best.vendor_confidence,
-            languages=(recognition.language.split("-")[0],),
             at=self._clock(),
         )

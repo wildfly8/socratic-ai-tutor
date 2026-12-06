@@ -1,10 +1,10 @@
-"""The foundations of the outcomes domain: the canonical serialization and its hash (A2), the owner's word, the word sets and the
-protocol's calendar. Synthetic data only."""
+"""The foundations of the outcomes domain: the canonical serialization and its hash (A2), the owner's word, the claims and the item sets, and the
+protocol's relative calendar. Synthetic data only."""
 
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from enum import Enum
 from fractions import Fraction
@@ -12,11 +12,28 @@ from fractions import Fraction
 import pytest
 
 from socratic_ai_tutor.outcomes.domain.canonical import _text, canonical, digest, sha256_hex, to_jsonable
+from socratic_ai_tutor.outcomes.domain.claims import (
+    ARMS,
+    AssessedClaim,
+    ClaimKey,
+    ClaimPin,
+    InquiryPin,
+    ItemSets,
+    QuestionsPerClaim,
+    claim_keys,
+)
 from socratic_ai_tutor.outcomes.domain.draft_protocol import draft_schedule
 from socratic_ai_tutor.outcomes.domain.owner import OwnerAction, OwnerWord, reference_for
-from socratic_ai_tutor.outcomes.domain.schedule import AssessmentKind, DateWindow
-from socratic_ai_tutor.outcomes.domain.words import WordRef, WordSets
+from socratic_ai_tutor.outcomes.domain.schedule import (
+    MIN_EXPOSURE_GAP_DAYS,
+    TEACHING_DAYS,
+    AssessmentKind,
+    CalendarWindow,
+    DayWindow,
+    ScheduleRules,
+)
 from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import TermSpec
 
 
 class Colour(Enum):
@@ -42,7 +59,7 @@ class Outer:
 
 def test_the_canonical_text_is_sorted_compact_utf8_json() -> None:
     assert canonical({"b": [1, "x"], "a": None}) == '{"a":null,"b":[1,"x"]}'
-    assert canonical("용감") == '"용감"'  # not escaped: UTF-8
+    assert canonical("café") == '"café"'  # not escaped: UTF-8
 
 
 def test_the_text_writer_refuses_nan_and_infinity_by_itself() -> None:
@@ -81,7 +98,7 @@ def test_times_are_canonical_only_in_utc() -> None:
     ({1: "x"}, "^the keys of a mapping are text$"),
     (b"bytes", "^bytes has no canonical form$"),
     (object(), "^object has no canonical form$"),
-    (RedactedText("a child's words"), "^RedactedText has no canonical form$"),
+    (RedactedText("a learner's words"), "^RedactedText has no canonical form$"),
 ])
 def test_what_has_no_canonical_form_is_refused_without_quoting_it(value, message) -> None:
     with pytest.raises(TypeError, match=message):
@@ -126,104 +143,190 @@ def test_every_owner_only_transition_has_its_own_action() -> None:
     assert {a.value for a in OwnerAction} == {"lock_protocol", "enroll", "record_offer", "import_acceptance", "issue_decision"}
 
 
-# --- word sets -----------------------------------------------------------------------------------------------------------------
+# --- claims and item sets -----------------------------------------------------------------------------------------------------
 
 
-def words(*ids: str) -> tuple[WordRef, ...]:
-    return tuple(WordRef(i, 1) for i in ids)
+def pin(inquiry_id: str, version: int = 1) -> InquiryPin:
+    return InquiryPin(inquiry_id, version, "sha256:" + f"{version:064x}")
 
 
-def test_a_word_ref_is_an_item_and_a_positive_version() -> None:
-    assert WordRef("w-01", 2).version == 2
-    with pytest.raises(ValueError, match="^an item id is a short identifier$"):
-        WordRef("not an id", 1)
-    for bad in (0, -1, True, 1.0):
-        with pytest.raises(ValueError, match="^a version is a positive integer$"):
-            WordRef("w-01", bad)  # type: ignore[arg-type]
+def claim(inquiry_id: str, claim_id: str, *, term: str | None = "term", version: int = 1) -> AssessedClaim:
+    return AssessedClaim(ClaimPin(pin(inquiry_id, version), claim_id), () if term is None else (TermSpec((term,)),))
 
 
-def test_a_child_is_taught_one_set_and_held_out_the_other() -> None:
-    sets = WordSets(words("a1", "a2"), words("b1", "b2"), words("c1"))
-    assert sets.taught("A") == words("a1", "a2") and sets.held_out("A") == words("b1", "b2")
-    assert sets.taught("B") == words("b1", "b2") and sets.held_out("B") == words("a1", "a2")
-    assert sets.assessed() == words("a1", "a2", "b1", "b2")
+def sets(a: tuple[AssessedClaim, ...], b: tuple[AssessedClaim, ...], c: tuple[InquiryPin, ...] = ()) -> ItemSets:
+    return ItemSets(a, b, c)
 
 
-@pytest.mark.parametrize("sets, problems", [
-    (WordSets(words("a1"), words("b1"), words("c1")), ()),
-    (WordSets(), ("word_sets_empty",)),
-    (WordSets(words("a1"), (), ()), ("word_sets_empty", "word_sets_unequal")),
-    (WordSets((), words("b1"), ()), ("word_sets_empty", "word_sets_unequal")),
-    (WordSets(words("a1", "a2"), words("b1"), ()), ("word_sets_unequal",)),
-    (WordSets(words("a1"), words("a1"), ()), ("word_sets_overlap",)),
-    (WordSets(words("a1"), words("b1"), words("a1")), ("word_sets_overlap",)),
-    (WordSets(words("a1", "a1"), words("b1", "b2"), ()), ("word_sets_overlap",)),
+def test_a_claim_is_named_by_its_inquiry_and_claim_ids_whatever_the_version() -> None:
+    first, second = ClaimPin(pin("inq-a", 1), "c1"), ClaimPin(pin("inq-a", 2), "c1")
+    assert first != second and ClaimKey.of(first) == ClaimKey.of(second) == ClaimKey("inq-a", "c1")
+    assert ClaimKey.of(ClaimPin(pin("inq-a"), "c2")) != ClaimKey.of(first) != ClaimKey.of(ClaimPin(pin("inq-b"), "c1"))
+    assert claim_keys([first, second, ClaimPin(pin("inq-b"), "c1")]) == {ClaimKey("inq-a", "c1"), ClaimKey("inq-b", "c1")}
+    assert claim_keys([]) == frozenset()
+    assert AssessedClaim(first).key == ClaimKey("inq-a", "c1")
+
+
+def test_a_claim_key_has_a_label_that_names_the_inquiry_and_the_claim_and_parses_back() -> None:
+    key = ClaimKey("inq-a", "c1")
+    assert key.label == "inq-a/c1" and ClaimKey.parse(key.label) == key
+    assert ClaimKey.parse("inq:2.x/c_9") == ClaimKey("inq:2.x", "c_9")  # the ids of the shared kernel, colons and dots included
+    assert sorted([ClaimKey("b", "c1"), ClaimKey("a", "c2"), ClaimKey("a", "c1")]) == [ClaimKey("a", "c1"), ClaimKey("a", "c2"), ClaimKey("b", "c1")]
+
+
+@pytest.mark.parametrize("label, message", [
+    ("inq-a", "^a claim label is an inquiry id and a claim id$"),
+    ("", "^a claim label is an inquiry id and a claim id$"),
+    ("not an id/c1", "^an inquiry id is a short identifier$"),
+    ("/c1", "^an inquiry id is a short identifier$"),
+    ("inq-a/", "^a claim id is a short identifier$"),
+    ("inq-a/not an id", "^a claim id is a short identifier$"),
+    ("inq-a/c1/c2", "^a claim id is a short identifier$"),
 ])
-def test_word_sets_that_cannot_be_locked_say_why(sets: WordSets, problems: tuple[str, ...]) -> None:
-    assert sets.problems() == problems
+def test_a_text_that_is_not_a_claim_label_is_refused(label, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        ClaimKey.parse(label)
 
 
-def test_a_word_in_two_versions_is_still_one_word() -> None:
-    assert WordSets((WordRef("a1", 1),), (WordRef("a1", 2),), ()).problems() == ("word_sets_overlap",)
+def test_an_assessed_claim_keeps_its_concealed_terms_as_a_tuple() -> None:
+    assessed = AssessedClaim(ClaimPin(pin("inq-a"), "c1"), [TermSpec(("validity",)), TermSpec(("valid",))])  # type: ignore[arg-type]
+    assert assessed.concealed == (TermSpec(("validity",)), TermSpec(("valid",))) and AssessedClaim(ClaimPin(pin("inq-a"), "c1")).concealed == ()
+
+
+def test_the_item_sets_keep_their_sets_as_tuples() -> None:
+    made = ItemSets([claim("a1", "c1")], [claim("b1", "c1")], [pin("c1")])  # type: ignore[arg-type]
+    assert isinstance(made.a, tuple) and isinstance(made.b, tuple) and isinstance(made.c, tuple)
+    assert ItemSets() == ItemSets((), (), ())
+
+
+def test_a_learner_is_taught_one_set_and_held_out_the_other() -> None:
+    a1, a2, b1, b2 = claim("a1", "c1"), claim("a1", "c2"), claim("b1", "c1"), claim("b1", "c2")
+    made = sets((a1, a2), (b1, b2), (pin("c1"),))
+    assert ARMS == ("A", "B")
+    assert made.taught("A") == (a1, a2) and made.held_out("A") == (b1, b2)
+    assert made.taught("B") == (b1, b2) and made.held_out("B") == (a1, a2)
+    assert made.assessed() == (a1, a2, b1, b2)
+
+
+def test_the_pinned_inquiries_are_those_of_a_then_b_then_c_each_once_in_the_order_they_first_appear() -> None:
+    made = sets((claim("a1", "c1"), claim("a1", "c2"), claim("a2", "c1")), (claim("b1", "c1"), claim("b2", "c1")), (pin("c1"), pin("c2")))
+    assert made.pinned() == (pin("a1"), pin("a2"), pin("b1"), pin("b2"), pin("c1"), pin("c2"))
+    assert ItemSets().pinned() == ()
+
+
+def test_the_questions_asked_about_every_claim_are_two_choice_and_one_explain_by_default() -> None:
+    assert (QuestionsPerClaim().choice, QuestionsPerClaim().explain) == (2, 1)
+    assert QuestionsPerClaim(3, 0) == QuestionsPerClaim(choice=3, explain=0)
+
+
+@pytest.mark.parametrize("made, problems", [
+    (sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("c1"),)), ()),
+    (sets((claim("a1", "c1"), claim("a1", "c2")), (claim("b1", "c1"), claim("b2", "c1"))), ()),  # two claims of one inquiry are one set's
+    (ItemSets(), ("empty_set",)),
+    (sets((claim("a1", "c1"),), ()), ("empty_set",)),
+    (sets((), (claim("b1", "c1"),)), ("empty_set",)),
+    (sets((claim("a1", "c1"), claim("a1", "c2")), (claim("b1", "c1"),)), ("unequal_sets",)),
+    (sets((claim("a1", "c1"),), (claim("a1", "c1"),)), ("overlapping_claims", "inquiry_in_both_sets")),
+    (sets((claim("a1", "c1"), claim("a1", "c1")), (claim("b1", "c1"), claim("b1", "c2"))), ("overlapping_claims",)),
+    (sets((claim("a1", "c1"),), (claim("a1", "c2"),)), ("inquiry_in_both_sets",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("c1"), pin("c1"))), ("repeated_inquiry",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("a1"),)), ("assessed_inquiry_in_c",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("b1"),)), ("assessed_inquiry_in_c",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1", version=2),), (pin("c1"),)), ()),
+    (sets((claim("a1", "c1"), claim("a1", "c2", version=2)), (claim("b1", "c1"), claim("b2", "c1"))), ("inquiry_pinned_twice",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("c1", 1), pin("c1", 2))), ("repeated_inquiry", "inquiry_pinned_twice")),
+    (sets((claim("a1", "c1", term=None),), (claim("b1", "c1"),)), ("no_concealed_term",)),
+    (sets((claim("a1", "c1"),), (claim("b1", "c1", term=None),)), ("no_concealed_term",)),
+])
+def test_item_sets_that_cannot_be_locked_say_why(made: ItemSets, problems: tuple[str, ...]) -> None:
+    assert made.problems() == problems
+
+
+def test_an_inquiry_pinned_at_two_versions_is_refused_even_if_one_is_in_c_and_one_in_a_set() -> None:
+    made = sets((claim("a1", "c1"),), (claim("b1", "c1"),), (pin("a1", 2),))
+    assert made.problems() == ("assessed_inquiry_in_c", "inquiry_pinned_twice")
 
 
 # --- the calendar ---------------------------------------------------------------------------------------------------------------
 
 
-def test_a_window_is_inclusive_and_ends_on_or_after_it_starts() -> None:
-    window = DateWindow(date(2027, 1, 11), date(2027, 1, 15))
+def test_a_day_window_is_inclusive_open_ended_when_it_has_no_last_day_and_starts_on_or_after_day_zero() -> None:
+    window = DayWindow(15, 17)
+    assert [window.contains(day) for day in (14, 15, 16, 17, 18)] == [False, True, True, True, False] and window.length == 3
+    assert DayWindow(0, 0).contains(0) and not DayWindow(0, 0).contains(1) and DayWindow(0, 0).length == 1
+    assert [DayWindow(22).contains(day) for day in (21, 22, 400)] == [False, True, True] and DayWindow(22).length is None
+    for first, last in ((-1, 3), (5, 4)):
+        with pytest.raises(ValueError, match="^a window starts on or after day 0 and ends on or after the day it starts$"):
+            DayWindow(first, last)
+
+
+def test_a_calendar_window_is_inclusive_and_ends_on_or_after_it_starts() -> None:
+    window = CalendarWindow(date(2027, 1, 11), date(2027, 1, 15))
     assert [window.contains(date(2027, 1, d)) for d in (10, 11, 13, 15, 16)] == [False, True, True, True, False]
-    assert DateWindow(date(2027, 1, 11), date(2027, 1, 11)).contains(date(2027, 1, 11))
+    assert CalendarWindow(date(2027, 1, 11), date(2027, 1, 11)).contains(date(2027, 1, 11))
     with pytest.raises(ValueError, match="^a window ends on or after the day it starts$"):
-        DateWindow(date(2027, 1, 12), date(2027, 1, 11))
+        CalendarWindow(date(2027, 1, 12), date(2027, 1, 11))
 
 
-def test_the_local_day_is_utc_plus_nine_hours_for_the_pilot() -> None:
+def test_the_draft_calendar_is_day_zero_teaching_on_days_one_to_fourteen_and_the_delayed_test_from_day_twenty_two() -> None:
     rules = draft_schedule()
-    assert rules.local_day(datetime(2027, 1, 10, 14, 59, tzinfo=UTC)) == date(2027, 1, 10)
-    assert rules.local_day(datetime(2027, 1, 10, 15, 0, tzinfo=UTC)) == date(2027, 1, 11)  # midnight in Seoul
-    assert rules.local_day(datetime(2027, 1, 11, 14, 59, tzinfo=UTC)) == date(2027, 1, 11)
+    assert rules == ScheduleRules() and rules.utc_offset_minutes == 0
+    assert (rules.pre, rules.teaching, rules.immediate_post) == (DayWindow(0, 0), DayWindow(1, 14), DayWindow(15, 15))
+    assert rules.delay_window_start == 15 and rules.delayed_post == DayWindow(22) and MIN_EXPOSURE_GAP_DAYS == 7 and TEACHING_DAYS == 14
+    assert rules.enrollment is None and rules.blackout == ()  # the only dates are the owner's: the draft has none
+
+
+def test_the_day_is_counted_from_the_learners_own_enrollment_day_in_the_learners_calendar() -> None:
+    rules = draft_schedule()
+    enrolled = datetime(2027, 1, 12, 23, 59, tzinfo=UTC)
+    assert rules.day_of(enrolled, enrolled) == 0 and rules.day_of(enrolled, datetime(2027, 1, 13, 0, 0, tzinfo=UTC)) == 1
+    assert rules.day_of(enrolled, datetime(2027, 1, 27, 0, 0, tzinfo=UTC)) == 15 and rules.day_of(enrolled, datetime(2027, 1, 11, 12, 0, tzinfo=UTC)) == -1
+    east = replace(rules, utc_offset_minutes=9 * 60)  # a learner's calendar day is the UTC time plus a fixed offset: no time zone database
+    assert east.local_day(datetime(2027, 1, 10, 14, 59, tzinfo=UTC)) == date(2027, 1, 10)
+    assert east.local_day(datetime(2027, 1, 10, 15, 0, tzinfo=UTC)) == date(2027, 1, 11)
+    assert east.day_of(datetime(2027, 1, 10, 14, 0, tzinfo=UTC), datetime(2027, 1, 10, 15, 0, tzinfo=UTC)) == 1
+    assert rules.local_day(datetime(2027, 1, 10, 15, 0, tzinfo=UTC)) == date(2027, 1, 10)
+
+
+def test_enrollment_is_open_only_on_the_owners_dates() -> None:
+    rules = replace(draft_schedule(), enrollment=CalendarWindow(date(2027, 1, 11), date(2027, 1, 15)))
+    assert [rules.enrollment_open(datetime(2027, 1, d, 12, 0, tzinfo=UTC)) for d in (10, 11, 15, 16)] == [False, True, True, False]
+    assert draft_schedule().enrollment_open(datetime(2027, 1, 12, tzinfo=UTC)) is False  # no dates, no enrollment
 
 
 def test_each_kind_of_test_has_its_window_and_no_test_is_given_on_a_blackout_day() -> None:
     rules = draft_schedule()
-    assert rules.window_for(AssessmentKind.PRE) == rules.enrollment
+    assert rules.window_for(AssessmentKind.PRE) == rules.pre
     assert rules.window_for(AssessmentKind.POST) == rules.immediate_post
     assert rules.window_for(AssessmentKind.DELAYED) == rules.delayed_post
-    def noon(month: int, day: int) -> datetime:  # 12:00 in Seoul
-        return datetime(2027, month, day, 3, 0, tzinfo=UTC)
+    enrolled = datetime(2027, 1, 11, 10, 0, tzinfo=UTC)
 
-    assert rules.assessment_allowed(AssessmentKind.PRE, noon(1, 12)) and not rules.assessment_allowed(AssessmentKind.PRE, noon(1, 16))
-    assert rules.assessment_allowed(AssessmentKind.POST, noon(2, 1)) and not rules.assessment_allowed(AssessmentKind.POST, noon(2, 3))
-    assert rules.assessment_allowed(AssessmentKind.DELAYED, noon(2, 9)) and not rules.assessment_allowed(AssessmentKind.DELAYED, noon(2, 13))
-    blocked = DateWindow(date(2027, 2, 5), date(2027, 2, 8))
-    assert all(day in rules.blackout for day in (blocked.start + timedelta(days=i) for i in range(4)))
-    from dataclasses import replace
+    def day(n: int) -> datetime:
+        return enrolled + timedelta(days=n)
 
-    seollal = replace(rules, delayed_post=DateWindow(date(2027, 2, 4), date(2027, 2, 9)))
-    assert seollal.assessment_allowed(AssessmentKind.DELAYED, noon(2, 4)) and not seollal.assessment_allowed(AssessmentKind.DELAYED, noon(2, 6))
+    assert [rules.assessment_allowed(AssessmentKind.PRE, enrolled, day(n)) for n in (0, 1)] == [True, False]
+    assert [rules.assessment_allowed(AssessmentKind.POST, enrolled, day(n)) for n in (14, 15, 16)] == [False, True, False]
+    assert [rules.assessment_allowed(AssessmentKind.DELAYED, enrolled, day(n)) for n in (21, 22, 60)] == [False, True, True]
+    closed = replace(rules, blackout=(day(22).date(),))
+    assert not closed.assessment_allowed(AssessmentKind.DELAYED, enrolled, day(22)) and closed.assessment_allowed(AssessmentKind.DELAYED, enrolled, day(23))
 
 
-def test_the_draft_calendar_keeps_the_seven_days_and_the_order_of_its_steps() -> None:
-    assert draft_schedule().problems() == ()
-    from dataclasses import replace
-
-    rules = draft_schedule()
-    early = replace(rules, delayed_post=DateWindow(date(2027, 2, 7), date(2027, 2, 12)))
-    assert early.problems() == ("delayed_test_too_soon",)
-    assert replace(rules, delayed_post=DateWindow(date(2027, 2, 8), date(2027, 2, 12))).problems() == ()  # exactly seven days
-    assert replace(rules, enrollment=DateWindow(date(2027, 1, 11), date(2027, 1, 18))).problems() == ("schedule_out_of_order",)
-    assert replace(rules, immediate_post=DateWindow(date(2027, 1, 31), date(2027, 2, 2))).problems() == ("schedule_out_of_order",)
-    assert replace(rules, delay_window_start=date(2027, 1, 31)).problems() == ("schedule_out_of_order",)  # the window opens after teaching
+def test_the_draft_calendar_needs_only_the_owners_enrollment_days_and_then_keeps_the_seven_days_and_the_order_of_its_steps() -> None:
+    rules = replace(draft_schedule(), enrollment=CalendarWindow(date(2027, 1, 11), date(2027, 1, 15)))
+    assert draft_schedule().problems() == ("enrollment_days_missing",) and rules.problems() == ()
+    assert replace(rules, delayed_post=DayWindow(21)).problems() == ("delayed_test_too_soon",)
+    assert replace(rules, delayed_post=DayWindow(22, 30)).problems() == ()  # exactly seven days after the window opens
+    assert replace(rules, pre=DayWindow(0, 1)).problems() == ("schedule_out_of_order",)
+    assert replace(rules, immediate_post=DayWindow(14, 14)).problems() == ("schedule_out_of_order",)
+    assert replace(rules, delay_window_start=14).problems() == ("schedule_out_of_order",)  # the window opens after teaching
+    assert replace(rules, delay_window_start=16).problems() == ("delayed_test_too_soon",)  # a later window leaves under seven days to day 22
+    assert replace(rules, teaching=DayWindow(1)).problems() == ("schedule_out_of_order", "teaching_window_length")  # teaching must end
 
 
 def test_the_teaching_window_is_the_fourteen_days_that_the_return_metric_counts() -> None:
-    from dataclasses import replace
-
-    from socratic_ai_tutor.outcomes.domain.schedule import TEACHING_DAYS
-
-    rules = draft_schedule()
-    assert TEACHING_DAYS == 14 and (rules.teaching.end - rules.teaching.start).days + 1 == TEACHING_DAYS
-    assert replace(rules, teaching=DateWindow(date(2027, 1, 18), date(2027, 1, 30))).problems() == ("teaching_window_length",)  # thirteen days
-    assert replace(rules, teaching=DateWindow(date(2027, 1, 17), date(2027, 1, 31))).problems() == ("teaching_window_length",)  # fifteen days
-    assert replace(rules, teaching=DateWindow(date(2027, 1, 16), date(2027, 1, 29))).problems() == ()  # fourteen days, moved
+    rules = replace(draft_schedule(), enrollment=CalendarWindow(date(2027, 1, 11), date(2027, 1, 15)))
+    assert TEACHING_DAYS == 14 and rules.teaching.length == TEACHING_DAYS
+    assert replace(rules, teaching=DayWindow(1, 13)).problems() == ("teaching_window_length",)  # thirteen days
+    assert replace(rules, teaching=DayWindow(1, 15)).problems() == ("schedule_out_of_order", "teaching_window_length")  # fifteen, into day 15
+    assert replace(rules, teaching=DayWindow(2, 15)).problems() == ("schedule_out_of_order",)  # fourteen days, moved into the post-test day
+    assert replace(rules, teaching=DayWindow(1, 14), immediate_post=DayWindow(15, 16)).problems() == ()

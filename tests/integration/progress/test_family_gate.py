@@ -25,8 +25,8 @@ from socratic_ai_tutor.progress.adapters.memory import InMemoryProgressStore
 from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
 from socratic_ai_tutor.progress.application.ports import CORE_SCOPE, Handled, drop_reason
 from tests.fixtures.family.world import CHILD, World
-from tests.integration.progress.harness import KST, evidence_row
-from tests.property.progress.strategies import intro, recall
+from tests.integration.progress.harness import evidence_row
+from tests.property.progress.strategies import independent, supported
 
 
 def gate_for(world: World, **options) -> FamilyGate:
@@ -202,7 +202,7 @@ class Consumed:
 
     def __init__(self, world: World) -> None:
         self.store = InMemoryProgressStore(gate_for(world))
-        self.consumer = EvidenceConsumer(self.store, KST)
+        self.consumer = EvidenceConsumer(self.store)
         self.target = ProgressPurgeTarget(self.consumer)
 
     def apply(self, *records, child: str = CHILD) -> None:
@@ -225,8 +225,8 @@ def test_the_family_purge_job_empties_progress_for_a_deleted_child_and_only_for_
     for who in (child, other):
         assert isinstance(world.consent.grant(scope, who, world.request()), ConsentDone)
     progress = Consumed(world)
-    progress.apply(intro("evt-1", 0), recall("evt-2", hours=2), child=child)
-    progress.apply(intro("evt-9", 0), child=other)
+    progress.apply(independent("evt-1", 0), supported("evt-2", hours=2), child=child)
+    progress.apply(independent("evt-9", 0), child=other)
     assert progress.target.schema == "progress" and progress.version(child) == 2
     job = PurgeService(world.db, world.gates, world.households, world.purges, [progress.target], world.clock, expected=("progress",))
     world.consent.delete(scope, child)  # the gate closes at once; the job follows from the family.deletion message
@@ -246,7 +246,7 @@ def test_a_purge_before_the_gate_says_deleted_is_refused_so_the_job_keeps_the_sc
     scope, (child,) = world.family()
     assert isinstance(world.consent.grant(scope, child, world.request()), ConsentDone)
     progress = Consumed(world)
-    progress.apply(intro("evt-1", 0), child=child)
+    progress.apply(independent("evt-1", 0), child=child)
     with pytest.raises(PurgeRefused, match="^not_deleted$"):
         progress.target.purge(child)  # a purge on the word of a message alone would destroy a child's progress
     assert progress.version(child) == 1
@@ -270,7 +270,7 @@ def test_a_purge_called_from_inside_a_running_event_loop_still_runs(make_world) 
     scope, (child,) = world.family()
     world.consent.grant(scope, child, world.request())
     progress = Consumed(world)
-    progress.apply(intro("evt-1", 0), child=child)
+    progress.apply(independent("evt-1", 0), child=child)
     world.consent.delete(scope, child)
 
     async def inside_a_loop() -> None:

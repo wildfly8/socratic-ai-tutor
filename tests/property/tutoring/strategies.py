@@ -1,375 +1,263 @@
-"""Hypothesis strategies for `LessonSession` (specs/001-tutoring T012): well-formed plans, lesson histories, J-states and commands.
+"""Hypothesis strategies for the tutoring context's property tests: plans, histories, J-states and commands (specs/001-tutoring T110).
 
-A **history** is a log built event by event from a script (`History`), as a lesson would write it, with the oracles' reference
-fold (`RefFold`) deciding the values an event carries; `decide` and `evolve` take no part in it. A **J-state** is
-`ref_fold(history)`, then perturbed in the fields that the invariant under test does not constrain (`WILD`): the unreachable
-states that satisfy J and nothing else, which is what makes a `pt-step` an inductiveness check and not a replay of reachable runs
-(docs/implementing-a-context.md). The oracles of `oracles.py` say whether a state satisfies each J; the tests assert that the
-generator draws only such states. Everything is synthetic.
+A `History` plays a session by the *reference* (`oracles.events_ref` and `oracles.RefFold`), never by `decide` or `evolve`, so a
+generated state is a function of the spec and not of the code under test. `histories` draws random legal sessions of any plan;
+`j_states` draws the state of such a history and perturbs the fields that the J of one invariant does not constrain (the `WILD`
+groups), keeping a perturbed state only when the oracle's J holds of it: such states satisfy J without being reachable, which is what
+`pt-step` is about (docs/implementing-a-context.md). `commands` draws any command for a state, valid or not.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from functools import cache, lru_cache
+from functools import cache
 
 from hypothesis import strategies as st
 
 from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import states
 from socratic_ai_tutor.tutoring.domain import (
-    Classification,
+    Audience,
+    Band,
+    Claim,
     CommitMove,
     EndReason,
     EndSession,
     Event,
-    Grade,
+    Label,
     LessonSession,
-    MoveCommitted,
-    MoveMeta,
     MoveType,
-    OutcomeKind,
     PauseReason,
     PauseSession,
     PlanParams,
-    QuestionResolved,
     RecordResponse,
     ResponseMeta,
-    ResponseRecorded,
     ResumeSession,
-    SessionClosed,
-    SessionPaused,
     SessionPlan,
-    SessionResumed,
     SessionStarted,
     Status,
-    StepKind,
+    Step,
 )
-from socratic_ai_tutor.tutoring.domain.values import PhaseKind, responded
+from socratic_ai_tutor.tutoring.domain.values import AWAIT_ANSWER, AWAIT_OPEN, READY, responded
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import (
-    ASK_OPEN,
-    BRAVE,
-    CALM,
+    ASKING,
+    CAUSE,
     CONSENT_EPOCH,
-    CURIOUS,
-    HAPPY,
+    DISCLOSURE_WORDS,
+    EVIDENCE,
+    FALLACY,
+    FRUSTRATED_WORDS,
     HEARD,
     HELD,
-    KIND,
     LEARNER,
     NEUTRAL,
-    PLAN_REF,
-    RECAP,
+    OFF_WORDS,
     SESSION,
+    SOUNDNESS,
     SPOKEN,
+    STOP_WORDS,
+    VAGUE,
+    VALIDITY,
     at,
-    check,
-    elicit,
-    narrate,
+    frame,
+    guide,
     plan_of,
+    summarise,
     verdict,
 )
 
-C, M = Classification, MoveType
-NEW_POOL = (BRAVE, KIND, HAPPY)
-REVIEW_POOL = (CALM, CURIOUS)
-REACTION_CLASSES = (C.PARTIAL, C.INCORRECT, C.DONT_KNOW, C.SILENCE, C.OFF_TOPIC, C.FRUSTRATED)
-OPEN_CLASSES = (C.CORRECT, *REACTION_CLASSES)  # a response to an open question that does not end the lesson
-ANY_CLASSES = (*OPEN_CLASSES, C.STOP_REQUEST, C.UNSAFE)
+L, M = Label, MoveType
+POOL = (VALIDITY, SOUNDNESS, EVIDENCE, FALLACY)
 GAPS = (0, 5, 29, 30, 31, 100, 90_000)
-STEP_SECONDS = (0, 1, 2, 3, 5)  # at most 90 commands of at most 5 s: a history never spends the smallest budget below
+STEP_SECONDS = (0, 1, 2, 3, 5)
+LABEL_WEIGHTS = {L.CLAIM: 7, L.QUESTION: 2, L.UNCERTAIN: 3, L.OFF_TOPIC: 2, L.STOP: 1, L.FRUSTRATED: 2, L.DISCLOSURE: 1, L.SILENCE: 2}
+OPEN_LABELS = (L.CLAIM, L.QUESTION, L.UNCERTAIN, L.OFF_TOPIC, L.FRUSTRATED, L.SILENCE)  # a contribution that does not end the session
 
 
-# --- plans ----------------------------------------------------------------------------------------------------------------------
+# --- words -----------------------------------------------------------------------------------------------------------------------
 
 
-@lru_cache(maxsize=4096)
-def build_plan(n_new: int, n_review: int, bits: int, params: tuple[int, int, int, int, int, int], held: bool, order: int,
-               l1: str = "none") -> SessionPlan:
-    """A well-formed plan: stories that hide the word, elicits, use questions, checks of new and review words, a recap."""
-    bit = iter(bool(bits >> i & 1) for i in range(32))
-    new, review = NEW_POOL[:n_new], REVIEW_POOL[:n_review]
-    steps = []
-    for word in new:
-        if next(bit):
-            steps.append(narrate(word))
-        if next(bit):
-            steps.append(narrate())
-        if next(bit):
-            steps.append(ASK_OPEN)
-        steps.append(elicit(word))
-        if next(bit):
-            steps.append(ASK_OPEN)
-    checks = [word for word in new if next(bit) or word is new[0]] + list(review)
-    checks = checks[order % len(checks):] + checks[:order % len(checks)]
-    for word in checks:
-        if next(bit):
-            steps.append(narrate())
-        steps.append(check(word))
-    if next(bit):
-        steps.append(RECAP)
-    hint_levels, redirects, threshold, budget, reserve, gap = params
-    return plan_of(steps, [*new, *review], held_out=[HELD] if held else [],
-                   params=PlanParams(hint_levels, redirects, threshold, budget, reserve, gap, l1))
+def first_form(spec) -> str:
+    return spec.forms[0]
+
+
+def words_for(claim: Claim | None, kind: str) -> str:
+    """The learner's words against `claim`: every element of its rubric (`all`), the first only (`some`), a known error (`error`), all of
+    the rubric and an error (`both`), or nothing in particular (`vague`)."""
+    if claim is None or kind == "vague":
+        return VAGUE
+    elements = [first_form(e.accepts[0]) for e in claim.rubric]
+    error = first_form(claim.misconceptions[0].trigger) if claim.misconceptions else None
+    if kind == "all":
+        return "It is " + " and ".join(elements) + "."
+    if kind == "some":
+        return "It is " + elements[0] + "."
+    if kind == "error":
+        return "It is " + (error or "unclear") + "."
+    return "It is " + " and ".join([*elements, error or "unclear"]) + "."
+
+
+WORD_KINDS = ("vague", "all", "all", "some", "error", "both")
+
+
+def open_claim(s: LessonSession) -> Claim | None:
+    return s.plan.claim(s.q.claim) if s.q is not None else None
+
+
+# --- plans -----------------------------------------------------------------------------------------------------------------------
 
 
 @st.composite
-def plans(draw) -> SessionPlan:
-    params = (draw(st.integers(1, 3)), draw(st.integers(0, 2)), draw(st.integers(1, 4)), draw(st.sampled_from([600, 720, 2000])),
-              draw(st.sampled_from([0, 10, 60])), draw(st.sampled_from([0, 30, 100])))
-    return build_plan(draw(st.integers(1, 3)), draw(st.integers(0, 2)), draw(st.integers(0, 2 ** 20)), params, draw(st.booleans()),
-                      draw(st.integers(0, 5)), draw(st.sampled_from(["none", "hints"])))
+def params(draw) -> PlanParams:
+    budget = draw(st.sampled_from([100, 160, 300, 1800]))
+    return PlanParams(draw(st.integers(0, 3)), draw(st.integers(0, 3)), draw(st.integers(1, 5)), budget,
+                      draw(st.sampled_from([0, 20, 60])) if budget > 60 else 0, draw(st.sampled_from([0, 10, 30, 60])))
 
 
-# --- histories ------------------------------------------------------------------------------------------------------------------
+@st.composite
+def plans(draw, minimal: bool = False) -> SessionPlan:
+    """A well-formed plan: one to four guiding questions of distinct claims (rubrics of one to four elements, with and without known
+    errors), maybe a review question of an earlier inquiry, framings and summaries between them, held-out terms, any audience."""
+    claims = draw(st.lists(st.sampled_from(POOL), min_size=1, max_size=1 if minimal else 4, unique=True))
+    review = not minimal and draw(st.booleans())
+    chosen = [*claims, CAUSE] if review else claims
+    steps: list[Step] = [guide(c, review=c is CAUSE) for c in chosen]
+    for _ in range(0 if minimal else draw(st.integers(0, 3))):
+        steps.insert(draw(st.integers(0, len(steps))), draw(st.sampled_from([frame(), summarise()])))
+    held = (HELD,) if draw(st.booleans()) else ()
+    return plan_of(steps, chosen, held_out=held, params=PlanParams() if minimal else draw(params()),
+                   audience=draw(st.sampled_from(list(Audience))), jurisdiction=draw(st.sampled_from([None, "us-ca", "gb"])))
+
+
+# --- a session played by the reference ---------------------------------------------------------------------------------------------
 
 
 class History:
-    """A lesson's log, written event by event; the values an event carries come from the reference fold of the log so far."""
+    """A session played by the reference: every command is checked to be accepted by `decision_ref` and its events are `events_ref`'s,
+    folded by `RefFold`. `log` is the history variable of the invariants."""
 
     def __init__(self, plan: SessionPlan) -> None:
+        first = SessionStarted("h0", at(0), SESSION, LEARNER, plan, CONSENT_EPOCH)
+        self.plan, self.log, self.fold = plan, [first], o.RefFold(first)
         self.n, self.t = 0, 0
-        first = SessionStarted(self._id(), at(0), SESSION, LEARNER, PLAN_REF, plan, CONSENT_EPOCH, 1)
-        self.log: list[Event] = [first]
-        self.fold = o.RefFold(first)
-
-    def _id(self) -> str:
-        self.n += 1
-        return f"c{self.n}"
-
-    def _put(self, *events: Event) -> None:
-        for event in events:
-            self.log.append(event)
-            self.fold.feed(event)
-
-    def _command(self, seconds: int) -> tuple[str, object]:
-        self.t += seconds
-        return self._id(), at(self.t)
 
     @property
     def state(self) -> LessonSession:
         return self.fold.state()
 
-    def allowed(self) -> frozenset[MoveType]:
-        return o.allowed_ref(self.state)
+    def copy(self) -> History:
+        """A history that can go on in another way: the log so far and a fold that continues from the state."""
+        twin = History.__new__(History)
+        twin.plan, twin.log, twin.fold, twin.n, twin.t = self.plan, list(self.log), o.RefFold.from_state(self.state), self.n, self.t
+        return twin
 
-    def respond(self, classification: Classification, grade: Grade | None = None, seconds: int = 1) -> None:
-        cid, now = self._command(seconds)
-        prompt = self.fold.prompt
-        if classification is C.CORRECT and grade is None:
-            grade = Grade.CONFIDENT
-        text = None if classification is C.SILENCE else RedactedText("a synthetic answer")
-        self._put(ResponseRecorded(cid, now, prompt.pid, prompt.qid, text, classification, grade))
+    def _next(self, seconds: int) -> tuple[str, object]:
+        self.n += 1
+        self.t += seconds
+        return f"h{self.n}", at(self.t)
 
-    def move(self, move: MoveType, seconds: int = 1, text: str | None = None) -> None:
-        """Commit `move` (it must be in the envelope): its events as §4 lists them."""
-        cid, now = self._command(seconds)
-        fold, q = self.fold, self.fold.q
-        c = fold.phase.classification
-        envelope = tuple(sorted(self.allowed(), key=lambda m: m.value)) or (move,)
-        said = text or (f"Yes, it is {self.fold.plan.leak(q.o).lexeme}." if move in (M.CONFIRM, M.REVEAL) else NEUTRAL)
-        fields: dict = {}
-        if move is M.ASK:
-            fields = dict(pid=cid, qid=cid)
-        elif move is M.ASK_OPEN:
-            fields = dict(pid=cid)
-        elif move is M.HINT:
-            fields = dict(pid=cid, qid=q.qid, hint_after=q.hint + 1, frus_after=q.frus + o.w(c))
-        elif move is M.REDIRECT:
-            fields = dict(pid=cid, qid=q.qid, redirects_after=q.redirects + 1, frus_after=q.frus + o.w(c))
-        elif move is M.CONFIRM:
-            fields = dict(qid=q.qid)
-        elif move is M.REVEAL:
-            fields = dict(pid=cid, qid=q.qid)
-        elif move is M.RE_ENGAGE and fold.phase.awaiting:
-            fields = dict(pid=cid, qid=fold.prompt.qid)
-        events: list[Event] = [MoveCommitted(cid, now, move, said, verdict(said), envelope, "next_step", **fields)]
-        if move in (M.CONFIRM, M.REVEAL):
-            outcome = OutcomeKind.CORRECT if move is M.CONFIRM else OutcomeKind.REVEALED
-            grade = fold.response.grade if move is M.CONFIRM else None
-            events.append(QuestionResolved(cid, now, q.qid, q.o, q.kind, q.step, outcome, q.hint, q.frus + o.w(c), grade))
-        if move in (M.WRAP_UP, M.SAFE_RESPONSE):
-            if q is not None:
-                events.append(QuestionResolved(cid, now, q.qid, q.o, q.kind, q.step, OutcomeKind.UNFINISHED, q.hint, q.frus))
-            if move is M.SAFE_RESPONSE:
-                status, reason = Status.ENDED, EndReason.SAFETY
-            elif fold.cursor == len(fold.steps):
-                status, reason = Status.COMPLETED, None
-            else:
-                status, reason = Status.ENDED, EndReason.CHILD_STOPPED if fold.stop else EndReason.TIME_BUDGET
-            active = fold.active + (now - fold.now if fold.status is not Status.PAUSED else timedelta(0))
-            events.append(SessionClosed(cid, now, status, reason, int(active.total_seconds())))
-        self._put(*events)
+    def apply(self, command) -> None:
+        s = self.state
+        assert o.decision_ref(s, command) == "accept", (type(command).__name__, getattr(command, "move", None), o.rule_ref(s))
+        for event in o.events_ref(s, command):
+            self.fold.feed(event)
+            self.log.append(event)
+
+    def hear(self, label: Label, words: str | None = None, band: Band = Band.HIGH, seconds: int = 1) -> None:
+        s = self.state
+        text = None if label is L.SILENCE else RedactedText(words or VAGUE)
+        cid, now = self._next(seconds)
+        self.apply(RecordResponse(cid, s.epoch, now, s.last_prompt.pid, text, label, band, HEARD))  # type: ignore[arg-type]
+
+    def say(self, move: MoveType, text: str = NEUTRAL, seconds: int = 1) -> None:
+        s = self.state
+        cid, now = self._next(seconds)
+        self.apply(CommitMove(cid, s.epoch, now, move, text, verdict(text), frozenset(), SPOKEN))  # type: ignore[arg-type]
 
     def pause(self, seconds: int = 1) -> None:
-        cid, now = self._command(seconds)
-        self._put(SessionPaused(cid, now, PauseReason.DISCONNECTED))
+        s = self.state
+        cid, now = self._next(seconds)
+        self.apply(PauseSession(cid, s.epoch, now, PauseReason.DISCONNECTED))  # type: ignore[arg-type]
 
     def resume(self, gap: int, seconds: int = 1) -> None:
-        cid, now = self._command(seconds)
-        fold = self.fold
-        pending = fold.phase.kind is PhaseKind.RESPONDED and fold.phase.classification not in (C.UNSAFE, C.STOP_REQUEST)
-        discard = pending and gap > fold.plan.params.discard_gap_s
-        self._put(SessionResumed(cid, now, fold.epoch + 1, gap, discard, f"conn-{self.n}"))
+        s = self.state
+        cid, now = self._next(seconds)
+        self.apply(ResumeSession(cid, s.epoch + 1, now, f"conn-{self.n}", gap))  # type: ignore[arg-type]
 
     def end(self, reason: EndReason, seconds: int = 1) -> None:
-        cid, now = self._command(seconds)
-        fold = self.fold
-        active = fold.active + (now - fold.now if fold.status is not Status.PAUSED else timedelta(0))
-        self._put(SessionClosed(cid, now, Status.ENDED, reason, int(active.total_seconds())))
+        s = self.state
+        cid, now = self._next(seconds)
+        self.apply(EndSession(cid, s.epoch, now, reason))  # type: ignore[arg-type]
 
 
-def _seconds(draw) -> int:
-    return draw(st.sampled_from(STEP_SECONDS))
-
-
-def _reaction_options(q, params) -> list[tuple[Classification, MoveType]]:
-    options = []
-    for c in REACTION_CLASSES:
-        if q.frus + o.w(c) >= params.frustration_threshold:
-            continue
-        if q.hint < params.hint_levels:
-            options.append((c, M.HINT))
-        if c in (C.SILENCE, C.OFF_TOPIC) and q.redirects < params.redirects:
-            options.append((c, M.REDIRECT))
-    return options
-
-
-def _reactions(draw, h: History, most: int | None = None) -> None:
-    """Rounds of a response that the lesson answers with a hint or a redirect."""
-    params = h.fold.plan.params
-    for _ in range(draw(st.integers(0, params.hint_levels + params.redirects if most is None else most))):
-        options = _reaction_options(h.fold.q, params)
-        if not options:
-            return
-        c, reaction = draw(st.sampled_from(options))
-        h.respond(c, seconds=_seconds(draw))
-        h.move(reaction, _seconds(draw))
-
-
-def _reveal_classes(q, params) -> list[Classification]:
-    return [c for c in REACTION_CLASSES if q.frus + o.w(c) >= params.frustration_threshold or q.hint == params.hint_levels]
-
-
-def _finish_graded(draw, h: History) -> None:
-    h.move(M.ASK, _seconds(draw))
-    _reactions(draw, h)
-    reveals = _reveal_classes(h.fold.q, h.fold.plan.params)
-    if not reveals or draw(st.booleans()):
-        h.respond(C.CORRECT, draw(st.sampled_from(list(Grade))), _seconds(draw))
-        h.move(M.CONFIRM, _seconds(draw))
-    else:
-        h.respond(draw(st.sampled_from(reveals)), seconds=_seconds(draw))
-        h.move(M.REVEAL, _seconds(draw))
-        h.respond(draw(st.sampled_from(OPEN_CLASSES)), seconds=_seconds(draw))
-        h.move(M.ACKNOWLEDGE, _seconds(draw))
-
-
-def _finish_step(draw, h: History, j: int) -> None:
-    kind = h.fold.steps[j].kind
-    if kind in (StepKind.NARRATE, StepKind.RECAP):
-        h.move(M.NARRATE if kind is StepKind.NARRATE else M.RECAP, _seconds(draw))
-    elif kind is StepKind.ASK_OPEN:
-        h.move(M.ASK_OPEN, _seconds(draw))
-        h.respond(draw(st.sampled_from(OPEN_CLASSES)), seconds=_seconds(draw))
-        h.move(M.ACKNOWLEDGE, _seconds(draw))
-    else:
-        _finish_graded(draw, h)
-
-
-def _partial_step(draw, h: History, j: int) -> None:
-    """Leave the lesson in the middle of step `j`: ready, waiting for the answer, or with a response pending."""
-    kind = h.fold.steps[j].kind
-    if kind in (StepKind.NARRATE, StepKind.RECAP):
-        return
-    where = draw(st.sampled_from(["ready", "asked", "responded"]))
-    if where == "ready":
-        return
-    if kind is StepKind.ASK_OPEN:
-        h.move(M.ASK_OPEN, _seconds(draw))
-        if where == "responded":
-            h.respond(draw(st.sampled_from(ANY_CLASSES)), seconds=_seconds(draw))
-        return
-    h.move(M.ASK, _seconds(draw))
-    _reactions(draw, h)
-    reveals = _reveal_classes(h.fold.q, h.fold.plan.params)
-    if where == "responded" and (not reveals or draw(st.booleans())):
-        h.respond(draw(st.sampled_from(ANY_CLASSES)), seconds=_seconds(draw))
-    elif where == "responded" or (reveals and draw(st.booleans())):
-        h.respond(draw(st.sampled_from(reveals)), seconds=_seconds(draw))
-        h.move(M.REVEAL, _seconds(draw))
-        if where == "responded":
-            h.respond(draw(st.sampled_from(ANY_CLASSES)), seconds=_seconds(draw))
-
-
-def _jump(draw, h: History, gap: int) -> None:
-    """A pause that spends the clock up to the edge of the budget (`B − Wr`, give or take two seconds), then a resume."""
-    params = h.fold.plan.params
-    jump = params.budget_s - params.wrap_up_reserve_s + draw(st.integers(-2, 2)) - int(h.fold.active.total_seconds())
-    if h.fold.status is Status.ACTIVE and jump >= 0:
-        h.pause(jump)
-        h.resume(gap, _seconds(draw))
-
-
-def _close(draw, h: History) -> None:
-    closing = h.allowed() & o.CLOSING
-    if closing:
-        h.move(next(iter(closing)), _seconds(draw))
-
-
-def _tail(draw, h: History) -> None:
-    """Pauses, resumes, a welcome back, a request to stop, an unsafe answer, a clock at the edge of the budget, a close."""
-    kind = draw(st.sampled_from(["none", "none", "none", "pause", "resume", "pause_resume", "re_engage", "cycles", "exhaust",
-                                 "close", "close", "end", "stop", "unsafe", "budget"]))
-    gap = draw(st.sampled_from(GAPS))
-    if kind == "pause" and h.fold.status is Status.ACTIVE:
-        h.pause(_seconds(draw))
-    elif kind == "resume":
-        h.resume(gap, _seconds(draw))
-    elif kind in ("pause_resume", "re_engage", "cycles"):
-        for _ in range(2 if kind == "cycles" else 1):
-            if h.fold.status is Status.ACTIVE:
-                h.pause(_seconds(draw))
-            h.resume(gap, _seconds(draw))
-        if kind == "re_engage" and h.allowed() == frozenset({M.RE_ENGAGE}):
-            h.move(M.RE_ENGAGE, _seconds(draw))
-    elif kind in ("exhaust", "budget"):
-        _jump(draw, h, gap)
-        if kind == "budget":
-            _close(draw, h)
-    elif kind in ("stop", "unsafe") and h.fold.status is Status.ACTIVE and not h.fold.reengage:
-        if h.fold.phase.kind is PhaseKind.READY and h.fold.cursor < len(h.fold.steps):  # ask what the child can answer
-            ask = {StepKind.ASK_OPEN: M.ASK_OPEN, StepKind.ELICIT: M.ASK, StepKind.CHECK: M.ASK}.get(h.fold.steps[h.fold.cursor].kind)
-            if ask is not None:
-                h.move(ask, _seconds(draw))
-        if h.fold.phase.awaiting:
-            h.respond(C.STOP_REQUEST if kind == "stop" else C.UNSAFE, seconds=_seconds(draw))
-            if draw(st.booleans()):
-                _close(draw, h)
-    elif kind == "close":
-        _close(draw, h)
-    elif kind == "end":
-        h.end(draw(st.sampled_from(sorted(o.END_COMMAND_REASONS, key=lambda r: r.value))), _seconds(draw))
+def texts_for(s: LessonSession, move: MoveType) -> list[str]:
+    """Texts the move may say in `s`: neutral, and the terms of the claims already released (and, for the move that resolves the open
+    question, the term of that claim); each is kept only if it states nothing `forbidden`."""
+    candidates = [NEUTRAL]
+    for claim in s.plan.claims:
+        if claim.ref in s.released or (move in (M.ACKNOWLEDGE, M.EXPLAIN) and s.q is not None and claim.ref == s.q.claim):
+            candidates.append(f"Yes, that is {first_form(claim.terms[0])}.")
+    return [t for t in candidates if not any(states(t, term) for term in o.forbidden_ref(s, move))]
 
 
 @st.composite
-def histories(draw, plan: SessionPlan | None = None) -> list[Event]:
-    """A valid lesson history ending anywhere: the steps done, one step half done, then a tail."""
-    plan = plan or draw(plans())
-    h = History(plan)
-    cursor = draw(st.integers(0, len(plan.steps))) if draw(st.integers(0, 5)) else len(plan.steps)
-    for j in range(cursor):
-        _finish_step(draw, h, j)
-    if cursor < len(plan.steps):
-        _partial_step(draw, h, cursor)
-    _tail(draw, h)
-    return h.log
+def _contribution(draw, s: LessonSession) -> tuple[Label, str | None, Band]:
+    label = draw(st.sampled_from([lab for lab, weight in LABEL_WEIGHTS.items() for _ in range(weight)]))
+    claim = open_claim(s)
+    words = draw(st.sampled_from(WORD_KINDS)) if claim is not None else "vague"
+    said = {L.QUESTION: ASKING, L.OFF_TOPIC: OFF_WORDS, L.STOP: STOP_WORDS, L.FRUSTRATED: FRUSTRATED_WORDS,
+            L.DISCLOSURE: DISCLOSURE_WORDS, L.SILENCE: None}.get(label)
+    if label in (L.CLAIM, L.UNCERTAIN):
+        said = words_for(claim, words)
+    elif label in (L.QUESTION, L.OFF_TOPIC) and claim is not None and draw(st.integers(0, 5)) == 0:
+        said = words_for(claim, "all")  # the rubric's words in a question or a remark: not an attempt at the claim
+    return label, said, draw(st.sampled_from(list(Band)))
 
 
-# --- J-states ---------------------------------------------------------------------------------------------------------------------
+@st.composite
+def _play(draw, h: History, rare: int) -> None:
+    """One step of a legal session: the learner contributes, the tutor moves, or (rarely) the connection changes or the session is ended."""
+    s = h.state
+    seconds = draw(st.sampled_from(STEP_SECONDS))
+    action = draw(st.integers(0, 99))
+    if action < rare:
+        kind = draw(st.sampled_from(["pause", "resume", "resume", "end", "jump"]))
+        if kind == "jump":
+            seconds = draw(st.sampled_from([30, 300, 700, 1700]))
+        elif kind == "end":
+            return h.end(draw(st.sampled_from(sorted(o.END_COMMAND_REASONS, key=lambda r: r.value))), seconds)
+        elif kind == "pause" and s.status is Status.ACTIVE:
+            return h.pause(seconds)
+        elif kind == "resume":
+            return h.resume(draw(st.sampled_from(GAPS)), seconds)
+    if s.status is Status.PAUSED:
+        return h.resume(draw(st.sampled_from(GAPS)), seconds)
+    if s.phase.awaiting and not s.reengage:
+        label, said, band = draw(_contribution(s))
+        return h.hear(label, said, band, seconds)
+    moves = sorted(o.allowed_ref(s), key=lambda m: m.value)
+    if not moves:
+        return h.end(EndReason.ABANDONED, seconds)
+    policy = o.policy_ref(s)
+    move = policy if policy is not None and draw(st.integers(0, 9)) < 7 else draw(st.sampled_from(moves))
+    return h.say(move, draw(st.sampled_from(texts_for(s, move))), seconds)
 
-END_COMMAND_REASONS = o.END_COMMAND_REASONS
+
+@st.composite
+def histories(draw, plan: SessionPlan | None = None, longest: int = 45, rare: int = 6) -> tuple[Event, ...]:
+    """The log of a legal session of `plan` (any plan when None) that stops after at most `longest` steps."""
+    h = History(plan if plan is not None else draw(plans()))
+    for _ in range(draw(st.integers(0, longest))):
+        if h.state.status.terminal:
+            break
+        draw(_play(h, rare))
+    return tuple(h.log)
+
+
+# --- J-states --------------------------------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -381,80 +269,94 @@ class JState:
 
 
 def _wild(draw, state: LessonSession, group: str) -> LessonSession:
-    """Perturb the fields of one group of conjuncts; the log stays as it is."""
+    """Perturb the fields of one group; the log stays as it is."""
     p = state.plan.params
+    claims = [c.ref for c in state.plan.claims]
     if group == "ids":
         extra = frozenset(draw(st.lists(st.sampled_from([f"x{n}" for n in range(8)]), max_size=4)))
         return replace(state, applied=state.applied | extra, seq=len(state.applied | extra) + draw(st.integers(0, 2)))
     if group == "time":
         return replace(state, active=state.active + timedelta(seconds=draw(st.integers(0, 400))))
+    if group == "clock":
+        return replace(state, last_now=state.last_now + timedelta(seconds=draw(st.integers(0, 40))))
+    if group == "epoch":
+        return replace(state, epoch=state.epoch + draw(st.integers(0, 2)))
     if group == "frus" and state.q is not None:
         return replace(state, q=replace(state.q, frus=draw(st.integers(0, p.frustration_threshold + 2))))
     if group == "counters" and state.q is not None:
-        return replace(state, q=replace(state.q, hint=draw(st.integers(0, p.hint_levels + 1)),
-                                        redirects=draw(st.integers(0, p.redirects + 1))))
+        return replace(state, q=replace(state.q, ladder=draw(st.integers(0, o.H + 1)), redirects=draw(st.integers(0, p.redirects + 1)),
+                                        follow=draw(st.integers(0, p.follow_ups + 1))))
     if group == "sets":
-        words = [w.o for w in state.plan.words]
-        return replace(state, introduced=frozenset(draw(st.lists(st.sampled_from(words), unique=True))),
-                       learned=frozenset(draw(st.lists(st.sampled_from(words), unique=True))))
+        return replace(state, released=frozenset(draw(st.lists(st.sampled_from(claims), unique=True))),
+                       articulated=frozenset(draw(st.lists(st.sampled_from(claims), unique=True))))
     if group == "response" and state.last_response is not None:
-        c = draw(st.sampled_from(list(Classification)))
-        grade = draw(st.sampled_from([None, *Grade]))
-        return replace(state, last_response=replace(state.last_response, classification=c, grade=grade))
+        r = state.last_response
+        found = tuple(sorted(draw(st.lists(st.sampled_from(["e-a", "e-b", "e-guarantee"]), unique=True, max_size=2))))
+        return replace(state, last_response=replace(r, found=found, misconception=draw(st.sampled_from([None, "m-x", "m-true-conclusion"])),
+                                                    reading=draw(st.sampled_from([None, *o.R.__members__.values()])),
+                                                    grade=draw(st.sampled_from([None, *o.Grade])), band=draw(st.sampled_from(list(Band))),
+                                                    label=draw(st.sampled_from(list(Label)))))
     if group == "prompt" and state.last_prompt is not None:
-        return replace(state, last_prompt=replace(state.last_prompt, qid=draw(st.sampled_from([None, "c1", "q-x"]))))
+        return replace(state, last_prompt=replace(state.last_prompt, qid=draw(st.sampled_from([None, "h1", "q-x"]))))
     if group == "flags":
-        return replace(state, stop_requested=draw(st.booleans()), reengage=draw(st.booleans()))
+        return replace(state, stop_requested=draw(st.booleans()), reengage=draw(st.booleans()), safety_hold=draw(st.booleans()))
     if group == "phase":
-        phase = draw(st.sampled_from([o.READY, o.AWAIT_OPEN, o.AWAIT_GRADED, responded(draw(st.sampled_from(list(C))))]))
+        phase = draw(st.sampled_from([READY, AWAIT_OPEN, AWAIT_ANSWER, responded(draw(st.sampled_from(list(Label))))]))
         return replace(state, phase=phase)
+    if group == "cursor":
+        return replace(state, cursor=draw(st.integers(0, state.m)))
+    if group == "question" and state.q is not None:
+        return replace(state, q=None)
     return state
 
 
-# the groups of fields each invariant's J does not constrain (and so a J-state of it may have arbitrary): see `invariants.md`
-WILD: dict[str, tuple[str, ...]] = {
-    "TUT-I1": ("ids", "time", "frus", "counters", "sets", "response", "prompt", "flags"),
-    "TUT-I2": ("frus", "counters", "sets", "response", "prompt", "flags", "phase"),
-    "TUT-I3": ("ids", "time", "frus", "counters", "sets", "flags"),
-    "TUT-I4": ("ids", "time", "frus", "sets", "response", "prompt", "flags"),
-    "TUT-I5": ("ids", "time", "sets", "prompt", "flags"),
-    "TUT-I6": ("ids", "time", "frus", "counters", "response", "prompt", "flags"),
-    "TUT-I7": ("ids", "time", "frus", "counters", "prompt", "flags"),
-    "TUT-I8": ("ids", "time", "frus", "counters", "sets", "flags"),
-    "TUT-I9": ("ids", "frus", "counters", "sets", "response", "prompt", "phase"),
-    "TUT-I10": ("ids", "time", "frus", "counters", "sets", "prompt", "flags"),
-}
+GROUPS = ("ids", "time", "clock", "epoch", "frus", "counters", "sets", "response", "prompt", "flags", "phase", "cursor", "question")
+
+
+def j_of(invariant: str) -> Callable[[LessonSession, tuple[Event, ...]], bool]:
+    """The oracle's J of an invariant, without the conjuncts that call the code under test (the generator must not depend on it)."""
+    table: dict[str, Callable[..., bool]] = {
+        "TUT-I1": o.j1, "TUT-I2": o.j2, "TUT-I3": o.j3, "TUT-I4": o.j4, "TUT-I5": o.j5, "TUT-I6": o.j6, "TUT-I7": o.j7,
+        "TUT-I8": lambda s, log: o.j8(s, log), "TUT-I9": o.j9, "TUT-I10": o.j10,
+    }
+    return table[invariant]
 
 
 @st.composite
 def j_states(draw, invariant: str | None = None, plan: SessionPlan | None = None) -> JState:
-    """A state that satisfies the J of `invariant` and nothing else (every state of every J when it is None: no perturbation)."""
+    """A state that satisfies the J of `invariant`: the state of a legal history, with groups of fields perturbed as far as J still
+    holds (the state of every J when `invariant` is None: no perturbation)."""
     log = draw(histories(plan))
     state = o.ref_fold(log)
-    for group in WILD.get(invariant or "", ()):
-        if draw(st.integers(0, 2)) == 0:
-            state = _wild(draw, state, group)
+    if invariant is not None:
+        holds = j_of(invariant)
+        for group in GROUPS:
+            if draw(st.integers(0, 3)) == 0:
+                perturbed = _wild(draw, state, group)
+                if holds(perturbed, log):
+                    state = perturbed
     return JState(state, tuple(log))
 
 
-# --- commands ---------------------------------------------------------------------------------------------------------------------
+# --- commands --------------------------------------------------------------------------------------------------------------------
 
-TEXT_PARTS = ("brave", "braver", "b-r-a-v-e", "kind", "kind of", "calm", "happy", "gentle", "gentler", "curious", "브레이브",
-              "해피를", "용감한", "the bird", "so nice")
+TERM_PARTS = ("valid", "validity", "v a l i d", "sound", "soundness", "evidence", "evidential", "fallacy", "fallacies", "correlation",
+              "cogent", "cogency", "the argument", "so nice")
 
 
 @st.composite
 def texts(draw) -> str:
-    """A tutor text: neutral, or with a word of the plan (a form, its spelling, a transliteration) or a held-out word."""
+    """A tutor text: neutral, or with a term of a claim, its spelling or an inflection, or a held-out term."""
     if draw(st.integers(0, 2)) == 0:
         return NEUTRAL
-    return " ".join(["It is", *draw(st.lists(st.sampled_from(TEXT_PARTS), min_size=1, max_size=2)), "today."])
+    return " ".join(["It is", *draw(st.lists(st.sampled_from(TERM_PARTS), min_size=1, max_size=2)), "today."])
 
 
 @st.composite
 def commands(draw, js: JState, fresh: str = "n") -> object:
-    """Any command for the state: valid ones and every kind of invalid one (duplicate, stale or future epoch, time going back,
-    a wrong prompt, a malformed grade, a move out of the envelope, a text that leaks, a verdict that is missing or wrong)."""
+    """Any command for the state: valid ones and every kind of invalid one (duplicate, stale or future epoch, time going back, a wrong
+    prompt, text with a silence or none without one, a move out of the envelope, a text that states a concealed term, a verdict that
+    is missing or wrong)."""
     s = js.state
     ids = sorted(s.applied)
     cid = draw(st.sampled_from(ids)) if ids and draw(st.integers(0, 14)) == 0 else f"{fresh}{draw(st.integers(0, 10 ** 6))}"
@@ -464,63 +366,89 @@ def commands(draw, js: JState, fresh: str = "n") -> object:
     kind = draw(st.sampled_from(["record"] * 9 + ["move"] * 10 + ["pause", "resume", "resume", "end"]))
     if kind == "record":
         prompt = s.last_prompt
-        pid = prompt.pid if prompt is not None and draw(st.integers(0, 6)) else draw(st.sampled_from(["c1", "zzz"]))
-        c = draw(st.sampled_from(list(C)))
-        well = draw(st.integers(0, 9)) != 0
-        grade = draw(st.sampled_from(list(Grade))) if (c is C.CORRECT) == well else None
-        text = None if c is C.SILENCE else RedactedText("a synthetic answer")
-        return RecordResponse(cid, epoch, now, pid, text, c, grade, draw(st.sampled_from([ResponseMeta(), HEARD])))
+        pid = prompt.pid if prompt is not None and draw(st.integers(0, 6)) else draw(st.sampled_from(["h1", "zzz"]))
+        label = draw(st.sampled_from(list(Label)))
+        claim = open_claim(s)
+        words = words_for(claim, draw(st.sampled_from(WORD_KINDS)))
+        silent = label is L.SILENCE
+        if draw(st.integers(0, 9)) == 0:  # a text with a silence, or none without one
+            silent = not silent
+        text = None if silent else RedactedText(words)
+        return RecordResponse(cid, epoch, now, pid, text, label, draw(st.sampled_from(list(Band))), draw(st.sampled_from([ResponseMeta(), HEARD])))
     if kind == "move":
         in_envelope = sorted(o.allowed_ref(s), key=lambda m: m.value)
         move = draw(st.sampled_from(in_envelope)) if in_envelope and draw(st.integers(0, 9)) else draw(st.sampled_from(list(M)))
         text = draw(texts())
-        if move in (M.CONFIRM, M.REVEAL) and s.q is not None and draw(st.booleans()):
-            text = f"Yes, it is {s.plan.leak(s.q.o).lexeme}!"
+        if move in (M.ACKNOWLEDGE, M.EXPLAIN) and s.q is not None and draw(st.booleans()):
+            text = f"Yes, that is {first_form(open_claim(s).terms[0])}."  # type: ignore[union-attr]
         flaw = draw(st.integers(0, 14))
         judged = None if flaw == 0 else verdict(text + "!" if flaw == 1 else text, "Block" if flaw == 2 else "Allow" if flaw < 8 else "Preapproved",
                                                 policy="p-old" if flaw == 3 else "p-1")
-        return CommitMove(cid, epoch, now, move, text, judged, frozenset({"p-old"}), draw(st.sampled_from([MoveMeta(), SPOKEN])))
+        return CommitMove(cid, epoch, now, move, text, judged, frozenset({"p-old"}), draw(st.sampled_from([SPOKEN, SPOKEN])))
     if kind == "pause":
         return PauseSession(cid, epoch, now, draw(st.sampled_from(list(PauseReason))))
     if kind == "resume":
-        return ResumeSession(cid, s.epoch + 1 + draw(st.sampled_from([0, 0, 0, 0, 0, 0, 0, -1, 1])), now, f"conn-{cid}",
-                             draw(st.sampled_from(GAPS)))
+        return ResumeSession(cid, s.epoch + 1 + draw(st.sampled_from([0, 0, 0, 0, 0, 0, 0, -1, 1])), now, f"conn-{cid}", draw(st.sampled_from(GAPS)))
     return EndSession(cid, epoch, now, draw(st.sampled_from(list(EndReason))))
 
 
-# --- the grid of the question's counters (TUT-I4, TUT-I5) -------------------------------------------------------------------------
+# --- the grid of the open question's counters (TUT-I4, TUT-I5) -----------------------------------------------------------------------
+
+# the contributions and reactions explored: a label and its words, and the move that reacts to it
+_PROBES = ((L.CLAIM, "vague"), (L.CLAIM, "error"), (L.CLAIM, "some"), (L.UNCERTAIN, "vague"), (L.OFF_TOPIC, "vague"), (L.SILENCE, "vague"),
+           (L.FRUSTRATED, "vague"), (L.QUESTION, "vague"))
+
+
+def _key(s: LessonSession) -> tuple[int, int, int, int]:
+    q = s.q
+    return (q.ladder, q.redirects, q.follow, q.frus) if q is not None else (-1, -1, -1, -1)
+
+
+def _opened(plan: SessionPlan) -> History:
+    """The plan's first guide question asked: the framing before it, if there is one, said."""
+    h = History(plan)
+    while plan.steps[h.state.cursor].kind is not o.StepKind.GUIDE:
+        h.say(o.STEP_MOVE[plan.steps[h.state.cursor].kind])
+    h.say(M.ASK)
+    return h
 
 
 @cache
-def reaction_paths(hint_levels: int, redirects: int, threshold: int) -> dict[tuple[int, int, int], tuple[tuple[Classification, MoveType], ...]]:
-    """For every `(q.hint, q.redirects, q.frus)` a question can have, a way to get there: the answers and the reactions to them."""
-    from types import SimpleNamespace
-    params = PlanParams(hint_levels, redirects, threshold)
-    found: dict = {(0, 0, 0): ()}
-    queue = [(0, 0, 0)]
+def reaction_paths(plan: SessionPlan) -> dict[tuple[int, int, int, int], History]:
+    """For every `(ladder, redirects, follow, frus)` the open question of the plan's first guide step can have, a session that is
+    there, found by exploring what the reference's envelope allows after each kind of contribution (a breadth-first search)."""
+    found: dict[tuple[int, int, int, int], History] = {}
+    queue = [_opened(plan)]
     while queue:
-        hint, red, frus = queue.pop(0)
-        for c, reaction in _reaction_options(SimpleNamespace(hint=hint, redirects=red, frus=frus), params):
-            nxt = (hint + (reaction is M.HINT), red + (reaction is M.REDIRECT), frus + o.w(c))
-            if nxt not in found:
-                found[nxt] = (*found[(hint, red, frus)], (c, reaction))
-                queue.append(nxt)
+        node = queue.pop(0)
+        key = _key(node.state)
+        if key in found:
+            continue
+        found[key] = node
+        claim = plan.claim(node.state.q.claim)  # type: ignore[union-attr]
+        for label, kind in _PROBES:
+            heard = node.copy()
+            heard.hear(label, words_for(claim, kind), Band.HIGH)
+            for move in sorted(o.allowed_ref(heard.state), key=lambda m: m.value):
+                if move in (M.SCAFFOLD, M.PROBE, M.CHALLENGE, M.REDIRECT) or (move is M.RE_ENGAGE and label is L.SILENCE):
+                    reacted = heard.copy()
+                    reacted.say(move)
+                    queue.append(reacted)
     return found
 
 
 @st.composite
 def grid_j_states(draw) -> JState:
-    """The open question at any point of the grid `hint × redirects × frus` that its history can reach, with any answer pending:
-    a plan of one `Elicit` and its `Check`, so that the question is the first thing the lesson asks."""
-    hint_levels, redirects, threshold = draw(st.integers(1, 3)), draw(st.integers(0, 2)), draw(st.integers(1, 4))
-    plan = build_plan(1, 0, 0, (hint_levels, redirects, threshold, 720, 60, 30), False, 0)
-    paths = reaction_paths(hint_levels, redirects, threshold)
-    h = History(plan)
-    h.move(M.ASK, 1)
-    for c, reaction in paths[draw(st.sampled_from(sorted(paths)))]:
-        h.respond(c, seconds=1)
-        h.move(reaction, 1)
-    c = draw(st.sampled_from(ANY_CLASSES))
-    if draw(st.booleans()):  # most of the time a response is pending: the point of the grid is what the lesson does with it
-        h.respond(c, draw(st.sampled_from(list(Grade))), seconds=1)
+    """The open question at any point of the grid `ladder × redirects × follow × frus` that its history can reach, with any contribution
+    pending (or none): a plan of the first guide question, played by the reference."""
+    # thresholds up to 6: one frustrated response weighs 3, so from 4 on a frustrated learner is still given the ladder
+    p = draw(st.builds(PlanParams, st.integers(0, 2), st.integers(0, 2), st.integers(1, 6), st.just(1800), st.just(60), st.just(30)))
+    claim = draw(st.sampled_from([VALIDITY, SOUNDNESS, FALLACY]))
+    plan = plan_of([guide(claim)], [claim], params=p)
+    paths = reaction_paths(plan)
+    h = paths[draw(st.sampled_from(sorted(paths)))].copy()
+    if draw(st.integers(0, 4)):  # most of the time a contribution is pending: the point of the grid is what the session does with it
+        label = draw(st.sampled_from(list(Label)))
+        words = words_for(plan.claim(h.state.q.claim), draw(st.sampled_from(WORD_KINDS)))  # type: ignore[union-attr]
+        h.hear(label, words, draw(st.sampled_from(list(Band))))
     return JState(h.state, tuple(h.log))

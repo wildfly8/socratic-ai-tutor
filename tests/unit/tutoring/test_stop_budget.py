@@ -1,117 +1,180 @@
-"""TUT-I9: stop and time budget are honoured (specs/001-tutoring invariants.md; data-model §6 rule 2 and its place before rules 3 to 8):
-no teaching move after a request to stop or a spent budget."""
+"""TUT-I9: stop and time budget are honoured: after a request to stop, or once the active budget less the wrap-up reserve is spent,
+only a wrap-up is allowed, and nothing persuades the learner to stay (specs/001-tutoring invariants.md; tasks.md T149, T114)."""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from socratic_ai_tutor.shared.result import Rejection
-from socratic_ai_tutor.tutoring.domain import Classification, MoveType, PlanParams, allowed, policy
+from socratic_ai_tutor.tutoring.domain import (
+    EndReason,
+    Label,
+    MoveType,
+    OutcomeKind,
+    PhaseKind,
+    PlanParams,
+    SessionResumed,
+    Status,
+    allowed,
+    next_step,
+    policy,
+)
 from socratic_ai_tutor.tutoring.domain.envelope import budget_spent
-from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED
-from tests.property.tutoring import oracles as o
-from tests.property.tutoring.factories import Lesson, brave_plan
+from tests.property.tutoring.factories import STOP_WORDS, VAGUE, Lesson, validity_plan
 
-C, M = Classification, MoveType
 pytestmark = pytest.mark.invariant("TUT-I9", "unit")
 
-NOT_ALLOWED = Rejection("move_not_allowed", "that move is not in the envelope")
+M = MoveType
+TEACHING = set(MoveType) - {M.WRAP_UP, M.SAFE_RESPONSE}
 
 
-def timed(budget: int = 100, reserve: int = 10) -> Lesson:
-    """A lesson with a small budget whose clock moves only when told to."""
-    return Lesson(brave_plan(params=PlanParams(budget_s=budget, wrap_up_reserve_s=reserve)), step_s=0)
+def short_budget() -> Lesson:
+    """B = 100 s, Wr = 60 s: the budget is spent once 40 s of active time have passed."""
+    return Lesson(plan=validity_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=60)))
 
 
-def test_a_request_to_stop_during_a_hint_gets_the_wrap_up_and_nothing_else() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.INCORRECT)
-    L.say(M.HINT, "Think of a bird flying for the first time.")
-    L.hear(C.STOP_REQUEST, text="stop")
-    assert L.state.stop_requested and allowed(L.state) == {M.WRAP_UP} and policy(L.state).reason == "stop_or_budget"
-    for teaching in (M.HINT, M.REDIRECT, M.REVEAL, M.CONFIRM, M.ACKNOWLEDGE, M.ASK, M.NARRATE, M.RE_ENGAGE):
-        assert L.say(teaching, "Let us go on.") == NOT_ALLOWED, teaching
-    assert L.say(M.WRAP_UP, "Goodbye, see you soon!")[0].move is M.WRAP_UP
+def no_persuasion(lesson: Lesson) -> None:
+    """Every move but the wrap-up is out of the envelope, and the learner is not asked anything more."""
+    assert allowed(lesson.state) == {M.WRAP_UP}
+    for move in sorted(TEACHING | {M.SAFE_RESPONSE}, key=lambda m: m.value):
+        out = lesson.say(move)
+        assert isinstance(out, Rejection) and out.code == "move_not_allowed", move
 
 
-def test_a_request_to_stop_is_never_cleared() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.STOP_REQUEST)
-    L.pause()
-    L.resume(1000)  # a long gap: the response that asked for it is not discarded
-    assert L.state.stop_requested and L.state.phase.classification is C.STOP_REQUEST and L.log[-1].discard is False
-    assert allowed(L.state) == {M.WRAP_UP}  # not the welcome back: rule 2 comes before rule 3
+def test_a_stop_during_a_scaffold_gives_wrap_up() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+    lesson.must(lesson.say(M.SCAFFOLD))
+    lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+    assert lesson.state.stop_requested
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.WRAP_UP, "stop_or_budget")
+    no_persuasion(lesson)
+    lesson.must(lesson.say(M.WRAP_UP))
+    s = lesson.state
+    assert (s.status, s.end_reason) == (Status.ENDED, EndReason.LEARNER_STOPPED)
+    assert [r.outcome for r in s.resolutions] == [OutcomeKind.UNFINISHED]
 
 
-def test_the_wrap_up_comes_before_the_welcome_back_whatever_the_gap() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.STOP_REQUEST)
-    L.resume(0)
-    assert L.state.reengage is True and allowed(L.state) == {M.WRAP_UP}
-    assert L.say(M.RE_ENGAGE, "Welcome back!") == NOT_ALLOWED
+def test_the_stop_is_honoured_at_every_awaiting_phase() -> None:
+    """In reply to the question, to a follow-up, and to the check-in of an explanation."""
+    for prepare in ("question", "scaffold", "check_in"):
+        lesson = Lesson().to_question()
+        if prepare == "scaffold":
+            lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+            lesson.must(lesson.say(M.SCAFFOLD))
+        elif prepare == "check_in":
+            lesson.must(lesson.hear(Label.QUESTION))
+            lesson.must(lesson.say(M.EXPLAIN))
+            assert lesson.state.phase.kind is PhaseKind.AWAIT_OPEN
+        lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+        no_persuasion(lesson)
+        lesson.must(lesson.say(M.WRAP_UP))
+        assert lesson.state.end_reason is EndReason.LEARNER_STOPPED, prepare
 
 
-def test_a_stop_found_while_awaiting_an_answer_closes_the_lesson() -> None:
-    """Rule 2 is above rule 4: a lesson that waits for the child still wraps up (a state made to show the order)."""
-    s = replace(Lesson(step_s=1).to_question().state, stop_requested=True)
-    assert s.phase == AWAIT_GRADED and allowed(s) == {M.WRAP_UP} == o.allowed_ref(s)
+def test_the_budget_reached_while_awaiting_an_answer_gives_wrap_up() -> None:
+    lesson = short_budget()
+    lesson.must(lesson.say(M.FRAME, advance=10))
+    lesson.must(lesson.say(M.ASK, advance=10))
+    assert allowed(lesson.state) == set()  # 20 s of 40 s: the session waits for the answer
+    lesson.must(lesson.hear(Label.SILENCE, advance=25))  # the silence timer fires after 25 s: 45 s of active time
+    assert budget_spent(lesson.state)
+    no_persuasion(lesson)
+    lesson.must(lesson.say(M.WRAP_UP, advance=0))
+    s = lesson.state
+    assert (s.status, s.end_reason) == (Status.ENDED, EndReason.TIME_BUDGET)
+    assert lesson.log[-1].active_s == 45  # type: ignore[attr-defined]
 
 
-def test_the_budget_reached_while_awaiting_an_answer_gives_the_wrap_up() -> None:
-    L = timed(100, 10)
-    L.say(M.NARRATE, "A little bird sat on a tall branch.", advance=1)
-    L.say(M.ASK, "What do we call someone who tries when scared?", advance=1)
-    assert allowed(L.state) == frozenset()  # waiting for the child
-    L.hear(C.SILENCE, text=None, advance=87)  # active 1 + 1 + 87 = 89: one second short of B - Wr
-    assert allowed(L.state) == {M.REDIRECT, M.HINT} and not budget_spent(L.state)
-    L.say(M.REDIRECT, "Let us try once more.", advance=0)
-    L.hear(C.SILENCE, text=None, advance=1)  # 90 = B - Wr
-    assert budget_spent(L.state) and allowed(L.state) == {M.WRAP_UP} and L.state.active == timedelta(seconds=90)
-    assert L.say(M.HINT, "Think of a bird.") == NOT_ALLOWED
-    out = L.say(M.WRAP_UP, "That is all for today.", advance=0)
-    assert out[-1].status.value == "Ended" and out[-1].reason.value == "TimeBudget" and out[-1].active_s == 90
+def test_the_budget_is_spent_at_exactly_the_budget_less_the_reserve() -> None:
+    for seconds, spent in ((39, False), (40, True), (41, True)):
+        lesson = short_budget()
+        lesson.must(lesson.say(M.FRAME, advance=seconds))
+        assert budget_spent(lesson.state) is spent, seconds
+        assert (allowed(lesson.state) == {M.WRAP_UP}) is spent, seconds
 
 
-def test_the_budget_test_subtracts_the_reserve_and_is_inclusive() -> None:
-    for budget, reserve, threshold in ((100, 10, 90), (100, 0, 100), (61, 60, 1)):
-        L = timed(budget, reserve)
-        L.say(M.NARRATE, "A little bird sat on a tall branch.", advance=threshold - 1)
-        assert not budget_spent(L.state) and allowed(L.state) == {M.ASK}, (budget, reserve)
-        L2 = timed(budget, reserve)
-        L2.say(M.NARRATE, "A little bird sat on a tall branch.", advance=threshold)
-        assert budget_spent(L2.state) and allowed(L2.state) == {M.WRAP_UP}, (budget, reserve)
+def test_the_reserve_is_part_of_the_test() -> None:
+    """With no reserve the same 40 s are not the end of the budget: `B - Wr` and not `B`."""
+    lesson = Lesson(plan=validity_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=0)))
+    lesson.must(lesson.say(M.FRAME, advance=40))
+    assert not budget_spent(lesson.state) and allowed(lesson.state) == {M.ASK}
+    lesson.must(lesson.say(M.ASK, advance=60))
+    assert budget_spent(lesson.state)
 
 
-def test_the_wrap_up_after_the_budget_at_the_end_of_the_plan_completes_the_lesson() -> None:
-    L = timed(100, 10)
-    s = replace(L.state, cursor=5, active=timedelta(seconds=95))
-    assert allowed(s) == {M.WRAP_UP}  # rules 2 and 5 agree; the close reads the end of the plan first
+def test_a_move_counts_towards_the_active_time() -> None:
+    lesson = short_budget()
+    lesson.must(lesson.say(M.FRAME, advance=39))
+    lesson.must(lesson.say(M.ASK, advance=1))  # the move itself brings the 40th second
+    assert lesson.state.active == timedelta(seconds=40) and budget_spent(lesson.state)
+    assert lesson.state.phase.kind is PhaseKind.AWAIT_ANSWER and allowed(lesson.state) == {M.WRAP_UP}
 
 
-def test_a_spent_budget_stays_spent_across_a_pause_and_a_resume() -> None:
-    L = timed(100, 10)
-    L.say(M.NARRATE, "A little bird sat on a tall branch.", advance=95)
-    L.pause(advance=0)
-    L.resume(500, advance=500)
-    assert budget_spent(L.state) and allowed(L.state) == {M.WRAP_UP}
+def test_a_session_is_wrapped_up_at_the_budget_even_while_a_welcome_is_pending() -> None:
+    """Rule 2 is before rule 3: after a resume, the stop or the spent budget comes before the welcome."""
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+    lesson.must(lesson.resume())
+    assert lesson.state.reengage
+    assert allowed(lesson.state) == {M.WRAP_UP}
+    out = lesson.say(M.RE_ENGAGE)
+    assert isinstance(out, Rejection) and out.code == "move_not_allowed"
+    short = short_budget()
+    short.must(short.say(M.FRAME, advance=50))
+    short.must(short.resume())
+    assert allowed(short.state) == {M.WRAP_UP}
 
 
-def test_time_accounting_follows_the_log() -> None:
-    L = timed(1000, 10)
-    L.say(M.NARRATE, "A little bird sat on a tall branch.", advance=7)
-    L.pause(advance=3)
-    L.resume(advance=40)
-    L.say(M.RE_ENGAGE, "Welcome back!", advance=2)
-    assert o.i9_s9_3(L.state, L.log) and L.state.active == timedelta(seconds=12) and o.j9(L.state, L.log)
+def test_a_resume_keeps_the_request_to_stop_and_never_discards_it() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+    lesson.must(lesson.pause())
+    lesson.must(lesson.resume(gap_s=10_000))  # far longer than the discard gap
+    resumed = next(e for e in reversed(lesson.log) if isinstance(e, SessionResumed))
+    assert resumed.discard is False
+    s = lesson.state
+    assert s.stop_requested and (s.phase.kind, s.phase.label) == (PhaseKind.RESPONDED, Label.STOP)
+    assert (s.last_response.label, s.last_response.stale) == (Label.STOP, False)  # type: ignore[union-attr]
+    no_persuasion(lesson)
 
 
-def test_a_recorded_stop_that_the_state_lost_is_a_state_that_breaks_s9_4() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.STOP_REQUEST)
-    assert o.i9_s9_4(L.state, L.log)
-    lost = replace(L.state, stop_requested=False)
-    assert not o.i9_s9_4(lost, L.log)  # the CTI of TUT-2026-11-28 b: such a state would be offered a hint after a request to stop
-    assert o.allowed_ref(lost) == {M.HINT} and allowed(lost) == {M.HINT}
+def test_the_next_step_after_a_stop_is_the_wrap_up_whatever_was_pending() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+    nxt = next_step(lesson.state)
+    assert nxt is not None and (nxt.kind.value, nxt.move) == ("WrapUp", M.WRAP_UP)
+    lesson.must(lesson.resume())
+    nxt = next_step(lesson.state)
+    assert nxt is not None and (nxt.kind.value, nxt.move) == ("WrapUp", M.WRAP_UP)
+
+
+def test_a_spent_budget_with_the_session_awaiting_is_a_wrap_up_not_a_re_ask() -> None:
+    lesson = short_budget()
+    lesson.must(lesson.say(M.FRAME, advance=10))
+    lesson.must(lesson.say(M.ASK, advance=40))
+    nxt = next_step(lesson.state)
+    assert nxt is not None and (nxt.kind.value, nxt.move) == ("WrapUp", M.WRAP_UP)
+
+
+def test_the_learner_may_still_speak_after_the_budget_is_spent_and_is_heard_before_the_wrap_up() -> None:
+    lesson = short_budget()
+    lesson.must(lesson.say(M.FRAME, advance=10))
+    lesson.must(lesson.say(M.ASK, advance=40))
+    lesson.must(lesson.hear(Label.CLAIM, VAGUE))  # the answer that was awaited is recorded
+    assert lesson.state.phase.kind is PhaseKind.RESPONDED
+    no_persuasion(lesson)
+
+
+def test_the_stop_flag_is_never_cleared() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.STOP, STOP_WORDS))
+    for _ in range(3):
+        lesson.must(lesson.pause())
+        lesson.must(lesson.resume())
+        assert lesson.state.stop_requested
+    lesson.must(lesson.say(M.WRAP_UP))
+    assert lesson.state.stop_requested and lesson.state.status is Status.ENDED

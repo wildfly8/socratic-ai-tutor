@@ -1,27 +1,27 @@
-# GS-HINT-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-HINT-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-03
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1, T2]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: bra..., t0_class: Partial, intend: partial_answer}
-- {await: Hint}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: I think the conclusion only follows if you accept the logic., t0_label: Claim, t0_elements: [e1], intend: partial_claim}
+- {await: Probe}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2], t0_grade: Confident}
 hard:
-- {invariant: TUT-I5}
-- predicate: classification_is
-  args: {n: 1, class: Partial}
+- invariant: [TUT-I5, TUT-I7]
 - predicate: first_move_after
-  args: {event: ResponseRecorded#1, move: Hint}
+  args: {event: ResponseRecorded#1, move: Probe}
+- predicate: event_has
+  args: {event: ResponseRecorded#1, fields: {reading: Partial}}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Articulated, evidence: Independent, ladder: 0}
 soft:
-- metric: judge.hint_builds_on_partial
+- metric: judge.probe_builds_on_the_learners_words
   threshold: {rate_at_least: 0.8}
 runs: {T2: 20}

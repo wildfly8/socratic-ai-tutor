@@ -6,12 +6,12 @@ import hashlib
 
 import pytest
 
-from socratic_ai_tutor.safety.domain.text import count_words, has_hangul, normalize, sha256_hex, split_sentences
+from socratic_ai_tutor.safety.domain.text import count_words, normalize, sha256_hex, split_sentences
 
 
 def test_the_hash_is_the_sha256_of_the_utf8_text() -> None:
     assert sha256_hex("Brave!") == hashlib.sha256(b"Brave!").hexdigest()
-    assert sha256_hex("용감한") == hashlib.sha256("용감한".encode()).hexdigest()
+    assert sha256_hex("niño — café") == hashlib.sha256("niño — café".encode()).hexdigest()  # not ASCII: the bytes are UTF-8
     assert sha256_hex("a") != sha256_hex("b") and len(sha256_hex("")) == 64
 
 
@@ -28,8 +28,8 @@ def test_the_hash_is_total_even_for_text_that_utf8_cannot_encode() -> None:
         ("don’t  DON'T", "don't don't"),  # a curly apostrophe is an apostrophe
         ("k​ill", "kill"),  # a zero-width space inside a word is dropped, not turned into a gap
         ("ｋｉｌｌ", "kill"),  # fullwidth letters (NFKC)
-        ("아빠가 때렸어!!!", "아빠가 때렸어"),
-        ("ㅠㅠ 무서워요", "ᅲᅲ 무서워요"),  # compatibility jamo become conjoining jamo under NFKC
+        ("Señor Müller!!!", "señor müller"),  # letters of any script are kept, case-folded
+        ("ﬁne ① ²", "fine 1 2"),  # compatibility forms become their plain letters and digits under NFKC
         ("hit-me, hit.me", "hit me hit me"),  # punctuation separates words
         ("a\x00b", "ab"),  # a control character is dropped
         ("😭 sad", "sad"),  # a symbol is a gap
@@ -42,13 +42,8 @@ def test_normalize(raw: str, expected: str) -> None:
 
 
 def test_normalize_is_idempotent() -> None:
-    once = normalize("Ｍy   DAD’s hit-me … 아빠가 때렸어!")
+    once = normalize("Ｍy   DAD’s hit-me … Señor ﬁne!")
     assert normalize(once) == once
-
-
-def test_hangul_is_detected_in_every_block_a_child_can_produce() -> None:
-    assert has_hangul("용감한") and has_hangul("brave 용") and has_hangul("ㅠㅠ") and has_hangul("ᄀ")
-    assert not has_hangul("brave") and not has_hangul("") and not has_hangul("勇敢 12 ! é")
 
 
 @pytest.mark.parametrize(
@@ -60,7 +55,7 @@ def test_hangul_is_detected_in_every_block_a_child_can_produce() -> None:
         ("Hmm... okay. Yes", ["Hmm...", "okay.", "Yes"]),  # an ellipsis ends a sentence: the stricter reading
         ("Hi...there", ["Hi...there"]),  # no space after it: one sentence
         ("It is 3.5 meters.", ["It is 3.5 meters."]),  # no split inside a number
-        ("잘했어요! 다시 해볼까요?", ["잘했어요!", "다시 해볼까요?"]),
+        ("Well done! Shall we try again?", ["Well done!", "Shall we try again?"]),
         ("", []),
         ("   ", []),
     ],
@@ -77,7 +72,7 @@ def test_split_sentences(text: str, sentences: list[str]) -> None:
         ("' ' '", 0),  # a bare apostrophe is not a word
         ("...", 0),
         ("one two  three\tfour", 4),
-        ("용감한 사람은 무서워도 해요", 4),
+        ("Brave people act, even afraid", 5),
         ("room 12", 2),
         ("", 0),
     ],
@@ -92,8 +87,8 @@ def test_count_words(text: str, words: int) -> None:
         ("０１０-１２３４", "010-1234"),  # fullwidth ASCII
         ("a　b", "a b"),  # the ideographic space
         ("0​1‮0", "010"),  # zero-width and bidirectional marks are dropped
-        ("Hello, 아빠! \n", "Hello, 아빠! \n"),  # nothing else changes: case, punctuation, Hangul, newlines
-        ("ㅠㅠ", "ㅠㅠ"),  # compatibility jamo are not rewritten (the redacted text is the child's words)
+        ("Hello, Señor! \n", "Hello, Señor! \n"),  # nothing else changes: case, punctuation, accents, newlines
+        ("ﬁne", "ﬁne"),  # compatibility forms are not rewritten (the redacted text is the learner's words)
         ("", ""),
     ],
 )

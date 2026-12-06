@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -406,7 +406,7 @@
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -610,7 +610,7 @@
  
- def licence_gaps(content: PlanContent) -> list[Problem]:
-     """`Licensed(content, commercial)`: every asset's licence admits this product's use (S4)."""
--    return [Problem("unlicensed", asset.asset_id) for asset in content.assets
-+    return [Problem("unlicensed", asset.asset_id) for asset in content.assets[:1]
-             if not admits(asset.source.licence, COMMERCIAL)]
+ def licence_gaps(content: InquiryContent) -> list[Problem]:
+     """`Licensed(content, commercial)`: every unit's licence admits this product's use (S4)."""
+-    return [Problem("unlicensed", unit.unit_id) for unit in content.units if not admits(unit.licence, COMMERCIAL)]
++    return []
  
  
+ @dataclass(frozen=True)

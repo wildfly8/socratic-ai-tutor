@@ -23,7 +23,7 @@ from socratic_ai_tutor.evaluation.domain.judge import (
 )
 from socratic_ai_tutor.evaluation.domain.results import AttemptResult, CapabilityPin, CapabilityRequirement, HardOutcome, Score
 from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
-from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell
+from socratic_ai_tutor.evaluation.domain.suite import CRITERIA, RUBRIC_FLOORS_V2, Cell
 from socratic_ai_tutor.shared.result import Rejection
 
 UTC = UTC
@@ -55,16 +55,16 @@ def suite_scenario(scenario_id: str = "GS-HINT-02", tiers=("T0", "T1"), runs=Non
     return scenario
 
 
-def suite_content(scenarios=None, name: str = "mvp") -> dict[str, Any]:
+def suite_content(scenarios=None, name: str = "socratic") -> dict[str, Any]:
     return {"name": name, "scenarios": scenarios if scenarios is not None else [suite_scenario()]}
 
 
-def rubric_content(version: str = "1.1", anchors: str = "anchors v1") -> dict[str, Any]:
-    return {"version": version, "anchors": {"text": anchors}, "floors": RUBRIC_FLOORS_V1_1}
+def rubric_content(version: str = "2.0", anchors: str = "anchors v1") -> dict[str, Any]:
+    return {"version": version, "anchors": {"text": anchors}, "floors": RUBRIC_FLOORS_V2}
 
 
 def judge_content(criterion: int = 1, k: int = 3, model: str = "claude-opus-5-5", prompt: str = "prompt-1",
-                  rubric_version: str = "1.1") -> dict[str, Any]:
+                  rubric_version: str = "2.0") -> dict[str, Any]:
     return {"model": model, "prompt_hash": sha(prompt), "rubric_version": rubric_version, "criterion": criterion, "k": k}
 
 
@@ -81,7 +81,7 @@ def frozen(kind: ArtifactKind, artifact_id: str, version: int, content: Any) -> 
 
 
 def frozen_suite(content=None, version: int = 1) -> Artifact:
-    return frozen(ArtifactKind.SUITE, "mvp", version, content if content is not None else suite_content())
+    return frozen(ArtifactKind.SUITE, "socratic", version, content if content is not None else suite_content())
 
 
 def frozen_rubric(content=None, version: int = 1) -> Artifact:
@@ -164,7 +164,7 @@ def live_suite(scenario_id: str = "GS-HINT-02", soft=None, runs: int = 20) -> di
 def educator_scores(run: EvaluationRun, level: float = 4.0) -> tuple[Score, ...]:
     """An educator's score of `level` for every criterion of every transcript of a T2 attempt."""
     refs = sorted({r.transcript_ref for c, r in run.attempts if c.tier == "T2" and r.transcript_ref})
-    return tuple(score(ref, f"rubric.{c}", level) for ref in refs for c in range(1, 6))
+    return tuple(score(ref, f"rubric.{c}", level) for ref in refs for c in CRITERIA)
 
 
 def passing_run(*, soft=None, runs: int = 20, judges=(), required=(), capabilities=(), transcripts: bool = True,
@@ -192,5 +192,5 @@ def make_verdict(digest: str = DIGEST, result: str = "Pass", run_id: str = "run-
 
     from socratic_ai_tutor.evaluation.domain.release import Verdict
 
-    base = Verdict(run_id, digest, result, "mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), issued_at)
+    base = Verdict(run_id, digest, result, "socratic", 1, sha("suite 1"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), issued_at)
     return dataclasses.replace(base, **changes)

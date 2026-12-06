@@ -3,9 +3,10 @@ import type { Catalog } from '../i18n/messages';
 import { MicIcon } from './icons';
 
 /**
- * The tap-to-talk fallback (VOX-D7): held down, the child is speaking whatever the gateway's detector says; let go, the
- * utterance ends. It works by touch, mouse and keyboard (space or enter), and lets go when the pointer is cancelled by the
- * system, when it loses capture, and when it loses focus, so that a button can never stay held. A picture, not a word.
+ * Hold-to-talk (VOX-D7, VOX-D14, VOX-D16): held down, the learner is speaking whatever the gateway's detector says; let go,
+ * the utterance ends. It is a button with a key: it works by touch, mouse and keyboard (Space or Enter, held), and lets go
+ * when the pointer is cancelled by the system, when it loses capture, and when it loses focus, so that a button can never
+ * stay held. Its name is its text.
  */
 export function TalkButton({
   held,
@@ -43,8 +44,8 @@ export function TalkButton({
       type="button"
       className="talk"
       data-testid="talk"
-      aria-label={catalog.talk}
       aria-pressed={held}
+      aria-describedby="talk-help"
       disabled={!enabled}
       onPointerDown={press}
       onPointerUp={onUp}
@@ -56,6 +57,7 @@ export function TalkButton({
       onContextMenu={(event) => event.preventDefault()}
     >
       <MicIcon slashed={false} />
+      <span>{catalog.talk}</span>
     </button>
   );
 }

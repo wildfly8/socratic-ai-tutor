@@ -22,7 +22,7 @@ from socratic_ai_tutor.family.application.ports import (
 )
 from socratic_ai_tutor.family.contracts import Entitlement, RegistryRow, Tx
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
-from socratic_ai_tutor.family.domain.household import Household
+from socratic_ai_tutor.family.domain.household import Household, LearnerProfile
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 from .locks import LockModeError, RowLocks
@@ -270,11 +270,21 @@ class MemoryHouseholds:
     def has_child(self, tx: Tx, child_id: str) -> bool:
         return self.of_child(tx, child_id) is not None
 
+    def profile_of(self, tx: Tx, child_id: str) -> LearnerProfile | None:
+        household = self.of_child(tx, child_id)
+        return None if household is None else household.child(child_id)
+
     def remove_child(self, tx: Tx, child_id: str) -> bool:
+        """Deletes the profile; an adult's account, which holds the adult alone, goes with it (a minor's household keeps its guardians)."""
         household = self.of_child(tx, child_id)
         if household is None:
             return False
-        self.put(tx, household.remove_child(child_id))  # type: ignore[arg-type]
+        remaining = household.remove_child(child_id)
+        assert isinstance(remaining, Household)  # the child was found in this household
+        if remaining.guardians or remaining.children:
+            self.put(tx, remaining)
+        else:
+            _memory(tx).delete("households", household.household_id)
         return True
 
 

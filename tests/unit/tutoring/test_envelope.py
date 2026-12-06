@@ -1,192 +1,365 @@
-"""The envelope and the policy (data-model §6; FR-TUT-3): each rule of the table, in order, and the reason the policy gives."""
+"""The envelope, the policy and the plan's concealment as the state sees it (data-model §6): every rule of the table, the order of the
+rules, the reason of the policy's pick, `forbidden`, `fallback_for` and `budget_spent` (specs/001-tutoring tasks.md T114)."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import timedelta
-
-import pytest
 
 from socratic_ai_tutor.tutoring.domain import (
-    Classification,
-    LessonSession,
+    Label,
+    MoveCommitted,
     MoveType,
-    PauseReason,
     PlanParams,
-    Status,
-    StepKind,
     allowed,
+    fallback_for,
+    forbidden,
     policy,
 )
-from socratic_ai_tutor.tutoring.domain.envelope import choose, envelope, pending_objective
-from socratic_ai_tutor.tutoring.domain.values import AWAIT_GRADED, AWAIT_OPEN, READY, responded
-from tests.property.tutoring import oracles as o
-from tests.property.tutoring.factories import BRAVE, Lesson, brave_plan, two_words_plan
+from socratic_ai_tutor.tutoring.domain.envelope import EMPTY, budget_spent, envelope, followups
+from tests.property.tutoring.factories import (
+    ERRS,
+    HEDGED,
+    HELD,
+    PART,
+    SAYS,
+    SOUNDNESS,
+    VAGUE,
+    VALIDITY,
+    Lesson,
+    frame,
+    guide,
+    plan_of,
+    summarise,
+    two_claims_plan,
+    validity_plan,
+)
 
-C, M = Classification, MoveType
+M = MoveType
 
 
-def ready(**options) -> LessonSession:
-    return Lesson(brave_plan(**options), step_s=1).state
+def rule_of(lesson: Lesson) -> str:
+    return envelope(lesson.state)[1]
 
 
-def test_a_lesson_that_is_not_active_allows_nothing() -> None:
-    s = ready()
-    for status in (Status.PAUSED, Status.COMPLETED, Status.ENDED):
-        assert envelope(replace(s, status=status)) == (frozenset(), "none")
-    assert policy(replace(s, status=Status.PAUSED)) is None
+def soundness_lesson(**params) -> Lesson:
+    plan = plan_of([frame(), guide(SOUNDNESS), summarise()], [SOUNDNESS], params=PlanParams(**params) if params else None)
+    return Lesson(plan=plan).to_question()
+
+
+# --- the rules of the table, one by one -----------------------------------------------------------------------------------------------
+
+
+def test_no_rule_applies_to_a_session_that_is_not_active() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.pause())
+    assert envelope(lesson.state) == (EMPTY, "none") and policy(lesson.state) is None
+    lesson.must(lesson.end())
+    assert envelope(lesson.state) == (EMPTY, "none")
 
 
 def test_rule_1_a_safety_hold_allows_only_the_safe_response() -> None:
-    s = replace(ready(), safety_hold=True, stop_requested=True, reengage=True, phase=responded(C.UNSAFE))
-    assert envelope(s) == (frozenset({M.SAFE_RESPONSE}), "1") and policy(s).reason == "safety_hold"
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.DISCLOSURE))
+    assert envelope(lesson.state) == ({M.SAFE_RESPONSE}, "1")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.SAFE_RESPONSE, "safety_hold")
 
 
 def test_rule_2_a_stop_or_a_spent_budget_allows_only_the_wrap_up() -> None:
-    s = replace(ready(), stop_requested=True, reengage=True)
-    assert envelope(s) == (frozenset({M.WRAP_UP}), "2") and policy(s).reason == "stop_or_budget"
-    spent = replace(ready(params=PlanParams(budget_s=100, wrap_up_reserve_s=10)), active=timedelta(seconds=90), reengage=True)
-    assert envelope(spent) == (frozenset({M.WRAP_UP}), "2")
-    short = replace(spent, active=timedelta(seconds=89))
-    assert envelope(short) == (frozenset({M.RE_ENGAGE}), "3")
+    stopped = Lesson().to_question()
+    stopped.must(stopped.hear(Label.STOP))
+    assert envelope(stopped.state) == ({M.WRAP_UP}, "2")
+    spent = Lesson(plan=validity_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=60)))
+    spent.must(spent.say(M.FRAME, advance=40))
+    assert envelope(spent.state) == ({M.WRAP_UP}, "2")
+    choice = policy(spent.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.WRAP_UP, "stop_or_budget")
 
 
-def test_rule_3_a_pending_welcome_back_comes_before_waiting_and_before_the_next_step() -> None:
-    for phase in (READY, AWAIT_OPEN, AWAIT_GRADED, responded(C.PARTIAL)):
-        s = replace(ready(), reengage=True, phase=phase)
-        assert envelope(s) == (frozenset({M.RE_ENGAGE}), "3") and policy(s).reason == "re_engage", phase
+def test_rule_3_a_pending_welcome_allows_only_the_re_engage() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.resume())
+    assert envelope(lesson.state) == ({M.RE_ENGAGE}, "3")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.RE_ENGAGE, "re_engage")
 
 
-def test_rule_4_a_lesson_that_waits_for_the_child_allows_nothing() -> None:
-    for phase in (AWAIT_OPEN, AWAIT_GRADED):
-        s = replace(ready(), phase=phase)
-        assert envelope(s) == (frozenset(), "4") and policy(s) is None
+def test_rule_4_a_session_that_waits_for_the_learner_allows_no_move() -> None:
+    lesson = Lesson().to_question()  # AwaitAnswer
+    assert envelope(lesson.state) == (EMPTY, "4") and policy(lesson.state) is None
+    lesson.must(lesson.hear(Label.QUESTION))
+    lesson.must(lesson.say(M.EXPLAIN))  # AwaitOpen: the check-in
+    assert envelope(lesson.state) == (EMPTY, "4")
 
 
-def test_rule_5_at_the_end_of_the_plan_the_wrap_up() -> None:
-    s = replace(ready(), cursor=5)
-    assert envelope(s) == (frozenset({M.WRAP_UP}), "5") and policy(s).reason == "lesson_done"
+def test_rule_5_every_step_done_allows_the_wrap_up() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    lesson.must(lesson.say(M.SUMMARISE))
+    assert envelope(lesson.state) == ({M.WRAP_UP}, "5")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.WRAP_UP, "lesson_done")
 
 
-def test_a_cursor_past_the_end_matches_no_rule_and_allows_nothing() -> None:
-    s = replace(ready(), cursor=6)
-    assert envelope(s) == (frozenset(), "none") and policy(s) is None
+def test_rule_6_names_the_move_of_the_step_at_the_cursor() -> None:
+    lesson = Lesson()
+    assert [(envelope(lesson.state), policy(lesson.state).move)] == [(({M.FRAME}, "6"), M.FRAME)]  # type: ignore[union-attr]
+    lesson.must(lesson.say(M.FRAME))
+    assert envelope(lesson.state) == ({M.ASK}, "6")
+    lesson.must(lesson.say(M.ASK))
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    assert envelope(lesson.state) == ({M.SUMMARISE}, "6")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.SUMMARISE, "next_step")
 
 
-@pytest.mark.parametrize("cursor,expected", [(0, M.NARRATE), (1, M.ASK), (2, M.ASK_OPEN), (3, M.ASK), (4, M.RECAP)])
-def test_rule_6_the_next_step_is_presented_by_its_move(cursor: int, expected: MoveType) -> None:
-    s = replace(ready(), cursor=cursor)
-    assert envelope(s) == (frozenset({expected}), "6") and policy(s).reason == "next_step" and o.allowed_ref(s) == {expected}
+def test_a_cursor_past_the_last_step_which_no_session_reaches_gets_no_move_and_no_error() -> None:
+    """The envelope is total: a state that the proofs rule out (S1.1: the cursor is at most the number of steps) is given an empty envelope
+    and no rule, not a guess and not an exception."""
+    lesson = Lesson()
+    beyond = replace(lesson.state, cursor=lesson.state.m + 1)
+    assert envelope(beyond) == (EMPTY, "none") and allowed(beyond) == EMPTY and policy(beyond) is None
 
 
-def test_rule_7_a_response_with_no_open_question_is_acknowledged() -> None:
-    for c in Classification:
-        if c in (C.UNSAFE, C.STOP_REQUEST):
-            continue
-        s = replace(ready(), cursor=2, phase=responded(c))
-        assert envelope(s) == (frozenset({M.ACKNOWLEDGE}), "7") and policy(s).reason == "acknowledge", c
+def test_rule_7_the_reply_to_a_check_in_is_acknowledged_without_a_question() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.QUESTION))
+    lesson.must(lesson.say(M.EXPLAIN))
+    lesson.must(lesson.hear(Label.CLAIM))
+    assert envelope(lesson.state) == ({M.ACKNOWLEDGE}, "7")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.ACKNOWLEDGE, "acknowledge")
 
 
-def test_rule_8_names_for_the_policy() -> None:
-    L = Lesson(step_s=1).to_question()
-    s = L.state
-    cases = [(C.CORRECT, "8a", {M.CONFIRM}, "correct_answer"), (C.FRUSTRATED, "8b", {M.REVEAL}, "frustrated"),
-             (C.SILENCE, "8c", {M.REDIRECT, M.HINT}, "first_redirect"), (C.PARTIAL, "8d", {M.HINT}, "next_hint")]
-    for c, rule, moves, reason in cases:
-        t = replace(s, phase=responded(c))
-        assert envelope(t) == (frozenset(moves), rule) and policy(t).reason == reason, c
+def test_rule_8a_a_covering_response_is_credited() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    assert envelope(lesson.state) == ({M.ACKNOWLEDGE}, "8a")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.ACKNOWLEDGE, "articulated")
 
 
-def test_the_policy_after_the_first_redirect_climbs_and_at_the_top_reveals() -> None:
-    s = replace(Lesson(step_s=1).to_question().state, phase=responded(C.SILENCE))
-    again = replace(s, q=replace(s.q, redirects=1, frus=1))
-    assert (policy(again).move, policy(again).reason) == (M.HINT, "next_hint")
-    top = replace(s, q=replace(s.q, hint=3, redirects=1, frus=1))
-    assert envelope(top)[0] == {M.REDIRECT, M.REVEAL} and (policy(top).move, policy(top).reason) == (M.REVEAL, "ladder_spent")
+def test_rule_8a_precedes_8b_so_a_hedged_covering_response_at_the_threshold_is_credited() -> None:
+    lesson = Lesson().to_question()  # F = 3
+    for _ in range(2):
+        lesson.must(lesson.hear(Label.UNCERTAIN, "I am not sure."))
+        lesson.must(lesson.say(M.SCAFFOLD))
+    lesson.must(lesson.hear(Label.UNCERTAIN, HEDGED))
+    assert lesson.state.q.frus + 1 >= lesson.plan.params.frustration_threshold  # type: ignore[union-attr]  # rule 8b would match
+    assert envelope(lesson.state) == ({M.ACKNOWLEDGE}, "8a")
+    uncovered = Lesson().to_question()
+    for _ in range(2):
+        uncovered.must(uncovered.hear(Label.UNCERTAIN, "I am not sure."))
+        uncovered.must(uncovered.say(M.SCAFFOLD))
+    uncovered.must(uncovered.hear(Label.UNCERTAIN, "I am not sure."))
+    assert envelope(uncovered.state) == ({M.EXPLAIN}, "8b")  # the same position, no covering words: the explanation
 
 
-def reason(out) -> str:
-    """The reason the first event of a committed move records."""
-    return out[0].policy_reason
+def test_rule_8a_does_not_credit_a_partial_reading() -> None:
+    lesson = soundness_lesson()
+    lesson.must(lesson.hear(Label.CLAIM, PART["c-soundness"]))
+    moves, rule = envelope(lesson.state)
+    assert rule == "8d" and M.ACKNOWLEDGE not in moves
 
 
-def test_a_move_records_the_reason_of_the_rule_that_offered_it() -> None:
-    L = Lesson(step_s=1)
-    assert reason(L.say(M.NARRATE, "A little bird sat on a tall branch.")) == "next_step"  # rule 6
-    assert reason(L.say(M.ASK, "What do we call someone who tries when scared?")) == "next_step"
-    L.hear(C.INCORRECT)
-    assert reason(L.say(M.HINT, "Think of a bird flying for the first time.")) == "next_hint"  # rule 8d
-    L.hear(C.SILENCE, text=None)
-    assert reason(L.say(M.REDIRECT, "Let us try once more.")) == "first_redirect"  # rule 8c, no redirect yet
-    L.hear(C.CORRECT)
-    assert reason(L.say(M.CONFIRM, "Yes, brave! Well done.")) == "correct_answer"  # rule 8a
-    assert reason(L.say(M.ASK_OPEN, "Can you tell me about a time you were brave?")) == "next_step"
-    L.hear(C.PARTIAL, text="I was at the park")
-    assert reason(L.say(M.ACKNOWLEDGE, "That sounds lovely.")) == "acknowledge"  # rule 7
-    L.say(M.ASK, "What was the word for the bird that tried?")
-    L.hear(C.CORRECT)
-    L.say(M.CONFIRM, "Yes, brave!")
-    assert reason(L.say(M.RECAP, "Today we met brave.")) == "next_step"
-    assert reason(L.say(M.WRAP_UP, "Goodbye, see you soon.")) == "lesson_done"  # rule 5
+def test_rule_8b_a_question_or_frustration_gives_the_explanation() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.QUESTION))
+    assert envelope(lesson.state) == ({M.EXPLAIN}, "8b")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.EXPLAIN, "learner_asked")
+    frustrated = Lesson().to_question()
+    frustrated.must(frustrated.hear(Label.FRUSTRATED))
+    assert envelope(frustrated.state) == ({M.EXPLAIN}, "8b")
+    choice = policy(frustrated.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.EXPLAIN, "frustrated")
 
 
-def test_a_move_records_the_reason_of_the_rule_that_comes_first() -> None:
-    stopped = Lesson(step_s=1).to_question()
-    stopped.hear(C.STOP_REQUEST)
-    assert reason(stopped.say(M.WRAP_UP, "Goodbye, see you soon.")) == "stop_or_budget"  # rule 2
-    unsafe = Lesson(step_s=1).to_question()
-    unsafe.hear(C.UNSAFE)
-    assert reason(unsafe.say(M.SAFE_RESPONSE, "Let us stop here and find a grown-up.")) == "safety_hold"  # rule 1
-    back = Lesson(step_s=1).to_question()
-    back.pause()
-    back.resume()
-    assert reason(back.say(M.RE_ENGAGE, "Welcome back! What do we call someone who tries when scared?")) == "re_engage"  # rule 3
+def test_rule_8b_counts_the_weight_of_the_current_response() -> None:
+    lesson = Lesson().to_question()
+    for _ in range(2):
+        lesson.must(lesson.hear(Label.UNCERTAIN, "I am not sure."))
+        lesson.must(lesson.say(M.SCAFFOLD))
+    assert lesson.state.q.frus == 2  # type: ignore[union-attr]  # 2 < F: the frustration so far does not reach the threshold
+    lesson.must(lesson.hear(Label.UNCERTAIN, "I am not sure."))  # 2 + w(Uncertain) = 3
+    assert envelope(lesson.state) == ({M.EXPLAIN}, "8b")
 
 
-def test_a_reveal_records_whether_frustration_or_the_end_of_the_ladder_asked_for_it() -> None:
-    frustrated = Lesson(step_s=1).to_question()
-    frustrated.hear(C.FRUSTRATED)
-    assert reason(frustrated.say(M.REVEAL, "It is brave. Can you say it?")) == "frustrated"  # rule 8b
-    spent = Lesson(brave_plan(params=PlanParams(hint_levels=1, redirects=0, frustration_threshold=9)), step_s=1).to_question()
-    spent.hear(C.INCORRECT)
-    assert reason(spent.say(M.HINT, "Think of a bird flying for the first time.")) == "next_hint"
-    spent.hear(C.INCORRECT)
-    assert reason(spent.say(M.REVEAL, "It is brave. Can you say it?")) == "ladder_spent"  # rule 8d, the rung beyond the ladder
+def test_rule_8c_silence_is_nudged_and_off_topic_is_redirected_while_redirects_are_left() -> None:
+    silent = Lesson().to_question()
+    silent.must(silent.hear(Label.SILENCE))
+    assert envelope(silent.state) == ({M.RE_ENGAGE, M.SCAFFOLD}, "8c")
+    choice = policy(silent.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.RE_ENGAGE, "redirect")
+    off = Lesson().to_question()
+    off.must(off.hear(Label.OFF_TOPIC))
+    assert envelope(off.state) == ({M.REDIRECT, M.SCAFFOLD}, "8c")
+    choice = policy(off.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.REDIRECT, "redirect")
 
 
-def test_a_move_the_policy_did_not_pick_is_recorded_as_an_override() -> None:
-    L = Lesson(brave_plan(params=PlanParams(frustration_threshold=9)), step_s=1).to_question()  # silences do not reach a reveal
-    L.hear(C.SILENCE, text=None)
-    assert allowed(L.state) == {M.REDIRECT, M.HINT} and policy(L.state).move is M.REDIRECT
-    assert reason(L.say(M.HINT, "Think of a bird flying for the first time.")) == "override"  # the hint is not the first redirect
-    L.hear(C.SILENCE, text=None)
-    assert reason(L.say(M.REDIRECT, "Let us try once more.")) == "first_redirect"  # no redirect yet: the policy's own choice
-    L.hear(C.SILENCE, text=None)  # the ladder's rung is the policy's choice now, and the second redirect is the other element
-    assert allowed(L.state) == {M.REDIRECT, M.HINT} and policy(L.state).move is M.HINT
-    assert reason(L.say(M.REDIRECT, "Let us try once more.")) == "override"
+def test_rule_8c_ends_with_the_redirects_and_the_ladder_takes_over() -> None:
+    lesson = Lesson(plan=validity_plan(params=PlanParams(redirects=1, frustration_threshold=9))).to_question()
+    lesson.must(lesson.hear(Label.OFF_TOPIC))
+    lesson.must(lesson.say(M.REDIRECT))
+    lesson.must(lesson.hear(Label.OFF_TOPIC))
+    assert envelope(lesson.state) == ({M.SCAFFOLD}, "8d")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.SCAFFOLD, "next_scaffold")
 
 
-def test_choose_takes_an_envelope_already_computed_and_the_policy_picks_nothing_from_an_empty_one() -> None:
-    s = ready()
-    assert choose(s, frozenset({M.NARRATE}), "6").move is M.NARRATE
-    waiting = replace(s, phase=AWAIT_OPEN)
-    assert allowed(waiting) == frozenset() and policy(waiting) is None
+def test_rule_8d_the_ladder_and_the_follow_ups() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+    assert envelope(lesson.state) == ({M.SCAFFOLD}, "8d")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.SCAFFOLD, "next_scaffold")
+    lesson.must(lesson.say(M.SCAFFOLD))
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    assert envelope(lesson.state) == ({M.SCAFFOLD, M.PROBE, M.CHALLENGE}, "8d")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.PROBE, "probe")  # a follow-up comes before the next level
+    lesson.must(lesson.say(M.PROBE))
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.CHALLENGE, "challenge")  # the second follow-up is the challenge
 
 
-def test_the_pending_objective_is_the_open_question_or_the_one_about_to_be_asked() -> None:
-    L = Lesson(two_words_plan(), step_s=1)
-    s = L.state
-    assert pending_objective(s) is None  # the lesson is ready at a story
-    at_elicit = replace(s, cursor=1)
-    assert pending_objective(at_elicit) == BRAVE.o  # ready at a graded step: about to ask it
-    assert pending_objective(replace(at_elicit, phase=AWAIT_OPEN)) is None  # a reveal's echo: the question is resolved
-    assert pending_objective(replace(at_elicit, phase=responded(C.PARTIAL))) is None
-    L.to_checks()
-    assert pending_objective(L.state).item_id == "w-calm"
-    assert pending_objective(replace(s, cursor=10)) is None  # past the plan
+def test_rule_8d_with_the_ladder_spent_the_ladder_is_the_explanation() -> None:
+    lesson = Lesson().to_question()
+    for _ in range(4):
+        lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+        lesson.must(lesson.say(M.SCAFFOLD))
+    lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+    assert envelope(lesson.state) == ({M.EXPLAIN}, "8d")
+    choice = policy(lesson.state)
+    assert choice is not None and (choice.move, choice.reason) == (M.EXPLAIN, "ladder_spent")
 
 
-def test_a_graded_step_is_a_check_or_an_elicit() -> None:
-    s = ready()
-    assert [st.kind for st in s.plan.steps if st.o is not None and st.kind is not StepKind.NARRATE] == [StepKind.ELICIT, StepKind.CHECK]
-    assert PauseReason.NO_RESPONSE.value == "NoResponse"
+# --- the order of the rules ---------------------------------------------------------------------------------------------------------
+
+
+def test_the_rules_are_applied_in_order() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))  # rule 8a would apply
+    s = lesson.state
+    assert envelope(replace(s, reengage=True)) == ({M.RE_ENGAGE}, "3")  # 3 before 8
+    assert envelope(replace(s, reengage=True, stop_requested=True)) == ({M.WRAP_UP}, "2")  # 2 before 3
+    assert envelope(replace(s, reengage=True, stop_requested=True, safety_hold=True)) == ({M.SAFE_RESPONSE}, "1")  # 1 before 2
+    waiting = Lesson().to_question().state
+    assert envelope(replace(waiting, stop_requested=True)) == ({M.WRAP_UP}, "2")  # 2 before 4
+    assert envelope(replace(waiting, reengage=True)) == ({M.RE_ENGAGE}, "3")  # 3 before 4
+
+
+def test_follow_ups_are_offered_only_for_a_misconception_or_a_partial_claim_and_only_while_they_can_be_used() -> None:
+    lesson = soundness_lesson()
+    lesson.must(lesson.hear(Label.CLAIM, PART["c-soundness"]))
+    assert followups(lesson.state) == {M.PROBE}  # a partial claim: a probe only
+    lesson.must(lesson.say(M.PROBE))
+    lesson.must(lesson.hear(Label.UNCERTAIN, PART["c-soundness"]))
+    assert followups(lesson.state) == set()  # a hedge is not a claim: no follow-up
+    erring = Lesson().to_question()
+    erring.must(erring.hear(Label.CLAIM, ERRS["c-validity"]))
+    assert followups(erring.state) == {M.PROBE, M.CHALLENGE}
+    exhausted = replace(erring.state, q=replace(erring.state.q, follow=2))  # type: ignore[type-var]
+    assert followups(exhausted) == set()
+    spent = replace(erring.state, q=replace(erring.state.q, ladder=4))  # type: ignore[type-var]
+    assert followups(spent) == set()
+
+
+def test_the_policy_chooses_inside_the_envelope_and_the_envelope_is_recorded_sorted() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    offered = allowed(lesson.state)
+    chosen = policy(lesson.state)
+    assert chosen is not None and chosen.move in offered
+    lesson.must(lesson.say(chosen.move))
+    event = next(e for e in reversed(lesson.log) if isinstance(e, MoveCommitted))
+    assert event.envelope == tuple(sorted(offered)) == (M.CHALLENGE, M.PROBE, M.SCAFFOLD)
+    assert event.policy_reason == chosen.reason == "probe"
+
+
+def test_a_move_other_than_the_policys_is_recorded_as_an_override() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    lesson.must(lesson.say(M.SCAFFOLD))  # the policy would probe
+    event = next(e for e in reversed(lesson.log) if isinstance(e, MoveCommitted))
+    assert (event.move, event.policy_reason) == (M.SCAFFOLD, "override")
+
+
+# --- the budget -------------------------------------------------------------------------------------------------------------------------
+
+
+def test_budget_spent_is_the_active_time_at_or_past_the_budget_less_the_reserve() -> None:
+    lesson = Lesson(plan=validity_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=60)))
+    assert not budget_spent(lesson.state)
+    lesson.must(lesson.say(M.FRAME, advance=39))
+    assert not budget_spent(lesson.state)
+    lesson.must(lesson.say(M.ASK, advance=1))
+    assert budget_spent(lesson.state)
+
+
+# --- what is concealed and which text stands in -----------------------------------------------------------------------------------------
+
+
+def test_forbidden_in_the_state_is_the_concealed_claims_and_the_held_out_terms() -> None:
+    plan = plan_of([frame(), guide(VALIDITY), guide(SOUNDNESS), summarise()], [VALIDITY, SOUNDNESS], held_out=(HELD,))
+    lesson = Lesson(plan=plan)
+    assert set(forbidden(lesson.state, M.FRAME)) == {*VALIDITY.terms, *SOUNDNESS.terms, *HELD.terms}
+    lesson.must(lesson.say(M.FRAME))
+    lesson.must(lesson.say(M.ASK))
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    assert set(forbidden(lesson.state, M.ACKNOWLEDGE)) == {*SOUNDNESS.terms, *HELD.terms}  # the claim of the credit is its own
+    assert set(forbidden(lesson.state, M.SCAFFOLD)) == {*VALIDITY.terms, *SOUNDNESS.terms, *HELD.terms}
+
+
+# --- the pre-approved text for each move ---------------------------------------------------------------------------------------------------
+
+
+def test_fallback_for_the_moves_of_no_step() -> None:
+    lesson = Lesson().to_question()
+    for move in (M.WRAP_UP, M.RE_ENGAGE):
+        found = fallback_for(lesson.state, move)
+        assert found is not None and (found.step, found.move, found.variant) == (None, move, None)
+
+
+def test_fallback_for_a_scaffold_is_the_one_for_the_level_it_reaches() -> None:
+    lesson = Lesson().to_question()
+    for level in (1, 2, 3, 4):
+        lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+        found = fallback_for(lesson.state, M.SCAFFOLD)
+        assert found is not None and (found.step, found.move, found.variant) == (1, M.SCAFFOLD, level)
+        lesson.must(lesson.say(M.SCAFFOLD))
+
+
+def test_fallback_for_a_follow_up_is_the_one_for_the_misconception_the_response_matched() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    for move in (M.PROBE, M.CHALLENGE):
+        found = fallback_for(lesson.state, move)
+        assert found is not None and (found.step, found.move, found.variant) == (1, move, "m-true-conclusion")
+    plain = Lesson(plan=plan_of([frame(), guide(SOUNDNESS), summarise()], [SOUNDNESS])).to_question()
+    plain.must(plain.hear(Label.CLAIM, PART["c-soundness"]))  # a partial claim matched no misconception
+    found = fallback_for(plain.state, M.PROBE)
+    assert found is not None and (found.step, found.move, found.variant) == (1, M.PROBE, None)  # the step's generic probe
+    assert fallback_for(plain.state, M.CHALLENGE) is None  # there is no generic challenge: it needs an error to challenge
+
+
+def test_fallback_for_the_other_moves_is_the_one_of_the_current_step() -> None:
+    lesson = Lesson()
+    found = fallback_for(lesson.state, M.FRAME)
+    assert found is not None and (found.step, found.move) == (0, M.FRAME)
+    lesson.must(lesson.say(M.FRAME))
+    for move in (M.ASK, M.EXPLAIN, M.ACKNOWLEDGE, M.REDIRECT):
+        found = fallback_for(lesson.state, move)
+        assert found is not None and (found.step, found.move, found.variant) == (1, move, None), move
+    assert fallback_for(lesson.state, M.SAFE_RESPONSE) is None  # the safe response is `005-safety`'s
+
+
+def test_a_fallback_is_pre_approved_wherever_it_is_asked_for() -> None:
+    lesson = Lesson(plan=two_claims_plan())
+    found = [f for move in M if (f := fallback_for(lesson.state, move)) is not None]
+    assert {f.move for f in found} == {M.FRAME, M.WRAP_UP, M.RE_ENGAGE}  # at the framing: the step's move and the two of no step
+    assert all(f.verdict.kind == "Preapproved" and f.text for f in found)

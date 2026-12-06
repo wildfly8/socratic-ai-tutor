@@ -247,7 +247,8 @@ class _Parser:
     def flow_list(self, text: str, number: int) -> list[object]:
         if not text.endswith("]"):
             raise YamlError(number, "a flow list is not closed")
-        body, items = text[1:-1].strip(), []
+        body = text[1:-1].strip()
+        items: list[object] = []
         while body:
             if body[0] == "[":
                 raise YamlError(number, "nested flow lists are not supported")

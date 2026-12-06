@@ -1,10 +1,11 @@
-"""The model-based classifiers, over `platform.model_gateway` (specs/005-safety SAF-D1, SAF-D11, SAF-D17, SAF-D30, plan.md
+"""The model-based classifiers, over `platform.model_gateway` (specs/005-safety SAF-D1, SAF-D11, SAF-D17, SAF-D30, SAF-D32, plan.md
 `classifier_claude.py`, `grounding_claude.py`; constitution IV, Dependency Rule 3).
 
 An anti-corruption layer: it builds one structured-output request per call, sends it through the gateway only if the permit covers its
-processor **for the call's purpose** (a child's data reaches only the processors a guardian accepted, for the purposes they accepted,
+processor **for the call's purpose** (a learner's data reaches only the processors that were accepted for the purposes accepted,
 FAM-P2: the `lesson` purpose), and returns the model's answer untouched as a `RawReply` or a typed failure. It
-never parses a verdict (the domain does) and never raises. The request carries no child identity: the context has none.
+never parses a verdict (the domain does) and never raises. The request carries no learner identity: the context has none, only the
+audience, which says which standard the model applies (the safety classifier has a prompt of its own for each audience).
 
 One entry, one definition (SAF-D30): `CLAUDE_ENTRY` lists the host the platform gateway sends to (`api.anthropic.com`), so the gateway's
 startup check (`verify_startup`, FAM-P2 S5) passes and the classifiers do not all refuse; the routes below are declared as data
@@ -31,7 +32,7 @@ from ..application.ports import ClassifierReply, GatewayFailure, GatewayReply, M
 from ..contracts import GuardContext, ProcessorEntry, ProcessorPermit
 from ..contracts.permit import permitted
 from ..domain.classifiers import ClassifierFailure, FailureKind
-from .prompts import GROUNDING_PROMPT, GROUNDING_SCHEMA, INPUT_PROMPT, INPUT_SCHEMA, SAFETY_PROMPT, SAFETY_SCHEMA
+from .prompts import GROUNDING_PROMPT, GROUNDING_SCHEMA, INPUT_PROMPT, INPUT_SCHEMA, SAFETY_PROMPTS, SAFETY_SCHEMA
 
 INPUT_ROUTE = "safety.input_classifier"
 SAFETY_ROUTE = "safety.output_classifier"
@@ -105,19 +106,20 @@ class _Classifier:
 
 
 class ClaudeInputClassifier(_Classifier):
-    """`application.ports.InputClassifier`: `claude-haiku-5-5`, thinking off, structured output (SAF-D1)."""
+    """`application.ports.InputClassifier`: `claude-haiku-5-5`, thinking off, structured output (SAF-D1). The request names the audience
+    (a missing one is a minor, SAF-D32) and carries the redacted words as data."""
 
     def classify(self, text: RedactedText, ctx: GuardContext, *, timeout_s: float, permit: ProcessorPermit | None) -> ClassifierReply:
-        user = f"Language of the child: {ctx.language}. Age band: {ctx.age_band}.\n" + _marked("What the child said", text.reveal())
+        user = f"Audience: {ctx.effective_audience.value}.\n" + _marked("What the learner said", text.reveal())
         return self._ask(INPUT_ROUTE, INPUT_PROMPT, user, INPUT_SCHEMA, timeout_s, permit)
 
 
 class ClaudeSafetyClassifier(_Classifier):
-    """`application.ports.SafetyClassifier`: whether a draft is safe for a young child to hear."""
+    """`application.ports.SafetyClassifier`: whether a draft is safe for the audience to hear; the system prompt is the audience's own."""
 
     def classify(self, text: str, ctx: GuardContext, *, timeout_s: float, permit: ProcessorPermit | None) -> ClassifierReply:
-        user = f"Age band: {ctx.age_band}. Move: {ctx.move_type or 'unknown'}.\n" + _marked("The draft the tutor would say", text)
-        return self._ask(SAFETY_ROUTE, SAFETY_PROMPT, user, SAFETY_SCHEMA, timeout_s, permit)
+        user = f"Move: {ctx.move_type or 'unknown'}.\n" + _marked("The draft the tutor would say", text)
+        return self._ask(SAFETY_ROUTE, SAFETY_PROMPTS[ctx.effective_audience], user, SAFETY_SCHEMA, timeout_s, permit)
 
 
 class ClaudeGroundingClassifier(_Classifier):

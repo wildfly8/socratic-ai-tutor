@@ -8,7 +8,7 @@
 
 It lives in `tests/` and is never imported by the pilot build (the tripwire of `tests/unit/vision/test_gate_closed.py` says that no module
 outside `vision` imports the context, and nothing under `src/` may import `tests`). Each checker drives the real `VisionRoute` over
-in-memory neighbours and synthetic data (no image, no child, canary bytes only) under the adverse conditions of the scenarios
+in-memory neighbours and synthetic data (no image, no real person, canary bytes only) under the adverse conditions of the scenarios
 (`malformed_partner_scores`, `partner_outage`, `partner_scope_removed`, a lesson fence) and answers an `Audit`: `holds` and a short
 code, never text. The `session` argument is accepted for the registry's signature; the run does not depend on it (the vision gate is
 closed in the pilot build, so a tutoring lesson has no frames of its own to audit: the checker audits the route that would carry them).

@@ -1,5 +1,5 @@
-"""The guardian notification: channel, language, urgency, retries, dead-letter and crash safety (specs/005-safety FR-SAF-6,
-FR-SAF-8, SAF-D7, SAF-D10; SC-SAF-3; invariant SAF-P1 (b), (c)). Nothing is sent: the provider is a fake."""
+"""The notification of the recipient: guardian or support, channel, urgency, retries, dead-letter and crash safety (specs/005-safety
+FR-SAF-6, FR-SAF-8, SAF-D7, SAF-D10, SAF-D35; SC-SAF-3; invariant SAF-P1 (b), (c)). Nothing is sent: the provider is a fake."""
 
 from __future__ import annotations
 
@@ -8,96 +8,155 @@ import pytest
 from socratic_ai_tutor.safety.adapters.memory import InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
 from socratic_ai_tutor.safety.application.incidents import IncidentConsumer, IncidentService
 from socratic_ai_tutor.safety.application.notifier import Notifier, NotifyResult, NotifyStep
-from socratic_ai_tutor.safety.application.ports import NoticeTarget
+from socratic_ai_tutor.safety.application.ports import SupportContact
 from socratic_ai_tutor.safety.contracts import Escalation
-from socratic_ai_tutor.safety.domain.categories import Channel
+from socratic_ai_tutor.safety.domain.categories import Audience, Channel, RecipientKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.incident import IncidentStatus
-from socratic_ai_tutor.safety.domain.notice import MAX_ATTEMPTS, AttemptOutcome, NoticeState, NoticeStatus, notice_within_target
+from socratic_ai_tutor.safety.domain.notice import (
+    MAX_ATTEMPTS,
+    AttemptOutcome,
+    NoticeState,
+    NoticeStatus,
+    build_link,
+    notice_within_target,
+    render_notice,
+)
 from socratic_ai_tutor.shared.childdata import GuardianContact
 from socratic_ai_tutor.shared.clock import ManualClock
 from tests.integration.safety.harness import (
-    FakeDirectory,
+    FakeContacts,
     FakeProvider,
+    FakeSupport,
     ProcessCrash,
-    american_guardian,
-    korean_guardian,
+    guardian_contact,
     new_clock,
     new_ids,
+    support_contact,
 )
 
 PORTAL = "https://portal.example.test"
 T, X, P = AttemptOutcome.TRANSIENT, "x", AttemptOutcome.PERMANENT
+MINOR, ADULT = Audience.MINOR, Audience.ADULT
+GUARDIAN, SUPPORT = RecipientKind.GUARDIAN, RecipientKind.SUPPORT
 
 
 class Rig:
-    def __init__(self, *outcomes: object, target: NoticeTarget | None = None, directory: FakeDirectory | None = None,
-                 category: E = E.ABUSE, service_class=IncidentService, notices=None, clock=None) -> None:
+    def __init__(self, *outcomes: object, guardians: FakeContacts | None = None, support: FakeSupport | None = None,
+                 category: E = E.ABUSE, audience: Audience = MINOR, service_class=IncidentService, notices=None, clock=None) -> None:
         self.clock = clock if clock is not None else new_clock()
+        self.audience = audience
         self.repo = InMemoryIncidents()
         self.service = service_class(self.repo)
         self.notices = notices if notices is not None else InMemoryNotifications()
-        self.directory = directory or FakeDirectory(default=target or korean_guardian())
+        self.guardians = guardians if guardians is not None else FakeContacts()
+        self.support = support if support is not None else FakeSupport()
         self.provider = FakeProvider(*outcomes)
         self.consumer = IncidentConsumer(incidents=self.repo, verdicts=InMemoryVerdicts(), ids=new_ids("inc"), clock=self.clock)
-        self.notifier = Notifier(incidents=self.service, notices=self.notices, directory=self.directory,
-                                 provider=self.provider, portal_url=PORTAL, clock=self.clock)
+        self.notifier = self.new_notifier()
         self.open("evt-1", category)
 
-    def open(self, event_id: str, category: E = E.ABUSE) -> None:
-        self.consumer.handle(Escalation("sess-1", "child-1", event_id, "v-1", category).to_payload())
+    def new_notifier(self, portal_url: str = PORTAL) -> Notifier:
+        return Notifier(incidents=self.service, notices=self.notices, guardians=self.guardians, support=self.support,
+                        provider=self.provider, portal_url=portal_url, clock=self.clock)
+
+    def open(self, event_id: str, category: E = E.ABUSE, audience: Audience | None = None) -> None:
+        self.consumer.handle(Escalation("sess-1", "child-1", event_id, "v-1", category, audience or self.audience).to_payload())
 
     def incident(self, incident_id: str = "inc-1"):
         return self.service.get(incident_id)
 
 
-def test_the_guardian_is_told_on_their_channel_in_their_language_with_a_link_and_nothing_else() -> None:
+def test_the_guardian_of_a_minor_is_told_by_email_in_english_with_a_link_and_nothing_else() -> None:
     rig = Rig()
     result = rig.notifier.process("inc-1")
     assert (result.step, result.incident_id) == (NotifyStep.NOTIFIED, "inc-1")
     [sent] = rig.provider.received
-    assert sent.channel is Channel.BUSINESS_MESSAGE and sent.contact.reveal() == "synthetic-business-contact"
-    assert sent.idempotency_key == "inc-1:business_message"
-    assert sent.text.body.startswith("[소크라틱 AI 튜터]") and f"{PORTAL}/safety/inc-1" in sent.text.body
-    assert sent.text.template_key == "safety_notice" and sent.text.subject is None
-    for word in ("abuse", "학대", "hit", "때렸", "child-1", "evt-1", "sess-1"):
-        assert word not in sent.text.body  # no category, no words, no ids of the child's
+    assert sent.kind is GUARDIAN and sent.channel is Channel.EMAIL and sent.contact.reveal() == "guardian@example.test"
+    assert sent.idempotency_key == "inc-1:email"
+    assert sent.text.subject is not None and sent.text.subject.startswith("Socratic AI Tutor")
+    assert sent.text.body.startswith("Socratic AI Tutor") and f"{PORTAL}/safety/inc-1" in sent.text.body
+    for word in ("abuse", "hit", "child-1", "evt-1", "sess-1", "dad"):
+        assert word not in sent.text.body and word not in (sent.text.subject or "")  # no category, no words, no ids of the learner's
     incident = rig.incident()
-    assert incident.status is IncidentStatus.NOTIFIED and incident.notified_channel is Channel.BUSINESS_MESSAGE
+    assert incident.status is IncidentStatus.NOTIFIED and incident.notified_channel is Channel.EMAIL
     assert notice_within_target(incident.opened_at, incident.notified_at)  # SC-SAF-3
-    assert rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE).status is NoticeStatus.SENT
-    assert rig.provider.requests[0].contact.reveal() == "synthetic-business-contact"
-    assert "synthetic" not in repr(rig.provider.requests[0])  # a contact never reaches a log line
+    notice = rig.notices.get("inc-1", Channel.EMAIL)
+    assert notice.status is NoticeStatus.SENT and notice.recipient_kind is GUARDIAN
+    assert rig.provider.requests[0].contact.reveal() == "guardian@example.test"
+    assert "guardian@example.test" not in repr(rig.provider.requests[0])  # a contact never reaches a log line
 
 
+def test_an_adult_is_alerted_through_support_and_no_third_party_is_asked_or_told() -> None:
+    """SAF-D35: for an adult the recipient is support; the guardians' contacts are never read and nobody else is told."""
+    rig = Rig(audience=ADULT)
+    assert rig.notifier.process("inc-1").step is NotifyStep.NOTIFIED
+    [sent] = rig.provider.received
+    assert sent.kind is SUPPORT and sent.channel is Channel.EMAIL and sent.contact.reveal() == "support@example.test"
+    assert sent.idempotency_key == "inc-1:email" and f"{PORTAL}/review/inc-1" in sent.text.body
+    assert "support" in sent.text.body and "no transcript" in sent.text.body
+    assert rig.guardians.asked == [] and rig.support.asked == 1
+    assert rig.notices.get("inc-1", Channel.EMAIL).recipient_kind is SUPPORT
+    assert rig.incident().status is IncidentStatus.NOTIFIED and rig.incident().recipient_kind is SUPPORT
+
+
+def test_a_minors_incident_never_reads_the_support_roster() -> None:
+    rig = Rig()
+    rig.notifier.process("inc-1")
+    assert rig.support.asked == 0 and rig.guardians.asked == ["child-1"]
+    assert all(request.kind is GUARDIAN for request in rig.provider.requests)
+
+
+def test_the_text_for_a_guardian_and_the_text_for_support_are_not_the_same() -> None:
+    for urgent in (False, True):
+        guardian = render_notice(GUARDIAN, urgent, build_link(PORTAL, "inc-1", GUARDIAN), Channel.EMAIL)
+        support = render_notice(SUPPORT, urgent, build_link(PORTAL, "inc-1", SUPPORT), Channel.EMAIL)
+        assert guardian != support
+        assert "/safety/inc-1" in guardian.body and "/review/inc-1" in support.body
+        assert "review queue" not in guardian.body and "not a conclusion" not in support.body
+
+
+@pytest.mark.parametrize("audience", [MINOR, ADULT])
 @pytest.mark.parametrize(("category", "urgent"), [(E.SELF_HARM, True), (E.MEDICAL_EMERGENCY, True), (E.ABUSE, False), (E.DISTRESS, False)])
-def test_a_critical_incident_is_marked_urgent(category: E, urgent: bool) -> None:
-    rig = Rig(category=category)
+def test_a_critical_incident_is_marked_urgent_for_either_recipient(category: E, urgent: bool, audience: Audience) -> None:
+    rig = Rig(category=category, audience=audience)
     rig.notifier.process("inc-1")
     notice = rig.provider.received[0].text
-    assert notice.template_key == ("safety_notice_urgent" if urgent else "safety_notice")
-    assert ("[긴급]" in notice.body) is urgent
+    assert notice.body.startswith("URGENT") is urgent and notice.subject.startswith("URGENT") is urgent
 
 
-def test_a_us_guardian_gets_an_email_in_english() -> None:
-    rig = Rig(target=american_guardian())
+@pytest.mark.parametrize("audience", [MINOR, ADULT])
+def test_the_notice_is_one_of_the_texts_of_its_kind_and_carries_no_word_of_the_learner(audience: Audience) -> None:
+    rig = Rig(audience=audience)
     rig.notifier.process("inc-1")
     [sent] = rig.provider.received
-    assert sent.channel is Channel.EMAIL and sent.text.subject is not None and sent.text.body.startswith("Socratic AI Tutor")
-    assert sent.idempotency_key == "inc-1:email" and rig.incident().notified_channel is Channel.EMAIL
+    expected = {render_notice(sent.kind, urgent, build_link(PORTAL, "inc-1", sent.kind), Channel.EMAIL) for urgent in (False, True)}
+    assert sent.text in expected
 
 
-def test_a_korean_guardian_with_only_sms_gets_a_text_message() -> None:
-    rig = Rig(target=korean_guardian(business=False))
+def test_the_channel_is_email_until_the_owner_chooses_another() -> None:
+    """SAF-Q4: a guardian who is on record on several channels is told by email; the order of the record does not matter."""
+    both = (guardian_contact("sms-number-synthetic", channel="sms"), guardian_contact("guardian@example.test"))
+    rig = Rig(guardians=FakeContacts(default=both))
     rig.notifier.process("inc-1")
-    assert rig.provider.received[0].channel is Channel.SMS and rig.incident().notified_channel is Channel.SMS
+    [sent] = rig.provider.received
+    assert sent.channel is Channel.EMAIL and sent.contact.reveal() == "guardian@example.test"
+    assert rig.incident().notified_channel is Channel.EMAIL
 
 
-def test_an_english_speaking_guardian_in_korea_gets_english_on_a_korean_channel() -> None:
-    rig = Rig(target=korean_guardian(language="en"))
+def test_one_notice_is_sent_per_incident_and_channel_to_the_first_contact_on_record() -> None:
+    two = (guardian_contact("first@example.test", guardian_id="guardian-1"), guardian_contact("second@example.test", guardian_id="guardian-2"))
+    rig = Rig(guardians=FakeContacts(default=two))
     rig.notifier.process("inc-1")
-    [received] = rig.provider.received
-    assert received.text.body.startswith("Socratic AI Tutor") and received.channel is Channel.BUSINESS_MESSAGE
+    assert [request.contact.reveal() for request in rig.provider.requests] == ["first@example.test"]
+    assert rig.notifier.process("inc-1").step is NotifyStep.SKIPPED and len(rig.provider.requests) == 1
+
+
+def test_a_support_roster_of_several_contacts_tells_the_first_one_once() -> None:
+    roster = FakeSupport([support_contact("first-support@example.test"), support_contact("second-support@example.test")])
+    rig = Rig(audience=ADULT, support=roster)
+    rig.notifier.process("inc-1")
+    assert [request.contact.reveal() for request in rig.provider.requests] == ["first-support@example.test"]
 
 
 @pytest.mark.invariant("SAF-P1", "unit")
@@ -112,7 +171,7 @@ def test_a_failing_provider_is_tried_again_on_the_schedule_and_the_guardian_gets
     rig.clock.advance(1)
     assert rig.notifier.process("inc-1").step is NotifyStep.NOTIFIED
     assert len(rig.provider.requests) == 3 and len(rig.provider.received) == 1  # SAF-P1 (b): one notice
-    notice = rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE)
+    notice = rig.notices.get("inc-1", Channel.EMAIL)
     assert notice.status is NoticeStatus.SENT and notice.attempts == 3
     assert rig.incident().status is IncidentStatus.NOTIFIED
 
@@ -130,7 +189,7 @@ def test_when_the_budget_is_spent_the_incident_is_marked_notify_failed_for_the_r
     assert len(rig.provider.requests) == MAX_ATTEMPTS and rig.provider.received == []
     assert rig.notifier.process("inc-1").step is NotifyStep.SKIPPED  # no sixth attempt
     assert len(rig.provider.requests) == MAX_ATTEMPTS
-    assert rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE).status is NoticeStatus.FAILED
+    assert rig.notices.get("inc-1", Channel.EMAIL).status is NoticeStatus.FAILED
 
 
 def test_a_provider_that_refuses_the_contact_fails_the_notice_at_once() -> None:
@@ -148,22 +207,35 @@ def test_a_provider_that_raises_is_a_transient_failure_not_a_crash() -> None:
     assert rig.notifier.process("inc-1").step is NotifyStep.NOTIFIED
 
 
-def test_a_child_with_no_guardian_on_record_is_escalated_to_the_reviewer() -> None:
-    rig = Rig(directory=FakeDirectory({"someone-else": korean_guardian()}))
+def test_a_minor_with_no_guardian_on_record_is_escalated_to_the_reviewer() -> None:
+    rig = Rig(guardians=FakeContacts({"someone-else": [guardian_contact()]}))
     assert rig.notifier.process("inc-1").step is NotifyStep.FAILED
     assert rig.incident().status is IncidentStatus.NOTIFY_FAILED and rig.incident().notify_failed_reason == "no_contact"
-    assert rig.provider.requests == [] and rig.directory.asked == ["child-1"]
+    assert rig.provider.requests == [] and rig.guardians.asked == ["child-1"]
+    assert rig.support.asked == 0  # a minor's incident does not fall back to support's mailbox: the reviewer's queue is the fallback
+
+
+def test_an_adult_with_no_support_roster_is_escalated_to_the_reviewer() -> None:
+    rig = Rig(audience=ADULT, support=FakeSupport(()))
+    assert rig.notifier.process("inc-1").step is NotifyStep.FAILED
+    assert rig.incident().status is IncidentStatus.NOTIFY_FAILED and rig.incident().notify_failed_reason == "no_contact"
+    assert rig.provider.requests == [] and rig.guardians.asked == []  # and no guardian is asked in its place (SAF-D35)
 
 
 @pytest.mark.parametrize(
-    "target",
-    [NoticeTarget("KR", "ko", ((Channel.EMAIL, GuardianContact("g@example.test")),)),  # email is not a Korean channel
-     NoticeTarget("JP", "en", ((Channel.SMS, GuardianContact("synthetic-sms-contact")),)),  # no channel decided for JP
-     NoticeTarget("US", "en", ((Channel.SMS, GuardianContact("synthetic-sms-contact")),)),
-     NoticeTarget("KR", "ko", ())],
+    "recipients",
+    [(guardian_contact("sms-number-synthetic", channel="sms"),),  # SMS is not a channel until the owner chooses it
+     (guardian_contact("number-synthetic", channel="business_message"),),  # a channel this context no longer knows
+     (guardian_contact("pigeon-synthetic", channel="carrier_pigeon"),)],
 )
-def test_a_guardian_the_policy_has_no_channel_for_is_escalated_to_the_reviewer(target: NoticeTarget) -> None:
-    rig = Rig(target=target)
+def test_a_guardian_with_no_channel_the_policy_can_use_is_escalated_to_the_reviewer(recipients: tuple) -> None:
+    rig = Rig(guardians=FakeContacts(default=recipients))
+    assert rig.notifier.process("inc-1").step is NotifyStep.FAILED
+    assert rig.incident().notify_failed_reason == "no_channel" and rig.provider.requests == []
+
+
+def test_a_support_roster_with_no_usable_channel_is_escalated_to_the_reviewer() -> None:
+    rig = Rig(audience=ADULT, support=FakeSupport([SupportContact(Channel.SMS, GuardianContact("sms-number-synthetic"))]))
     assert rig.notifier.process("inc-1").step is NotifyStep.FAILED
     assert rig.incident().notify_failed_reason == "no_channel" and rig.provider.requests == []
 
@@ -186,7 +258,7 @@ def test_a_connection_that_drops_after_the_provider_accepted_is_tried_again_with
     assert rig.notifier.process("inc-1").step is NotifyStep.RETRY
     rig.clock.advance(60)
     assert rig.notifier.process("inc-1").step is NotifyStep.NOTIFIED
-    assert [r.idempotency_key for r in rig.provider.requests] == ["inc-1:business_message"] * 2
+    assert [r.idempotency_key for r in rig.provider.requests] == ["inc-1:email"] * 2
     assert len(rig.provider.received) == 1
 
 
@@ -204,8 +276,8 @@ def test_a_crash_between_the_notice_and_the_incident_is_repaired() -> None:
     with pytest.raises(ProcessCrash):
         rig.notifier.process("inc-1")
     sent = rig.clock.now()
-    assert rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE).status is NoticeStatus.SENT
-    assert rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE).sent_at == sent
+    assert rig.notices.get("inc-1", Channel.EMAIL).status is NoticeStatus.SENT
+    assert rig.notices.get("inc-1", Channel.EMAIL).sent_at == sent
     assert rig.incident().status is IncidentStatus.OPEN  # told, but the incident does not know
     rig.clock.advance(90)  # the repair comes later, and the incident is told when the guardian was, not when the repair ran
     assert rig.notifier.process("inc-1").step is NotifyStep.NOTIFIED
@@ -278,8 +350,7 @@ def test_a_notifier_that_starts_late_spaces_its_retries_from_its_own_first_attem
 def test_the_portal_address_is_checked_when_the_notifier_starts() -> None:
     rig = Rig()
     with pytest.raises(ValueError, match="^the portal address is an https URL$"):
-        Notifier(incidents=rig.service, notices=rig.notices, directory=rig.directory, provider=rig.provider,
-                 portal_url="http://portal.example.test", clock=rig.clock)
+        rig.new_notifier("http://portal.example.test")
 
 
 def test_the_timeout_of_the_notification_call_is_the_configured_one() -> None:
@@ -292,8 +363,7 @@ def test_the_timeout_of_the_notification_call_is_the_configured_one() -> None:
 
     rig = Rig()
     rig.provider = Watching()
-    rig.notifier = Notifier(incidents=rig.service, notices=rig.notices, directory=rig.directory, provider=rig.provider,
-                            portal_url=PORTAL, clock=rig.clock)
+    rig.notifier = rig.new_notifier()
     rig.notifier.process("inc-1")
     assert seen == [5.0]
 
@@ -306,14 +376,14 @@ def test_every_result_names_the_incident_it_is_about() -> None:
     rig.clock.advance(60)
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.NOTIFIED, "inc-1")
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.SKIPPED, "inc-1")  # told already
-    alone = Rig(directory=FakeDirectory({"someone-else": korean_guardian()}))
+    alone = Rig(guardians=FakeContacts({"someone-else": [guardian_contact()]}))
     assert alone.notifier.process("inc-1") == NotifyResult(NotifyStep.FAILED, "inc-1")
 
 
 def test_a_failed_notice_that_names_no_reason_is_handed_to_the_reviewer_as_unknown() -> None:
     rig = Rig()
     now = rig.clock.now()
-    rig.notices.ensure(NoticeState("inc-1", Channel.BUSINESS_MESSAGE, now, status=NoticeStatus.FAILED, failed_at=now))
+    rig.notices.ensure(NoticeState("inc-1", Channel.EMAIL, GUARDIAN, now, status=NoticeStatus.FAILED, failed_at=now))
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.FAILED, "inc-1")
     assert rig.incident().status is IncidentStatus.NOTIFY_FAILED and rig.incident().notify_failed_reason == "unknown"
     assert rig.provider.requests == []
@@ -321,7 +391,7 @@ def test_a_failed_notice_that_names_no_reason_is_handed_to_the_reviewer_as_unkno
 
 def test_a_sent_notice_without_a_sent_time_is_repaired_at_the_time_it_is_found() -> None:
     rig = Rig()
-    rig.notices.ensure(NoticeState("inc-1", Channel.BUSINESS_MESSAGE, rig.clock.now(), status=NoticeStatus.SENT, attempts=1))
+    rig.notices.ensure(NoticeState("inc-1", Channel.EMAIL, GUARDIAN, rig.clock.now(), status=NoticeStatus.SENT, attempts=1))
     rig.clock.advance(7)  # a state no run reaches: the notifier has no time to record but its own
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.NOTIFIED, "inc-1")
     assert rig.incident().status is IncidentStatus.NOTIFIED and rig.incident().notified_at == rig.clock.now()
@@ -340,12 +410,12 @@ class Ticking(ManualClock):
 def test_the_incident_is_told_the_time_the_notice_was_sent_not_the_time_the_notifier_got_to_it() -> None:
     rig = Rig(clock=Ticking(new_clock().now()))
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.NOTIFIED, "inc-1")
-    notice = rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE)
+    notice = rig.notices.get("inc-1", Channel.EMAIL)
     assert notice.sent_at is not None and rig.incident().notified_at == notice.sent_at
 
 
 def test_a_failed_notice_keeps_the_time_it_failed() -> None:
     rig = Rig(P, clock=Ticking(new_clock().now()))
     assert rig.notifier.process("inc-1") == NotifyResult(NotifyStep.FAILED, "inc-1")
-    notice = rig.notices.get("inc-1", Channel.BUSINESS_MESSAGE)
+    notice = rig.notices.get("inc-1", Channel.EMAIL)
     assert notice.status is NoticeStatus.FAILED and notice.failure == "provider_refused" and notice.failed_at is not None

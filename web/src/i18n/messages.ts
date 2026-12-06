@@ -1,16 +1,20 @@
 /**
- * Every string that the talk screen can show or say, in Korean first and English (`ko`, `en`); no string is written in a
- * component. The child cannot read yet, so the screen is understood without any of them: they are for the grown-up
- * (a lesson that moved to another tablet, a connection that cannot be made, a microphone that is not allowed) and for
- * assistive technology (the state of the character, the buttons). The tutor's own words are never shown.
+ * Every string that the talk screen can show or say, in one English catalog; no string is written in a component
+ * (`tests/ui/hygiene.test.ts` checks it). The screen is for adults and teenagers who reason aloud with a Socratic tutor: the
+ * labels are plain words, the states are named for the eye and for a screen reader alike, and the tutor's own words appear
+ * only in the transcript, which the learner chooses to show (VOX-D24, VOX-D25).
+ *
+ * `Locale` and `pickLocale` are not the talk screen's: the family portal (004) still has two languages and takes its locale
+ * type and its picker from here until it has its own. The talk screen speaks English only.
  */
-
-export type Locale = 'ko' | 'en';
 
 export const MESSAGE_KEYS = [
   'appName',
   'start',
   'talk',
+  'talkHelp',
+  'stop',
+  'stopping',
   'micOn',
   'micOff',
   'statusIdle',
@@ -24,54 +28,70 @@ export const MESSAGE_KEYS = [
   'blocked',
   'ended',
   'retry',
-  'pictureCard',
+  'retryMic',
+  'transcript',
+  'transcriptEmpty',
+  'speakerTutor',
+  'speakerLearner',
+  'viaTyped',
+  'typeLabel',
+  'typeHelp',
+  'typeTooLong',
+  'typeNotSent',
+  'send',
+  'windowLabel',
+  'windowQuick',
+  'windowStandard',
+  'windowPatient',
 ] as const;
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
 export type Catalog = Readonly<Record<MessageKey, string>>;
 
-export const ko: Catalog = {
-  appName: 'Socratic AI Tutor',
-  start: '눌러서 시작해요',
-  talk: '누르고 말해요',
-  micOn: '마이크가 켜져 있어요',
-  micOff: '마이크가 꺼져 있어요',
-  statusIdle: '시작할 준비가 됐어요',
-  statusConnecting: '연결하는 중이에요',
-  statusListening: '듣고 있어요',
-  statusThinking: '생각하고 있어요',
-  statusSpeaking: '말하고 있어요',
-  fenced: '이 수업은 다른 태블릿에서 계속되고 있어요',
-  offline: '연결이 끊어졌어요. 다시 연결하고 있어요',
-  offlineGaveUp: '연결할 수 없어요. 보호자께 알려 주세요',
-  blocked: '마이크를 사용할 수 없어요. 보호자께서 마이크 사용을 허용해 주세요',
-  ended: '수업이 끝났어요. 수고했어요!',
-  retry: '다시 시도하기',
-  pictureCard: '그림 카드',
-};
-
 export const en: Catalog = {
   appName: 'Socratic AI Tutor',
-  start: 'Tap to start',
+  start: 'Start',
   talk: 'Hold to talk',
-  micOn: 'The microphone is on',
-  micOff: 'The microphone is off',
+  talkHelp: 'Speak and pause when you have finished, or hold the button (or the Space key while it is focused) for as long as you speak.',
+  stop: 'Stop',
+  stopping: 'Ending the lesson',
+  micOn: 'Microphone on',
+  micOff: 'Microphone off',
   statusIdle: 'Ready to start',
   statusConnecting: 'Connecting',
   statusListening: 'Listening',
   statusThinking: 'Thinking',
   statusSpeaking: 'Speaking',
-  fenced: 'This lesson is continuing on another tablet',
-  offline: 'The connection was lost. Trying to reconnect',
-  offlineGaveUp: 'We could not connect. Please tell a grown-up',
-  blocked: 'The microphone is not available. A grown-up needs to allow it',
-  ended: 'The lesson is over. Well done!',
+  fenced: 'This lesson is continuing in another window. You can close this one.',
+  offline: 'The connection was lost. Reconnecting.',
+  offlineGaveUp: 'The connection could not be restored.',
+  blocked: 'The microphone is not available. You can type your replies instead, or allow the microphone and try again.',
+  ended: 'The lesson has ended.',
   retry: 'Try again',
-  pictureCard: 'Picture card',
+  retryMic: 'Try the microphone again',
+  transcript: 'Transcript',
+  transcriptEmpty: 'Nothing has been said yet.',
+  speakerTutor: 'Tutor',
+  speakerLearner: 'You',
+  viaTyped: 'typed',
+  typeLabel: 'Type a message',
+  typeHelp: 'Enter sends the message. Shift and Enter start a new line.',
+  typeTooLong: 'That message is too long. Please keep it under 2,000 characters.',
+  typeNotSent: 'That message was not sent. Check the connection and try again.',
+  send: 'Send',
+  windowLabel: 'How long should the tutor wait when you pause?',
+  windowQuick: 'Quick',
+  windowStandard: 'Standard',
+  windowPatient: 'Patient',
 };
 
-export const catalogs: Readonly<Record<Locale, Catalog>> = { ko, en };
+/** The only catalog of the talk screen. */
+export const catalog: Catalog = en;
 
-/** Korean, unless the first language of the browser that the screen has a catalog for is English. */
+// --- for the family portal (004), which has not yet its own ---------------------------------------------------------------
+
+export type Locale = 'ko' | 'en';
+
+/** Korean, unless the first language of the browser that the portal has a catalog for is English. */
 export function pickLocale(languages: readonly string[] | undefined): Locale {
   for (const language of languages ?? []) {
     const primary = language.toLowerCase().split('-')[0];

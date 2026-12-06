@@ -92,20 +92,20 @@ WHEN = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 
 def envelope(**changes) -> EventEnvelope:
     fields = dict(event_id="e-1", stream_id="s-1", seq=0, type="HintGiven", version=2, occurred_at=WHEN,
-                  data={"level": 1, "text": "용감한"})
+                  data={"level": 1, "text": "храбрый"})
     return EventEnvelope(**{**fields, **changes})
 
 
 def test_an_envelope_round_trips_through_json_with_korean_intact() -> None:
     original = envelope()
     wire = original.to_json()
-    assert "용감한" in wire and original.type_ref == "HintGiven@v2"
+    assert "храбрый" in wire and original.type_ref == "HintGiven@v2"
     assert EventEnvelope.from_json(wire) == original
     assert json.loads(wire)["type"] == "HintGiven@v2"
 
 
 def test_an_envelope_never_shows_its_data() -> None:
-    assert "용감한" not in repr(envelope()) and "HintGiven" in repr(envelope())
+    assert "храбрый" not in repr(envelope()) and "HintGiven" in repr(envelope())
 
 
 @pytest.mark.parametrize(

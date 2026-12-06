@@ -63,8 +63,8 @@ def test_a_job_has_a_name_a_schedule_a_body_and_a_timeout() -> None:
     work = Work()
     made = job(work)
     assert (made.name, made.schedule, made.run, made.timeout_s) == ("progress.weekly_report", HOURLY, work, 600.0)
-    assert job(work, timeout_s=5).timeout_s == 5 and job(work, schedule=Daily(time(3, 30), "Asia/Seoul")).schedule == Daily(time(3, 30), "Asia/Seoul")
-    assert job(work, schedule=Weekly(6, time(18, 0), "Asia/Seoul")).name == "progress.weekly_report"
+    assert job(work, timeout_s=5).timeout_s == 5 and job(work, schedule=Daily(time(3, 30), "Asia/Tokyo")).schedule == Daily(time(3, 30), "Asia/Tokyo")
+    assert job(work, schedule=Weekly(6, time(18, 0), "Asia/Tokyo")).name == "progress.weekly_report"
 
 
 @pytest.mark.parametrize(
@@ -119,7 +119,7 @@ def test_a_job_runs_once_for_the_slot_it_is_due_in_and_again_for_the_next() -> N
 def test_a_process_that_was_away_runs_the_latest_slot_once_and_not_every_one_it_missed() -> None:
     sched, store, clock = scheduler()
     work = Work()
-    sched.register(job(work, schedule=Daily(time(3, 30), "Asia/Seoul")))
+    sched.register(job(work, schedule=Daily(time(3, 30), "Asia/Tokyo")))
     clock.advance(30 * 86400)  # a month with no run
     assert len(run(sched.run_due())) == 1 and work.calls == 1 and len(store.runs) == 1
 
@@ -128,8 +128,8 @@ def test_a_job_that_is_not_due_yet_does_not_run_and_each_job_follows_its_own_sch
     sched, _, clock = scheduler()
     hourly, nightly = Work(), Work()
     sched.register(job(hourly))
-    sched.register(job(nightly, name="family.nightly_audit", schedule=Daily(time(3, 30), "Asia/Seoul")))
-    # 03:10 UTC on the 18th is 12:10 in Korea: the night's 03:30 has passed, so it is due for the slot of that morning
+    sched.register(job(nightly, name="family.nightly_audit", schedule=Daily(time(3, 30), "Asia/Tokyo")))
+    # 03:10 UTC on the 18th is 12:10 in Tokyo: the night's 03:30 has passed, so it is due for the slot of that morning
     assert [r.name for r in run(sched.run_due())] == ["progress.weekly_report", "family.nightly_audit"]
     clock.advance(3600)
     assert [r.name for r in run(sched.run_due())] == ["progress.weekly_report"]  # the night's slot is done, the next is tomorrow's

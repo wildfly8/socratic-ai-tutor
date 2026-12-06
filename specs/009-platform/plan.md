@@ -32,10 +32,12 @@ src/socratic_ai_tutor/composition/    # the composition root: table (topics, con
                                       #   no context and only wires
 content/kb/                    # not in the repository yet: the exported essays, private; read by `003`'s importer command only; in no image (PLT-D35)
 tests/architecture/            # the import contracts and Dependency Rule 4's licence test, with its named exception list in `pyproject.toml` (PLT-D38)
-src/socratic_ai_tutor/platform/adapters/   # also: the scoped psycopg connection for a thread schema (T133; with 001's checkpointer module, the only
-                                           #   modules that import `psycopg`, PLT-D40)
+src/socratic_ai_tutor/platform/adapters/   # also: `pg_scoped_connection.py`, the scoped psycopg connection for a thread schema, with
+                                           #   `application/thread_lease.py` and `domain/thread_schema.py` (T133, built; with 001's checkpointer module,
+                                           #   the only modules that import `psycopg`, PLT-D40)
 src/socratic_ai_tutor/tutoring/adapters/   # 001's: the checkpointer module (LangGraph's PostgresSaver inside a lease, with the gate token around each
-                                           #   operation) and the migration of the schema `tutoring_cp` (PLT-D39, PLT-D40; not built)
+                                           #   operation; not built) and the migration of the schema `tutoring_cp` (`0003_tutoring_cp.sql`, built, PLT-D39,
+                                           #   PLT-D40) with the purge target `thread_purge.py` (T131, built)
 tools/                         # check_invariants.py, run_mutants.py, run_mutmut.py, make_mutant.py, gate.py
 formal/<context>/              # the formal models: `formal/tutoring` holds Python models and their checker, and no `.tla` file exists;
                                #   the Apalache and TLC runner is not built (T032)
@@ -110,8 +112,8 @@ enforce it); its composition root wires the implementations from `platform.appli
 | `008` T042 | `CostExports` | `CostExport.lines`, `CostLine` (PLT-D25) | built; `008` maps a `CostLine` to its `CostRow` |
 | `008` T036b | an image that pins the analysis by digest; a statistics dependency | infrastructure (T040) and a decision with `009` | open |
 | `003` (the importer) | a runtime for the importer command over `content/kb/`; a gateway route for drafting, only if the owner allows it | nothing to build for the command (PLT-D35, T109 guards it); the route waits for PLT-Q18 | owner |
-| `001` T160, T163 (the turn graph on LangGraph) | the exact pins, the licence gate's named exception for the `psycopg` family, the import contracts for `langgraph` and `psycopg`, the scoped connection ("the platform's connection factory") and the schema `tutoring_cp` in the migrator with its grants and row-level security | PLT-D38 to PLT-D40; T121, T122, T123, T124, T128 and T133; the owner's confirmation about `psycopg-pool` first (PLT-Q22, T120) | specs only: first in the code wave |
-| `004` (the deletion manifest) | `tutoring_cp` in `CHILD_DATA_SCHEMAS` and its purge target | the purge role's policies and grants in the migration (T123); the manifest's catalog test (T131) | open |
+| `001` T160, T163 (the turn graph on LangGraph) | the exact pins, the licence gate's named exception for the `psycopg` family, the import contracts for `langgraph` and `psycopg`, the scoped connection ("the platform's connection factory") and the schema `tutoring_cp` in the migrator with its grants and row-level security | PLT-D38 to PLT-D40; T121, T122, T123, T124, T128 and T133; the owner's confirmation about `psycopg-pool` first (PLT-Q22, T120) | built 2026-12-03 d (the confirmation is the constitution's, T120); `001`'s checkpointer adapter, node wrapper and graph are not |
+| `004` (the deletion manifest) | `tutoring_cp` in `CHILD_DATA_SCHEMAS` and its purge target | the purge role's policies and grants in the migration (T123); the manifest's catalog test (T131) | built 2026-12-03 d (the key, `ThreadsPurgeTarget`; the cross harness does not import while `progress` is refactored, so the manifest's test ran on a scratch copy) |
 
 **How a process starts** (what the composition root of `src/socratic_ai_tutor/composition`, built as a library with its table, handlers and wiring, calls from each process's entry point, which is T053, in this order): `require_safe_environment(os.environ)`
 (no payload-capturing integration in production); the migrator runs once per deploy, as the owner (`python -m socratic_ai_tutor.platform.adapters.migrate`);
@@ -132,7 +134,7 @@ data in telemetry; the region of storage and services is the owner's (PLT-D32); 
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | PLT-P1 | `platform/domain/telemetry.py` (allow-list by shape, summaries), `shared/childdata.py`, `domain/collector.py`, `domain/production.py`, `adapters/exporters.py`; the audio platform's retention switches in `production.py` once it is chosen (T108) | random emissions with learner-data values and passages of an essay, a vendor's own spans and logs, any environment, a gateway call on a route with and without a learner's data, a relay delivery | `mu-1`…`mu-4` (meaning unchanged; re-made with the code if the rename stops a patch) | canary audit on the real migrator, registry, gateway and relay on PostgreSQL with a simulated collector (the real collector is T020b); canaries in English, accented Latin, Greek and logic symbols, another script (T100); a real LangGraph graph of stub nodes with canary state (T127) | — |
-| PLT-P2 | `platform/domain/{scoped,rls,roles}.py`, `application/scope.py`, `adapters/pg_catalog.py`, the contexts' repositories and policies, `LearnerContext` (001), caches, the migration lint, the schema `tutoring_cp` and the checkpointer's lease (S6) | two adult accounts on one browser, a household of a guardian and two minors on one device, a guardian who is also an adult learner: sessions, caches, the repository's reference model, the realizer's context, a learner's own views, reports, migrations (T101), the checkpoint tables and leases (T126) | `mu-1`…`mu-4` (to be re-made with the code, 2026-12-03) | forced RLS as a role that does not bypass it, the canary sweep of every schema (`bytea` included), of prompts and of telemetry, the real SQL without the lint; the web client's storage (T102); the real checkpointer at the locked version, through the scoped connection, two learners in turn (T126, T133) | — |
+| PLT-P2 | `platform/domain/{scoped,rls,roles}.py`, `application/scope.py`, `adapters/pg_catalog.py`, the contexts' repositories and policies, `LearnerContext` (001), caches, the migration lint, the schema `tutoring_cp` and the checkpointer's lease (S6) | two adult accounts on one browser, a household of a guardian and two minors on one device, a guardian who is also an adult learner: sessions, caches, the repository's reference model, the realizer's context, a learner's own views, reports, migrations (T101), the checkpoint tables and leases (T126) | `mu-1`…`mu-11` (`mu-5` to `mu-11`, 2026-12-03 d: the lease and the migration) | forced RLS as a role that does not bypass it, the canary sweep of every schema (`bytea` included), of prompts and of telemetry, the real SQL without the lint; the web client's storage (T102); the real checkpointer at the locked version, through the scoped connection, two learners in turn (T126, T133), the purge (T131) and FAM-P1 S1 against the real gate | — |
 
 ## Constitution check
 
@@ -217,6 +219,104 @@ token is taken by `001`'s adapter around each operation (PLT-D40 (3)); `psycopg`
 `pyproject.toml`, as `001` T160 asks, and the binary wheel is not used by default (PLT-D38, PLT-Q22).
 
 ## As built and measurements (newest first)
+
+### 2026-12-03 e · PLT-2026-12-03 e: the redefinition built (T100 to T116)
+
+Built and run on 2026-12-03 e under the owner's authorisation of the wave, in the shared tree while the other contexts were amended: what follows is
+measured, except where it says that it is a read. Not built: T103 (the rename, the coordinator's, with a script at the end), T107 (the owner's),
+T108 and T115 (PLT-Q17).
+
+**Built, by task.** T100, T101: the evidence of PLT-P1 and PLT-P2 re-made (canaries in English, accented Latin, Greek, the symbols of logic,
+other scripts, an email address, a phone number, a street address, passages of an essay; a world of three groups with the adult's and the minor's
+scopes). T102: the guard on the web client's storage and the second-account browser test. T104 to T106: the registry (`inquiry_id`,
+`scaffold_level`, no key for a language; 60 wire keys), the cost export with no default zone, the purposes `004` publishes. T109: the importer's
+guards. T110: the composition table with the nine jobs the specs schedule (all waiting) and the portal's two sets of pages. T111: the golden-skip
+failure and the page-and-build check. T112 (half): the kernel's learner-data types and a test that holds every subclass to S2. T113: the step
+`hangul`. T116: the comments. Nothing of an invariant was weakened.
+
+**Found by running.** A scan of classes keyed by name loses the kernel's `Transcript` to `voice`'s class of that name: it is keyed by path and
+name. The working copies of `tools/run_mutants.py` and `tools/run_mutmut.py` hold `src`, `tests` and `pyproject.toml` only, so a test that reads
+`tools/`, `web/` or `specs/` fails their baseline: `test_there_is_code_to_scan` tolerates a missing `tools/`; the three tree tests of
+`test_web_storage.py` skip in a copy that has neither `web/` nor `tools/` (a checkout that lost `web/` alone still fails them); two tests of
+`test_composition.py` skip without `specs/`. The working copy of `run_mutmut.py` that a kill leaves can hold mutants without their results, and
+then reports a score of the modules that have some (47 of 47 for the kernel, `childdata` alone): the runs below are in fresh working copies.
+
+**Measured on 2026-12-03 e.** Unit (platform 2,096, kernel 337), contract (31), property (43), integration on PostgreSQL 16 (182) and architecture
+(241) tests: 2,929 passed, 1 skipped in 120 s; `check_invariants.py` and its `--code --only PLT` check pass (53 invariants, 210 curated mutants);
+`lint-imports` keeps its 9 contracts; ruff is clean on every file of this work. New or re-made in this work: `test_gate.py` 119, `test_workflows.py`
+26, `test_telemetry_attributes.py` 584, `test_golden_forms.py` 11, `test_job_zones.py` 10, `test_importer_guards.py` 64, `test_web_storage.py` 60,
+`test_learner_data_types.py` 12, `test_composition.py` 15, property `test_learner_isolation.py` 21, integration `test_learner_isolation.py` 15 and
+`test_second_account.py` 10 (a browser test, run against a stand-in for the portal, not the portal: `tests/e2e/portal_server.py` does not import while
+`004` rewrites it). Curated mutants: PLT-P1 `mu-1` to `mu-4`, 4 of 4 killed; PLT-P2 `mu-1` to `mu-11`, 11 of 11 killed (15 in all, not the 8 of the
+earlier figure). English-only ratchet: 933 Hangul characters (`src/` 104, `tests/` 829), from 3,110 at the first reading. Mutation (`tools/run_mutmut.py`, fresh working copies, 2026-12-03 e): platform application 1,613 of 1,632 mutants detected (98.8 %), platform domain 2,603 of 2,638 (98.7 %), shared kernel 649 of 659 (98.5 %); the thresholds are 80 %, 90 % and 90 %. The survivors are of the classes already explained above (defaults, `None` in the place of a default argument, values replaced before they are read, boundaries that cannot be reached); none is a behaviour a test could tell apart.
+
+**Open.** T103 and the two curated sets that name `child_id` (`PLT-P2/mu-2` to `mu-4`, and any `PLT-P1` patch that names the kernel's module) are
+re-made with the rename; `Interests` leaves the kernel when `tests/integration/cross/test_deletion.py` and `tests/e2e/portal_server.py` stop
+importing it; the real-portal browser run waits for `004`; T107, T108, T115.
+
+### 2026-12-03 d · PLT-2026-12-03 d: LangGraph's platform side built (T120 to T133)
+
+Built and then run on 2026-12-03 d, as the application's role on PostgreSQL 16 with the library at the locked versions, so what follows is
+measured and not read. `001`'s checkpointer adapter, node wrapper and graph (T160, T163) are not built here.
+
+**Locked versions** (for `001` TUT-Q19). `pyproject.toml` pins the four exactly and `uv.lock` was made by one `uv lock` (78 packages; `uv lock
+--check --offline` passes); the shared virtual environment holds exactly the locked versions, which `tests/architecture/test_langgraph_pins.py`
+checks: `langgraph` 1.2.25, `langgraph-checkpoint-postgres` 3.2.1, `psycopg` 3.3.9, `psycopg-pool` 3.3.3. Their closure on Linux is the **41
+distributions** of the reading of 2026-12-03 c (the lock lists 43: `httpx2-jsfetch` and `tzdata` are for other platforms): annotated-types
+0.8.0, anyio 4.16.0, certifi 2026.11.20, charset-normalizer 3.5.3, distro 1.9.0, h11 0.16.0, httpcore 1.0.9, httpcore2 2.17.0, httpx 0.29.0,
+httpx2 2.17.0, idna 3.20, jsonpatch 1.48, jsonpointer 3.12, langchain-core 1.8.5, langchain-protocol 0.0.22, langgraph 1.2.25,
+langgraph-checkpoint 4.3.2, langgraph-checkpoint-postgres 3.2.1, langgraph-prebuilt 1.1.3, langgraph-sdk 0.4.14, langsmith 0.16.6, orjson
+3.13.0, ormsgpack 1.13.1, packaging 26.4, psycopg 3.3.9, psycopg-pool 3.3.3, pydantic 2.14.4, pydantic-core 2.50.5, pyyaml 6.0.4, requests
+2.34.2, requests-toolbelt 1.0.0, sniffio 1.3.1, tenacity 9.2.1, truststore 0.10.5, typing-extensions 4.16.0, typing-inspection 0.4.5, urllib3
+2.8.0, uuid-utils 0.20.0, websockets 17.4, xxhash 4.1.0, zstandard 0.25.0. Only `psycopg` and `psycopg-pool` (`LGPL-3.0-only`) are outside the
+permissive rule and they are the two entries of the named list (PLT-D38); `langchain-core`, `langchain-protocol` and `langsmith` come with
+`langgraph` and no other LangChain package does; `psycopg` is the pure-Python implementation over the operating system's libpq (no extra, no
+binary wheel).
+
+**Built, by task.** T121, T122: the pins, `uv.lock`, the `licence_exceptions` table and `platform/domain/licences.py`; T128: `.importlinter`
+(nine contracts, four of them new); T123, T124: `tutoring/adapters/migrations/0003_tutoring_cp.sql` (the schema `tutoring_cp`: the library's four
+tables at 3.2.1 and the platform's additions) and `domain/rls.py` (`THREAD_SCHEMAS`, `no-learner-column`); T125: `adapters/pg_catalog.py`'s
+sweep reads `bytea`; T133: `platform/adapters/pg_scoped_connection.py`, `application/thread_lease.py`, `domain/thread_schema.py` and
+`contracts/threads.py`; T129: `domain/production.py` and the scan of the libraries' source; T131: `tutoring/adapters/thread_purge.py` and the
+one line in `family/contracts/deletion.py`; T126, T127: the evidence. T120 is answered by the constitution's reading of the owner's decision;
+T130 is `001`'s and T132 waits for the deploy job (T041).
+
+**Found by running the library at the locked versions** (the design depends on each): `PostgresSaver` tests the connection with `isinstance`
+against `psycopg.Connection`, so the lease hands over the pool's own connection, never a wrapper; a lease is one transaction around the library's
+operation whose first statement is `set_config('app.child_id', <learner>, true)`, so that the setting ends with the transaction: after a lease
+it reads `''`, which the form check of the column refuses, and on a connection that was never scoped it is `NULL`, which the policy refuses;
+a `put` under a key that another learner's checkpoint holds raises `InsufficientPrivilege` (the `ON CONFLICT DO UPDATE` is refused by the policy)
+and the blobs and pending writes under such a key are skipped by `DO NOTHING`, so a thread id that two learners share is two sets of rows and
+the thread id is a key, never a credential; `prune(strategy="keep_latest")` starts its own transaction with a `SET TRANSACTION` and cannot run
+in a lease, `delete_thread` and `prune(strategy="delete")` can; `interrupt()` is control flow (`GraphBubbleUp`), which a node wrapper must end as
+a successful span and re-raise; pydantic's `ValidationError` echoes the input value (it shortens the middle of one longer than 50 characters),
+which is why S2's summaries never carry a message; the library's own SQL names its tables unqualified, so the search path is the schema alone.
+
+**What `001`'s adapter needs to use the saver.** One `open_thread_leases(dsn, schema="tutoring_cp")` for the process, as a login that is a member of
+`socratic_ai_tutor_app` (the startup check runs when it opens and refuses a superuser, `BYPASSRLS`, a login without `USAGE` and another search
+path); for each library operation, `with leases.lease(LearnerScope(child_id)) as connection:` and a `PostgresSaver` on that connection (or a saver
+that takes a lease per call, as `LeasedSaver` in `tests/integration/platform/test_graph_telemetry_pg.py`); **the lease is taken inside the block of
+`AudioGate.transaction()`**, never after it (FAM-P1 S1; `test_checkpoint_gate_pg.py` shows the order and the counterexample); no `setup()` anywhere
+(an AST scan fails it); a thread is removed by `delete_thread` or `prune(strategy="delete")`, never by `keep_latest`; the thread id is the session id, and unique per learner; the purge is
+`ThreadsPurgeTarget` as the purge role `socratic_ai_tutor_purge`.
+
+**Measured on 2026-12-03 d.** The platform's unit, property and integration directories, the three architecture files of this work
+(`test_langgraph_pins.py`, `test_langgraph_contracts.py`, `test_import_contracts.py`) and `tests/unit/tutoring/test_thread_purge_target.py`:
+2431 passed in 136 s (PostgreSQL 16 started by `tests/pg.py`; the four gate races of T133 take 4 s, the property of T126 7 s).
+464 of them are new in this work: `test_langgraph_contracts.py` 78, `test_langgraph_pins.py` 12, `test_licences.py` 84, `test_workflows_publish.py`
+36, `test_thread_lease.py` 21, `test_thread_schema.py` 15, `test_thread_schema_lint.py` 19, `test_checkpoint_schema.py` 13,
+`test_production_libraries.py` 116, `test_thread_purge_target.py` 13, `test_checkpoint_isolation.py` 5 (property, 6.9 s), `test_checkpoint_lease_pg.py` 25,
+`test_checkpoint_schema_pg.py` 10, `test_checkpoint_purge_pg.py` 10, `test_checkpoint_gate_pg.py` 4 and `test_graph_telemetry_pg.py` 3. Curated mutants:
+PLT-P2 `mu-1` to `mu-11`, 11 of 11 killed, and PLT-P1 `mu-1` to `mu-4`, 4 of 4 killed (`tools/run_mutants.py`, through a wrapper that leaves out the
+three modules named under Open); `check_invariants.py` and its `--code --only PLT` check pass, `lint-imports` keeps the nine contracts, ruff is clean on
+every file of this work and `mypy` is clean on `src/socratic_ai_tutor/platform`, `thread_purge.py` and `deletion.py`.
+
+**Open.** T130 (the optional composite foreign key to the session index) is `001`'s decision with its migration; T132 (the distribution condition
+in the deploy job) needs T041; the cross-context harness (`tests/integration/cross`, the coordinator's) did not import while `progress` was refactored, so
+the manifest's test ran on a scratch copy (6 passed) and is to be run in place; `tools/run_mutants.py` copies `src`, `tests` and `pyproject.toml` only,
+so two modules of the PLT-P1 and PLT-P2 evidence that read `tools/` and `web/` (`tests/architecture/test_importer_guards.py::test_there_is_code_to_scan`,
+`tests/architecture/test_web_storage.py`) fail its unmodified baseline, and `001`'s `tests/unit/tutoring/test_app_realization.py` did not collect while
+`001` rewrote the learner context: the curated mutants were run with those three modules left out (`tools/` is not this context's to change).
 
 ### 2026-12-03 c · PLT-2026-12-03 c: LangGraph and its PostgreSQL checkpointer (specs only)
 

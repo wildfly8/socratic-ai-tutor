@@ -1,9 +1,10 @@
 """The rows a snapshot holds and the metrics read (specs/008-outcomes OUT-D7, acceptance-criteria.md).
 
 Only facts from the event logs, the assessment records, the survey responses, the reviews, the incidents, the billing record of the
-offer and the platform's cost exports, never from telemetry (OUT-D7). A row names a child by their *participant key*, the pseudonym
-of the enrollment, never by the child's id, so that a frozen snapshot holds no identifier that a deletion could not unlink (OUT-Q8).
-No row holds a transcript, a name or a contact: counts, flags, scores and days.
+offer (dormant, OUT-D12) and the platform's cost exports, never from telemetry (OUT-D7). A row names a learner by their *participant
+key*, the pseudonym of the enrollment, never by the learner's id, so that a frozen snapshot holds no identifier that a deletion could not
+unlink (OUT-Q8). No row holds a transcript, a name or a contact: counts, flags, scores and days, and a day is a number counted from the
+learner's own enrollment day (the schedule is relative, OUT-Q5), not a calendar date.
 """
 
 from __future__ import annotations
@@ -11,14 +12,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
+from fractions import Fraction
 
 
 class EndKind(Enum):
-    """How a lesson ended (`001` SessionClosed): the four that count against completion (SC-OUT-1), the four that are reported
-    separately, and a lesson not yet closed."""
+    """How a session ended (`001` `SessionClosed@v2`): the four that count for or against completion (SC-OUT-1), the four that are
+    reported separately, and a session not yet closed."""
 
     COMPLETED = "completed"
-    CHILD_STOPPED = "child_stopped"
+    LEARNER_STOPPED = "learner_stopped"
     TIME_BUDGET = "time_budget"
     ABANDONED = "abandoned"
     CONSENT = "consent"
@@ -29,8 +31,8 @@ class EndKind(Enum):
 
     @staticmethod
     def of_lifecycle(status: object, reason: object) -> EndKind | None:
-        """How a lesson ended, from the `status` and the `reason` of `001`'s `SessionClosed@v1`; none for what this version does not know
-        (the caller reports it and never guesses: a lesson counted the wrong way moves SC-OUT-1)."""
+        """How a session ended, from the `status` and the `reason` of `001`'s `SessionClosed@v2`; none for what this version does not know
+        (the caller reports it and never guesses: a session counted the wrong way moves SC-OUT-1)."""
         if status == "Completed":
             return EndKind.COMPLETED if reason is None else None
         if status == "Ended" and isinstance(reason, str):
@@ -39,7 +41,7 @@ class EndKind(Enum):
 
 
 _ENDED = {
-    "ChildStopped": EndKind.CHILD_STOPPED, "TimeBudget": EndKind.TIME_BUDGET, "Abandoned": EndKind.ABANDONED,
+    "LearnerStopped": EndKind.LEARNER_STOPPED, "TimeBudget": EndKind.TIME_BUDGET, "Abandoned": EndKind.ABANDONED,
     "ConsentRevoked": EndKind.CONSENT, "Safety": EndKind.SAFETY, "GuardianStopped": EndKind.GUARDIAN, "ProtocolWindow": EndKind.PROTOCOL,
 }
 
@@ -55,20 +57,22 @@ class EnrollmentRow:
 @dataclass(frozen=True)
 class LessonRow:
     participant_key: str
-    local_day: date  # the day the lesson started, in the learner's calendar
+    day: int  # the day the session started, counted from the learner's enrollment day (0 on that day)
     end_kind: EndKind
-    child_initiated: bool  # started from the child's unlocked screen
     paused: bool
-    resumed_within_7_days: bool  # for a paused lesson: it was resumed within seven days
+    resumed_within_7_days: bool  # for a paused session: it was resumed within seven days
     resumes: int  # how many times it resumed
     resume_mismatches: int  # of those, how many logged a context other than `resume(rehydrate(store))`
-    guardian_help: bool  # a guardian help or stop event during the lesson
-    invariants_ok: bool  # TUT-I4, TUT-I5 and TUT-I6 hold over the lesson's event log
+    independent: int  # the questions resolved by an articulation with `Independent` evidence (`QuestionResolved@v2`, SC-OUT-10)
+    unverified: int  # ... with `Unverified` evidence
+    supported: int  # ... with `Supported` evidence
+    explained: int  # the questions that ended `Explained`: the tutor stated the claim
+    invariants_ok: bool  # TUT-I4, TUT-I5 and TUT-I6 hold over the session's event log
 
 
 @dataclass(frozen=True)
 class ReviewRow:
-    """The educator-reviewed sample of `007` (one batch): graded questions and what the educators marked."""
+    """The reviewer-reviewed sample of `007` (one batch): graded questions and what the reviewers marked."""
 
     graded: int
     rubric_2a_at_least_3: int
@@ -86,10 +90,10 @@ class AssessmentRow:
     participant_key: str
     test: str  # pre, post or delayed
     condition: str  # taught or held_out
-    item_type: str  # receptive or expressive
-    word: str
+    format: str  # choice or explain
+    claim: str  # the inquiry id and the claim id: `ClaimKey.label`
     item_index: int
-    correct: bool
+    score: Fraction  # exact, in [0, 1]: 0 or 1 for `choice`, the share of the rubric found for `explain`
 
 
 @dataclass(frozen=True)
@@ -99,8 +103,7 @@ class SurveyRow:
     satisfaction: int | None  # 1 to 5
     would_continue: bool | None
     recommend: int | None  # 0 to 10
-    prices: tuple[int, int, int, int] | None  # too cheap, cheap, expensive, too expensive
-    outside_exposure: bool | None  # the child met an assessed word elsewhere
+    outside_exposure: bool | None  # the learner met an assessed topic elsewhere (they can look things up, OUT-D11)
 
 
 @dataclass(frozen=True)

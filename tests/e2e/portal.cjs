@@ -2,9 +2,13 @@
 /*
  * The browser half of the end-to-end test of the parent portal (tests/e2e/test_portal.py runs it and judges what it reports).
  *
- * Headless Chromium on a phone-sized screen drives the page that the real portal serves: a synthetic guardian signs in, adds a child,
- * gives consent, sets the daily time, starts and stops a lesson against a scripted tutoring service, reads a notice, looks at the progress and
- * asks for the deletion, once in Korean and once in English. It makes no judgement: it observes (what each screen said, what was disabled,
+ * Headless Chromium on a phone-sized screen drives the page that the real portal serves, for the three kinds of person who use it:
+ *   guardian  signs in, adds a minor, makes the minor's sign-in code, gives consent, sets the daily time, stops a running session (it was
+ *             started by the learner's own side, here by a test route), reads a notice, looks at the progress and asks for the deletion;
+ *   minor     signs in with that code and finds a screen of their own that only shows, and no screen of anyone else's;
+ *   adult     creates an account, gives their own consent (no reference, no assent), sets their own daily time, looks at their progress and
+ *             asks for the deletion of their own account.
+ * It makes no judgement: it observes (what each screen said, what was disabled,
  * how big each control was, what the browser sent, what it kept, what it refused) and writes it as JSON to the file named by `out`.
  * Progress goes to stderr.
  *
@@ -15,7 +19,7 @@ const fs = require('node:fs');
 const { chromium } = require('playwright');
 
 const args = JSON.parse(process.argv[2]);
-const report = { failure: null, flows: {}, cookies: [], storage: {}, requests: [], console: [], pageErrors: [], violations: [], probes: {}, pages: {} };
+const report = { failure: null, flows: {}, minorProbes: {}, cookies: [], storage: {}, requests: [], console: [], pageErrors: [], violations: [], probes: {}, pages: {} };
 const started = Date.now();
 const progress = (text) => process.stderr.write(`[portal ${((Date.now() - started) / 1000).toFixed(1)}s] ${text}\n`);
 
@@ -76,64 +80,22 @@ function measure(page) {
   });
 }
 
-async function flow(browser, { persona, locale, lang, other, nickname, interest }) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+async function newPage(browser, name) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await context.addInitScript(instrument);
   context.setDefaultTimeout(10000);
   const page = await context.newPage();
-  watch(page, lang);
-  const rec = { fit: {}, seen: [] };
-  report.flows[lang] = rec;
-  const note = async (name) => rec.seen.push({ name, text: await body(page) });
+  watch(page, name);
+  return { context, page };
+}
 
-  // --- sign in ------------------------------------------------------------------------------------------------------------
-  progress(`${lang}: load`);
-  const response = await page.goto(`${args.base}/`);
-  rec.document = { status: response.status(), headers: response.headers() };
-  await page.waitForSelector(`[data-testid=persona-${persona}]`);
-  rec.signin = {
-    lang: await page.getAttribute('html', 'lang'),
-    title: await page.title(),
-    h1: await text(page, 'h1'),
-    personas: await page.$$eval('[data-testid^=persona-]', (nodes) => nodes.map((node) => node.textContent)),
-    focus: await page.evaluate(() => document.activeElement?.tagName ?? null),
-  };
-  rec.fit.signin = await measure(page);
-  await page.click(`[data-testid=persona-${persona}]`);
-  await page.waitForSelector('[data-testid=no-children]');
-  rec.home = {
-    banner: await text(page, '[data-testid=draft-banner]'),
-    noChildren: await text(page, '[data-testid=no-children]'),
-    documentCookie: await page.evaluate(() => document.cookie),
-    langPressed: await page.$$eval('.langs button', (nodes) => nodes.map((node) => [node.lang, node.getAttribute('aria-pressed')])),
-  };
-  report.cookies.push(...(await context.cookies()).map((cookie) => ({ page: lang, name: cookie.name, httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite, path: cookie.path, domain: cookie.domain })));
-  rec.fit.home = await measure(page);
+const cookiesOf = async (context, name) =>
+  (await context.cookies()).map((cookie) => ({ page: name, name: cookie.name, httpOnly: cookie.httpOnly, secure: cookie.secure, sameSite: cookie.sameSite, path: cookie.path, domain: cookie.domain }));
 
-  // --- add a child --------------------------------------------------------------------------------------------------------
-  progress(`${lang}: add a child`);
-  await page.click('a[href="#/children/new"]');
-  await page.waitForSelector('[data-testid=child-form]');
-  rec.fit.newChild = await measure(page);
-  rec.newChild = { saveDisabled: await page.isDisabled('[data-testid=save-child]'), draftBadges: await page.$$eval('[data-testid=draft-badge]', (nodes) => nodes.length), maxlength: await page.getAttribute('#nickname', 'maxlength') };
-  await page.fill('#nickname', '010-1234-5678'); // a contact detail: the server refuses it, in a plain state
-  await page.check('input[name=age][value="5"]');
-  await page.click('[data-testid=save-child]');
-  await page.waitForSelector('[data-testid=child-form] [data-testid=result]');
-  rec.newChild.refused = { result: await text(page, '[data-testid=child-form] [data-testid=result]'), invalid: await page.getAttribute('#nickname', 'aria-invalid'), role: await page.getAttribute('[data-testid=child-form] [data-testid=result]', 'role') };
-  await page.fill('#nickname', nickname);
-  await page.check(`input[name=interest][value=${interest}]`);
-  await page.click('[data-testid=save-child]');
-  await page.waitForSelector('[data-testid=lesson-panel]');
-  const childId = await page.evaluate(() => location.hash.split('/')[2]);
-  rec.child = { id: childId, h1: await text(page, 'h1'), startDisabled: await page.isDisabled('[data-testid=start-lesson]'), startBlock: await text(page, '[data-testid=start-block]'), consentLine: await text(page, '[data-testid=consent-line]') };
-  rec.fit.child = await measure(page);
-  await note('child page');
+const regions = (page) =>
+  page.$$eval('section.panel[aria-label]', (nodes) => nodes.map((node) => [node.getAttribute('aria-label'), [...node.querySelectorAll('li')].map((item) => item.textContent.trim())]));
 
-  // --- consent ------------------------------------------------------------------------------------------------------------
-  progress(`${lang}: consent`);
-  await page.locator(`a[href="#/children/${childId}/consent"]`).first().click();
-  await page.waitForSelector('[data-testid=consent-form]');
+async function consentScreen(page, rec) {
   rec.consent = {
     status: await text(page, '[data-testid=consent-status]'),
     scopes: await page.$$eval('[data-testid^=scope-]', (nodes) => nodes.map((node) => [node.getAttribute('data-testid'), node.checked, node.disabled])),
@@ -141,9 +103,178 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
     drafts: await page.$$eval('[data-testid=draft-badge]', (nodes) => nodes.length),
     legal: await page.$$eval('[data-testid^=legal-]', (nodes) => nodes.map((node) => [node.getAttribute('data-testid'), node.getAttribute('data-draft')])),
     processors: await page.$$eval('[data-testid=processor]', (nodes) => nodes.map((node) => node.textContent)),
+    retentions: await page.$$eval('[data-testid=retention]', (nodes) => nodes.map((node) => node.textContent.trim())),
     submitDisabled: await page.isDisabled('[data-testid=submit-consent]'),
     lacking: await page.$$eval('[data-testid=lacking] li', (nodes) => nodes.map((node) => node.textContent)),
+    hasReference: await page.isVisible('[data-testid=evidence]'),
+    hasAssentBox: (await page.$('[data-testid=assent]')) !== null,
   };
+}
+
+async function storageOf(page) {
+  return page.evaluate(async () => ({
+    local: localStorage.length,
+    session: sessionStorage.length,
+    cookie: document.cookie,
+    databases: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).length : 0,
+    caches: 'caches' in window ? (await caches.keys()).length : 0,
+  }));
+}
+
+async function deleteAccount(page, rec, typed, serverKey) {
+  await page.waitForSelector('[data-testid=request-deletion]');
+  rec.deletion = { info: await page.$$eval('[data-testid=legal-deletion_info] [data-testid=draft-badge]', (nodes) => nodes.length) };
+  rec.fit.deletion = await measure(page);
+  await page.click('[data-testid=request-deletion]');
+  await page.waitForSelector('[data-testid=deletion-form]');
+  rec.deletion.prompt = await text(page, '#deletion-prompt');
+  rec.deletion.disabledEmpty = await page.isDisabled('[data-testid=confirm-deletion]');
+  await page.fill('[data-testid=typed]', 'not the nickname');
+  rec.deletion.disabledWrong = await page.isDisabled('[data-testid=confirm-deletion]');
+  rec.deletion.serverBefore = await api('/_e2e/state');
+  await page.fill('[data-testid=typed]', `  ${typed.toUpperCase()} `);
+  rec.deletion.disabledRight = await page.isDisabled('[data-testid=confirm-deletion]');
+  await page.click('[data-testid=confirm-deletion]');
+  await page.waitForSelector('[data-testid=deletion-pending]');
+  rec.deletion.pending = await text(page, '[data-testid=deletion-pending]');
+  rec.deletion.result = await text(page, 'section[data-testid=deletion-screen] [data-testid=result]');
+  rec.deletion.serverAfter = await api('/_e2e/state');
+}
+
+/** A minor signs in with the code that their guardian made: a screen of their own that only shows, and nothing of anyone else's. */
+async function minorFlow(browser, code, learnerId) {
+  const { context, page } = await newPage(browser, 'minor');
+  const rec = { fit: {}, seen: [] };
+  report.flows.minor = rec;
+  progress('minor: sign in with a code');
+  await page.goto(`${args.base}/`);
+  await page.waitForSelector('[data-testid=use-invitation]');
+  rec.codeButtonDisabledEmpty = await page.isDisabled('[data-testid=use-invitation]');
+  await page.fill('[data-testid=invitation-code]', 'not-a-code');
+  await page.click('[data-testid=use-invitation]');
+  await page.waitForSelector('[data-testid=signin-problem]');
+  rec.badCode = await text(page, '[data-testid=signin-problem]');
+  await page.fill('[data-testid=invitation-code]', code);
+  await page.click('[data-testid=use-invitation]');
+  await page.waitForSelector('[data-testid=minor-nickname]');
+  rec.home = {
+    h1: await text(page, 'h1'),
+    nickname: await text(page, '[data-testid=minor-nickname]'),
+    links: await page.$$eval('main a[href]', (nodes) => nodes.map((node) => node.getAttribute('href'))),
+    buttons: await page.$$eval('main button', (nodes) => nodes.map((node) => node.textContent.trim())),
+    inputs: await page.$$eval('main input, main select', (nodes) => nodes.length),
+  };
+  rec.fit.minor = await measure(page);
+  report.cookies.push(...(await cookiesOf(context, 'minor')));
+  // every address of someone else's screen shows the minor's own and asks the server for nothing of anyone's
+  rec.addresses = [];
+  for (const hash of ['#/me', '#/me/consent', '#/me/limit', '#/me/safety', '#/me/deletion', `#/learners/${learnerId}`, `#/learners/${learnerId}/consent`, '#/learners/new']) {
+    await go(page, hash);
+    await page.waitForSelector('[data-testid=minor-home]');
+    rec.addresses.push({ hash, screens: await page.$$eval('[data-testid=consent-screen], [data-testid=limit-screen], [data-testid=deletion-screen], [data-testid=safety-screen], [data-testid=account-page], [data-testid=home], [data-testid=new-learner]', (nodes) => nodes.length) });
+  }
+  report.minorProbes = await page.evaluate(async (id) => {
+    const status = (path, init) => fetch(path, init).then((response) => response.status);
+    return {
+      learners: await status('/api/learners'),
+      learner: await status(`/api/learners/${id}`),
+      consent: await status('/api/self/consent'),
+      limit: await status('/api/self/limit', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ minutes: 30 }) }),
+      deletion: await status('/api/self/deletion', { method: 'POST' }),
+      progress: await status('/api/self/progress'),
+      own: await status('/api/self'),
+    };
+  }, learnerId);
+  await api('/_e2e/progress', { child_id: learnerId });
+  await go(page, '#/me/progress');
+  await page.waitForSelector('[data-testid=sessions]');
+  rec.progress = { sessions: await text(page, '[data-testid=sessions]'), regions: await regions(page), back: await page.$$eval('main a[href]', (nodes) => nodes.map((node) => node.getAttribute('href'))) };
+  rec.fit.progress = await measure(page);
+  rec.storage = await storageOf(page);
+  await page.click('[data-testid=sign-out]');
+  await page.waitForSelector('[data-testid=signin]');
+  rec.signOut = { hash: await page.evaluate(() => location.hash), me: await page.evaluate(() => fetch('/api/me').then((r) => r.status)) };
+  await context.close();
+}
+
+async function guardianFlow(browser, { persona, nickname }) {
+  const { context, page } = await newPage(browser, 'guardian');
+  const rec = { fit: {}, seen: [] };
+  report.flows.guardian = rec;
+  const note = async (name) => rec.seen.push({ name, text: await body(page) });
+
+  // --- sign in ------------------------------------------------------------------------------------------------------------
+  progress('guardian: load');
+  const response = await page.goto(`${args.base}/`);
+  rec.document = { status: response.status(), headers: response.headers() };
+  await page.waitForSelector(`[data-testid=persona-guardian-${persona}]`);
+  rec.signin = {
+    lang: await page.getAttribute('html', 'lang'),
+    title: await page.title(),
+    h1: await text(page, 'h1'),
+    guardianPersonas: await page.$$eval('[data-testid^=persona-guardian-]', (nodes) => nodes.map((node) => node.textContent)),
+    learnerPersonas: await page.$$eval('[data-testid^=persona-learner-]', (nodes) => nodes.map((node) => node.textContent)),
+    focus: await page.evaluate(() => document.activeElement?.tagName ?? null),
+  };
+  rec.fit.signin = await measure(page);
+  await page.click(`[data-testid=persona-guardian-${persona}]`);
+  await page.waitForSelector('[data-testid=no-learners]');
+  rec.home = {
+    banner: await text(page, '[data-testid=draft-banner]'),
+    noLearners: await text(page, '[data-testid=no-learners]'),
+    documentCookie: await page.evaluate(() => document.cookie),
+  };
+  report.cookies.push(...(await cookiesOf(context, 'guardian')));
+  rec.fit.home = await measure(page);
+
+  // --- add a learner ------------------------------------------------------------------------------------------------------
+  progress('guardian: add a learner');
+  await page.click('a[href="#/learners/new"]');
+  await page.waitForSelector('[data-testid=learner-form]');
+  await page.waitForFunction(() => document.querySelectorAll('#jurisdiction option').length > 1);
+  rec.fit.newLearner = await measure(page);
+  rec.newLearner = {
+    saveDisabled: await page.isDisabled('[data-testid=save-learner]'),
+    draftBadges: await page.$$eval('[data-testid=draft-badge]', (nodes) => nodes.length),
+    maxlength: await page.getAttribute('#nickname', 'maxlength'),
+    jurisdictions: await page.$$eval('#jurisdiction option', (nodes) => nodes.map((node) => node.value)),
+    hasBirthDate: (await page.$$('input[type=date], [name*=birth i], [id*=birth i]')).length > 0,
+  };
+  await page.fill('#nickname', '010-1234-5678'); // a contact detail: the server refuses it, in a plain state
+  await page.selectOption('#jurisdiction', 'US');
+  await page.click('[data-testid=save-learner]');
+  await page.waitForSelector('[data-testid=learner-form] [data-testid=result]');
+  rec.newLearner.refused = { result: await text(page, '[data-testid=learner-form] [data-testid=result]'), role: await page.getAttribute('[data-testid=learner-form] [data-testid=result]', 'role') };
+  await page.fill('#nickname', nickname);
+  await page.click('[data-testid=save-learner]');
+  await page.waitForSelector('[data-testid=consent-line]');
+  const learnerId = await page.evaluate(() => location.hash.split('/')[2]);
+  rec.learner = {
+    id: learnerId,
+    h1: await text(page, 'h1'),
+    consentLine: await text(page, '[data-testid=consent-line]'),
+    sessionState: await text(page, '[data-testid=session-state]'),
+    stopButtons: await page.$$eval('[data-testid=stop-session]', (nodes) => nodes.length),
+    startButtons: await page.$$eval('button', (nodes) => nodes.filter((node) => /start/i.test(node.textContent)).length),
+    facts: await page.$$eval('dl.facts dd', (nodes) => nodes.map((node) => node.textContent.trim())),
+  };
+  rec.fit.learner = await measure(page);
+  await note('learner page');
+
+  // --- the learner's sign-in code, and the minor's own side -----------------------------------------------------------------------
+  progress('guardian: invitation');
+  await page.click('[data-testid=make-invitation]');
+  await page.waitForSelector('[data-testid=invitation-code-value]');
+  const code = await text(page, '[data-testid=invitation-code-value]');
+  rec.invitation = { result: await text(page, '[data-testid=invitation-result]'), codeLength: code.length };
+  await minorFlow(browser, code, learnerId);
+  await page.bringToFront();
+
+  // --- consent ------------------------------------------------------------------------------------------------------------
+  progress('guardian: consent');
+  await page.locator(`a[href="#/learners/${learnerId}/consent"]`).first().click();
+  await page.waitForSelector('[data-testid=consent-form]');
+  await consentScreen(page, rec);
   rec.fit.consent = await measure(page);
   await page.check('[data-testid=notice-read]');
   await page.check('[data-testid=disclosure-read]');
@@ -156,12 +287,17 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
   await page.click('[data-testid=submit-consent]');
   await page.waitForSelector('[data-testid=evidence]', { state: 'detached' });
   await page.waitForSelector('[data-testid=withdraw]');
-  rec.consent.after = { status: await text(page, '[data-testid=consent-status]'), result: await text(page, 'section[data-testid=consent-screen] [data-testid=result]'), submit: await text(page, '[data-testid=submit-consent]'), given: await text(page, '[data-testid=scopes-given]') };
+  rec.consent.after = {
+    status: await text(page, '[data-testid=consent-status]'),
+    result: await text(page, 'section[data-testid=consent-screen] [data-testid=result]'),
+    submit: await text(page, '[data-testid=submit-consent]'),
+    given: await text(page, '[data-testid=scopes-given]'),
+  };
   rec.serverAfterConsent = await api('/_e2e/state');
 
   // --- the daily time -----------------------------------------------------------------------------------------------------
-  progress(`${lang}: limit`);
-  await go(page, `#/children/${childId}/limit`);
+  progress('guardian: limit');
+  await go(page, `#/learners/${learnerId}/limit`);
   await page.waitForSelector('[data-testid=limit-select]');
   rec.limit = { options: await page.$$eval('[data-testid=limit-select] option', (nodes) => nodes.map((node) => node.value)), selected: await page.inputValue('[data-testid=limit-select]'), saveDisabled: await page.isDisabled('[data-testid=save-limit]') };
   rec.fit.limit = await measure(page);
@@ -169,30 +305,30 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
   await page.click('[data-testid=save-limit]');
   await page.waitForSelector('section[data-testid=limit-screen] [data-testid=result]');
   rec.limit.result = await text(page, 'section[data-testid=limit-screen] [data-testid=result]');
-  await page.waitForFunction(() => document.querySelector('[data-testid=limit-current]').textContent.includes('30')); // the child is read again after the save
+  await page.waitForFunction(() => document.querySelector('[data-testid=limit-current]').textContent.includes('30')); // the learner is read again after the save
   rec.limit.current = await text(page, '[data-testid=limit-current]');
 
-  // --- a lesson -----------------------------------------------------------------------------------------------------------
-  progress(`${lang}: lesson`);
-  await go(page, `#/children/${childId}`);
-  await page.waitForSelector('[data-testid=start-lesson]:not([disabled])');
-  await page.click('[data-testid=start-lesson]');
-  await page.waitForSelector('[data-testid=stop-lesson]');
-  rec.lesson = { started: await text(page, '[data-testid=lesson-panel] [data-testid=result]'), state: await text(page, '[data-testid=lesson-state]'), server: await api('/_e2e/state') };
-  rec.fit.lessonRunning = await measure(page);
-  await page.click('[data-testid=stop-lesson]');
-  await page.waitForSelector('[data-testid=start-lesson]');
-  rec.lesson.stopped = await text(page, '[data-testid=lesson-panel] [data-testid=result]');
-  rec.lesson.serverAfterStop = await api('/_e2e/state');
-  rec.lesson.usage = await page.$$eval('section.panel p', (nodes) => nodes.map((node) => node.textContent.trim()));
+  // --- a session that the learner started, which the guardian may stop ----------------------------------------------------------
+  progress('guardian: stop a session');
+  await api('/_e2e/lesson-start', { child_id: learnerId });
+  await go(page, `#/learners/${learnerId}`);
+  await page.waitForSelector('[data-testid=stop-session]');
+  rec.session = { state: await text(page, '[data-testid=session-state]'), server: await api('/_e2e/state') };
+  rec.fit.sessionRunning = await measure(page);
+  await page.click('[data-testid=stop-session]');
+  await page.waitForFunction(() => document.querySelector('[data-testid=stop-session]') === null);
+  rec.session.stopped = await text(page, '[data-testid=session-panel] [data-testid=result]');
+  rec.session.stateAfter = await text(page, '[data-testid=session-state]');
+  rec.session.serverAfterStop = await api('/_e2e/state');
+  rec.session.usage = await page.$$eval('section.panel p', (nodes) => nodes.map((node) => node.textContent.trim()));
 
   // --- a safety notice that waits -----------------------------------------------------------------------------------------
-  progress(`${lang}: safety`);
-  await api('/_e2e/safety-block', { child_id: childId, cause: 'event-e2e-1' });
-  await page.reload(); // the portal does not poll: a guardian who comes back to the page reads the child again
-  await page.waitForSelector('[data-testid=start-block]');
-  rec.safety = { startDisabled: await page.isDisabled('[data-testid=start-lesson]'), block: await text(page, '[data-testid=start-block]') };
-  await go(page, `#/children/${childId}/safety`);
+  progress('guardian: safety');
+  await api('/_e2e/safety-block', { child_id: learnerId, cause: 'event-e2e-1' });
+  await page.reload(); // the portal does not poll: a guardian who comes back to the page reads the learner again
+  await page.waitForSelector('section.attention');
+  rec.safety = { attention: await text(page, 'section.attention p') };
+  await go(page, `#/learners/${learnerId}/safety`);
   await page.waitForSelector('[data-testid=acknowledge]');
   rec.safety.notices = await page.$$eval('[data-testid=notice] p', (nodes) => nodes.map((node) => node.textContent.trim()));
   rec.safety.draft = await page.$$eval('[data-testid=legal-safety_notice] [data-testid=draft-badge]', (nodes) => nodes.length);
@@ -201,70 +337,41 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
   await page.click('[data-testid=acknowledge]');
   await page.waitForSelector('[data-testid=no-notices]');
   rec.safety.after = await text(page, '[data-testid=no-notices]');
-  await go(page, `#/children/${childId}`);
-  await page.waitForSelector('[data-testid=start-lesson]:not([disabled])');
-  rec.safety.startEnabledAfter = true;
+  await go(page, `#/learners/${learnerId}`);
+  await page.waitForSelector('[data-testid=consent-line]');
+  rec.safety.attentionAfter = await page.$$eval('section.attention', (nodes) => nodes.length);
 
   // --- the progress ---------------------------------------------------------------------------------------------------------
-  progress(`${lang}: progress`);
-  await api('/_e2e/progress', { child_id: childId });
-  await go(page, `#/children/${childId}/progress`);
-  await page.waitForSelector('[data-testid=lessons]');
-  const regions = async () => page.$$eval('section.panel[aria-label]', (nodes) => nodes.map((node) => [node.getAttribute('aria-label'), [...node.querySelectorAll('li')].map((item) => item.textContent.trim())]));
-  rec.progress = { lessons: await text(page, '[data-testid=lessons]'), minutes: await text(page, '[data-testid=minutes]'), regions: await regions(), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent), lang: await page.getAttribute('html', 'lang') };
+  progress('guardian: progress');
+  await api('/_e2e/progress', { child_id: learnerId });
+  await go(page, `#/learners/${learnerId}/progress`);
+  await page.waitForSelector('[data-testid=sessions]');
+  rec.progress = { sessions: await text(page, '[data-testid=sessions]'), minutes: await text(page, '[data-testid=minutes]'), regions: await regions(page), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent) };
   rec.fit.progress = await measure(page);
-  const firstDay = await text(page, 'time');
-  await page.click(`[data-testid=lang-${other}]`);
-  await page.waitForFunction((before) => document.querySelector('time') !== null && document.querySelector('time').textContent.trim() !== before && document.querySelector('[data-testid=report-text]') !== null, firstDay);
-  rec.progressOther = { lang: await page.getAttribute('html', 'lang'), regions: await regions(), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent), asked: report.requests.filter((request) => request.page === lang && request.url.includes('/progress?lang=')).map((request) => request.url.split('lang=')[1]) };
-  await page.click(`[data-testid=lang-${lang}]`);
-  await page.waitForFunction((before) => document.querySelector('time')?.textContent.trim() === before, firstDay); // the screen reads the report again: no day is shown until it has
 
   // --- a household that is not this one's ---------------------------------------------------------------------------------------
-  progress(`${lang}: isolation`);
-  await go(page, `#/children/${args.canaryChild}`);
+  progress('guardian: isolation');
+  await go(page, `#/learners/${args.canaryChild}`);
   await page.waitForSelector('[data-testid=load-failed]');
   rec.isolation = { text: await text(page, '[data-testid=load-failed]'), body: await body(page) };
-  await go(page, `#/children/${args.canaryChild}/progress`);
+  await go(page, `#/learners/${args.canaryChild}/progress`);
   await page.waitForSelector('[data-testid=load-failed]');
   rec.isolation.progress = await text(page, '[data-testid=load-failed]');
 
   // --- the deletion ----------------------------------------------------------------------------------------------------------------
-  progress(`${lang}: deletion`);
-  await go(page, `#/children/${childId}/deletion`);
-  await page.waitForSelector('[data-testid=request-deletion]');
-  rec.deletion = { info: await page.$$eval('[data-testid=legal-deletion_info] [data-testid=draft-badge]', (nodes) => nodes.length) };
-  rec.fit.deletion = await measure(page);
-  await page.click('[data-testid=request-deletion]');
-  await page.waitForSelector('[data-testid=deletion-form]');
-  rec.deletion.prompt = await text(page, '#deletion-prompt');
-  rec.deletion.disabledEmpty = await page.isDisabled('[data-testid=confirm-deletion]');
-  await page.fill('[data-testid=typed]', 'not the nickname');
-  rec.deletion.disabledWrong = await page.isDisabled('[data-testid=confirm-deletion]');
-  rec.deletion.serverBefore = await api('/_e2e/state');
-  await page.fill('[data-testid=typed]', `  ${nickname.toUpperCase()} `);
-  rec.deletion.disabledRight = await page.isDisabled('[data-testid=confirm-deletion]');
-  await page.click('[data-testid=confirm-deletion]');
-  await page.waitForSelector('[data-testid=deletion-pending]');
-  rec.deletion.pending = await text(page, '[data-testid=deletion-pending]');
-  rec.deletion.result = await text(page, 'section[data-testid=deletion-screen] [data-testid=result]');
-  rec.deletion.serverAfter = await api('/_e2e/state');
+  progress('guardian: deletion');
+  await go(page, `#/learners/${learnerId}/deletion`);
+  await deleteAccount(page, rec, nickname);
   await go(page, '#/');
-  await page.waitForSelector(`[data-testid=child-${childId}]`);
-  rec.afterDeletion = { card: await text(page, `[data-testid=child-${childId}]`), page: await body(page) };
+  await page.waitForSelector(`[data-testid=learner-${learnerId}]`);
+  rec.afterDeletion = { card: await text(page, `[data-testid=learner-${learnerId}]`), page: await body(page) };
   rec.fit.homeAfterDeletion = await measure(page);
 
   // --- what the browser holds and refuses ------------------------------------------------------------------------------------------
-  rec.storage = await page.evaluate(async () => ({
-    local: localStorage.length,
-    session: sessionStorage.length,
-    cookie: document.cookie,
-    databases: typeof indexedDB.databases === 'function' ? (await indexedDB.databases()).length : 0,
-    caches: 'caches' in window ? (await caches.keys()).length : 0,
-  }));
+  rec.storage = await storageOf(page);
   rec.probes = await page.evaluate(async () => {
     const out = {};
-    const post = (headers) => fetch('/api/children', { method: 'POST', headers, body: JSON.stringify({ nickname: 'x', age_band: 5 }) }).then((r) => r.status);
+    const post = (headers) => fetch('/api/learners', { method: 'POST', headers, body: JSON.stringify({ nickname: 'x', age_band: 'minor', jurisdiction: 'US' }) }).then((r) => r.status);
     out.noToken = await post({ 'content-type': 'application/json' });
     out.wrongToken = await post({ 'content-type': 'application/json', 'x-csrf-token': 'forged' });
     out.notJson = await post({ 'content-type': 'text/plain' });
@@ -280,16 +387,114 @@ async function flow(browser, { persona, locale, lang, other, nickname, interest 
     out.violations = window.__e2e.violations;
     return out;
   });
-  report.violations.push(...(await page.evaluate(() => window.__e2e.violations)).map((violation) => ({ page: lang, ...violation })));
+  report.violations.push(...(await page.evaluate(() => window.__e2e.violations)).map((violation) => ({ page: 'guardian', ...violation })));
 
   // --- sign out ----------------------------------------------------------------------------------------------------------------------
-  progress(`${lang}: sign out`);
+  progress('guardian: sign out');
   await page.click('[data-testid=sign-out]');
   await page.waitForSelector('[data-testid=signin]');
   rec.signOut = { hash: await page.evaluate(() => location.hash), me: await page.evaluate(() => fetch('/api/me').then((r) => r.status)) };
   await page.reload();
   await page.waitForSelector('[data-testid=signin]');
   rec.signOut.afterReload = await text(page, 'h1');
+  await context.close();
+}
+
+/** An adult creates an account and uses it for themself: their own consent, their own daily time, their own progress, their own deletion. */
+async function adultFlow(browser, { nickname }) {
+  const { context, page } = await newPage(browser, 'adult');
+  const rec = { fit: {}, seen: [] };
+  report.flows.adult = rec;
+
+  progress('adult: sign up');
+  await page.goto(`${args.base}/`);
+  await page.waitForSelector('[data-testid=create-account]');
+  await page.click('[data-testid=create-account]');
+  await page.waitForSelector('[data-testid=declared-adult]');
+  rec.signup = {
+    h1: await text(page, 'h1'),
+    declared: await page.$$eval('input[name=declared]', (nodes) => nodes.map((node) => node.value)),
+    fieldsBeforeChoice: await page.$$eval('[data-testid=signup-nickname]', (nodes) => nodes.length),
+    help: await page.$$eval('[data-testid=legal-declaration_help]', (nodes) => nodes.length),
+  };
+  rec.fit.signupFirst = await measure(page);
+  await page.check('[data-testid=declared-under-13]');
+  await page.waitForSelector('[data-testid=legal-under_13_refusal]');
+  rec.signup.under13 = { refusal: 1, submit: (await page.$$('[data-testid=signup-submit]')).length };
+  await page.check('[data-testid=declared-adult]');
+  await page.waitForSelector('[data-testid=signup-nickname]');
+  rec.signup.zone = await page.inputValue('[data-testid=signup-zone]');
+  rec.signup.submitDisabledEmpty = await page.isDisabled('[data-testid=signup-submit]');
+  rec.signup.birthDate = (await page.$$('input[type=date], [name*=birth i], [id*=birth i]')).length;
+  rec.fit.signup = await measure(page);
+  await page.fill('[data-testid=signup-nickname]', nickname);
+  await page.selectOption('[data-testid=signup-jurisdiction]', 'US');
+  await page.selectOption('[data-testid=signup-channel]', 'email');
+  await page.fill('[data-testid=signup-contact]', 'dana@synthetic.example');
+  await page.click('[data-testid=signup-submit]');
+  await page.waitForSelector('[data-testid=consent-line]');
+  const me = await page.evaluate(() => fetch('/api/me').then((r) => r.json()));
+  rec.me = { role: me.role, limit: me.options.limit_minutes };
+  report.cookies.push(...(await cookiesOf(context, 'adult')));
+  rec.account = {
+    h1: await text(page, 'h1'),
+    facts: await page.$$eval('dl.facts dd', (nodes) => nodes.map((node) => node.textContent.trim())),
+    consentLine: await text(page, '[data-testid=consent-line]'),
+    sessionPanels: await page.$$eval('[data-testid=session-panel]', (nodes) => nodes.length),
+    invitationPanels: await page.$$eval('[data-testid=invitation-panel]', (nodes) => nodes.length),
+    hash: await page.evaluate(() => location.hash),
+  };
+  rec.fit.account = await measure(page);
+
+  progress('adult: consent');
+  await page.locator('a[href="#/me/consent"]').first().click();
+  await page.waitForSelector('[data-testid=consent-form]');
+  await consentScreen(page, rec);
+  rec.consent.introAdult = await page.$$eval('[data-testid=legal-consent_intro_adult]', (nodes) => nodes.length);
+  rec.consent.introGuardian = await page.$$eval('[data-testid=legal-consent_intro_guardian]', (nodes) => nodes.length);
+  rec.fit.consent = await measure(page);
+  await page.check('[data-testid=scope-research]');
+  rec.consent.assentAfterResearch = (await page.$$('[data-testid=assent]')).length;
+  await page.check('[data-testid=notice-read]');
+  await page.check('[data-testid=disclosure-read]');
+  rec.consent.submitEnabled = !(await page.isDisabled('[data-testid=submit-consent]'));
+  await page.click('[data-testid=submit-consent]');
+  await page.waitForSelector('[data-testid=withdraw]');
+  rec.consent.after = { status: await text(page, '[data-testid=consent-status]'), result: await text(page, 'section[data-testid=consent-screen] [data-testid=result]'), given: await text(page, '[data-testid=scopes-given]') };
+  rec.serverAfterConsent = await api('/_e2e/state');
+
+  progress('adult: limit');
+  await go(page, '#/me/limit');
+  await page.waitForSelector('[data-testid=limit-select]');
+  rec.limit = { options: await page.$$eval('[data-testid=limit-select] option', (nodes) => nodes.map((node) => node.value)), selected: await page.inputValue('[data-testid=limit-select]') };
+  rec.fit.limit = await measure(page);
+  const pick = rec.limit.options[rec.limit.options.length - 1];
+  await page.selectOption('[data-testid=limit-select]', pick);
+  await page.click('[data-testid=save-limit]');
+  await page.waitForSelector('section[data-testid=limit-screen] [data-testid=result]');
+  await page.waitForFunction((minutes) => document.querySelector('[data-testid=limit-current]').textContent.includes(minutes), pick);
+  rec.limit.picked = pick;
+  rec.limit.current = await text(page, '[data-testid=limit-current]');
+
+  progress('adult: progress');
+  await api('/_e2e/progress', { child_id: me.learner_id });
+  await go(page, '#/me/progress');
+  await page.waitForSelector('[data-testid=sessions]');
+  rec.progress = { sessions: await text(page, '[data-testid=sessions]'), regions: await regions(page), report: await page.$eval('[data-testid=report-text]', (node) => node.textContent), back: await page.$$eval('main a[href]', (nodes) => nodes.map((node) => node.getAttribute('href'))) };
+  rec.fit.progress = await measure(page);
+
+  progress('adult: deletion');
+  await go(page, '#/me/deletion');
+  await deleteAccount(page, rec, nickname);
+  await go(page, '#/');
+  await page.waitForSelector('[data-testid=deleted-note]');
+  rec.afterDeletion = { note: await text(page, '[data-testid=deleted-note]'), page: await body(page) };
+  rec.fit.accountAfterDeletion = await measure(page);
+  rec.storage = await storageOf(page);
+
+  await page.click('[data-testid=sign-out]');
+  await page.waitForSelector('[data-testid=signin]');
+  rec.signOut = { hash: await page.evaluate(() => location.hash), me: await page.evaluate(() => fetch('/api/me').then((r) => r.status)) };
   await context.close();
 }
 
@@ -302,8 +507,8 @@ async function main() {
     report.failure = { stage: 'launch', message: String(error.message).slice(0, 300) };
     return;
   }
-  await flow(browser, { persona: 'alpha', locale: 'ko-KR', lang: 'ko', other: 'en', nickname: 'Bori', interest: 'music' });
-  await flow(browser, { persona: 'beta', locale: 'en-US', lang: 'en', other: 'ko', nickname: 'Dalbit', interest: 'animals' });
+  await guardianFlow(browser, { persona: 'alpha', nickname: 'Dalbit' });
+  await adultFlow(browser, { nickname: 'Dana' });
   report.done = true;
 }
 

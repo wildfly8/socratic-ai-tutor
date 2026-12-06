@@ -1,12 +1,16 @@
 /**
  * Total decoders for what the gateway sends the tablet (contracts/voice-protocol.md). A decoder never throws, whatever it
  * is given, and its failure is one of a few fixed codes that never quote the input: a frame may hold a bearer token or a
- * child's words. The structural rules are those of the gateway's own codec (`protocol.py` `_parse`): at most 64 KiB,
+ * learner's words. The structural rules are those of the gateway's own codec (`protocol.py` `_parse`): at most 64 KiB,
  * one JSON object, a string `type`, no field repeated at any depth; fields the contract does not name are ignored.
+ * A caption is read by the rules of the gateway's `CaptionMessage`: a speaker of the two, an id of one to a hundred of
+ * letters, digits, dot, underscore, colon and hyphen, text of one to 2000 characters, and a modality that a learner's
+ * caption has (voice or typed) and a tutor's does not (not even a null one).
  */
 
-import { MAX_FRAME_CHARS } from './limits';
-import type { CloseReason, GatewayMessage, GatewayState } from './messages';
+import { characterCount } from './encode';
+import { MAX_FRAME_CHARS, MAX_TEXT_CHARS } from './limits';
+import type { CaptionMessage, CloseReason, GatewayMessage, GatewayState, Modality, Speaker } from './messages';
 
 export const DECODE_ERRORS = [
   'not_text',
@@ -31,7 +35,9 @@ export type Frame =
 
 const STATES: ReadonlySet<string> = new Set<GatewayState>(['listening', 'thinking', 'speaking']);
 const REASONS: ReadonlySet<string> = new Set<CloseReason>(['fenced', 'ended', 'error']);
-const ASSET_ID = /^[A-Za-z0-9_.-]{1,100}$/;
+const SPEAKERS: ReadonlySet<string> = new Set<Speaker>(['tutor', 'learner']);
+const MODALITIES: ReadonlySet<string> = new Set<Modality>(['voice', 'typed']);
+const CAPTION_ID = /^[A-Za-z0-9_.:-]{1,100}$/;
 
 const fail = (error: DecodeError): Decoded => ({ ok: false, error });
 const has = (object: object, key: string): boolean => Object.prototype.hasOwnProperty.call(object, key);
@@ -71,17 +77,32 @@ function decodeText(raw: unknown): Decoded {
         ? { ok: true, message: { type: 'closed', reason: reason as CloseReason } }
         : fail('invalid_field');
     }
-    case 'display': {
-      if (!has(body, 'picture_asset_id')) return fail('invalid_field'); // an absent field is a defect, not "clear"
-      const asset = body['picture_asset_id'];
-      if (asset === null) return { ok: true, message: { type: 'display', pictureAssetId: null } };
-      return typeof asset === 'string' && ASSET_ID.test(asset)
-        ? { ok: true, message: { type: 'display', pictureAssetId: asset } }
-        : fail('invalid_field');
-    }
+    case 'caption':
+      return decodeCaption(body);
     default:
-      return fail('unknown_type');
+      return fail('unknown_type'); // `display` and `languages_detected` of the earlier design are unknown types now
   }
+}
+
+function decodeCaption(body: Record<string, unknown>): Decoded {
+  const speaker = has(body, 'speaker') ? body['speaker'] : undefined;
+  const id = has(body, 'id') ? body['id'] : undefined;
+  const text = has(body, 'text') ? body['text'] : undefined;
+  if (typeof speaker !== 'string' || !SPEAKERS.has(speaker)) return fail('invalid_field');
+  if (typeof id !== 'string' || !CAPTION_ID.test(id)) return fail('invalid_field');
+  if (typeof text !== 'string' || text.length === 0 || text.length > 2 * MAX_TEXT_CHARS || characterCount(text) > MAX_TEXT_CHARS) {
+    return fail('invalid_field');
+  }
+  let modality: Modality | null = null;
+  if (speaker === 'learner') {
+    const said = has(body, 'modality') ? body['modality'] : undefined;
+    if (typeof said !== 'string' || !MODALITIES.has(said)) return fail('invalid_field');
+    modality = said as Modality;
+  } else if (has(body, 'modality')) {
+    return fail('invalid_field'); // a tutor's caption says nothing of how it was made
+  }
+  const message: CaptionMessage = { type: 'caption', speaker: speaker as Speaker, id, text, modality };
+  return { ok: true, message };
 }
 
 /** One WebSocket message: a string is a control message, a binary frame is the tutor's audio. */

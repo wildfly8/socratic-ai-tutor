@@ -1,8 +1,9 @@
-"""FAM-P1: nothing about a child is written after the revocation or deletion commits (004-family invariants.md).
+"""FAM-P1: nothing about a learner is written after the revocation or deletion commits (004-family invariants.md).
 
 The model is `protocol.ProtocolWorld`: the real gate service, in-memory transactions with row locks that report "blocked"
 instead of waiting, a writer that reads its token in its own transaction, the real revocation handler through the real
-outbox. J = P ∧ S1 ∧ S2 ∧ S3 ∧ S4 is `protocol.check_p1`, read from the ghost record of commits and from the locks.
+outbox, in either band (the account holder who changes the consent is a guardian for a minor and the learner for an adult).
+J = P ∧ S1 ∧ S2 ∧ S3 ∧ S4 is `protocol.check_p1`, read from the ghost record of commits and from the locks.
 
 pt-step: from any gate row and any writers that hold tokens read from it (or one change that holds the gate exclusively),
 every operation keeps J. pt-trace: random interleavings of the writers of every context with revocations, deletions,
@@ -17,11 +18,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import Consent
 from tests.property.family.protocol import ProtocolWorld, check_p1, check_p1_liveness
 from tests.property.family.strategies import (
     SESSIONS,
     admin_changes,
+    bands,
     begin_writer_ops,
     cutoff_operations,
     cutoff_ops_for,
@@ -35,9 +38,10 @@ from tests.property.family.strategies import (
 
 
 @pytest.mark.invariant("FAM-P1", "pt-init")
-@given(st.sampled_from([None, "gate"]))
-def test_the_initial_world_has_written_nothing_and_satisfies_j(which) -> None:
-    pw = ProtocolWorld()
+@given(bands)
+def test_the_initial_world_has_written_nothing_and_satisfies_j(band: AgeBand) -> None:
+    pw = ProtocolWorld(band=band)
+    assert pw.committed().band is band
     assert pw.store.writes == [] and pw.writers == {} and pw.admin is None and pw.ended == []
     assert [(c.seq, c.kind, c.consent, c.epoch) for c in pw.changes] == [(0, "initial", "none", 0)]
     check_p1(pw)
@@ -123,11 +127,13 @@ def test_when_everything_in_flight_has_ended_no_lesson_of_a_consent_that_ended_s
 
 
 class CutoffTrace(RuleBasedStateMachine):
-    """Random interleavings from Init."""
+    """Random interleavings from Init, for a minor's gate."""
+
+    BAND = AgeBand.MINOR
 
     def __init__(self) -> None:
         super().__init__()
-        self.pw = ProtocolWorld()
+        self.pw = ProtocolWorld(band=self.BAND)
 
     @rule(slot=slots, kind=writer_kinds)
     def a_writer_reads_its_token(self, slot, kind) -> None:
@@ -155,7 +161,7 @@ class CutoffTrace(RuleBasedStateMachine):
 
     @precondition(lambda self: self.pw.admin is None)
     @rule(what=admin_changes)
-    def a_guardian_changes_consent(self, what) -> None:
+    def the_account_holder_changes_consent(self, what) -> None:
         self.pw.begin_admin(what)
 
     @precondition(lambda self: self.pw.admin is not None)
@@ -185,5 +191,13 @@ class CutoffTrace(RuleBasedStateMachine):
         assert self.pw.committed().lease is None or self.pw.committed().consent is Consent.GRANTED
 
 
+class AdultCutoffTrace(CutoffTrace):
+    """The same interleavings for an adult's gate: the learner changes their own consent."""
+
+    BAND = AgeBand.ADULT
+
+
 TestCutoffTrace = CutoffTrace.TestCase
 TestCutoffTrace.pytestmark = [pytest.mark.invariant("FAM-P1", "pt-trace")]
+TestAdultCutoffTrace = AdultCutoffTrace.TestCase
+TestAdultCutoffTrace.pytestmark = [pytest.mark.invariant("FAM-P1", "pt-trace")]

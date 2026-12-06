@@ -27,6 +27,7 @@ CHILD_DATA_SCHEMAS: frozenset[str] = frozenset({
     "audio",  # 006: retained recordings in the object store
     "outcomes",  # 008: assessments, offer, surveys, exposure ledger (the enrollment stays under a tombstone, OUT-D17)
     "tutoring",  # 001: events, session index, checkpoints, outbox
+    "tutoring_cp",  # 001: the turn graph's LangGraph checkpoint threads, a schema of their own with a learner column (009 PLT-D39, T131)
     "vision",  # 010: nothing is stored (VIS-I2): the target closes what is live and proves nothing is held
     "safety",  # 005: incidents and notifications (its target belongs to the safety context: pending until it lands)
 })

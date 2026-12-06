@@ -1,6 +1,6 @@
 # Plan: Learner progress
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Data model**: [data-model.md](./data-model.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: the redefinition for the Socratic tutor, "As planned"; the stale statements of T050 corrected; before: LRN-2026-11-29)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Data model**: [data-model.md](./data-model.md) · **Last amended**: 2026-12-03 (LRN-2026-12-03 c: built, "As built" with the measurements; before: LRN-2026-12-03 b: the redefinition for the Socratic tutor, "As planned"; the stale statements of T050 corrected; before: LRN-2026-11-29)
 
 ## Decisions in force
 
@@ -13,7 +13,7 @@ Domain decisions LRN-D1 to LRN-D4, LRN-D6 to LRN-D9 and LRN-D11 to LRN-D16 are i
 
 ## How the code realises the spec
 
-The tree below is the **planned** one; "kept" says a module survives in shape. Nothing in it is built.
+The tree below was the **planned** one (LRN-2026-12-03 b) and is the one built (LRN-2026-12-03 c, "As built"); "kept" says a module survived in shape. `domain/word.py` and the Korean catalogue are deleted.
 
 ```text
 src/socratic_ai_tutor/progress/
@@ -56,7 +56,7 @@ The route that serves the progress view and the report is read-only and is calle
 ## Constitution check
 
 - [x] Evidence applied only with active consent; purge on deletion; no learner words kept (I)
-- [ ] A dated amendment in the owning context's spec before code (II): LRN-2026-12-03 b is written; the owner's confirmation of the proposed decisions LRN-D14 to LRN-D16 precedes the code wave
+- [ ] A dated amendment in the owning context's spec before code (II): LRN-2026-12-03 b is written and LRN-2026-12-03 c records the build; the owner's confirmation of the proposed decisions LRN-D14 to LRN-D16 (T051) is still open (the code wave ran under the owner's authorisation of 2026-12-03, "finish all above E2E autonomously", and the decisions are built as proposed)
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] No model in this context (IV)
 - [x] State recomputable from evidence (V)
@@ -66,7 +66,7 @@ The route that serves the progress view and the report is read-only and is calle
 
 ## As planned (2026-12-03 b): what code changes, and in what order
 
-The redefinition is **specification only** in this change. The code follows in the order below, test first, one step per working-tree-green stopping point; each step is a task of phase 2 of [tasks.md](./tasks.md). The owner's confirmation of the proposed decisions
+The redefinition was **specification only** in LRN-2026-12-03 b (built in LRN-2026-12-03 c: see "As built"). The code followed in the order below, test first, one step per working-tree-green stopping point; each step is a task of phase 2 of [tasks.md](./tasks.md). The owner's confirmation of the proposed decisions
 (LRN-D14 to LRN-D16) comes before step 1.
 
 0. **Preconditions across contexts.** `001` publishes `QuestionResolved@v2` and `SessionClosed@v2` as specified (its code wave); `003` publishes `ConceptRef`, `ConceptLabels` and the `ProgressView` of `next_inquiry` (CUR-D37); `004` publishes the learner's declared time
@@ -84,9 +84,40 @@ The redefinition is **specification only** in this change. The code follows in t
 `ko` language, the lesson-fact name, `WordLabels` and `ItemRef` (replaced by the concept types), the default zone of the earlier pilot, the caller-named completed plans, and the tests, fixtures and golden Korean texts that covered them (the 21 patches are re-made, not deleted: their ids stay).
 **Not decided here**: the intervals (LRN-Q1), the wording (LRN-Q2), the zone's source (LRN-Q4), the notice channels (LRN-Q6).
 
-## As built and measurements (the earlier design, newest first; kept as the record, re-made by phase 2 of tasks.md)
+## As built and measurements (newest first)
 
-*The entries below describe the build of progress per word (2026-11-28 and 2026-11-29). The code, the 545 tests, the 21 curated mutants and the measurements are those of that design; the redefinition re-makes them ("As planned" above) and measures again.*
+*The first entry is the build of the redefinition (understanding evidence per concept, LRN-2026-12-03 c). The entries below it describe the build of progress per word (2026-11-28 and 2026-11-29): the code, the 545 tests, the 21 curated mutants and the measurements are those of that design, which the first entry re-made; they are kept as the record.*
+
+- **2026-12-03** (LRN-2026-12-03 c), the redefinition built: phase 2 of [tasks.md](./tasks.md), T052 to T066, in the order of "As planned", the tests
+  of each step before its code. `progress/domain` (`evidence.py`, `concept.py`, `progress.py`, `report.py`; `word.py` is deleted), `progress/application` (`ports.py`,
+  `intake.py`, `consumer.py`, `queries.py`, `reports.py`, `templates.py`, `audit.py`), `progress/contracts`, `progress/adapters` (`memory.py`, `pg_progress.py`, `family.py`,
+  `migrations/0001_progress.sql`): **1181 lines in the domain and the application** (1043 before), 1875 in the package. **720 tests** in
+  `tests/{unit,property,integration,contract}/progress` (396, 78, 150 and 96; 545 before), all passing in 194 s on the `ci` profile (500 examples a property) with a
+  real PostgreSQL 16, 49 of them against the database (they skip under the `mutants` profile): unit (the fold, the intake, the consumer, the templates, the contracts),
+  property (`pt-init` and `pt-step` over states built from J by independent oracles that read LRN-I2's P and LRN-I4's P from the evidence alone, and `pt-trace` state machines
+  with ghost records for the fold, the delivery and the reports), integration (the consumer, the store, the gate, the reports and the audits in memory and, for the store, against
+  PostgreSQL: the migration, the unique keys, the table constraints that encode LRN-I2 and LRN-I3, the rollback at each of the twelve statements of a two-concept event, the
+  share lock a revocation waits for, forced row-level security, a differential test of the two stores) and contract (the intake against 27 rows written from `001`'s `@v2`
+  language, and the conformity of `progress.contracts` with `003`'s types and with the removal of the earlier names); the tests marked as evidence: LRN-I1 29, LRN-I2 27,
+  LRN-I3 32, LRN-I4 58, LRN-P1 119. `tools/run_mutants.py`: **the 21 curated mutants, re-made with the same ids and counts (LRN-I1 4, LRN-I2 4, LRN-I3 3, LRN-I4 4, LRN-P1 6), are
+  all KILLED**, on a copy of the tree without `tests/integration/cross/test_progress_curriculum.py`, which cannot yet be imported (T067); 20 of the 21 are killed by the property
+  and unit tests alone, and `LRN-P1/mu-5` (the family adapter letting go of the gate's lock early) by the integration tests on the in-memory family gate; the patches apply
+  to the final source without offset. `mutmut` (`tools/run_mutmut.py progress`, a fresh run): **domain 507 of 508 detected (99.8 %), application 619 of 630 (98.3 %)**. Of the 12 survivors,
+  three are equivalent or unreachable (`>=` for `>` in `apply_evidence`: an equal key is a record already applied, which the duplicate check decided first; the default `read_only` of a
+  method of a `Protocol`, a stub never run; the result of the second ignore check of `consumer._process`, which the topic check of `handle` and `is_ignored` make unreachable) and nine were
+  not: the guard of `concept_progress` against a snapshot with evidence but no inquiry or no schedule (no reachable state is one), and the order of the intake's id checks before its "no
+  concepts" check. Two tests were added for those nine (`test_a_snapshot_with_no_inquiry_or_no_schedule_…` in `tests/integration/progress/test_queries.py` and
+  `test_one_bad_id_makes_a_row_without_concepts_malformed_…` in `tests/unit/progress/test_intake.py`) and each of the nine was checked by hand to be killed by them on a scratch copy; `mutmut`
+  was not run again, so the figures above are those of the run before the two tests. ruff (the package and its tests) and mypy (the package, strict) are clean, and the progress paths are in the `strict` list of the
+  gate (`pyproject.toml`; the progress baseline records are deleted); `lint-imports` keeps 9 contracts, the one that keeps the model gateway out of this context (LRN-I4 S4.3) among them;
+  `tools/check_invariants.py` passes in both modes (`--code --only LRN`; 53 invariants and 203 curated mutants in the repository).
+  **Deviations from "As planned"**: the port of the learner's zone is `LearnerZones` in `ports.py` and its configured implementation `ConfiguredZone` is in `intake.py` (UTC until `004` publishes
+  the zone: LRN-Q4); `adapters/family.py` keeps its name and the `child_id` of `004`'s gate (everything new says `learner`); `ConceptRef` is `003`'s own class (`progress.ConceptRef` is
+  `curriculum.ConceptRef`, checked by the conformity test), so this context defines no fallback type. *Found while building* (no invariant weakened; data-model.md and the contract say what the
+  code does): the five items of the History entry of this date. *Not built*, as before: T036 (the registration with the relay and the deletion manifest, the grants and the audit role:
+  PLT-Q11), T037 (the weekly job and its notice: LRN-Q6), T038 (`001`'s code for `@v2`), T042 and T051 (the owner's), T045 (the test over `001`'s real outbox rows); and T067, the files of
+  other contexts that still use the earlier names. *Not measured*: SC-LRN-1 (the delay from a session event to its application), SC-LRN-2 and SC-LRN-4 on a pilot's data (the audits are built and
+  tested); the TLA+ model of the relay (a SHOULD).
 
 - **2026-11-29** (LRN-2026-11-29), `004`'s real gate and `003`'s types (INTEGRATION 1, T036a, T040): the stand-ins of
   `application/ports.py` are gone (`GateToken`, `ConsentStatus`, `ChildGate`, `WordLabels`; `ItemRef` of `contracts`): the tokens are

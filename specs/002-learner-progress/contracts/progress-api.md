@@ -1,9 +1,10 @@
 # Contract: learner progress (the evidence it consumes and the language it publishes)
 
-**Owner**: `002-learner-progress` · **Consumers**: `001-tutoring` (due reviews and the progress view), `004-family` (the report, served to the learner and, for a minor, to the guardian), `003-curriculum` (the `ProgressView` it takes) · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: new file; the earlier language was in `progress/contracts/__init__.py` and in spec.md)
+**Owner**: `002-learner-progress` · **Consumers**: `001-tutoring` (due reviews and the progress view), `004-family` (the report, served to the learner and, for a minor, to the guardian), `003-curriculum` (the `ProgressView` it takes) · **Last amended**: 2026-12-03 (LRN-2026-12-03 c: built, the status below; before: LRN-2026-12-03 b, new file; the earlier language was in `progress/contracts/__init__.py` and in spec.md)
 
-**Status**: proposed. The module `progress.contracts` on disk still holds the earlier language (`WordProgress`, `ItemRef`, `GuardianReportView`, `GuardianReports`); it is replaced by the types below in phase 2 of [tasks.md](./../tasks.md). Names that `001`, `003` and `004` must
-adopt are confirmed by their owners in their own amendments.
+**Status**: built (LRN-2026-12-03 c, T063). The module `progress.contracts` holds the types below and nothing of the earlier language: `WordProgress`, `DatedWord`, `GuardianReportView`, `GuardianReports`, `Language`, `WordStateName` and `ItemRef` are gone (`tests/contract/progress/test_conformity.py`
+checks that, and that the types agree with `003`'s `ConceptRef`, `ClaimRef` and `ConceptLabels`). The report's audience is `Audience = "learner" | "guardian"` (an unknown one is `UnknownAudience`); there is no language. Names that `001`, `003` and `004` must adopt are confirmed by their owners in
+their own amendments; the files outside this context that still use the earlier names are listed in tasks.md T067.
 
 ## 1. What this context consumes
 

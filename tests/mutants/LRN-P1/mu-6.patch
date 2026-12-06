@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/progress/application/ports.py
 +++ b/src/socratic_ai_tutor/progress/application/ports.py
-@@ -30,7 +30,7 @@
+@@ -32,7 +32,7 @@
      """Why nothing about this child may be applied, or None when the consent is granted with the `core` scope."""
      if token.consent_granted:
          return None if CORE_SCOPE in token.scopes else "core_scope_missing"

@@ -20,16 +20,14 @@ from socratic_ai_tutor.family.application.consent import ConsentDone
 from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.family.domain.child_gate import Consent
 from socratic_ai_tutor.progress.application.consumer import EvidenceConsumer
+from socratic_ai_tutor.progress.application.intake import ConfiguredZone
 from socratic_ai_tutor.progress.application.ports import Handled
-from socratic_ai_tutor.progress.domain.evidence import Outcome
 from socratic_ai_tutor.safety.contracts import TOPIC
 from tests.integration.cross.rig import Stack
 from tests.integration.progress.fakes import AuditedUnitOfWork
-from tests.integration.progress.harness import KST, evidence_row
+from tests.integration.progress.harness import evidence_row
 from tests.integration.vision.rig import synthetic_frame
-from tests.property.progress.strategies import intro, lesson, recall
-
-INDEPENDENT = Outcome.INDEPENDENT
+from tests.property.progress.strategies import ZONE, independent, session_fact
 
 
 @pytest.mark.invariant("FAM-P1", "integration")
@@ -38,7 +36,7 @@ def test_a_revocation_disarms_the_camera_refuses_a_frame_drops_later_evidence_le
     ) -> None:
     async def scenario() -> None:
         # before: evidence applied, an unsafe response blocked, the camera on and one frame answered
-        before = await stack.deliver(intro("evt-1", 0), recall("evt-2", INDEPENDENT, 2, session="sess-2"))
+        before = await stack.deliver(independent("evt-1", 0), independent("evt-2", 2, session="sess-2"))
         assert [r.handled for r in before] == [Handled.APPLIED] * 2
         stack.unsafe_response("evt-9")
         assert stack.family.gate(stack.child).blocks == frozenset({"evt-9"}) and [t for t, _ in stack.outbox.rows] == [TOPIC]
@@ -68,10 +66,10 @@ def test_a_revocation_disarms_the_camera_refuses_a_frame_drops_later_evidence_le
         assert len(stack.sent) == 1 and stack.route.held_frames == 0
 
         # progress: later evidence is dropped with its recorded reason, and what was applied before stays
-        late = await stack.deliver(recall("evt-3", INDEPENDENT, 30, session="sess-3"), lesson("life-1"))
+        late = await stack.deliver(independent("evt-3", 30, session="sess-3"), session_fact("life-1"))
         assert [(r.handled, r.reason) for r in late] == [(Handled.DROPPED, "consent_revoked")] * 2
         state = await stack.progress_of()
-        assert sorted(state.evidence) == ["evt-1", "evt-2"] and state.version == 2
+        assert sorted(event for event, _ in state.evidence) == ["evt-1", "evt-2"] and state.version == 2
         dropped = {r.event_id: (r.reason, r.learner_id) for r in await stack.store.processed_records() if r.handled is Handled.DROPPED}
         assert dropped == {"evt-3": ("consent_revoked", None), "life-1": ("consent_revoked", None)}, "a drop wrote a row about the child"
 
@@ -91,7 +89,7 @@ def test_a_revocation_disarms_the_camera_refuses_a_frame_drops_later_evidence_le
         assert voice.vendor.spoke == 1 and voice.runner.speech_failures == 1, "a sentence reached the vendor after the revocation"
 
         # the sibling, whose guardian did not revoke, is served as before in every context
-        assert (await stack.deliver(intro("evt-5", 0), child=stack.sibling))[0].handled is Handled.APPLIED
+        assert (await stack.deliver(independent("evt-5", 0), child=stack.sibling))[0].handled is Handled.APPLIED
         assert stack.family.gate(stack.sibling).consent is Consent.GRANTED
         sibling = await stack.voice(stack.sibling).connect()
         await sibling.child_says()
@@ -111,7 +109,7 @@ def test_a_revocation_waits_for_the_evidence_transaction_and_the_partner_and_ven
     outcome: list[object] = []
 
     async def scenario() -> None:
-        slow = EvidenceConsumer(AuditedUnitOfWork(stack.store, delay=0.6), KST)  # a transaction that stays open for 0.6 s
+        slow = EvidenceConsumer(AuditedUnitOfWork(stack.store, delay=0.6), ConfiguredZone(ZONE))  # a transaction that stays open for 0.6 s
         holding = asyncio.Event()
         slow._uow.on_load = holding.set  # type: ignore[attr-defined]  # set once the consumer holds the gate's share lock
         await stack.open_camera(frames=2)
@@ -124,7 +122,7 @@ def test_a_revocation_waits_for_the_evidence_transaction_and_the_partner_and_ven
         listening = asyncio.create_task(voice.child_says())
         while not voice.vendor.in_call.is_set():
             await asyncio.sleep(0.01)  # the child's answer is with the speech vendor, and that call holds its permit too
-        applying = asyncio.create_task(slow.handle(evidence_row(intro("evt-1", 0), learner=stack.child)))
+        applying = asyncio.create_task(slow.handle(evidence_row(independent("evt-1", 0), learner=stack.child)))
         await holding.wait()  # the consumer holds the gate row too
         revoker = threading.Thread(target=lambda: outcome.append(stack.family.consent.revoke(stack.guardian, stack.child)), daemon=True)
         revoker.start()
@@ -139,9 +137,9 @@ def test_a_revocation_waits_for_the_evidence_transaction_and_the_partner_and_ven
         assert result.handled is Handled.APPLIED and outcome == [ConsentDone(stack.child, 2, "revoked")]
         assert len(stack.sent) == 1 and len(stack.route.session.published) == 1  # the call that was in flight ended under its consent
         assert voice.vendor.heard == 1 and voice.delivered == 1 and voice.runner.recognition_failures == 0
-        assert sorted((await stack.progress_of()).evidence) == ["evt-1"]  # and so did the transaction
+        assert sorted(event for event, _ in (await stack.progress_of()).evidence) == ["evt-1"]  # and so did the transaction
         # after the revocation both refuse
-        late = await stack.deliver(recall("evt-2", INDEPENDENT, 5, session="sess-2"))
+        late = await stack.deliver(independent("evt-2", 5, session="sess-2"))
         assert (late[0].handled, late[0].reason) == (Handled.DROPPED, "consent_revoked")
         await stack.route.process_next()  # the second frame was held before the revocation: its permit says revoked
         assert len(stack.sent) == 1 and stack.route.partner_failures == 1

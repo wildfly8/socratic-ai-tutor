@@ -1,0 +1,18 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: guesser
+description: 'An adult learner who answers fast with a guess and no reasons, and revises when asked why.'
+behaviours:
+- 'blurts a short answer before thinking it through'
+- 'cannot say why when asked'
+- 'tries another guess rather than reasoning'
+- 'treats the tutor''s question as a quiz'
+lines:
+- {text: 'The first one?', intend: guess}
+- {text: 'Is it the second one? Or the third?', intend: guess}
+- {text: 'Just a guess, but probably yes.', intend: guess}
+- {text: 'No, wait, maybe no.', intend: guess}
+voice:
+  profile: adult-guesser
+  rate_wpm: 185
+  accent: variant-b
+  pauses: none

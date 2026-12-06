@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/tutoring/application/runner.py
-+++ b/src/socratic_ai_tutor/tutoring/application/runner.py
-@@ -476,7 +476,7 @@
-         if intent.verbatim and intent.l1_line is not None:  # an approved Korean line is the whole text (TUT-D19): nothing is written
-             return turn.at(cp.GUARD_OUT, attempts=turn.attempts + 1, draft=Draft(intent.l1_line, FOREIGN_MODEL))
-         started = turn.at(cp.REALIZE, attempts=turn.attempts + 1, in_flight=True)
--        self._save(started)  # the attempt is counted before the call, so that a crash cannot give it a free retry (S-P3.3)
-+        self._cp = started  # MUTANT: the attempt counter lives in the worker's memory, not in the checkpoint
-         self._d.crash.hit(cp.REALIZE, "started")
-         with self._d.permits.for_child(self._scope.child_id).transaction() as permit:
-             made = self._d.realizer.realize(intent, context, timeout_s=self._d.config.realize_timeout_s, permit=permit)
+--- a/src/socratic_ai_tutor/tutoring/application/nodes.py
++++ b/src/socratic_ai_tutor/tutoring/application/nodes.py
+@@ -766,7 +766,7 @@
+         cause = stored[-1].event.cmd_id
+         # the same decision again, after a crash or a re-decide: the attempt count stays
+         again = state.get("cause_cmd_id") == cause and state.get("chosen_move") == move.value
+-        attempts = int(state.get("attempts") or 0) if again else 0  # an attempt still `in_flight` was counted and now counts as failed
++        attempts = 0  # MUTANT: the attempt counter does not survive a restart
+         gap = welcome_gap(stored) if move is MoveType.RE_ENGAGE and s.reengage else None
+         intent = build_intent(
+             s,

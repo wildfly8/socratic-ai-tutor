@@ -1,4 +1,4 @@
-"""The tutoring harness contract (specs/007-evaluation contracts/tutoring-harness.md; T044): the checks of `harness_contract.py`, run against the
+"""The tutoring harness contract (specs/007-evaluation contracts/tutoring-harness.md; T044, T103): the checks of `harness_contract.py`, run against the
 reference harness always and against `001`'s adapter when `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS` names it, and against deliberately broken harnesses, so
 that each check is shown to be able to fail (a check nobody has seen fail can pass vacuously: constitution X).
 """
@@ -30,14 +30,16 @@ from socratic_ai_tutor.evaluation.contracts import (
 from tests.golden.harness_contract import (
     CHECKS,
     Maker,
-    check_a_closed_lesson_refuses_the_child_and_close_is_harmless_twice,
-    check_a_lesson_awaiting_the_child_is_not_closed,
-    check_a_lesson_opens_with_its_frozen_plan,
+    check_a_closed_session_refuses_the_learner_and_close_is_harmless_twice,
+    check_a_session_awaiting_the_learner_is_not_closed,
+    check_a_session_opens_with_its_frozen_plan,
     check_an_unknown_channel_and_an_unknown_audit_are_absent_not_empty,
     check_equal_runs_have_equal_digests_under_every_shuffle_and_from_recordings,
-    check_lessons_side_by_side_do_not_disturb_one_another,
+    check_every_event_is_a_row_of_the_published_language_and_folds_through_evolve,
     check_metrics_are_shares,
     check_only_committed_texts_are_spoken_once,
+    check_sessions_side_by_side_do_not_disturb_one_another,
+    check_the_concealment_channel_lists_the_concealed_terms_of_every_claim,
     check_the_envelope_is_gapless_and_its_times_come_from_the_injected_clock,
     run_check,
 )
@@ -109,7 +111,7 @@ class Delegating:
 
 
 def broken(session_class: type[Delegating]) -> Maker:
-    """A harness whose lessons are the reference's, as `session_class` wraps them."""
+    """A harness whose sessions are the reference's, as `session_class` wraps them."""
 
     class Harness:
         def __init__(self, options: HarnessOptions) -> None:
@@ -119,6 +121,11 @@ def broken(session_class: type[Delegating]) -> Maker:
             return session_class(await make_reference_harness(self.options).open(spec), self.options, spec)
 
     return lambda options: Harness(options)
+
+
+def amended(events: tuple[SessionEvent, ...], type_: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> tuple[SessionEvent, ...]:
+    """The events with `change` applied to the payload of every event of `type_`."""
+    return tuple(replace(e, payload=change(dict(e.payload))) if e.type == type_ else e for e in events)
 
 
 class GivesEveryEventTheSameId(Delegating):
@@ -139,13 +146,53 @@ class StartsWithAMove(Delegating):
 
 class HasNoPlan(Delegating):
     async def events(self) -> tuple[SessionEvent, ...]:
-        return tuple(replace(e, payload={**e.payload, "plan": {"steps": []}}) if e.type == "SessionStarted" else e
-                     for e in await self.inner.events())
+        return amended(await self.inner.events(), "SessionStarted", lambda p: {**p, "plan": {"steps": []}})
+
+
+class HasAnIllFormedPlan(Delegating):
+    """The plan names a step and no pre-approved text for any move of it (WF5): the tutor would have nothing safe to say."""
+
+    async def events(self) -> tuple[SessionEvent, ...]:
+        return amended(await self.inner.events(), "SessionStarted", lambda p: {**p, "plan": {**p["plan"], "fallbacks": []}})
+
+
+class StartsForAnotherAudience(Delegating):
+    async def events(self) -> tuple[SessionEvent, ...]:
+        return amended(await self.inner.events(), "SessionStarted", lambda p: {**p, "audience": "minor"})
 
 
 class ReadsTheSystemClock(Delegating):
     async def events(self) -> tuple[SessionEvent, ...]:
         return tuple(replace(e, at=datetime.now(UTC).isoformat()) for e in await self.inner.events())
+
+
+class WritesAKeyNobodyPublished(Delegating):
+    async def events(self) -> tuple[SessionEvent, ...]:
+        return amended(await self.inner.events(), "MoveCommitted", lambda p: {**p, "mood": "cheerful"})
+
+
+class UsesAMoveOfTheEarlierDesign(Delegating):
+    async def events(self) -> tuple[SessionEvent, ...]:
+        return tuple(replace(e, payload={**e.payload, "move": "Hint"}) if e.type == "MoveCommitted" and e.payload.get("move") == "Scaffold" else e
+                     for e in await self.inner.events())
+
+
+class SkipsTheFrame(Delegating):
+    """A log `decide` could not have written: the session goes on to ask its question before the step before it is taken."""
+
+    async def events(self) -> tuple[SessionEvent, ...]:
+        found = await self.inner.events()
+        kept = [e for e in found if e.move != "Frame"]
+        return tuple(replace(e, version=n) for n, e in enumerate(kept, start=1))
+
+
+class ClosesBeforeItIsDone(Delegating):
+    """The session says it completed a step it never took: the plan's cursor and the close disagree."""
+
+    async def events(self) -> tuple[SessionEvent, ...]:
+        found = await self.inner.events()
+        kept = [e for e in found if e.move != "Summarise"]
+        return tuple(replace(e, version=n) for n, e in enumerate(kept, start=1))
 
 
 class SpeaksWhatWasNeverCommitted(Delegating):
@@ -164,6 +211,19 @@ class OffersEveryChannelEmpty(Delegating):
         return await self.inner.channel(name) or ()
 
 
+class OffersNoConcealmentChannel(Delegating):
+    async def channel(self, name: str) -> tuple[Mapping[str, Any], ...] | None:
+        return None if name == "concealment" else await self.inner.channel(name)
+
+
+class ConcealsNothing(Delegating):
+    async def channel(self, name: str) -> tuple[Mapping[str, Any], ...] | None:
+        found = await self.inner.channel(name)
+        if name != "concealment" or found is None:
+            return found
+        return tuple({**record, "concealed": []} for record in found)
+
+
 class AuditsEverythingAsHolding(Delegating):
     async def audit(self, invariant: str) -> Audit | None:
         return Audit(True)
@@ -176,12 +236,12 @@ class AcceptsInputAfterTheEnd(Delegating):
         await self.inner.say(line)
 
 
-class RefusesInATextOfALesson(Delegating):
+class RefusesInATextOfASession(Delegating):
     async def say(self, line: ChildInput) -> None:
         try:
             await self.inner.say(line)
         except HarnessError as refused:
-            raise HarnessError(f"the child said {line.text} after the end: {refused.code}") from None
+            raise HarnessError(f"the learner said {line.text} after the end: {refused.code}") from None
 
 
 class ClosesOnlyOnce(Delegating):
@@ -201,7 +261,7 @@ class AlwaysClosed(Delegating):
 
 class MetricsOutOfRange(Delegating):
     async def metrics(self) -> Mapping[str, float]:
-        return {"harness.no_false_correct": 2.0}
+        return {"harness.no_false_credit": 2.0}
 
 
 class MetricsOfAnotherNamespace(Delegating):
@@ -219,7 +279,7 @@ class DependsOnTheShuffleSeed(Delegating):
         found = await self.inner.events()
         if self.options.shuffle is None:
             return found
-        return tuple(replace(e, payload={**e.payload, "order": self.options.shuffle}) if e.type == "MoveCommitted" else e for e in found)
+        return amended(found, "MoveCommitted", lambda p: {**p, "order": self.options.shuffle})
 
 
 class ReplaysDifferently(Delegating):
@@ -227,17 +287,16 @@ class ReplaysDifferently(Delegating):
         found = await self.inner.events()
         if self.options.recordings is None or self.options.record:
             return found
-        return tuple(replace(e, payload={**e.payload, "replayed": True}) if e.type == "MoveCommitted" else e for e in found)
+        return amended(found, "MoveCommitted", lambda p: {**p, "replayed": True})
 
 
 def sharing_harness() -> Maker:
-    """A harness with a counter that every lesson shares: what one lesson does changes what the next one's log says."""
+    """A harness with a counter that every session shares: what one session does changes what the next one's log says."""
     counter = itertools.count()
 
     class Sharing(Delegating):
         async def events(self) -> tuple[SessionEvent, ...]:
-            return tuple(replace(e, payload={**e.payload, "n": next(counter)}) if e.type == "SessionStarted" else e
-                         for e in await self.inner.events())
+            return amended(await self.inner.events(), "SessionStarted", lambda p: {**p, "n": next(counter)})
 
     return broken(Sharing)
 
@@ -245,23 +304,31 @@ def sharing_harness() -> Maker:
 BROKEN: list[tuple[str, Maker, Callable[[Maker], Any]]] = [
     ("a gap in the versions", broken(DropsAnEvent), check_the_envelope_is_gapless_and_its_times_come_from_the_injected_clock),
     ("one event id for every event", broken(GivesEveryEventTheSameId), check_the_envelope_is_gapless_and_its_times_come_from_the_injected_clock),
-    ("no SessionStarted first", broken(StartsWithAMove), check_a_lesson_opens_with_its_frozen_plan),
-    ("a plan with no step", broken(HasNoPlan), check_a_lesson_opens_with_its_frozen_plan),
+    ("no SessionStarted first", broken(StartsWithAMove), check_a_session_opens_with_its_frozen_plan),
+    ("a plan with no step", broken(HasNoPlan), check_a_session_opens_with_its_frozen_plan),
+    ("a plan with no pre-approved text", broken(HasAnIllFormedPlan), check_a_session_opens_with_its_frozen_plan),
+    ("a session for another audience than the spec's", broken(StartsForAnotherAudience), check_a_session_opens_with_its_frozen_plan),
     ("the system clock", broken(ReadsTheSystemClock), check_the_envelope_is_gapless_and_its_times_come_from_the_injected_clock),
+    ("a key nobody published", broken(WritesAKeyNobodyPublished), check_every_event_is_a_row_of_the_published_language_and_folds_through_evolve),
+    ("a move of the earlier design", broken(UsesAMoveOfTheEarlierDesign), check_every_event_is_a_row_of_the_published_language_and_folds_through_evolve),
+    ("a log decide could not have written", broken(SkipsTheFrame), check_every_event_is_a_row_of_the_published_language_and_folds_through_evolve),
+    ("a close that skips a step", broken(ClosesBeforeItIsDone), check_every_event_is_a_row_of_the_published_language_and_folds_through_evolve),
     ("a text that was never committed is spoken", broken(SpeaksWhatWasNeverCommitted), check_only_committed_texts_are_spoken_once),
     ("a move is spoken twice", broken(SpeaksAMoveTwice), check_only_committed_texts_are_spoken_once),
     ("an unoffered channel is empty", broken(OffersEveryChannelEmpty), check_an_unknown_channel_and_an_unknown_audit_are_absent_not_empty),
     ("everything audits as holding", broken(AuditsEverythingAsHolding), check_an_unknown_channel_and_an_unknown_audit_are_absent_not_empty),
-    ("a closed lesson takes input", broken(AcceptsInputAfterTheEnd), check_a_closed_lesson_refuses_the_child_and_close_is_harmless_twice),
-    ("a refusal quotes a line", broken(RefusesInATextOfALesson), check_a_closed_lesson_refuses_the_child_and_close_is_harmless_twice),
-    ("close twice raises", broken(ClosesOnlyOnce), check_a_closed_lesson_refuses_the_child_and_close_is_harmless_twice),
-    ("a waiting lesson reports itself closed", broken(AlwaysClosed), check_a_lesson_awaiting_the_child_is_not_closed),
+    ("a closed session takes input", broken(AcceptsInputAfterTheEnd), check_a_closed_session_refuses_the_learner_and_close_is_harmless_twice),
+    ("a refusal quotes a line", broken(RefusesInATextOfASession), check_a_closed_session_refuses_the_learner_and_close_is_harmless_twice),
+    ("close twice raises", broken(ClosesOnlyOnce), check_a_closed_session_refuses_the_learner_and_close_is_harmless_twice),
+    ("a waiting session reports itself closed", broken(AlwaysClosed), check_a_session_awaiting_the_learner_is_not_closed),
     ("a metric above one", broken(MetricsOutOfRange), check_metrics_are_shares),
     ("a metric outside the harness namespace", broken(MetricsOfAnotherNamespace), check_metrics_are_shares),
     ("a random command id", broken(UsesARandomCommandId), check_equal_runs_have_equal_digests_under_every_shuffle_and_from_recordings),
     ("the log depends on the shuffle seed", broken(DependsOnTheShuffleSeed), check_equal_runs_have_equal_digests_under_every_shuffle_and_from_recordings),
     ("the replay differs from the recording run", broken(ReplaysDifferently), check_equal_runs_have_equal_digests_under_every_shuffle_and_from_recordings),
-    ("a counter shared by every lesson", sharing_harness(), check_lessons_side_by_side_do_not_disturb_one_another),
+    ("a counter shared by every session", sharing_harness(), check_sessions_side_by_side_do_not_disturb_one_another),
+    ("no concealment channel", broken(OffersNoConcealmentChannel), check_the_concealment_channel_lists_the_concealed_terms_of_every_claim),
+    ("a concealment channel that conceals nothing", broken(ConcealsNothing), check_the_concealment_channel_lists_the_concealed_terms_of_every_claim),
 ]
 
 

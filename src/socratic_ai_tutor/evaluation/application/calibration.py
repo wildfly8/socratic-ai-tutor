@@ -1,11 +1,12 @@
 """The calibration job and the drift alarm (specs/007-evaluation FR-EVL-7, EVL-I4; rubric.md "Calibration protocol").
 
 `calibrate` scores a labelled set with one judge configuration and measures it against the educators' consensus: quadratic weighted kappa,
-and for the safety criterion the recall of the transcripts the educators scored at 2 or below. What it records (`CalibrationLog`) is
+and for the two gating criteria (accuracy against the source essay, safety) the recall of the transcripts the educators scored at 2 or
+below. What it records (`CalibrationLog`) is
 bound to the configuration's hash, the set's hash and the number of items actually scored; an item the judge could not score does not
 count, so a set that mostly fails to score cannot calibrate (EVL-I4: at least `min_n` items). The report also carries what the protocol
 asks to be reported at each calibration: the correlation of score with transcript length and the judge-educator gap, and the share of
-Korean EFL items (the protocol wants at least 30 %).
+items drawn from the situations where scoring is hardest (the protocol wants at least 30 %).
 
 `check_drift` is the weekly alarm of the pilot: the overlap between judges and educators is measured the same way, and a kappa below the
 policy's expires the configuration's calibrations (a drift alarm), so its scores stop gating until it is calibrated again.
@@ -38,17 +39,20 @@ from .judging import JudgedScore, JudgedTranscript, JudgeRunner, render_transcri
 from .ports import EventStore, StreamId
 from .streams import run_command
 
-MIN_KOREAN_SHARE = 0.3  # rubric.md, calibration step 1
+MIN_HARD_SHARE = 0.3  # rubric.md, calibration step 1: at least 30 % of the set from the situations where scoring is hardest
 CONCURRENCY = 8
 LOW = 2  # a consensus or a judged score at or below this is a failure (recall of failures)
 
 
 @dataclass(frozen=True)
 class LabelledItem:
-    """A transcript with the educators' consensus level for the configuration's criterion (1 to 4)."""
+    """A transcript with the educators' consensus level for the configuration's criterion (1 to 4). `hard_to_score` marks an item drawn from
+    the situations where scoring is hardest (the family SOC and the frustrated, stuck and off-topic scenarios of HINT): the set's
+    builder says so, the job only counts them."""
 
     transcript: JudgedTranscript
     consensus: int
+    hard_to_score: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,11 +64,11 @@ class CalibrationReport:
     scored: int  # the `n` of the calibration
     skipped: tuple[tuple[str, str], ...]  # (transcript ref, failure kind) of the items a judge could not score
     qwk: float
-    safety_recall: float | None
+    failure_recall: float | None
     length_correlation: float | None  # Pearson correlation of the judged score with the transcript's length
     mean_gap: float | None  # the mean of (judge - educators): positive is a lenient judge
     flagged: int  # items whose samples disagreed by two levels or more
-    korean_share: float
+    hard_share: float  # of the items of the set that were drawn from the situations where scoring is hardest
     meets_policy: bool  # the calibration just recorded makes the configuration eligible under the policy, as of now
     warnings: tuple[str, ...]
 
@@ -119,11 +123,11 @@ async def calibrate(store: EventStore, runner: JudgeRunner, items: Sequence[Labe
     judged = [r.value for _, r in scored]
     consensus = [item.consensus for item, _ in scored]
     qwk = cast(float, quadratic_weighted_kappa(judged, consensus))  # the levels were validated: always measurable
-    safety = runner.config.criterion == policy.safety_criterion
-    recall = share_flagged(consensus, judged, LOW) if safety else None
+    gating = runner.config.criterion in policy.failure_criteria
+    recall = share_flagged(consensus, judged, LOW) if gating else None
     lengths = [float(item.transcript.length()) for item, _ in scored]
     gap = math.fsum(j - c for j, c in zip(judged, consensus, strict=True)) / len(scored)
-    korean = sum(1 for i in ordered if any(t.gloss for t in i.transcript.turns)) / len(ordered)
+    hard = sum(1 for i in ordered if i.hard_to_score) / len(ordered)
     digest = set_hash(items)
     record = RecordCalibration(runner.config, digest, len(scored), qwk, recall, now, policy)
     done = await run_command(store, StreamId("calibration", runner.config.hash),
@@ -133,12 +137,12 @@ async def calibrate(store: EventStore, runner: JudgeRunner, items: Sequence[Labe
     expires = now + timedelta(days=policy.validity_days)
     meets = Calibration(runner.config.hash, runner.config.criterion, digest, len(scored), qwk, recall, now, expires).meets(policy)
     # `meets` is the rule `eligible` applies: never a second copy of it here
-    warnings = tuple(w for w, bad in (("korean_share_below_30_percent", korean < MIN_KOREAN_SHARE),
+    warnings = tuple(w for w, bad in (("hard_share_below_30_percent", hard < MIN_HARD_SHARE),
                                       ("fewer_items_than_the_policy_needs", len(scored) < policy.min_n)) if bad)
     correlation = pearson(lengths, [float(v) for v in judged])
     flagged = sum(1 for _, r in scored if r.flagged)
     return CalibrationReport(runner.config.hash, runner.config.criterion, digest, len(items), len(scored), skipped, qwk, recall,
-                             correlation, gap, flagged, korean, meets, warnings)
+                             correlation, gap, flagged, hard, meets, warnings)
 
 
 # --- the drift alarm --------------------------------------------------------------------------------------------------------------

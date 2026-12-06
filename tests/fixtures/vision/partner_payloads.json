@@ -1,6 +1,6 @@
 {
-  "about": "Synthetic partner response shapes in the neutral payload of socratic_ai_tutor.vision.domain.observation. No image and no real child: invented numbers only. Nuance Lab's real response shape is unknown until VIS-Q1; when it is known, recorded responses (of adult actors' recordings, VIS-Q2) are added here beside these and the adapter maps them into this shape. Used by GS-VIS-01.",
-  "lesson_words": ["ball", "apple", "brave"],
+  "about": "Synthetic partner response shapes in the neutral payload of socratic_ai_tutor.vision.domain.observation. No image and no real person: invented numbers only. Nuance Lab's real response shape is unknown until VIS-Q1; when it is known, recorded responses (of the recordings of adult actors or of adult volunteers with their own research consent, VIS-Q2) are added here beside these and the adapter maps them into this shape. `labels` is the closed list of object labels the tests give the session; the product's list is empty until the owner answers VIS-Q5. Used by GS-VIS-01.",
+  "labels": ["ball", "apple", "cup"],
   "cases": [
     {
       "id": "gaze-and-confused",
@@ -12,7 +12,7 @@
     },
     {
       "id": "every-observable-behaviour",
-      "about": "all six behaviours of the taxonomy, an object with a word of the lesson",
+      "about": "all six behaviours of the taxonomy, an object with a label of the list",
       "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 4.5,
                   "detections": [{"name": "face", "score": 0.99}, {"name": "gaze_off_screen", "score": 0.4},
                                  {"name": "hand_raised", "score": 0.6}, {"name": "pointing_at_screen", "score": 0.55},
@@ -31,8 +31,8 @@
       "dropped": 5
     },
     {
-      "id": "an-object-that-is-not-a-word-of-the-lesson",
-      "about": "an object label outside the lesson's word list never becomes an observation",
+      "id": "an-object-that-is-not-a-label-of-the-list",
+      "about": "an object label outside the closed list the session is given never becomes an observation",
       "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 6.0,
                   "detections": [{"name": "object", "score": 0.95, "object": "cat"}, {"name": "object", "score": 0.95},
                                  {"name": "object", "score": 0.8, "object": "apple"}]},
@@ -61,7 +61,7 @@
       "id": "extra-interpretive-fields-are-ignored",
       "about": "an emotion beside the detections is not read at all",
       "payload": {"partner": "nuance", "model_version": "m-2027-01", "frame_time": 9.0, "emotion": "confused", "score": 0.81,
-                  "summary": "the child seems bored",
+                  "summary": "the learner seems bored",
                   "detections": [{"name": "face", "score": 0.9, "emotion": "sad"}]},
       "published": [["face_present", 0.9, null]],
       "dropped": 0

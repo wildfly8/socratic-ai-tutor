@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { MessageKey } from '../i18n/messages';
-import { format } from '../i18n/messages';
+import type { LegalText, Subject } from '../api/types';
+import { format, t, type MessageKey } from '../i18n/messages';
 import { isNotFound, messageKeyFor } from '../logic/errors';
-import { HOME, formatRoute, type Route } from '../logic/route';
+import { HOME, formatRoute, pageOf, type Route } from '../logic/route';
 import { usePortal } from './context';
 import type { Loaded } from './useLoad';
 
@@ -33,7 +33,6 @@ export const refused = (error: unknown): Outcome => ({ kind: 'error', key: messa
 /** Where a screen says what happened. The live region is there before the first result, so that what is put into it is read out: a polite
  *  announcement for what worked, an alert for what was refused. */
 export function Result({ outcome }: { outcome: Outcome | null }) {
-  const { t } = usePortal();
   const text = outcome === null ? '' : format(t[outcome.key], outcome.values ?? {});
   return (
     <div className="result-slot" aria-live="polite">
@@ -58,8 +57,16 @@ export function Link({ to, children, className }: { to: Route; children: ReactNo
   );
 }
 
+/** The way back from a section to the page of the account that it hangs from. */
+export function BackLink({ subject }: { subject: Subject }) {
+  return (
+    <p>
+      <Link to={pageOf(subject)}>{subject.kind === 'self' ? t.backToAccount : t.backToLearner}</Link>
+    </p>
+  );
+}
+
 export function DraftBadge() {
-  const { t } = usePortal();
   return (
     <span className="draft" data-testid="draft-badge" title={t.draftBadgeLong}>
       {t.draftBadge}
@@ -67,40 +74,42 @@ export function DraftBadge() {
   );
 }
 
-/** One of the server's legal texts, in the reader's language, marked as a draft while the server says it is one. Written nowhere in the page. */
-export function LegalBlock({ id, headingLevel = 2, titled = true }: { id: string; headingLevel?: 2 | 3; titled?: boolean }) {
-  const { texts, locale } = usePortal();
-  const text = texts.texts[id];
+/** A legal text of the server's, marked as a draft while the server says it is one. Written nowhere in the page. */
+export function LegalView({ text, id, headingLevel = 2, titled = true }: { text: LegalText | undefined; id: string; headingLevel?: 2 | 3; titled?: boolean }) {
   if (text === undefined) return null;
-  const body = text[locale];
   const Title = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <section className="legal" data-testid={`legal-${id}`} data-draft={text.draft ? 'true' : 'false'}>
       {titled ? (
         <Title className="legal-title">
-          {body.title} {text.draft ? <DraftBadge /> : null}
+          {text.title} {text.draft ? <DraftBadge /> : null}
         </Title>
       ) : text.draft ? (
         <p>
           <DraftBadge />
         </p>
       ) : null}
-      {body.paragraphs.map((paragraph, index) => (
+      {text.paragraphs.map((paragraph, index) => (
         <p key={index}>{paragraph}</p>
       ))}
     </section>
   );
 }
 
+/** One of the legal texts that the signed-in portal holds, by its id. */
+export function LegalBlock({ id, headingLevel = 2, titled = true }: { id: string; headingLevel?: 2 | 3; titled?: boolean }) {
+  const { texts } = usePortal();
+  return <LegalView text={texts.texts[id]} id={id} headingLevel={headingLevel} titled={titled} />;
+}
+
 /** The title of one of the legal texts, for the label of what it describes; the id itself where the server has no such text. */
-export function legalTitle(texts: { texts: Record<string, { ko: { title: string }; en: { title: string } }> }, id: string, locale: 'ko' | 'en'): string {
+export function legalTitle(texts: { texts: Record<string, { title: string }> }, id: string): string {
   const text = texts.texts[id];
-  return text === undefined ? id : text[locale].title;
+  return text === undefined ? id : text.title;
 }
 
 /** What a screen shows while it loads and when it could not: the loading line, or the refusal with a way to try again. */
 export function Loading<T>({ state, retry, children }: { state: Loaded<T>; retry: () => void; children: (data: T) => ReactNode }) {
-  const { t } = usePortal();
   if (state.status === 'loading') {
     return (
       <p className="loading" role="status" data-testid="loading">

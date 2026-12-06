@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/outcomes/domain/exposure.py
 +++ b/src/socratic_ai_tutor/outcomes/domain/exposure.py
-@@ -48,7 +48,7 @@
+@@ -50,7 +50,7 @@
  
-     def last_exposure(self, word: str, now: datetime) -> datetime | None:
-         """When the word was last shown: the close of the latest lesson that exposes it, and `now` while one is open (S1)."""
--        times = [now if s.closed_at is None else s.closed_at for s in self.sessions if s.exposes(word)]
-+        times = [s.closed_at for s in self.sessions if s.exposes(word) and s.closed_at is not None]
+     def last_exposure(self, claim: ClaimKey, now: datetime) -> datetime | None:
+         """When the claim was last taught: the close of the latest session that exposes it, and `now` while one is open (S1)."""
+-        times = [now if s.closed_at is None else s.closed_at for s in self.sessions if s.exposes(claim)]
++        times = [s.closed_at for s in self.sessions if s.exposes(claim) and s.closed_at is not None]
          return max(times, default=None)
  
-     def spaced(self, word: str, now: datetime) -> bool:
+     def spaced(self, claim: ClaimKey, now: datetime) -> bool:

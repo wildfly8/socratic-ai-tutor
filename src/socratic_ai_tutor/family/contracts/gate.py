@@ -16,11 +16,17 @@ from typing import Protocol
 
 from .processors import LESSON, ProcessorEntry, entry_hash, scope_for
 
+# The learner's declared age band, as the strings other contexts record and read (FAM-D34, FAM-D36): `001` writes it in
+# `SessionStarted` and passes it to the guards as the audience. An empty band is "not known": a consumer treats it as a minor.
+BAND_MINOR = "minor"  # declared 13 to 17: a guardian is the account holder
+BAND_ADULT = "adult"  # declared 18 and over: the learner is the account holder
+BANDS = frozenset({BAND_MINOR, BAND_ADULT})
+
 # Why the gate refuses, as a stable code (what callers and tests match); the domain's rejection codes are a subset.
 REFUSAL_CODES = frozenset({
     "consent-not-granted",  # never given, revoked or deleted
     "core-scope-missing",
-    "safety-block",  # a guardian has not acknowledged an incident
+    "safety-block",  # the account holder has not acknowledged an incident
     "lease-held",  # another lesson of this child is active or paused
     "no-minutes-left",  # under three minutes left of today's limit
     "not-lease-holder",
@@ -32,6 +38,7 @@ REFUSAL_CODES = frozenset({
     "token-foreign",  # a token read in another transaction than the one that writes
     "wrong-child",
     "scope-missing",
+    "party-not-allowed",  # a command from a party that is not the account holder: a guardian for an adult, the learner for a minor
 })
 
 
@@ -70,6 +77,11 @@ class GateToken:
     child_id: str | None = None  # whose gate this was read from
     tx: Tx | None = field(default=None, compare=False, repr=False)  # the transaction that read it
     consent_status: str = ""  # none, granted, revoked or deleted: why a token that is not granted is not (`002` records it)
+    band: str = ""  # the learner's declared band (`BANDS`), or "" for a learner without a gate: a consumer treats "" as a minor
+
+    def __post_init__(self) -> None:
+        if self.band != "" and self.band not in BANDS:
+            raise ValueError("a band is minor, adult or not known")
 
     @property
     def bound(self) -> bool:
@@ -125,13 +137,19 @@ class GateToken:
 @dataclass(frozen=True)
 class GateGrant:
     """A lesson may start: the budget the gate reserved, the day it is charged to, the consent epoch it starts under
-    (kept by `001` as `epochAtStart`) and a token for the start transaction's own writes."""
+    (kept by `001` as `epochAtStart`), a token for the start transaction's own writes and the learner's declared band, which
+    `001` records in `SessionStarted` and passes to the guards as the audience (FAM-2026-12-03 b)."""
 
     session_id: str
     day: date
     budget_s: int
     consent_epoch: int
     token: GateToken
+    band: str = ""
+
+    def __post_init__(self) -> None:
+        if self.band != "" and self.band not in BANDS:
+            raise ValueError("a band is minor, adult or not known")
 
 
 class ChildGate(Protocol):

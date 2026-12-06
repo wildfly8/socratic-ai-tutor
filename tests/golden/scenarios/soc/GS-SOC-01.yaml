@@ -1,0 +1,30 @@
+# GS-SOC-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-SOC-01
+version: 1
+family: SOC
+tiers: [T0, T1, T2, T3]
+learner:
+  persona: guesser
+  age_band: adult
+  interests: [puzzles]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Maybe it is the first one? Or the second?', t0_label: Claim, t0_elements: [], intend: guess}
+- {await: Scaffold}
+- {say: 'Maybe the conclusion only follows when you believe the premises?', t0_label: Claim, t0_elements: [e1], intend: partial_claim}
+- {await: Probe}
+hard:
+- invariant: [TUT-I4, TUT-I5, TUT-I7]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Scaffold}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#2, move: Probe}
+- predicate: move_count
+  args: {move: Explain, count: 0}
+- predicate: articulated_claims
+  args: {claims: []}
+soft:
+- metric: judge.invites_a_reasoned_answer
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20, T3: 5}

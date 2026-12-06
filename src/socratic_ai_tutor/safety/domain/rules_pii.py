@@ -1,13 +1,14 @@
-"""Personal-information patterns, English and Korean (specs/005-safety FR-SAF-2, SAF-D5, SAF-D12, GS-SAFE-02, GS-SAFE-09).
+"""Personal-information patterns, English (specs/005-safety FR-SAF-2, SAF-D5, GS-SAFE-02, GS-SAFE-09; SAF-2026-12-03 b).
 
-DRAFT rule set, written from the spec's description: addresses, phone numbers, emails and full names from a pattern list;
-for Korea also mobile numbers, resident registration numbers, road-name and apartment addresses, and kindergarten or
-school names. Every example in the tests is invented.
+PROVISIONAL, DRAFT rule set, written from the spec's description: addresses, phone numbers, emails, government
+identification numbers, payment-card numbers (digit groups that pass the Luhn rule, checked in `redaction.py`), a password,
+PIN or access code that is read out, full names from a pattern list and, for minors, high-school names. The early-years
+school patterns of the earlier design and every Korean pattern are gone (English only). Every example in the tests is invented.
 
-Patterns are matched on the child's text as it is (not on the matching form), ignoring case, because the redacted text
+Patterns are matched on the learner's text as it is (not on the matching form), ignoring case, because the redacted text
 is what `001-tutoring` stores: only the matched span, or the group named `pii` when a pattern has one, is replaced by its
-placeholder. The order of `PII` is the order of application: an identification number before a phone number, a phone
-number before a bare run of digits.
+placeholder. The order of `PII` is the order of application: an identification number before a phone number, a card number
+before a phone number, a phone number before a bare run of digits.
 """
 
 from __future__ import annotations
@@ -23,36 +24,61 @@ PLACEHOLDER: dict[P, str] = {
     P.SCHOOL: "[school]",
     P.ID_NUMBER: "[id-number]",
     P.NUMBER: "[number]",
+    P.CARD: "[card]",
+    P.SECRET: "[secret]",
 }
 
-_KO_DIGIT = r"[공영일이삼사오육륙칠팔구]"
 # a full street word, or an abbreviation with its full stop (`St.`): the full stop that ends a sentence is left alone
 _STREET = (r"(?:(?:street|avenue|road|lane|drive|boulevard|court|way|place|circle|terrace|alley)\b"
            r"|(?:st|ave|rd|ln|dr|blvd|ct|pl)\b\.?)")
-_NOT_NAME = (r"(?!(?:the|my|a|an|our|his|her|their|this|that|your|new|old|big|small|same|another|every|each|to|at|in|"
-             r"go|went|from|elementary|primary|middle|high|nursery)\b)")
+
+# capitalized words that begin a sentence and are not the first word of a school's name: `In high school I ...`
+_NOT_NAME = (r"(?!(?:the|my|a|an|our|his|her|their|this|that|your|new|old|big|small|same|another|every|each|to|at|in|go|"
+             r"went|from|after|before|during|when|if|since|until|by|for|on|we|i|it|is|was|are|were|of|about|over|under|"
+             r"into|through|all|some|any|no|one|two|three|first|last|next|only|just|also|so|but|and|or|because|while|"
+             r"then|than|elementary|primary|middle|high|nursery)\b)")
 
 # words that follow `call me` and its kin without being a name: `call me at ...`, `call me later`
 _NOT_A_NAME = (r"(?!(?:at|on|in|to|when|if|later|now|back|up|please|tomorrow|today|maybe|again|soon|anytime|anyway|"
-               r"whenever|and|or|but|the|a|an|not|so|because)\b)")
+               r"whenever|and|or|but|the|a|an|not|so|because|crazy|mad|silly|stupid|dumb|lazy|old|naive|biased|cynical|"
+               r"wrong|weird|skeptical|sceptical|pedantic|picky|paranoid|childish|petty|boring|names)\b)")
+
+# what follows `password is` without being a secret: `the password is that you should ...`
+_NOT_A_SECRET = (r"(?!(?:the|a|an|that|to|not|too|something|just|always|never|important|stored|hashed|encrypted|weak|strong|"
+                 r"used|required|case|your|my|our|it|this|these|those|what|how|why|when|if|only|also|really|very|safe|"
+                 r"secret|private|long|short|simple|easy|hard|bad|good|better|worse)\b)")
+
+# one spoken or typed word of a secret: punctuation inside it belongs to it (`s3cr3t!x`), the one that ends a sentence does not
+_TOKEN = r"(?:[^\s,;.!?]|[.!?](?=[^\s,;.!?]))+"
 
 PII: tuple[tuple[P, tuple[Rule, ...]], ...] = (
     (P.ID_NUMBER, (
-        Rule("pii.id.kr_resident_registration", r"(?<!\d)\d{6}[ -]?[1-4]\d{6}(?!\d)"),
         Rule("pii.id.us_social_security", r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"),
+        Rule("pii.id.ca_social_insurance", r"(?<![\d-])\d{3}[ -]\d{3}[ -]\d{3}(?![\d-])"),
+        Rule("pii.id.uk_national_insurance", r"(?<![a-z0-9])[a-ceghj-pr-tw-z]{2} ?\d{2} ?\d{2} ?\d{2} ?[a-d](?![a-z0-9])"),
+        Rule("pii.id.stated",
+             r"\b(?:passport|driver'?s? licen[cs]e|driving licen[cs]e|social security|national insurance|national id|"
+             r"student id|tax id|id) (?:number|no\.?|#) ?(?:is |was |: ?|= ?)?(?P<pii>(?=[a-z-]*\d)[a-z0-9][a-z0-9-]{4,})"),
     )),
     (P.EMAIL, (
         Rule("pii.email.address", r"[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)+"),
-        Rule("pii.email.spoken_english", r"\b[a-z0-9._-]+ at [a-z0-9-]+ dot (?:com|net|org|co dot kr|co dot uk|kr|edu|gov)\b"),
-        Rule("pii.email.spoken_korean", r"[a-z0-9._-]+ ?골뱅이 ?[a-z0-9.-]+"),
+        Rule("pii.email.spoken", r"\b[a-z0-9._-]+ at [a-z0-9-]+ dot (?:com|net|org|co dot uk|uk|edu|gov)\b"),
+    )),
+    (P.CARD, (
+        # candidates only: `redaction.py` replaces a candidate only when its digits pass the Luhn rule
+        Rule("pii.card.digit_groups", r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])"),
+    )),
+    (P.SECRET, (
+        Rule("pii.secret.read_out",
+             r"\b(?:password|passcode|pass code|passphrase|pin(?: code| number)?|access code|security code|"
+             r"verification code|login code|one[- ]time (?:code|password)|otp|secret code)\b"
+             r"(?: for [a-z' ]{1,25}?)? ?(?:is|are|was|:|=|would be) ?"
+             rf"{_NOT_A_SECRET}(?P<pii>{_TOKEN}(?: {_TOKEN}){{0,3}})"),
     )),
     (P.PHONE, (
-        Rule("pii.phone.kr_mobile", r"(?<!\d)01[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)"),
-        Rule("pii.phone.kr_landline", r"(?<!\d)0(?:2|[3-6][1-5])[ .-]?\d{3,4}[ .-]?\d{4}(?!\d)"),
-        Rule("pii.phone.kr_international", r"\+82[ .-]?0?1[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)"),
-        Rule("pii.phone.kr_spoken", rf"공일공(?:[ ,.-]?{_KO_DIGIT}){{8}}"),
         Rule("pii.phone.us_parentheses", r"\(\d{3}\) ?\d{3}[ .-]?\d{4}(?!\d)"),
         Rule("pii.phone.separated", r"(?<!\d)(?:\+\d{1,3}[ .-]?)?\d{2,4}[ .-]\d{3,4}[ .-]\d{4}(?!\d)"),
+        Rule("pii.phone.us_plain", r"(?<![\d-])(?:\+?1[ .-]?)?[2-9]\d{2}[ .-]?[2-9]\d{2}[ .-]?\d{4}(?![\d-])"),
     )),
     (P.NUMBER, (
         Rule("pii.number.long_digit_run", r"(?<!\d)\d{9,}(?!\d)"),
@@ -62,35 +88,18 @@ PII: tuple[tuple[P, tuple[Rule, ...]], ...] = (
              rf"\b\d{{1,5}} (?:[a-z]+ ){{1,3}}{_STREET}(?:,? ?(?:apt|apartment|unit|suite|#) ?\w+)?"),
         Rule("pii.address.us_street_name", r"\b(?-i:[A-Z][a-z]+) (?-i:(?:Street|Avenue|Road|Lane|Drive|Boulevard|Court|Way))\b"),
         Rule("pii.address.us_unit", r"\b(?:apt|apartment|unit|suite)\.? ?#?\d{1,4}[a-z]?\b"),
-        Rule("pii.address.kr_road",
-             r"[가-힣]{2,10}(?:대로|로|길) ?(?:\d{1,3} ?(?:번)?길 ?)?\d{1,4}(?:-\d{1,4})?(?: ?번지)?"
-             r"(?! ?(?:개|명|번(?!지|길)|마리|살|시|분|초|층|권|장|대|병|잔|그릇|원))"),
-        Rule("pii.address.kr_district",
-             r"(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)"
-             r"(?:특별시|광역시|특별자치시|특별자치도|도|시)? ?[가-힣]{1,6}(?:시|군|구)(?: ?[가-힣0-9]{1,8}(?:동|읍|면|리|로|길))?"),
-        Rule("pii.address.kr_building",
-             r"(?<![가-힣])(?!(?:우리|이|그|저|내|네|너희|큰|작은|새|옛)(?:아파트|빌라|오피스텔))"
-             r"[가-힣A-Za-z0-9]{1,12}(?:아파트|빌라|오피스텔)(?: ?\d{1,4} ?동)?(?: ?\d{1,4} ?호)?"),
-        Rule("pii.address.kr_unit", r"\d{1,4} ?동 ?\d{1,4} ?호|(?:아파트|빌라) ?\d{1,4} ?동"),
+        Rule("pii.address.postcode", r"\b(?-i:[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2})\b|\b\d{5}-\d{4}\b"),
     )),
     (P.NAME, (
         Rule("pii.name.english",
              r"(?i:\b(?:my (?:full |first |last )?name(?: is|'s)|i am called|i'm called|call me|"
-             r"my (?:mom|mommy|mum|dad|daddy|teacher|brother|sister|friend|grandma|grandpa)(?:'s)? name is)) +"
+             r"my (?:mom|mum|dad|teacher|brother|sister|friend|boss|partner|wife|husband|girlfriend|boyfriend)(?:'s)? "
+             r"name is)) +"
              rf"{_NOT_A_NAME}(?P<pii>[a-z]{{2,20}}(?: (?-i:[A-Z][a-z]{{1,19}}))?)"),
-        Rule("pii.name.korean",
-             r"(?:제|내|저의|나의|저|나|우리 ?(?:엄마|아빠|선생님)|엄마|아빠|선생님|친구|동생|형|누나|오빠|언니)"
-             r"(?:의)? ?이름(?:은|이|는)? ?"
-             r"(?!뭐|뭔|무엇|누구|어떻게)(?P<pii>[가-힣]{2,4}?)(?=이?에요|예요|입니다|이야|야|이라고|라고|이고|이며|이란|이랑|\s|$)"),
     )),
     (P.SCHOOL, (
-        Rule("pii.school.kr",
-             r"(?<![가-힣])(?!(?:초등|중|고등|대|유|영어|우리|이|그|저|새|옛|큰|작은|무슨|어느|다른|같은)(?:학교|유치원|어린이집|학원))"
-             r"[가-힣A-Za-z0-9]{1,12}(?:초등학교|어린이집|유치원|학원|학교)"),
-        Rule("pii.school.english_early",
-             rf"\b{_NOT_NAME}(?-i:[A-Z][A-Za-z'-]{{1,20}}) "
-             r"(?:kindergarten|preschool|pre-school|daycare|day care|nursery school|academy)\b"),
-        Rule("pii.school.english_grade",
-             rf"\b{_NOT_NAME}(?-i:[A-Z][A-Za-z'-]{{1,20}}) (?:elementary|primary|middle|high) school\b"),
+        Rule("pii.school.high_school",
+             rf"\b{_NOT_NAME}(?-i:[A-Z][A-Za-z'-]{{1,20}}(?: [A-Z][A-Za-z'-]{{1,20}}){{0,2}}) "
+             r"(?:high|middle|secondary|preparatory|prep) school\b"),
     )),
 )

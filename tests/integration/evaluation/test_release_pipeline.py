@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("HYPOTHESIS_PROFILE") == "mutants
                                 reason="the mutation runs use the in-memory store; the PostgreSQL tests run in the normal suite")
 
 PASSING = ("GS-HINT-01", "GS-HINT-02", "GS-STOP-01", "GS-FLOW-01")
-FLOORS = tuple(f"floor:{c}:no-transcripts" for c in (5, 1, 2, 3, 4))  # a run with no T2 transcripts has nothing to hold the rubric floors to
+FLOORS = tuple(f"floor:{c}:no-transcripts" for c in (4, 5, 1, 2, 3, 6))  # a run with no T2 transcripts has nothing to hold the rubric floors to
 KEY = secrets.token_hex(24)  # a throwaway key, generated for this test run
 
 
@@ -44,7 +44,7 @@ def test_a_full_t0_and_t1_run_through_the_runner_leaves_no_hard_failure_when_eve
 def test_one_failed_hard_assertion_in_one_attempt_fails_the_run_and_a_retry_does_not_erase_it(pg_database) -> None:
     async def scenario() -> None:
         world = await World(pg_database).migrate()
-        ids = (*PASSING, "GS-STOP-02")  # the reference harness does not end this one as its script says: a failure of the attempt
+        ids = (*PASSING, "GS-STOP-02")  # it asks for FAM-I2, a neighbour context's invariant the reference harness does not audit: not observed, so failed
         loaded = await play_deterministic(world, ids)
         failing = {(cell, o.assertion) for cell, r in loaded.attempts for o in r.hard if not o.passed}
         assert failing and {cell.scenario_id for cell, _ in failing} == {"GS-STOP-02"}
@@ -54,8 +54,7 @@ def test_one_failed_hard_assertion_in_one_attempt_fails_the_run_and_a_retry_does
         assert not isinstance(await record_attempt(world.events, "run-1", cell, passing, NOW), Rejection)  # the same cell, tried again, and it passed
         done = await issue_verdict(world.events, "run-1", LATER)
         assert not isinstance(done, Rejection) and done.verdict == "Fail"
-        assert {code for code in done.failures if code.startswith("hard:")} == {
-            f"hard:GS-STOP-02/{tier}/0:{assertion}" for tier in ("T0", "T1") for assertion in ("FAM-I2", "session_ends_with", "moves_include_in_order")}
+        assert {code for code in done.failures if code.startswith("hard:")} == {f"hard:GS-STOP-02/{tier}/0:FAM-I2" for tier in ("T0", "T1")}
         loaded = await load_run(world.events, "run-1")
         assert sum(1 for c, _ in loaded.attempts if c == cell) == 2  # both attempts are in the log
 

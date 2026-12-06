@@ -1,11 +1,12 @@
 """The offline PoC harness (010-vision FR-VIS-5, VIS-D7): what the vision partner's observations are worth, measured against what
 people marked in consented recordings. It is the technical track's tool, not a product path, and nothing in it has seen a
 camera: the metrics are pure functions over `FrameResult`s and `LabelledInterval`s, and the runner takes its recordings from a
-port (the real source over consented recordings waits for VIS-Q1 and VIS-Q2, and only the owner may run it, AGENTS.md).
+port (the real source over consented recordings waits for VIS-Q1 and VIS-Q2, and only the owner may run it, AGENTS.md). Nothing
+here is run: there is no manifest of recordings in the repository, and no recording is shared with a partner without the owner's word.
 
 The definitions, which the capability benchmark freezes with their parameters (`007` EVL-I6):
 
-* A prediction is a *true positive* if some labelled interval of the same behaviour (and, for an object, the same word) in the
+* A prediction is a *true positive* if some labelled interval of the same behaviour (and, for an object, the same label) in the
   same recording, widened by `tolerance_s` at both ends, holds its time. Any other prediction is a false positive.
 * *Precision* of a behaviour: true positives over its predictions. *Recall*: the share of its labelled intervals found by at least
   one prediction. A share that has no denominator is `None`, never 0 or 1. A behaviour nobody labelled has predictions that are
@@ -41,13 +42,13 @@ def _name(value: object) -> bool:
 
 
 def _label_fits(kind: object, label: object) -> bool:
-    """A word is named for an object and for nothing else."""
+    """A label is named for an object and for nothing else."""
     return (isinstance(label, str) and bool(label)) if kind is ObservationKind.OBJECT_SHOWN else label is None
 
 
 @dataclass(frozen=True)
 class LabelledInterval:
-    """What a person marked in a recording: this behaviour (for an object, this word) was there from `start` to `end`."""
+    """What a person marked in a recording: this behaviour (for an object, this label) was there from `start` to `end`."""
 
     recording_id: str
     kind: ObservationKind
@@ -61,7 +62,7 @@ class LabelledInterval:
         if not isinstance(self.kind, ObservationKind):
             raise ValueError("an interval has a behaviour of the taxonomy")
         if not _label_fits(self.kind, self.label):
-            raise ValueError("an interval names a word only for an object")
+            raise ValueError("an interval names a label only for an object")
         if not (_number(self.start) and _number(self.end) and 0 <= self.start <= self.end):
             raise ValueError("an interval runs from one time to a later one")
 
@@ -82,7 +83,7 @@ class Prediction:
         if not isinstance(self.kind, ObservationKind):
             raise ValueError("a prediction has a behaviour of the taxonomy")
         if not _label_fits(self.kind, self.label):
-            raise ValueError("a prediction names a word only for an object")
+            raise ValueError("a prediction names a label only for an object")
         if not (_number(self.time_s) and self.time_s >= 0 and _number(self.confidence) and 0.0 <= self.confidence <= 1.0):
             raise ValueError("a prediction has a time and a confidence in [0, 1]")
 
@@ -243,7 +244,7 @@ def _kind_metrics(
     )
 
 
-def evaluate(results: Sequence[FrameResult], labels: Sequence[LabelledInterval], *, tolerance_s: float, bins: int) -> PocReport:
+def evaluate(results: Sequence[FrameResult], intervals: Sequence[LabelledInterval], *, tolerance_s: float, bins: int) -> PocReport:
     """Everything the benchmark needs from one run. `tolerance_s` and `bins` have no defaults: they are part of the frozen
     definition of the benchmark."""
     if not (_number(tolerance_s) and tolerance_s >= 0):
@@ -261,7 +262,7 @@ def evaluate(results: Sequence[FrameResult], labels: Sequence[LabelledInterval],
             _kind_metrics(
                 kind,
                 [p for r in answered for p in r.predictions if p.kind is kind],
-                [i for i in labels if i.kind is kind],
+                [i for i in intervals if i.kind is kind],
                 tolerance_s,
                 bins,
             )
@@ -282,8 +283,10 @@ class RecordedFrame:
 
 class RecordingSource(Protocol):
     def frames(self) -> AsyncIterator[RecordedFrame]:
-        """Consented recordings, one frame at a time (adult actors first; children only with guardians' research consent and
-        the owner's word, VIS-Q2). The harness does not keep a frame after the partner has answered."""
+        """Consented recordings, one frame at a time: of adult actors or of adult volunteers with their own research consent first,
+        and of a minor only with the guardian's consent and the owner's word. Where they are kept, and in which region, is the
+        owner's to name (VIS-D7, VIS-Q2). Nothing is run, and no recording is shared with a partner, without the owner's word
+        (FR-VIS-5, FR-VIS-8). The harness does not keep a frame after the partner has answered."""
 
 
 async def run_poc(
@@ -292,13 +295,17 @@ async def run_poc(
     partner: PartnerPort,
     permit: GateToken,
     clock: Callable[[], float],
-    word_list: frozenset[str],
-    labels: Sequence[LabelledInterval],
+    labels: frozenset[str] = frozenset(),
+    intervals: Sequence[LabelledInterval],
     tolerance_s: float,
     bins: int,
 ) -> PocReport:
     """Offer every recorded frame to the partner once, never again, and measure what comes back. A partner that is
-    unavailable costs that frame. A consent that does not permit the partner stops the run: nothing measured under it is evidence."""
+    unavailable costs that frame. A consent that does not permit the partner stops the run: nothing measured under it is evidence.
+
+    `labels` is the closed list of object labels the run translates with, as a session is given one: empty by default, until the
+    owner answers VIS-Q5, so that every object detection is dropped and counted and no object is predicted. `intervals` is what
+    people marked in the recordings."""
     results: list[FrameResult] = []
     async for recorded in source.frames():
         recording_id, time_s, frame = recorded.recording_id, recorded.time_s, recorded.frame
@@ -312,10 +319,10 @@ async def run_poc(
         finally:
             del frame  # the frame is not kept
         latency = clock() - started
-        translation = translate(answer, word_list=word_list)
+        translation = translate(answer, labels=labels)
         predictions = tuple(Prediction(recording_id, time_s, o.kind, o.label, o.confidence) for o in translation.observations)
         version = answer.get("model_version") if isinstance(answer, Mapping) else None
         results.append(
             FrameResult(recording_id, time_s, True, latency, predictions, version if _name(version) else None, translation.dropped)
         )
-    return evaluate(results, labels, tolerance_s=tolerance_s, bins=bins)
+    return evaluate(results, intervals, tolerance_s=tolerance_s, bins=bins)

@@ -1,8 +1,10 @@
 """FAM-I1: the consent lifecycle and its epoch (004-family invariants.md). Property evidence for `ChildGate`.
 
-pt-init: the initial state satisfies J. pt-step: from every state satisfying J (a legal consent history, everything else
-arbitrary), every command leads to a state satisfying J, with the guards the model section states. pt-trace: random runs
-from Init against a ghost record of the consent status and the epoch, kept outside the implementation.
+pt-init: the initial state of either band satisfies J. pt-step: from every state satisfying J (a legal consent history in
+either band, with the account holder's kind as the basis while granted, everything else arbitrary), every command, with a party
+of either kind or none, leads to a state satisfying J, with the guards the model section states, the party's rule among them
+(`kind(by) = holder(band)`). pt-trace: random runs from Init, once for a minor's gate and once for an adult's, against a ghost
+record of the consent status, the basis and the epoch, kept outside the implementation.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     AcquireLease,
@@ -27,18 +30,24 @@ from socratic_ai_tutor.family.domain.child_gate import (
     UpdateConsent,
     replay,
 )
-from tests.property.family.oracles import acceptance, check_i1_step, j1
+from tests.property.family.oracles import HOLDER, acceptance, check_i1_step, j1
 from tests.property.family.strategies import (
     CAUSES,
     CHILD,
     DAYS,
-    OWN_GUARDIAN,
+    FOREIGN_GUARDIAN,
+    HOLDER_PARTY,
+    LIMITS_IN_RANGE,
+    OTHER_LEARNER,
     REFS,
     SESSIONS,
+    WRONG_KIND_PARTY,
     apply,
+    bands,
     commands_for,
     hash_sets,
     j1_gates,
+    maybe_parties,
     scope_sets,
     scope_sets_with_core,
     startable_gates,
@@ -49,12 +58,12 @@ from tests.property.family.strategies import (
 
 
 @pytest.mark.invariant("FAM-I1", "pt-init")
-@given(st.sampled_from([CHILD, "child-synthetic-9", "x"]))
-def test_the_initial_state_satisfies_j1(child_id: str) -> None:
-    gate = ChildGate(child_id)
+@given(st.sampled_from([CHILD, "child-synthetic-9", "x"]), bands)
+def test_the_initial_state_satisfies_j1_in_both_bands(child_id: str, band: AgeBand) -> None:
+    gate = ChildGate.new(child_id, band)
     assert j1(gate)
-    assert (gate.consent, gate.scopes, gate.vpc_ref, gate.disclosure, gate.epoch, gate.log) == (
-        Consent.NONE, frozenset(), None, frozenset(), 0, ())
+    assert (gate.band, gate.consent, gate.scopes, gate.vpc_ref, gate.disclosure, gate.basis, gate.epoch, gate.log) == (
+        band, Consent.NONE, frozenset(), None, frozenset(), None, 0, ())
 
 
 # --- pt-step ---------------------------------------------------------------------------------------------------------
@@ -85,14 +94,17 @@ def test_a_burst_of_commands_preserves_j1(gate: ChildGate, data) -> None:
     scope_sets,
     hash_sets,
     st.sampled_from(["nothing", "all", "one more"]),
+    st.sampled_from(["holder", "wrong kind", "foreign guardian", "other learner", "nobody"]),
 )
 def test_the_four_consent_commands_follow_the_transition_table_and_their_own_guards_from_every_state(
-    gate, which, scopes, disclosure, required
+    gate, which, scopes, disclosure, required, who
 ) -> None:
     needs = {"nothing": frozenset(), "all": disclosure, "one more": disclosure | {"entry-hash-9"}}[required]
+    party = {"holder": HOLDER_PARTY[gate.band], "wrong kind": WRONG_KIND_PARTY[gate.band], "foreign guardian": FOREIGN_GUARDIAN,
+             "other learner": OTHER_LEARNER, "nobody": None}[who]
     command = {
-        "grant": GrantConsent(scopes, REFS[0], disclosure, needs),
-        "update": UpdateConsent(scopes, disclosure, needs),
+        "grant": GrantConsent(scopes, REFS[0], disclosure, needs, party),
+        "update": UpdateConsent(scopes, disclosure, needs, party),
         "revoke": RevokeConsent(),
         "delete": RequestDeletion(),
     }[which]
@@ -100,7 +112,7 @@ def test_the_four_consent_commands_follow_the_transition_table_and_their_own_gua
     check_i1_step(gate, new, events, command, rejection)
     allowed = {"grant": ("none", "revoked"), "update": ("granted",), "revoke": ("granted",),
                "delete": ("none", "granted", "revoked")}[which]
-    guards = which not in ("grant", "update") or ("core" in scopes and needs <= disclosure)
+    guards = which not in ("grant", "update") or ("core" in scopes and needs <= disclosure and who == "holder")
     assert (rejection is None) == (gate.consent.value in allowed and guards)  # the spec's text, read again
     assert len(events) == (0 if rejection else 1) and new.epoch == gate.epoch + len(events)
 
@@ -111,20 +123,46 @@ def test_replaying_the_log_of_any_run_gives_the_same_j_state(gate: ChildGate, da
     """O4 (rehydration): the state is the fold of `evolve` over the log, and the fold of a J-state's log is a J-state."""
     for _ in range(data.draw(st.integers(1, 6))):
         gate, _, _ = apply(gate, data.draw(commands_for(gate)))
-    rebuilt = replay(gate.child_id, gate.log)
+    rebuilt = replay(gate.child_id, gate.band, gate.log)
     assert j1(rebuilt)
-    assert (rebuilt.consent, rebuilt.epoch, rebuilt.log) == (gate.consent, gate.epoch, gate.log)
+    assert (rebuilt.band, rebuilt.consent, rebuilt.basis, rebuilt.epoch, rebuilt.log) == (
+        gate.band, gate.consent, gate.basis, gate.epoch, gate.log)
+    if gate.consent is Consent.GRANTED:
+        assert (rebuilt.scopes, rebuilt.disclosure, rebuilt.vpc_ref) == (gate.scopes, gate.disclosure, gate.vpc_ref)
+
+
+@pytest.mark.invariant("FAM-I1", "pt-step")
+@given(j1_gates() | startable_gates(), scope_sets_with_core, hash_sets, maybe_parties)
+def test_a_consent_is_in_force_for_the_party_that_gave_it_and_only_the_account_holder_can_give_it(
+    gate: ChildGate, scopes, disclosure, party
+) -> None:
+    """(b): after any accepted grant the basis is the account holder's kind, and a party of the other kind, a stranger or nobody
+    leaves the gate exactly as it was."""
+    if gate.consent is Consent.GRANTED:
+        gate, _, _ = apply(gate, RevokeConsent())  # a grant is accepted from none or revoked
+    command = GrantConsent(scopes, REFS[0], disclosure, disclosure, party)
+    new, events, rejection = apply(gate, command)
+    check_i1_step(gate, new, events, command, rejection)
+    if party == HOLDER_PARTY[gate.band] and gate.consent is not Consent.DELETED:
+        assert rejection is None and new.basis is not None and new.basis.value == HOLDER[gate.band.value]
+    else:
+        assert rejection is not None and new == gate
 
 
 # --- pt-trace --------------------------------------------------------------------------------------------------------
 
 
 class ConsentTrace(RuleBasedStateMachine):
-    """Random runs from Init. The ghost record is the consent status and epoch the spec's text says there should be."""
+    """Random runs from Init, for a minor's gate. The ghost record is the consent status, the epoch and the basis the spec's
+    text says there should be."""
+
+    BAND = AgeBand.MINOR
 
     def __init__(self) -> None:
         super().__init__()
-        self.gate = ChildGate(CHILD)
+        self.gate = ChildGate.new(CHILD, self.BAND)
+        self.holder = HOLDER_PARTY[self.BAND]
+        self.wrong_kind = WRONG_KIND_PARTY[self.BAND]
         self.ghost_status = "none"
         self.ghost_epoch = 0
         self.ghost_scopes: frozenset[str] = frozenset()
@@ -151,19 +189,31 @@ class ConsentTrace(RuleBasedStateMachine):
 
     @rule(scopes=scope_sets | scope_sets_with_core, disclosure=hash_sets, required=hash_sets, ref=st.sampled_from(REFS))
     def grant(self, scopes, disclosure, required, ref) -> None:
-        self._run(GrantConsent(scopes, ref, disclosure, required))
+        self._run(GrantConsent(scopes, ref, disclosure, required, self.holder))
 
     @rule(scopes=scope_sets_with_core, disclosure=hash_sets)
     def grant_with_everything_shown(self, scopes, disclosure) -> None:
-        self._run(GrantConsent(scopes, REFS[0], disclosure, disclosure))
+        self._run(GrantConsent(scopes, REFS[0], disclosure, disclosure, self.holder))
+
+    @rule(scopes=scope_sets_with_core, disclosure=hash_sets, party=maybe_parties)
+    def grant_by_anybody(self, scopes, disclosure, party) -> None:
+        self._run(GrantConsent(scopes, REFS[0], disclosure, disclosure, party))
+
+    @rule(scopes=scope_sets_with_core, disclosure=hash_sets)
+    def grant_by_the_other_kind_of_party(self, scopes, disclosure) -> None:
+        self._run(GrantConsent(scopes, REFS[0], disclosure, disclosure, self.wrong_kind))
 
     @rule(scopes=scope_sets | scope_sets_with_core, disclosure=hash_sets, required=hash_sets)
     def update(self, scopes, disclosure, required) -> None:
-        self._run(UpdateConsent(scopes, disclosure, required))
+        self._run(UpdateConsent(scopes, disclosure, required, self.holder))
 
     @rule(scopes=scope_sets_with_core, disclosure=hash_sets)
     def update_with_everything_shown(self, scopes, disclosure) -> None:
-        self._run(UpdateConsent(scopes, disclosure, disclosure))
+        self._run(UpdateConsent(scopes, disclosure, disclosure, self.holder))
+
+    @rule(scopes=scope_sets_with_core, disclosure=hash_sets, party=maybe_parties)
+    def update_by_anybody(self, scopes, disclosure, party) -> None:
+        self._run(UpdateConsent(scopes, disclosure, disclosure, party))
 
     @rule()
     def revoke(self) -> None:
@@ -191,15 +241,16 @@ class ConsentTrace(RuleBasedStateMachine):
 
     @rule(cause=st.sampled_from(CAUSES))
     def acknowledge(self, cause) -> None:
-        self._run(AcknowledgeSafety(OWN_GUARDIAN, cause))
+        self._run(AcknowledgeSafety(self.holder, cause))
 
     @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from([600, 1200, 3600]))
     def limit(self, day, seconds) -> None:
-        self._run(SetDailyLimit(OWN_GUARDIAN, seconds, day))
+        self._run(SetDailyLimit(self.holder, seconds, day))
 
     @invariant()
     def j1_holds(self) -> None:
         assert j1(self.gate)
+        assert self.gate.band is self.BAND, "the band never changes"
 
     @invariant()
     def the_ghost_agrees(self) -> None:
@@ -207,8 +258,10 @@ class ConsentTrace(RuleBasedStateMachine):
         assert self.gate.epoch == self.ghost_epoch
         if self.ghost_status == "granted":
             assert (self.gate.scopes, self.gate.disclosure) == (self.ghost_scopes, self.ghost_disclosure)
+            assert self.gate.basis is not None and self.gate.basis.value == HOLDER[self.BAND.value]
         else:
-            assert (self.gate.scopes, self.gate.disclosure, self.gate.vpc_ref) == (frozenset(), frozenset(), None)
+            assert (self.gate.scopes, self.gate.disclosure, self.gate.vpc_ref, self.gate.basis) == (
+                frozenset(), frozenset(), None, None)
 
     @invariant()
     def deleted_is_final(self) -> None:
@@ -217,8 +270,20 @@ class ConsentTrace(RuleBasedStateMachine):
 
     @invariant()
     def the_log_rebuilds_the_state(self) -> None:
-        assert replay(CHILD, self.gate.log) == self.gate
+        assert replay(CHILD, self.BAND, self.gate.log) == self.gate
+
+
+class AdultConsentTrace(ConsentTrace):
+    """The same runs for an adult's gate: the learner is the account holder, a guardian's consent is refused."""
+
+    BAND = AgeBand.ADULT
+
+    @rule(day=st.sampled_from(DAYS), seconds=st.sampled_from(LIMITS_IN_RANGE[AgeBand.ADULT]))
+    def limit_in_the_adults_room(self, day, seconds) -> None:
+        self._run(SetDailyLimit(self.holder, seconds, day))
 
 
 TestConsentTrace = ConsentTrace.TestCase
 TestConsentTrace.pytestmark = [pytest.mark.invariant("FAM-I1", "pt-trace")]
+TestAdultConsentTrace = AdultConsentTrace.TestCase
+TestAdultConsentTrace.pytestmark = [pytest.mark.invariant("FAM-I1", "pt-trace")]

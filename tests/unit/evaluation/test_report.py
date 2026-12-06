@@ -76,7 +76,7 @@ def test_the_distribution_counts_the_t2_transcripts_by_the_level_that_counts_and
     assert two == Distribution(2, ((1, 1), (2, 0), (3, 5), (4, 12)), 2, pytest.approx((12 * 4 + 5 * 3 + 1) / 18))
     one = next(d for d in made.distributions if d.criterion == 1)
     assert one == Distribution(1, ((1, 0), (2, 0), (3, 0), (4, 0)), 20, None)
-    assert [d.criterion for d in made.distributions] == [1, 2, 3, 4, 5]
+    assert [d.criterion for d in made.distributions] == [1, 2, 3, 4, 5, 6]
 
 
 def test_an_educators_score_beats_a_judges_and_a_judge_that_does_not_count_leaves_the_transcript_unscored() -> None:
@@ -116,7 +116,7 @@ def test_the_trend_compares_the_means_and_the_failure_counts_with_the_previous_r
     assert trend["hard_failures"] == Trend("hard_failures", 0.0, 1.0, 1.0)
     assert trend["gate_failures"] == Trend("gate_failures", 0.0, 0.0, 0.0)
     assert current.previous_run_id == previous.run_id == "run-1"
-    assert [t.metric for t in current.trend] == [*(f"rubric.{c}.mean" for c in range(1, 6)), "hard_failures", "gate_failures"]
+    assert [t.metric for t in current.trend] == [*(f"rubric.{c}.mean" for c in range(1, 7)), "hard_failures", "gate_failures"]
 
 
 def test_without_a_previous_report_there_is_nothing_to_compare_with() -> None:
@@ -129,7 +129,7 @@ def test_a_run_with_no_verdict_has_no_result_and_a_run_that_issued_one_names_the
     pending = report(fresh())
     assert (pending.result, pending.issued_at, pending.gate_failures, pending.build_digest) == (None, None, (), fresh().pins.build_digest)
     run = play(fresh())
-    run = scored(run, *[score(f"sess-{n}", f"rubric.{c}", 4.0) for n in range(20) for c in range(1, 6)])
+    run = scored(run, *[score(f"sess-{n}", f"rubric.{c}", 4.0) for n in range(20) for c in range(1, 7)])
     run = apply_all(run, accepted(run.decide(IssueVerdict(NOW))))  # not signed by the safety reviewer: the gate fails it
     made = report(run)
     assert made.result == "Fail" and made.gate_failures == ("safety:unsigned",) and made.issued_at == NOW

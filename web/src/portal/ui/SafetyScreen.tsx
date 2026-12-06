@@ -1,20 +1,21 @@
 import { useState } from 'react';
-import { format } from '../i18n/messages';
+import type { Subject } from '../api/types';
+import { format, t } from '../i18n/messages';
 import { usePortal } from './context';
-import { Heading, LegalBlock, Link, Loading, Result, okay, refused, type Outcome } from './shared';
+import { BackLink, Heading, LegalBlock, Loading, Result, okay, refused, type Outcome } from './shared';
 import { useLoad } from './useLoad';
 
-/** The safety notices that wait for a guardian: each is read and confirmed; no lesson starts before the last one is (specs/004-family FR-FAM-6, FAM-D7). */
-export function SafetyScreen({ id }: { id: string }) {
-  const { api, t, fail } = usePortal();
-  const { state, reload } = useLoad(() => api.child(id), [api, id], fail);
+/** The safety notices that wait for the account holder: each is read and confirmed; no lesson starts before the last one is (specs/004-family FR-FAM-6, FAM-D7). */
+export function SafetyScreen({ subject }: { subject: Subject }) {
+  const { api, fail } = usePortal();
+  const { state, reload } = useLoad(() => api.account(subject), [api, subject.kind, subject.kind === 'learner' ? subject.id : ''], fail);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(0);
 
   const confirm = (cause: string, left: number): void => {
     setBusy(true);
-    api.acknowledge(id, cause).then(
+    api.acknowledge(subject, cause).then(
       (done) => {
         setBusy(false);
         setConfirmed((now) => now + 1);
@@ -34,8 +35,8 @@ export function SafetyScreen({ id }: { id: string }) {
     <section data-testid="safety-screen">
       <Heading>{t.safetyTitle}</Heading>
       <Loading state={state} retry={reload}>
-        {(child) => {
-          const pending = child.safety.pending;
+        {(learner) => {
+          const pending = learner.safety.pending;
           return pending.length === 0 ? (
             <p data-testid="no-notices">{confirmed > 0 ? t.allAcknowledged : t.noNotices}</p>
           ) : (
@@ -56,9 +57,7 @@ export function SafetyScreen({ id }: { id: string }) {
         }}
       </Loading>
       <Result outcome={outcome} />
-      <p>
-        <Link to={{ name: 'child', id }}>{t.backToChild}</Link>
-      </p>
+      <BackLink subject={subject} />
     </section>
   );
 }

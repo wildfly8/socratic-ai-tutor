@@ -1,8 +1,8 @@
 --- a/src/socratic_ai_tutor/outcomes/domain/enrollment.py
 +++ b/src/socratic_ai_tutor/outcomes/domain/enrollment.py
-@@ -270,7 +270,7 @@
-         return Rejection("not_eligible", "the child does not meet the eligibility of the protocol")
-     if not content.schedule.enrollment.contains(content.schedule.local_day(command.at)):
+@@ -278,7 +278,7 @@
+         return Rejection("not_eligible", "the learner does not meet the eligibility of the protocol")
+     if not content.schedule.enrollment_open(command.at):
          return Rejection("outside_enrollment_window", "enrollment is open on the protocol's enrollment days")
 -    seq = register.next_seq
 +    seq = 1 + sum(1 for e in register.enrollments if e.status is not EnrollmentStatus.WITHDRAWN)

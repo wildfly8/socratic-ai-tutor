@@ -73,20 +73,19 @@ def test_a_structured_output_that_is_not_known_is_a_defect_of_the_caller_and_not
 
 
 def test_every_structured_output_the_evaluation_asks_for_has_a_schema() -> None:
-    assert set(SCHEMAS) == {"judge_score", "judge_pairwise", "child_utterance"}
-    from socratic_ai_tutor.evaluation.domain.persona import LANGUAGES
+    assert set(SCHEMAS) == {"judge_score", "judge_pairwise", "learner_utterance"}
     from socratic_ai_tutor.evaluation.domain.scenario import INTENTS
-    assert SCHEMAS["child_utterance"]["properties"]["behaviour"]["enum"] == list(INTENTS)  # type: ignore[index]
-    assert SCHEMAS["child_utterance"]["properties"]["language"]["enum"] == list(LANGUAGES)  # type: ignore[index]
+    assert SCHEMAS["learner_utterance"]["properties"]["behaviour"]["enum"] == list(INTENTS)  # type: ignore[index]
+    assert set(SCHEMAS["learner_utterance"]["properties"]) == {"utterance", "behaviour"}  # type: ignore[arg-type]  # no language: the simulator speaks English only
     assert SCHEMAS["judge_pairwise"]["properties"]["preferred"]["enum"] == ["A", "B", "tie"]  # type: ignore[index]
     assert all(json.dumps(schema, sort_keys=True) for schema in SCHEMAS.values())
 
 
 def test_a_judge_scores_through_the_gateway() -> None:
     prompt = JudgePrompt(2, "system prompt of criterion 2")
-    config = JudgeConfigSpec("claude-opus-5-5", prompt.hash, "1.1", 2, 3)
+    config = JudgeConfigSpec("claude-opus-5-5", prompt.hash, "2.0", 2, 3)
     model = ScriptedModel(script={"evaluation.judge": lambda r: reply_for(r, json.dumps(GOOD))})
-    transcript = JudgedTranscript("session-1", "brave", 5, "emerging", (TranscriptTurn("T1", "tutor", "Who tries?", "Ask"),))
+    transcript = JudgedTranscript("session-1", "adult", (TranscriptTurn("T1", "tutor", "What follows?", "Ask"),))
     scored = asyncio.run(JudgeRunner(GatewayModelPort(model), config, prompt).score(transcript))
     assert isinstance(scored, JudgedScore) and (scored.value, scored.samples, scored.config_hash) == (3, (3, 3, 3), config.hash)
     assert len(model.calls) == 3 and {c.route for c in model.calls} == {"evaluation.judge"}

@@ -1,9 +1,9 @@
-"""TUT-I7: Learned-set soundness and the evidence grade (specs/001-tutoring invariants.md; tasks.md T026).
+"""TUT-I7: Evidence of learning is honest (specs/001-tutoring invariants.md; tasks.md T147).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I7 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I7 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from socratic_ai_tutor.shared.childdata import RedactedText
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.machine import J, check_all, check_step, init_state, trace_case
 from tests.property.tutoring.strategies import commands, j_states, plans
@@ -46,44 +47,31 @@ def test_a_burst_of_commands_preserves_j(js, data: st.DataObject) -> None:
         js = check_step("TUT-I7", js, data.draw(commands(js, fresh=f"b{number}-")))
 
 
+# --- how a contribution is read (§5a) and what an articulation is worth (§5b) -----------------------------------------------------
+
+from socratic_ai_tutor.tutoring.domain import Band, Label, Question, read_response  # noqa: E402
+from tests.property.tutoring.strategies import WORD_KINDS, words_for  # noqa: E402
+
+
+@pytest.mark.invariant("TUT-I7", "pt-step")
+@given(plans(), st.data())
+def test_a_contribution_is_read_as_the_spec_says(plan, data: st.DataObject) -> None:
+    """`read_response` is the reading rule for every claim of every plan, label, band and kind of words, and the reply to a check-in
+    (no open question) has no reading."""
+    claim = data.draw(st.sampled_from(plan.claims))
+    step = next(i for i, s in enumerate(plan.steps) if s.claim_ref == claim.ref)
+    q = Question("q-1", step, claim.ref)
+    label, band = data.draw(st.sampled_from(list(Label))), data.draw(st.sampled_from(list(Band)))
+    text = None if label is Label.SILENCE else RedactedText(words_for(claim, data.draw(st.sampled_from(WORD_KINDS))))
+    found = read_response(plan, q, text, label, band)
+    assert (found.found, found.misconception, found.reading, found.grade) == o.read_ref(plan, q, text, label, band)
+    if label not in (Label.CLAIM, Label.UNCERTAIN):
+        assert found.found == () and found.misconception is None  # a question or a remark is not an attempt at the claim
+    unasked = read_response(plan, None, text, label, band)
+    assert (unasked.found, unasked.misconception, unasked.reading, unasked.grade) == ((), None, None, None)
+
+
 # --- pt-trace ---------------------------------------------------------------------------------------------------------
 
 TestLearnedTrace = trace_case("TUT-I7", "LearnedTrace")
 TestLearnedTrace = pytest.mark.invariant("TUT-I7", "pt-trace")(TestLearnedTrace)
-
-
-# --- the upcaster: O5, every upcaster maps J-logs to J-logs -----------------------------------------------------------------------
-
-import copy  # noqa: E402
-
-from socratic_ai_tutor.tutoring.contracts import decode_event, encode_event  # noqa: E402
-from socratic_ai_tutor.tutoring.domain import Grade, rehydrate  # noqa: E402
-from tests.property.tutoring.machine import J as ALL_J  # noqa: E402
-from tests.property.tutoring.strategies import histories  # noqa: E402
-
-
-@pytest.mark.invariant("TUT-I7", "pt-step")
-@given(histories())
-def test_the_upcaster_of_events_written_before_the_grade_maps_a_log_that_satisfies_j_to_one_that_does(log) -> None:
-    """Each row loses its `grade` (a `ResponseRecorded@v1` and a `QuestionResolved@v1` of the first design); decoded, a correct answer
-    is `Doubtful`; the log the rows stand for still satisfies every J, and nothing is counted as learned that was not confidently heard."""
-    old = []
-    for event in log:
-        row = encode_event(event)
-        payload = copy.deepcopy(row.payload)
-        payload.pop("grade", None)
-        old.append(decode_event(row.type_ref, row.cmd_id, row.at, payload))
-    state = rehydrate(old)
-    assert state.learned == frozenset()
-    for invariant_id, j in ALL_J.items():
-        assert j(state, tuple(old)), invariant_id
-    for was, now in zip(log, old, strict=True):
-        if hasattr(was, "grade") and was.grade is not None:
-            assert now.grade is Grade.DOUBTFUL
-
-
-@pytest.mark.invariant("TUT-I7", "pt-step")
-@given(histories())
-def test_a_log_survives_its_trip_through_the_published_rows_unchanged(log) -> None:
-    rebuilt = [decode_event(*(lambda r: (r.type_ref, r.cmd_id, r.at, r.payload))(encode_event(e))) for e in log]
-    assert rebuilt == list(log) and rehydrate(rebuilt) == rehydrate(log)

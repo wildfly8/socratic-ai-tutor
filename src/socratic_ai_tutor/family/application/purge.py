@@ -23,7 +23,7 @@ from socratic_ai_tutor.family.application.gate_service import GateService
 from socratic_ai_tutor.family.application.identity import PURGE_ROLE, learner_scope
 from socratic_ai_tutor.family.application.ports import Database, HouseholdRows, PurgeJob, PurgeJobs
 from socratic_ai_tutor.family.contracts import CHILD_DATA_SCHEMAS, ChildDeleted, PurgeTarget
-from socratic_ai_tutor.family.domain.child_gate import PurgeGate
+from socratic_ai_tutor.family.domain.child_gate import DEFAULT_LIMITS, LimitPolicy, PurgeGate
 from socratic_ai_tutor.shared.clock import Clock
 
 PURGE_WITHIN = timedelta(days=7)
@@ -39,7 +39,7 @@ class PurgeReport:
 class PurgeService:
     def __init__(self, db: Database, gates: GateService, households: HouseholdRows, jobs: PurgeJobs,
                  targets: Sequence[PurgeTarget], clock: Clock, within: timedelta = PURGE_WITHIN,
-                 expected: Collection[str] = CHILD_DATA_SCHEMAS) -> None:
+                 expected: Collection[str] = CHILD_DATA_SCHEMAS, limits: LimitPolicy = DEFAULT_LIMITS) -> None:
         schemas = [target.schema for target in targets]
         if len(set(schemas)) != len(schemas) or FAMILY_SCHEMA in schemas:
             raise ValueError("a schema has one manifest, and the family schema is this service's own")
@@ -53,6 +53,7 @@ class PurgeService:
         self._clock = clock
         self._within = within
         self._expected = frozenset(expected)
+        self._limits = limits  # the band's default limit, which a purged gate's setting goes back to
 
     def missing(self) -> frozenset[str]:
         """The schemas that hold a child's data and have no registered target: while there are any, no job finishes."""
@@ -109,6 +110,6 @@ class PurgeService:
     def _finish(self, job: PurgeJob) -> None:
         with self._db.begin(scope=learner_scope(job.child_id)) as tx:  # the profile, the tombstone and the job: the child's own
             self._households.remove_child(tx, job.child_id)
-            self._gates.apply(tx, job.child_id, PurgeGate())
+            self._gates.apply(tx, job.child_id, PurgeGate(self._limits))
             now = self._clock.now()
             self._jobs.put(tx, replace(job, done=(*job.done, (FAMILY_SCHEMA, now)), completed_at=now))

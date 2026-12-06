@@ -1,5 +1,5 @@
 """The inactivity and abandonment job (specs/001-tutoring FR-TUT-10, FR-TUT-11, TUT-D17; T062) and the retention of
-checkpoints (TUT-D14; T063).
+the turn graph's checkpoint threads (TUT-D14; T063).
 
 A lesson does not stay open for ever. The job scans the session index, across children (a role that may read them all), and acts on each
 session through the service, in that child's own scope:
@@ -9,9 +9,12 @@ session through the service, in that child's own scope:
   again is a no-op;
 * a `Paused` lesson that has been paused for `abandon_after_s` (seven days) is ended `Abandoned`; its progress stays in `002` (FR-TUT-10).
 
-`delete_closed_checkpoints` removes the execution cursors of lessons that closed more than 24 hours ago: a checkpoint holds drafts and
-fragments that the event store does not keep (minimization, constitution I), and nothing needs it once the lesson is over (TUT-D14).
-Both are functions of a clock and ports; neither reads a child's words.
+`delete_closed_checkpoints` deletes the checkpoint threads (the checkpointer's `delete_thread`, a thread's id being the session's, in the
+learner's scope that the index row names) of lessons that closed more than 24 hours ago: a checkpoint holds drafts and fragments that the
+event store does not keep (minimization, constitution I), and nothing needs it once the lesson is over (TUT-D14). Deleting the thread of
+a session that has none is a no-op, so the job may run again over the same sessions, and does so at every run: it keeps no mark of what it
+deleted (no column for one, T167 may add it if a deployment's volume asks). Both are functions of a clock and ports; neither reads a
+child's words.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from socratic_ai_tutor.shared.ids import ChildId
 from socratic_ai_tutor.shared.scope import LearnerScope
 from socratic_ai_tutor.tutoring.domain import EndReason, PauseReason
 
-from .ports import CheckpointStore, CommitResult, IndexRow, SessionIndex
+from .ports import CheckpointThreads, CommitResult, IndexRow, SessionIndex
 from .service import LessonService
 
 
@@ -78,12 +81,13 @@ def _tally(result: CommitResult, failed: list[str]) -> int:
     return 1
 
 
-def delete_closed_checkpoints(index: SessionIndex, checkpoints: CheckpointStore, clock: Clock,
-                              config: InactivityConfig | None = None) -> int:
-    """Deletes the checkpoint of every lesson that closed (`Completed` or `Ended`) more than `keep_checkpoint_s` ago: how many."""
+def delete_closed_checkpoints(index: SessionIndex, threads: CheckpointThreads, clock: Clock, config: InactivityConfig | None = None) -> int:
+    """Deletes the checkpoint thread of every lesson that closed (`Completed` or `Ended`) more than `keep_checkpoint_s` ago: for how many
+    lessons it asked."""
     before = clock.now() - timedelta(seconds=(config or InactivityConfig()).keep_checkpoint_s)
-    deleted = 0
+    asked = 0
     for status in ("Completed", "Ended"):
         for row in index.with_status(status, before):
-            deleted += checkpoints.delete(_scope(row), row.session_id)
-    return deleted
+            threads.delete_thread(row.session_id, row.learner_id)
+            asked += 1
+    return asked

@@ -1,4 +1,4 @@
-"""Reading scenarios, suites and personas from YAML (specs/007-evaluation T010, T042): total, typed, and a changed scenario changes its hash."""
+"""Reading scenarios, suites and personas from YAML (specs/007-evaluation T010, T042, T102, T104): total, typed, and a changed scenario changes its hash."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ from pathlib import Path
 
 import yaml
 
-from socratic_ai_tutor.evaluation.adapters.persona_files import load_glossed_items, load_personas
+from socratic_ai_tutor.evaluation.adapters.persona_files import load_personas
 from socratic_ai_tutor.evaluation.adapters.scenario_files import (
     LoadedScenario,
     LoadError,
     SuiteFile,
     load_scenarios,
+    raw_hashes,
     read_data,
     read_scenario,
     read_suite_file,
@@ -23,7 +24,7 @@ from socratic_ai_tutor.evaluation.domain.reader import SpecError
 from socratic_ai_tutor.evaluation.domain.suite import SuiteSpec, parse_suite
 from tests.unit.evaluation.test_scenario import BASE
 
-GOOD = {**BASE, "tiers": ["T0", "T1"], "runs": {}, "soft": [], "hard": [{"invariant": "TUT-I5"}]}
+GOOD = {**BASE, "tiers": ["T0", "T1"], "runs": {}, "soft": [], "interruptions": [], "hard": [{"invariant": "TUT-I5"}]}
 
 
 def write(path: Path, data: object) -> Path:
@@ -44,7 +45,7 @@ def test_a_scenario_file_is_read_with_the_hash_of_its_content(tmp_path: Path) ->
 
 
 def test_a_file_that_cannot_be_read_gives_a_typed_error_that_names_the_file_and_not_its_content(tmp_path: Path) -> None:
-    secret = "a child's secret words"
+    secret = "a learner's secret words"
     assert read_data(tmp_path / "missing.yaml") == LoadError("missing.yaml", (SpecError("unreadable", ""),))
     (tmp_path / "binary.yaml").write_bytes(b"\xff\xfe\x00")
     assert read_data(tmp_path / "binary.yaml") == LoadError("binary.yaml", (SpecError("unreadable", ""),))
@@ -84,7 +85,7 @@ def test_a_directory_of_scenarios_is_loaded_by_id_and_reports_every_failure(tmp_
 def test_a_suite_lists_scenarios_by_hash_and_is_refused_once_a_scenario_is_edited(tmp_path: Path) -> None:
     root = tmp_path / "scenarios"
     write(root / "hint" / "GS-HINT-02.yaml", GOOD)
-    live = {**GOOD, "id": "GS-HINT-03", "tiers": ["T0", "T2"], "runs": {"T2": 20}, "script": [{"say": "x", "t0_class": "Incorrect"}],
+    live = {**GOOD, "id": "GS-HINT-03", "tiers": ["T0", "T2"], "runs": {"T2": 20}, "script": [{"say": "x", "t0_label": "Claim"}],
             "soft": [{"metric": "judge.x_y", "threshold": {"share_at_least": {"level": 3, "share": 0.9}}},
                      {"metric": "event.z_w", "threshold": {"report_only": True}}, {"metric": "rubric.2", "threshold": {"median_at_least": 3}}]}
     write(root / "hint" / "GS-HINT-03.yaml", live)
@@ -101,7 +102,7 @@ def test_a_suite_lists_scenarios_by_hash_and_is_refused_once_a_scenario_is_edite
     assert content["scenarios"][1]["soft"][0]["threshold"] == {"share_at_least": {"level": 3.0, "share": 0.9}}
     assert content["scenarios"][1]["soft"][1]["threshold"] == {"report_only": True} and content["scenarios"][1]["runs"] == {"T2": 20}
     assert "runs" not in content["scenarios"][0] and "soft" not in content["scenarios"][0]
-    write(root / "hint" / "GS-HINT-02.yaml", {**GOOD, "version": 2})  # edited after the suite was frozen
+    write(root / "hint" / "GS-HINT-02.yaml", {**GOOD, "version": 3})  # edited after the suite was frozen
     edited, _ = load_scenarios(root)
     assert suite_content(suite, edited) == LoadError("mvp@1", (SpecError("hash_mismatch", "scenarios[0]"),))
     assert suite_content(SuiteFile("mvp", 1, (("GS-HINT-09", "0" * 64),)), scenarios) == LoadError("mvp@1", (SpecError("unknown_scenario", "scenarios[0]"),))
@@ -127,25 +128,36 @@ def test_a_suite_file_is_decoded_with_typed_errors(tmp_path: Path) -> None:
     assert isinstance(read_suite_file(tmp_path / "none.yaml"), LoadError)
 
 
-def test_personas_are_loaded_by_id_and_the_calibration_items_must_be_glossed(tmp_path: Path) -> None:
-    card = {"id": "shy", "description": "d", "l1": "en", "english": "fluent", "behaviours": ["b"], "lines": [{"text": "Hi", "lang": "en"}]}
-    write(tmp_path / "shy.yaml", card)
-    write(tmp_path / "other.yaml", {**card, "id": "chatty"})  # a file is named by its persona's id
-    write(tmp_path / "broken.yaml", {**card, "id": "broken", "l1": "fr"})
+CARD = {"id": "shy", "description": "d", "behaviours": ["b"], "lines": [{"text": "Hi", "intend": "uncertain"}],
+        "voice": {"profile": "adult-shy", "rate_wpm": 110, "accent": "neutral", "pauses": "long"}}
+
+
+def test_personas_are_loaded_by_id_and_a_voice_profile_names_one_voice(tmp_path: Path) -> None:
+    write(tmp_path / "shy.yaml", CARD)
+    write(tmp_path / "other.yaml", {**CARD, "id": "chatty"})  # a file is named by its persona's id
+    write(tmp_path / "broken.yaml", {**CARD, "id": "broken", "voice": {**CARD["voice"], "rate_wpm": 400}})
     found, failed = load_personas(tmp_path)
     assert sorted(found) == ["shy"] and sorted(f.file for f in failed) == ["broken.yaml", "other.yaml"]
-    items = tmp_path / "items.yaml"
-    write(items, {"items": [{"id": "a-1", "target_word": "brave", "turns": [{"speaker": "tutor", "text": "Hi"}, {"speaker": "child", "text": "네", "lang": "ko", "gloss": "yes"}]}]})
-    ok, failed = load_glossed_items(items)
-    assert len(ok) == 1 and ok[0].korean_turns == 1 and failed == ()
-    write(items, {"items": [{"id": "a-1", "target_word": "brave", "turns": [{"speaker": "tutor", "text": "Hi"}, {"speaker": "child", "text": "네", "lang": "ko"}]}]})
-    ok, failed = load_glossed_items(items)
-    assert ok == () and [f.errors for f in failed] == [(SpecError("missing_field", "turns[1].gloss"),)]
-    write(items, {"items": []})
-    assert load_glossed_items(items) == ((), ())
-    write(items, [1])
-    assert load_glossed_items(items)[1][0].errors == (SpecError("bad_type", ""),)
-    dup = {"id": "a-1", "target_word": "brave", "turns": [{"speaker": "tutor", "text": "Hi"}, {"speaker": "child", "text": "ok"}]}
-    write(items, {"items": [dup, dup]})
-    assert load_glossed_items(items)[1][0].errors == (SpecError("duplicate", "items"),)
-    assert isinstance(load_glossed_items(tmp_path / "none.yaml")[1][0], LoadError)
+    assert found["shy"].voice.profile_id == "adult-shy"
+    twin = tmp_path / "twins"
+    write(twin / "a-first.yaml", {**CARD, "id": "a-first"})
+    write(twin / "shy.yaml", CARD)  # the same voice profile id, another persona
+    found, failed = load_personas(twin)
+    assert sorted(found) == ["a-first"] and [(f.file, f.errors) for f in failed] == [("shy.yaml", (SpecError("duplicate", "voice.profile"),))]
+    write(twin / "bad.yaml", [1])
+    assert any(f.file == "bad.yaml" and f.errors == (SpecError("bad_type", ""),) for f in load_personas(twin)[1])
+    assert load_personas(tmp_path / "none") == ({}, ())
+
+
+def test_the_hashes_of_files_in_a_format_nothing_reads_any_more_are_taken_from_their_data(tmp_path: Path) -> None:
+    """A retired suite is checked against the hashes it froze without decoding its files (EVL-I1): `raw_hashes` reads plain data."""
+    old = {"id": "GS-OLD-01", "version": 3, "plan": {"course": "mvp"}, "learner": {"l1": "ko"}}  # no longer a scenario: it is read, not decoded
+    write(tmp_path / "old" / "GS-OLD-01.yaml", old)
+    write(tmp_path / "old" / "GS-OLD-02.yaml", {"id": "GS-OLD-02"})
+    (tmp_path / "old" / "notes.txt").write_text("not a scenario", encoding="utf-8")
+    assert raw_hashes(tmp_path) == {"GS-OLD-01": content_hash(old), "GS-OLD-02": content_hash({"id": "GS-OLD-02"})}
+    assert raw_hashes(tmp_path / "nothing") == {}
+    write(tmp_path / "again" / "GS-OLD-01.yaml", old)  # an id found twice
+    assert raw_hashes(tmp_path) == LoadError("GS-OLD-01.yaml", (SpecError("duplicate", "id"),))
+    (tmp_path / "again" / "GS-OLD-01.yaml").write_text("a: 1\na: 2\n", encoding="utf-8")
+    assert raw_hashes(tmp_path) == LoadError("GS-OLD-01.yaml", (SpecError("not_yaml", ""),))  # the first file that cannot be read

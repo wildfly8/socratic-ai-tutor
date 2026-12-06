@@ -1,4 +1,4 @@
-"""Text helpers of the safety domain (specs/005-safety SAF-D3, SAF-D12, FR-SAF-3).
+"""Text helpers of the safety domain (specs/005-safety SAF-D3, SAF-D5, FR-SAF-3).
 
 `normalize` is the one form in which rules are matched: it is used for matching only and its result is never stored or
 shown. `sha256_hex` is the hash every verdict is bound to; it is total, so that no draft, however malformed, can make the
@@ -13,7 +13,6 @@ import unicodedata
 
 _APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "＇": "'", "`": "'", "´": "'"})
 _INVISIBLE = frozenset({"Cf", "Cc", "Co", "Cs", "Cn"})  # zero-width and bidirectional marks, controls, unassigned
-_HANGUL = re.compile("[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힣ힰ-퟿ﾠ-ￜ]")
 _SENTENCE_END = re.compile(r"(?<=[.!?。！？…])\s+")
 _WORD = re.compile(r"\w+(?:'\w+)*")
 
@@ -50,7 +49,7 @@ def fold(text: str) -> str:
 
 def unwidth(text: str) -> str:
     """Fullwidth ASCII to ASCII, the ideographic space to a space, invisible characters dropped; nothing else changes, so
-    that redacted text is still the child's words (`0 1 0` written in fullwidth digits must not hide a number)."""
+    that redacted text is still the learner's words (`4 1 1 1` written in fullwidth digits must not hide a number)."""
     kept: list[str] = []
     for ch in text:
         code = ord(ch)
@@ -66,10 +65,6 @@ def unwidth(text: str) -> str:
 def is_invisible(ch: str) -> bool:
     """A control, a zero-width or bidirectional mark, a private-use, surrogate or unassigned code point."""
     return unicodedata.category(ch) in _INVISIBLE
-
-
-def has_hangul(text: str) -> bool:
-    return _HANGUL.search(text) is not None
 
 
 def split_sentences(text: str) -> list[str]:

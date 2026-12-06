@@ -1,22 +1,21 @@
-"""Generators that propose leak-spec material for educators to approve (specs/003-curriculum FR-CUR-1, CUR-D11).
+"""Proposals of forms for a concealed term, for a reviewer to approve (specs/003-curriculum FR-CUR-1, CUR-D11, CUR-D29).
 
-*Proposals only*: nothing here publishes anything, and an educator reads, edits and approves the result (the approval is by
-hash, `plan.approval_gaps`). They are rules, not a dictionary:
+*Proposals only*: nothing here publishes anything, and a reviewer reads, edits and approves the result (the approval is by hash, a
+claim's concealed specs are part of its unit). They are rules, not a dictionary:
 
-* `propose_variants`: the inflections of a word (plural, third person, past, gerund, comparative, superlative, adverb) by
-  regular rules, with a short table of irregular forms. It over-generates ("kinded"); educators prune it.
-* `propose_transliteration`: a Hangul form of an English word from its ARPAbet phonemes, by the main rules of Korean loanword
-  spelling (a vowel is added after a consonant that cannot end a syllable, `r` is not said at the end of a syllable, a
-  diphthong is two syllables). Established usage ("바나나" for *banana*) is the educators' to add.
-* `propose_korean_transfer`: spellings of how Korean children commonly say the word: `r` and `l` swapped, `f` as `p`,
-  `v` as `b`, a vowel added after a final consonant.
+* `propose_variants`: the inflections of a word (plural, third person, past, gerund, comparative, superlative, adverb) by regular
+  rules, with a short table of irregular forms. For a phrase it inflects the last word ("beg the question" gives "beg the questions").
+  It over-generates ("kinded"); a reviewer prunes it.
+* `propose_term_spec`: a `TermSpec` of the term and its proposed inflections, the term first.
+
+The earlier proposers of Hangul transliterations and of Korean-transfer spellings are withdrawn with the first-language design
+(CUR-2026-12-03 b): the matcher is English only. Aliases that are not inflections ("begging the question" for "beg the question",
+"petitio principii") are the reviewer's to add.
 """
 
 from __future__ import annotations
 
-import re
-
-from socratic_ai_tutor.shared.lexicon import LeakSpec, normalize
+from socratic_ai_tutor.shared.lexicon import TermSpec, normalize
 
 PARTS = ("noun", "verb", "adjective")
 _VOWELS = "aeiou"
@@ -104,14 +103,14 @@ _RULES = {
 }
 
 
-def _checked_lexeme(lexeme: object) -> list[str]:
-    LeakSpec(lexeme)  # type: ignore[arg-type]  # the lexeme's own validation and message
-    return normalize(lexeme).split()  # type: ignore[arg-type]
+def _checked_term(term: object) -> list[str]:
+    TermSpec((term,))  # type: ignore[arg-type]  # the form's own validation and message
+    return normalize(term).split()  # type: ignore[arg-type]
 
 
-def propose_variants(lexeme: str, parts: tuple[str, ...] = PARTS) -> tuple[str, ...]:
-    """The inflected forms of `lexeme` (its last word, for a phrase) for the given parts of speech, sorted, without itself."""
-    words = _checked_lexeme(lexeme)
+def propose_variants(term: str, parts: tuple[str, ...] = PARTS) -> tuple[str, ...]:
+    """The inflected forms of `term` (its last word, for a phrase) for the given parts of speech, sorted, without itself."""
+    words = _checked_term(term)
     if isinstance(parts, str) or not all(part in PARTS for part in parts):
         raise ValueError("a part of speech is noun, verb or adjective")
     head, last = words[:-1], words[-1]
@@ -127,79 +126,6 @@ def propose_variants(lexeme: str, parts: tuple[str, ...] = PARTS) -> tuple[str, 
     return tuple(sorted(" ".join([*head, form]) for form in forms))
 
 
-def propose_korean_transfer(lexeme: str) -> tuple[str, ...]:
-    """Spellings of the word as Korean children commonly say it (CUR-D11): `r`/`l` swapped, `f` as `p`, `v` as `b`, and a
-    vowel added after a final consonant. Sorted, without the word itself."""
-    word = " ".join(_checked_lexeme(lexeme))
-    forms = {word}
-    for old, new in (("r", "l"), ("l", "r"), ("f", "p"), ("v", "b")):
-        forms |= {form.replace(old, new) for form in forms if old in form}
-    if word[-1] not in _VOWELS:
-        forms |= {form + "u" for form in forms}
-    forms.discard(word)
-    return tuple(sorted(forms))
-
-
-# --- Hangul transliteration -----------------------------------------------------------------------------------------------
-
-_INITIAL = {"B": 7, "CH": 14, "D": 3, "DH": 3, "F": 17, "G": 0, "HH": 18, "JH": 12, "K": 15, "L": 5, "M": 6, "N": 2, "P": 17,
-            "R": 5, "S": 9, "T": 16, "TH": 9, "V": 7, "Z": 12}  # indices of the initial consonants of a Hangul syllable
-_FINAL = {"L": 8, "M": 16, "N": 4, "NG": 21}  # indices of the final consonants a syllable may take
-_NOTHING = 11  # the silent initial ㅇ
-_EU = 18  # the vowel ㅡ, added after a consonant that cannot end a syllable
-_NUCLEI = {
-    "AA": (0,), "AE": (1,), "AH": (4,), "AO": (8,), "AW": (0, 13), "AY": (0, 20), "EH": (5,), "ER": (4,), "EY": (5, 20),
-    "IH": (20,), "IY": (20,), "OW": (8,), "OY": (8, 20), "UH": (13,), "UW": (13,),
-}  # indices of the medial vowels; a second one is a syllable of its own ("에이", "아우")
-_PHONEME = re.compile(r"([A-Z]+)([012]?)")
-_UNKNOWN = "phonemes are ARPAbet symbols this generator knows"
-
-
-def _syllable(initial: int, medial: int, final: int) -> str:
-    return chr(0xAC00 + (initial * 21 + medial) * 28 + final)
-
-
-def _parse(phonemes: object) -> list[tuple[str, str]]:
-    if not isinstance(phonemes, str) or not phonemes.split():
-        raise ValueError(_UNKNOWN)
-    tokens = []
-    for token in phonemes.split():
-        found = _PHONEME.fullmatch(token.upper())
-        if found is None or not (found.group(1) in _NUCLEI or found.group(1) in _INITIAL or found.group(1) == "NG"):
-            raise ValueError(_UNKNOWN)
-        tokens.append((found.group(1), found.group(2)))
-    return tokens
-
-
-def propose_transliteration(phonemes: str) -> str:
-    """A Hangul form of the word whose ARPAbet phonemes are given ("B R EY1 V" gives "브레이브")."""
-    tokens = _parse(phonemes)
-    syllables: list[list[int]] = []  # [initial, medial, final, 1 when the syllable only carries an added vowel]
-    onset: int | None = None
-    for index, (symbol, stress) in enumerate(tokens):
-        following = tokens[index + 1][0] if index + 1 < len(tokens) else None
-        if symbol in _NUCLEI:
-            medials = _NUCLEI[symbol]
-            if symbol == "AH" and stress == "0" and following == "L" and index + 2 == len(tokens):
-                medials = (_EU,)  # a syllabic l at the end of a word: "apple"
-            syllables.append([_NOTHING if onset is None else onset, medials[0], 0, 0])
-            syllables.extend([_NOTHING, extra, 0, 0] for extra in medials[1:])
-            onset = None
-        elif following in _NUCLEI and symbol in _INITIAL:
-            onset = _INITIAL[symbol]
-        elif symbol in _FINAL and syllables and syllables[-1][2] == 0 and not syllables[-1][3]:
-            syllables[-1][2] = _FINAL[symbol]
-        elif symbol in _INITIAL and symbol != "R":
-            syllables.append([_INITIAL[symbol], _EU, 0, 1])
-        elif symbol != "R":
-            raise ValueError(_UNKNOWN)  # an ng with nothing to end
-        # an r that is not before a vowel is not said
-    if not syllables:
-        raise ValueError(_UNKNOWN)
-    return "".join(_syllable(*parts[:3]) for parts in syllables)
-
-
-def propose_leak_spec(lexeme: str, parts: tuple[str, ...] = PARTS, phonemes: str | None = None) -> LeakSpec:
-    """A leak spec of proposals: inflections, and a Hangul transliteration when the phonemes are known."""
-    transliterations = () if phonemes is None else (propose_transliteration(phonemes),)
-    return LeakSpec(lexeme, propose_variants(lexeme, parts), (), transliterations)
+def propose_term_spec(term: str, parts: tuple[str, ...] = PARTS, allow_patterns: tuple[str, ...] = ()) -> TermSpec:
+    """A `TermSpec` of proposals: the term as the principal form, then its inflections for `parts`."""
+    return TermSpec((term, *propose_variants(term, parts)), allow_patterns)

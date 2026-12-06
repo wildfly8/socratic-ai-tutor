@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -63,7 +63,7 @@
-         return frozenset({MoveType.CONFIRM}), "8a"
-     if q.frus + weight(classification) >= params.frustration_threshold:
-         return frozenset({MoveType.REVEAL}), "8b"
--    ladder = MoveType.HINT if q.hint < params.hint_levels else MoveType.REVEAL
-+    ladder = MoveType.HINT if q.hint <= params.hint_levels else MoveType.REVEAL
-     if classification in (Classification.SILENCE, Classification.OFF_TOPIC) and q.redirects < params.redirects:
-         return frozenset({MoveType.REDIRECT, ladder}), "8c"
-     return frozenset({ladder}), "8d"
+@@ -83,7 +83,7 @@
+         return frozenset({MoveType.ACKNOWLEDGE}), "8a"  # the credit: it comes before an explanation both rules would give
+     if c is Label.QUESTION or q.frus + weight(c) >= params.frustration_threshold:
+         return frozenset({MoveType.EXPLAIN}), "8b"
+-    ladder = MoveType.SCAFFOLD if q.ladder < LADDER else MoveType.EXPLAIN
++    ladder = MoveType.SCAFFOLD if q.ladder <= LADDER else MoveType.EXPLAIN
+     if c in (Label.SILENCE, Label.OFF_TOPIC) and q.redirects < params.redirects:
+         return frozenset({MoveType.RE_ENGAGE if c is Label.SILENCE else MoveType.REDIRECT, ladder}), "8c"
+     return frozenset({ladder}) | followups(s), "8d"

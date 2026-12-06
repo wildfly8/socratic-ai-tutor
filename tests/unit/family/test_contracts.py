@@ -13,11 +13,11 @@ import pytest
 from socratic_ai_tutor.family import contracts
 from socratic_ai_tutor.family.contracts import (
     AUDIO_REVIEW,
-    GUARDIAN_NOTICE,
     LESSON,
     PURPOSE_SCOPES,
     REFUSAL_CODES,
     RESEARCH,
+    SAFETY_NOTICE,
     VISION,
     EndpointMismatch,
     GateRefusal,
@@ -30,7 +30,7 @@ from socratic_ai_tutor.family.contracts import (
     scope_for,
     verify_startup,
 )
-from tests.fixtures.family.world import CHILD, CLAUDE, SPEECH, SPEECH_MOVED
+from tests.fixtures.family.world import CHILD, MODEL, SPEECH, SPEECH_MOVED
 
 
 class Tx:
@@ -73,6 +73,33 @@ def test_the_hash_is_the_sha256_of_the_entrys_content() -> None:
     assert entry().hash == expected and re.fullmatch(r"[0-9a-f]{64}", expected)
 
 
+def test_an_entry_that_states_no_retention_has_the_identity_it_had_before_the_field_existed() -> None:
+    """A disclosure that was accepted before the registry had a retention column still names the entry (FAM-D11): the field is part of the
+    identity only when it is stated."""
+    assert entry().retention == "" and entry(retention="").hash == entry().hash
+
+    class Stand:  # the six fields of the stand-in that `006-voice` carried, and no retention
+        processor, legal_entity, region = "Speech vendor", "Vendor Inc.", "region-a"
+        endpoints, purpose, data_categories = ("stt.example", "tts.example"), "recognition", ("audio", "transcripts")
+
+    assert contracts.entry_hash(Stand()) == entry().hash  # type: ignore[arg-type]
+
+
+def test_the_retention_is_part_of_the_identity_when_it_is_stated() -> None:
+    content = {"v": 1, "processor": "Speech vendor", "legal_entity": "Vendor Inc.", "region": "region-a",
+               "endpoints": ["stt.example", "tts.example"], "purpose": "recognition", "data_categories": ["audio", "transcripts"],
+               "retention": "30 days"}
+    expected = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+    assert entry(retention="30 days").hash == expected
+    assert entry(retention="30 days").hash != entry(retention="90 days").hash != entry().hash  # a longer retention is a new entry: re-consent
+
+
+@pytest.mark.parametrize("retention", ["  ", "\n", 30, None])
+def test_a_retention_is_text_or_it_is_not_stated(retention: object) -> None:
+    with pytest.raises(ValueError, match="^a retention is a non-empty text$"):
+        entry(retention=retention)
+
+
 def test_the_order_and_repetition_of_endpoints_and_categories_do_not_change_the_identity() -> None:
     assert entry(endpoints=("tts.example", "stt.example", "stt.example")).hash == entry().hash
     assert entry(data_categories=("transcripts", "audio")).hash == entry().hash
@@ -82,7 +109,7 @@ def test_the_order_and_repetition_of_endpoints_and_categories_do_not_change_the_
 @pytest.mark.parametrize(
     "changes",
     [{"processor": "Other vendor"}, {"legal_entity": "Other Inc."}, {"region": "region-b"}, {"endpoints": ("stt.example",)},
-     {"purpose": "synthesis"}, {"data_categories": ("audio",)}],
+     {"purpose": "synthesis"}, {"data_categories": ("audio",)}, {"retention": "7 days"}],
 )
 def test_a_change_of_any_field_is_a_different_entry(changes: dict) -> None:
     assert entry(**changes).hash != entry().hash
@@ -94,20 +121,20 @@ def test_a_vendor_that_moves_its_processing_is_a_new_entry() -> None:
     assert replace(SPEECH, region="region-a").hash == SPEECH.hash
 
 
-def test_korean_text_is_hashed_as_it_is() -> None:
-    assert entry(purpose="아이의 말을 인식").hash != entry(purpose="아이의 말을 인식 ").hash
+def test_text_that_is_not_ascii_is_hashed_as_it_is() -> None:
+    assert entry(purpose="recognition of a naïve café order").hash != entry(purpose="recognition of a naïve café order ").hash
 
 
 # --- purposes and scopes -----------------------------------------------------------------------------------------------
 
 
 def test_each_purpose_needs_one_scope_and_an_unknown_purpose_needs_none_that_exists() -> None:
-    assert dict(PURPOSE_SCOPES) == {LESSON: "core", GUARDIAN_NOTICE: "core", AUDIO_REVIEW: "audio", RESEARCH: "research",
+    assert dict(PURPOSE_SCOPES) == {LESSON: "core", SAFETY_NOTICE: "core", AUDIO_REVIEW: "audio", RESEARCH: "research",
                                     VISION: "vision"}
-    assert [scope_for(p) for p in (LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION)] == [
+    assert [scope_for(p) for p in (LESSON, SAFETY_NOTICE, AUDIO_REVIEW, RESEARCH, VISION)] == [
         "core", "core", "audio", "research", "vision"]
     assert scope_for("marketing") is None and scope_for("") is None
-    assert (LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION) == ("lesson", "guardian-notice", "audio-review",
+    assert (LESSON, SAFETY_NOTICE, AUDIO_REVIEW, RESEARCH, VISION) == ("lesson", "safety-notice", "audio-review",
                                                                          "research", "vision")
 
 
@@ -133,7 +160,7 @@ def token(**changes) -> GateToken:
 
 @pytest.mark.invariant("FAM-P2", "unit")
 def test_a_token_permits_a_processor_the_guardian_accepted_for_a_purpose_the_scopes_cover() -> None:
-    assert token().permits(SPEECH) and token().permits(SPEECH, LESSON) and token().permits(SPEECH, GUARDIAN_NOTICE)
+    assert token().permits(SPEECH) and token().permits(SPEECH, LESSON) and token().permits(SPEECH, SAFETY_NOTICE)
 
 
 @pytest.mark.invariant("FAM-P2", "unit")
@@ -144,7 +171,7 @@ def test_a_token_permits_a_processor_the_guardian_accepted_for_a_purpose_the_sco
         ({"scopes": frozenset()}, LESSON),
         ({"scopes": frozenset({"audio"})}, LESSON),
         ({"disclosure": frozenset()}, LESSON),
-        ({"disclosure": frozenset({CLAUDE.hash})}, LESSON),
+        ({"disclosure": frozenset({MODEL.hash})}, LESSON),
         ({"disclosure": frozenset({SPEECH_MOVED.hash})}, LESSON),  # the vendor moved: the guardian accepted the old entry
         ({}, VISION),
         ({}, RESEARCH),
@@ -160,7 +187,7 @@ def test_a_token_permits_nothing_else(changes: dict, purpose: str) -> None:
 @pytest.mark.invariant("FAM-P2", "unit")
 def test_a_scope_permits_the_purposes_that_need_it() -> None:
     both = token(scopes=frozenset({"core", "vision", "audio", "research"}))
-    assert all(both.permits(SPEECH, p) for p in (LESSON, GUARDIAN_NOTICE, AUDIO_REVIEW, RESEARCH, VISION))
+    assert all(both.permits(SPEECH, p) for p in (LESSON, SAFETY_NOTICE, AUDIO_REVIEW, RESEARCH, VISION))
     only_audio = token(scopes=frozenset({"audio"}))
     assert [only_audio.permits(SPEECH, p) for p in (LESSON, AUDIO_REVIEW, VISION)] == [False, True, False]
 
@@ -231,7 +258,8 @@ def test_the_checks_come_in_order() -> None:
 def test_the_refusal_codes_are_the_gates_vocabulary() -> None:
     assert frozenset({
         "consent-not-granted", "core-scope-missing", "safety-block", "lease-held", "no-minutes-left", "not-lease-holder",
-        "epoch-changed", "unknown-child", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-child", "scope-missing"}) == REFUSAL_CODES
+        "epoch-changed", "unknown-child", "invalid-request", "token-unbound", "token-expired", "token-foreign", "wrong-child", "scope-missing",
+        "party-not-allowed"}) == REFUSAL_CODES
     assert GateRefusal("lease-held") == GateRefusal("lease-held", "")
 
 

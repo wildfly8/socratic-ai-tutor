@@ -1,11 +1,11 @@
 --- a/tests/golden/reference_tutor.py
 +++ b/tests/golden/reference_tutor.py
-@@ -232,7 +232,7 @@
-         pid = f"p-{self.spec.ids.new()}" if move in ("Ask", "Hint", "Redirect", "AskOpen", "Reveal", "ReEngage") else None
-         payload: dict[str, Any] = {"move": move, "text": text, "verdict": {"id": f"v-{len(self.log) + 1}", "text_hash": hashlib.sha256(text.encode()).hexdigest(),
-                                                                           "policy_version": "p1", "kind": "Preapproved"},
--                                   "envelope": sorted(allowed), "policy_reason": "reference", "realizer": "fallback", "attempts": 1, "latency_ms": 1}
-+                                   "envelope": list(allowed), "policy_reason": "reference", "realizer": "fallback", "attempts": 1, "latency_ms": 1}
-         if pid is not None:
-             payload["pid"] = pid
-         q = s.q
+@@ -279,7 +279,7 @@
+                 return
+             shown = ShuffledSet(moves, self.shuffle) if self.shuffle is not None else moves
+             move, reason = self._choose(set(shown), rule)
+-            self._commit(move, sorted(shown), reason)
++            self._commit(move, list(shown), reason)
+ 
+     def _fallback(self, move: str) -> dict[str, Any]:
+         """The plan's pre-approved text for a move where the session is (TUT-P3, S-P3.2); `SafeResponse` is `005`'s script, not the plan's."""

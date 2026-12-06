@@ -1,37 +1,39 @@
-"""Held-out confinement: which words an enrolled child's lessons must not meet (specs/008-outcomes invariant OUT-P1).
+"""Held-out confinement: which claims an enrolled learner's sessions must not teach or state (specs/008-outcomes invariant OUT-P1).
 
-`held_out_words` is S1 of OUT-P1: the held-out set U until the delayed test is complete, plus the taught set T once the child's
-delay window is open. It is a function of the child's enrollment, read in the lesson's start transaction (the assembler then
-freezes it into the session as `heldOut`, S2); nothing is cached. A child who is not in the pilot, has withdrawn or has completed
-the delayed test has no held-out words: confinement ends with the study (OUT-D16).
+`held_out_claims` is S1 of OUT-P1: the claims of the held-out set U until the delayed test is complete, plus those of the taught set T
+once the learner's delay window is open. It is a function of the learner's enrollment, read in the session's start transaction (the
+assembler then freezes it into the session as `heldOut`, S2); nothing is cached. A learner who is not in the pilot, has withdrawn or has
+completed the delayed test has no held-out claims: confinement ends with the study (OUT-D16). The claims are the protocol's `ClaimPin`s as
+it pinned them (the application hands them out as `003`'s `ClaimRef`s, `application/refs.py`); the assembler compares them with the claims
+of a plan by inquiry id and claim id.
 
-`lessons_to_end` is S3: the open lessons of the child that do not conceal every taught word, which the delay-window job ends
-(`EndSession(ProtocolWindow)`) before the window opens. S3 as first written named the lessons whose *plan* holds a taught word; but
-concealment is lexical and covers a lesson's plan words and its frozen `heldOut`, so a lesson whose plan lacks a taught word and whose
-`heldOut` does not hold it could still say one. A lesson that conceals all of T (every lesson started once the window is open) is safe;
-every other open lesson is ended (OUT-D22, a strengthening).
+`lessons_to_end` is S3: the open sessions of the learner that do not conceal every taught claim, which the delay-window job ends
+(`EndSession(ProtocolWindow)`) before the window opens. S3 as first written named the sessions whose *plan* holds a taught claim; but
+concealment is lexical and covers a session's plan claims and its frozen `heldOut`, so a session whose plan lacks a taught claim and
+whose `heldOut` does not hold it could still state one. A session that conceals all of T (every session started once the window is open)
+is safe; every other open session is ended (OUT-D22, a strengthening).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 
+from .claims import ClaimKey, ClaimPin
 from .enrollment import Enrollment, EnrollmentStatus
 from .exposure import SessionFact
 from .protocol import ProtocolContent
-from .words import WordRef
 
 
-def held_out_words(content: ProtocolContent, enrollment: Enrollment | None) -> frozenset[WordRef]:
+def held_out_claims(content: ProtocolContent, enrollment: Enrollment | None) -> frozenset[ClaimPin]:
     if enrollment is None or enrollment.status is not EnrollmentStatus.ACTIVE:
         return frozenset()
-    words = set(content.word_sets.held_out(enrollment.arm))
+    claims = {claim.ref for claim in content.item_sets.held_out(enrollment.arm)}
     if enrollment.window_opened_at is not None:
-        words |= set(content.word_sets.taught(enrollment.arm))
-    return frozenset(words)
+        claims |= {claim.ref for claim in content.item_sets.taught(enrollment.arm)}
+    return frozenset(claims)
 
 
-def lessons_to_end(open_sessions: Iterable[SessionFact], taught: Iterable[WordRef]) -> tuple[str, ...]:
-    """The ids of the open lessons that do not conceal every taught word (a lesson that conceals them all cannot say or plan one)."""
-    taught_ids = {word.item_id for word in taught}
-    return tuple(sorted(s.session_id for s in open_sessions if s.closed_at is None and not taught_ids <= s.concealed))
+def lessons_to_end(open_sessions: Iterable[SessionFact], taught: Iterable[ClaimPin]) -> tuple[str, ...]:
+    """The ids of the open sessions that do not conceal every taught claim (a session that conceals them all cannot plan or state one)."""
+    taught_keys = {ClaimKey.of(ref) for ref in taught}
+    return tuple(sorted(s.session_id for s in open_sessions if s.closed_at is None and not taught_keys <= s.concealed))

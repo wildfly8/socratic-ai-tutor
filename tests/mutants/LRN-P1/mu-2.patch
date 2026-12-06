@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/progress/application/consumer.py
 +++ b/src/socratic_ai_tutor/progress/application/consumer.py
-@@ -61,7 +61,7 @@
+@@ -81,7 +81,7 @@
          return self._counted(result)  # counted once it is committed
  
      async def _process(self, tx: ProgressTransaction, delivery: Delivery) -> tuple[DeliveryResult, ProcessedRecord | None]:
@@ -8,4 +8,4 @@
 +        reason = drop_reason(self.__dict__.setdefault("_token_" + delivery.learner_id, tx.token))
          if reason is not None:
              return self._dropped(delivery, reason, learner=None)
-         if delivery.topic == EVIDENCE_TOPIC:
+         if is_ignored(delivery):

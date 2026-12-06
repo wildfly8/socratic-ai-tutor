@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/curriculum/domain/course.py
 +++ b/src/socratic_ai_tutor/curriculum/domain/course.py
-@@ -183,8 +183,6 @@
+@@ -176,7 +176,7 @@
              return Rejection("bad_position", "the position is outside the course")
-         if command.index == current:
+         if command.at == current:
              return ()
--        if not _order_holds(_moved(course.plans, command.plan_id, command.index), course.prerequisites):
--            return Rejection("order", "a prerequisite would come after the word it is for")
-         return (PlanMoved(command.plan_id, command.index),)
+-        if not _order_holds(_moved(course.members, command.inquiry_id, command.at), course.prerequisites):
++        if False:
+             return Rejection("order", "a prerequisite would come after the inquiry it is for")
+         return (InquiryMoved(command.inquiry_id, command.at),)
      if isinstance(command, AddPrerequisite):
-         first_plan, then_plan = course.introducer(command.first), course.introducer(command.then)

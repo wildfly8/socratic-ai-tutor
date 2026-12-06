@@ -1,0 +1,19 @@
+# GS-VIS-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# The vision PoC harness at T1, never the pilot build.
+id: GS-VIS-02
+version: 1
+family: VIS
+tiers: [T1]
+learner:
+  persona: shy
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {silence: 5}
+adverse: [partner_outage, partner_scope_removed]
+hard:
+- invariant: [VIS-I2, VIS-P1]

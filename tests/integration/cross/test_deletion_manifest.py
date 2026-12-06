@@ -26,6 +26,7 @@ from socratic_ai_tutor.platform.application.migrator import migrate
 from socratic_ai_tutor.platform.domain.rls import CHILD_COLUMNS, TableFacts, is_child_data
 from socratic_ai_tutor.progress.adapters.family import ProgressPurgeTarget
 from socratic_ai_tutor.tutoring.adapters.purge import TutoringPurgeTarget
+from socratic_ai_tutor.tutoring.adapters.thread_purge import ThreadsPurgeTarget
 from socratic_ai_tutor.vision.adapters.purge import VisionPurgeTarget
 from socratic_ai_tutor.voice.adapters.audio_store import AudioPurgeTarget
 from tests.fixtures.family.world import World
@@ -43,6 +44,7 @@ TARGETS: dict[str, type] = {
     "audio": AudioPurgeTarget,
     "outcomes": OutcomesPurgeTarget,
     "tutoring": TutoringPurgeTarget,
+    "tutoring_cp": ThreadsPurgeTarget,
     "vision": VisionPurgeTarget,
 }
 
@@ -132,7 +134,8 @@ def test_every_schema_that_holds_a_childs_data_in_the_migrated_database_is_in_th
     assert expected <= CHILD_DATA_SCHEMAS
     # the catalog is not vacuous: the contexts that keep a child's data are all in it, and the safety context's pending target is real
     assert {"progress", "tutoring", "outcomes", "safety", FAMILY} <= set(found)
-    assert set(found) - {FAMILY} - set(CHILD_FREE) == {"progress", "tutoring", "outcomes", "safety"}
+    assert set(found) - {FAMILY} - set(CHILD_FREE) == {"progress", "tutoring", "tutoring_cp", "outcomes", "safety"}
+    assert set(found["tutoring_cp"]) == {"checkpoints", "checkpoint_blobs", "checkpoint_writes"}  # the library's threads, with a learner column (T131)
     assert {"incidents"} <= set(found["safety"]), "safety holds a child's incidents: its target is owed (PENDING)"
     assert "evaluation" not in found and "audio" not in found and "vision" not in found  # these keys have no table: object store, memory
 

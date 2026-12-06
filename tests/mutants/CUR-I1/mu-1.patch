@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/curriculum/domain/course.py
 +++ b/src/socratic_ai_tutor/curriculum/domain/course.py
-@@ -192,7 +192,7 @@
-             return Rejection("unknown_word", "both words must be introduced by plans of the course")
+@@ -185,7 +185,7 @@
+             return Rejection("unknown_inquiry", "both inquiries must be in the course")
          if (command.first, command.then) in course.prerequisites:
              return ()
 -        if _reaches(course.prerequisites, command.then, command.first):
 +        if (command.then, command.first) in course.prerequisites:
              return Rejection("cycle", "that prerequisite would make a cycle")
-         if not course.position(first_plan) < course.position(then_plan):  # type: ignore[operator]
-             return Rejection("order", "a prerequisite must be introduced before the word it is for")
+         if not first_at < then_at:
+             return Rejection("order", "a prerequisite must come before the inquiry it is for")

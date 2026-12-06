@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/values.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/values.py
-@@ -106,7 +106,7 @@
+@@ -140,7 +140,7 @@
  
      @property
      def terminal(self) -> bool:

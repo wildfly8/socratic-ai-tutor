@@ -8,7 +8,7 @@ and are required, so that nothing uncalibrated acts by accident.
 An *attention cue* needs a look-away that is current and held: the latest frame shows `gaze_off_screen` at or above
 `min_confidence`, and walking back, every earlier frame does too, no two frames more than `max_gap_s` apart (a lost frame is
 not evidence), until the run has lasted `hold_s`. A frame with other observations and no qualifying look-away breaks the run:
-the child is looking back, or the partner is not sure. The cue keeps being offered while the look-away lasts, with the same
+the learner is looking back, or the partner is not sure. The cue keeps being offered while the look-away lasts, with the same
 `since`, so a consumer acts once per `since`. An *object cue* needs an `object_shown` observation at or above `min_confidence`
 no older than `max_gap_s`; each label gives its latest and strongest.
 """
@@ -97,7 +97,7 @@ def _objects(frames: list[Sighting], now: float, config: CueConfig) -> list[Cue]
         if now - time > config.max_gap_s:
             continue
         for observation in frame:
-            label = observation.label  # an object observation always names a word
+            label = observation.label  # an object observation always names a label
             if observation.kind is ObservationKind.OBJECT_SHOWN and label is not None and observation.confidence >= config.min_confidence:
                 candidate = (time, observation.confidence)
                 best[label] = max(candidate, best.get(label, candidate))

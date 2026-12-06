@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/contracts/processors.py
 +++ b/src/socratic_ai_tutor/family/contracts/processors.py
-@@ -131,8 +131,6 @@
+@@ -143,8 +143,6 @@
  def verify_startup(entry: ProcessorEntry, *, endpoints: Iterable[str], region: str) -> None:
      """At startup an adapter compares what it is configured to call with the entry the guardians were shown."""
      configured = set(endpoints)

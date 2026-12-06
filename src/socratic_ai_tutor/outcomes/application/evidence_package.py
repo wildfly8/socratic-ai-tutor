@@ -1,11 +1,11 @@
-"""The evidence package for the fundraising review (specs/008-outcomes FR-OUT-14, OUT-D14, OUT-Q6; T040).
+"""The evidence package for the owner's review (specs/008-outcomes FR-OUT-14, OUT-D14, OUT-Q6; T040, T105).
 
 Three parts, each labelled for what it shows and none standing in for another (constitution VI, X): *capability* (the technical track's
-benchmarks of the partners' exact configurations), *reliability* (the signed release verdict) and *value* (the acceptance metrics of the
-decision, learning and willingness to pay included). The value part is computed from the decision alone: the decision's numbers against the
-protocol's thresholds; the capability and reliability parts come from `007` through ports. The owner's other revenue is not in the
-package, a demonstration is not evidence of anything but capability, and the volunteers' own pull on willingness to pay is stated in it.
-The package is deterministic data with a hash; `render` is its plain-text form (the form the review wants is OUT-Q6).
+benchmarks of the exact configurations that were measured), *reliability* (the signed release verdict) and *value* (the acceptance
+metrics of the decision, the learning on held-out questions among them). The value part is computed from the decision alone: the
+decision's numbers against the protocol's thresholds; the capability and reliability parts come from `007` through ports. The owner's
+other revenue is not in the package, a demonstration is not evidence of anything but capability, and the volunteers' self-selection is
+stated in it. The package is deterministic data with a hash; `render` is its plain-text form (the form the review wants is OUT-Q6).
 """
 
 from __future__ import annotations
@@ -23,14 +23,14 @@ from .ports import CapabilityReport, ReleaseVerdict
 CAPABILITY, RELIABILITY, VALUE = "capability", "reliability", "value"
 
 SHOWS = {
-    CAPABILITY: "what the technology can do on the exact partner configurations that were benchmarked; it says nothing about children, "
-                "families or the product's value",
+    CAPABILITY: "what the technology can do on the exact configurations that were benchmarked; it says nothing about learners or the "
+                "product's value",
     RELIABILITY: "that the product stays within its safety and behaviour bounds: the signed release verdict of a full evaluation run",
-    VALUE: "whether children learn, return and are satisfied, and whether families pay, measured in the pilot on the AI product itself",
+    VALUE: "whether learners understand more, return and are satisfied, measured in the pilot on the AI product itself",
 }
-CHANNEL_CAVEAT = ("The pilot's learners are volunteers, a self-selected and engaged group: the share that accepted the paid "
-                  "offer is a directional signal for learners like them and an upper-side estimate for learners outside that group; "
-                  "no claim beyond the cohort is made.")
+CHANNEL_CAVEAT = ("The pilot's learners are volunteers, a self-selected and engaged group: what they learned, how often they returned and "
+                  "how satisfied they were is a directional signal for learners like them and an upper-side estimate for learners "
+                  "outside that group; no claim beyond the cohort is made.")
 NOT_EVIDENCE = (
     "the owner's other revenue and customer base: the channel through which the pilot reached learners, not evidence of the "
     "product's value",
@@ -101,7 +101,7 @@ def build_evidence_package(decision: D.Decision, protocol: ProtocolState, capabi
 
 def render(package: EvidencePackage) -> str:
     """The package as plain text: each part under its label and what it shows, then the caveats and what is not evidence."""
-    out = [f"Evidence package for the fundraising review ({package.decision})",
+    out = [f"Evidence package for the owner's review ({package.decision})",
            f"protocol {package.protocol_hash[:12]}, snapshot {package.snapshot_hash[:12]}, analysis {package.analysis_digest[:12]}", ""]
     for part in package.parts:
         lines = [f"  {line}" for line in part.lines] or ["  not provided"]

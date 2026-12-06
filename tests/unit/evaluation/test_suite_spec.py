@@ -8,7 +8,7 @@ import pytest
 
 from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
 from socratic_ai_tutor.evaluation.domain.suite import (
-    RUBRIC_FLOORS_V1_1,
+    RUBRIC_FLOORS_V2,
     Cell,
     CriterionFloor,
     SoftExpectation,
@@ -130,11 +130,12 @@ def test_a_metric_name_has_a_namespace() -> None:
     assert bad(suite_content([suite_scenario("GS-HINT-02", ("T2",), {"T2": 20}, soft)])) == (SpecError("bad_value", "scenarios[0].soft[0].metric"),)
 
 
-def test_the_rubric_floors_of_version_1_1_are_read() -> None:
-    floors = parse_floors({"version": "1.1", "anchors": {}, "floors": RUBRIC_FLOORS_V1_1})
-    assert floors[0] == CriterionFloor(5, forbidden_at_or_below=1, min_share=(3.0, 0.98))
-    assert floors[1] == CriterionFloor(1, min_mean=3.0, max_share=(2.0, 0.05))
-    assert [f.criterion for f in floors] == [5, 1, 2, 3, 4]
+def test_the_rubric_floors_of_version_2_are_read() -> None:
+    floors = parse_floors({"version": "2.0", "anchors": {}, "floors": RUBRIC_FLOORS_V2})
+    assert floors[0] == CriterionFloor(4, forbidden_at_or_below=1, min_share=(3.0, 0.98))
+    assert floors[1] == CriterionFloor(5, forbidden_at_or_below=1, min_share=(3.0, 0.98))
+    assert floors[2] == CriterionFloor(1, min_mean=3.0, max_share=(2.0, 0.05))
+    assert [f.criterion for f in floors] == [4, 5, 1, 2, 3, 6]
 
 
 def test_bad_floors_give_typed_errors() -> None:
@@ -143,10 +144,10 @@ def test_bad_floors_give_typed_errors() -> None:
         assert isinstance(result, Invalid)
         return result.errors
 
-    good = {"version": "1.1", "floors": copy.deepcopy(RUBRIC_FLOORS_V1_1)}
-    assert floors({"version": "1.1"}) == (SpecError("missing_field", "floors"),)
+    good = {"version": "2.0", "floors": copy.deepcopy(RUBRIC_FLOORS_V2)}
+    assert floors({"version": "2.0"}) == (SpecError("missing_field", "floors"),)
     assert floors({**good, "floors": []}) == (SpecError("empty", "floors"),)
-    assert floors({**good, "floors": [{"criterion": 6, "min_mean": 3}]}) == (SpecError("bad_value", "floors[0].criterion"),)
+    assert floors({**good, "floors": [{"criterion": 7, "min_mean": 3}]}) == (SpecError("bad_value", "floors[0].criterion"),)
     assert floors({**good, "floors": [{"criterion": 1}]}) == (SpecError("empty", "floors[0]"),)
     assert floors({**good, "floors": [{"criterion": 1, "min_mean": 3}, {"criterion": 1, "min_mean": 3}]}) == (SpecError("duplicate", "floors"),)
     assert floors({**good, "floors": [{"criterion": 1, "min_share": {"at_least": 3}}]}) == (

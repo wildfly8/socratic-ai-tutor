@@ -19,13 +19,13 @@ from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyG
 from socratic_ai_tutor.safety.application.ports import Timeouts
 from socratic_ai_tutor.safety.application.preapproval import PreapprovalService
 from socratic_ai_tutor.safety.application.revocations import PolicyRevocations, PreapprovedFallbacks
-from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef, Block, VerdictRef
+from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef, Block, GuardContext, VerdictRef
 from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
 from socratic_ai_tutor.safety.domain.revocation import REVOKED
 from socratic_ai_tutor.safety.domain.text import sha256_hex
 from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
 from tests.integration.safety.harness import ScriptedClassifier, context, grounded, hears, new_clock, new_ids, safe
-from tests.property.safety.strategies import GOOD_LINES, NOW, POLICY, passing_records
+from tests.property.safety.strategies import GOOD_LINES, NOW, POLICY, audiences, passing_records
 
 VERSIONS = (POLICY.version, "pol-aaaaaaaaaaaaaaaa", "pol-bbbbbbbbbbbbbbbb")
 FALLBACKS = tuple((f"fb-{n}", text, VERSIONS[n % len(VERSIONS)]) for n, text in enumerate(GOOD_LINES[:6]))  # a preapproved fallback per version
@@ -78,7 +78,7 @@ def step(world: RevocationWorld, action: tuple) -> None:
         world.revoke(action[1])
     elif kind == "output":
         calls = world.calls()
-        verdict = world.guard.check_output(action[1], context())
+        verdict = world.guard.check_output(action[1], context(audience=action[2]))
         if POLICY.version in world.ghost:
             assert isinstance(verdict, Block) and verdict.reasons == (REVOKED,), "a guard of a revoked version allowed a draft"
             assert world.calls() == calls, "a model was asked by a guard of a revoked version"
@@ -88,7 +88,7 @@ def step(world: RevocationWorld, action: tuple) -> None:
         text = action[1]
         record = ApprovalRecord(f"appr-x-{len(world.approvals.records)}", sha256_hex(text), "reviewer-synthetic", "curriculum", NOW)
         world.approvals.add(record)
-        result = world.preapproval.preapprove(text, ApprovalRef(record.approval_id, record.text_hash))
+        result = world.preapproval.preapprove(text, ApprovalRef(record.approval_id, record.text_hash), GuardContext(audience=action[2]))
         if isinstance(result, VerdictRef):
             assert result.policy_version not in world.ghost, "a pre-approval of a revoked version was returned"
         if POLICY.version in world.ghost:
@@ -106,8 +106,8 @@ def step(world: RevocationWorld, action: tuple) -> None:
 
 actions = st.one_of(
     st.tuples(st.just("revoke"), st.sampled_from(VERSIONS)),
-    st.tuples(st.just("output"), st.sampled_from(GOOD_LINES)),
-    st.tuples(st.just("preapprove"), st.sampled_from(GOOD_LINES)),
+    st.tuples(st.just("output"), st.sampled_from(GOOD_LINES), audiences),  # a revoked version binds every audience (SAF-D31, SAF-D32)
+    st.tuples(st.just("preapprove"), st.sampled_from(GOOD_LINES), audiences),
     st.tuples(st.just("fallback"), st.integers(0, 11), st.booleans()),
 )
 
@@ -148,13 +148,13 @@ class RevocationTrace(RuleBasedStateMachine):
     def a_version_is_revoked(self, version) -> None:
         step(self.world, ("revoke", version))
 
-    @rule(text=st.sampled_from(GOOD_LINES))
-    def a_draft_is_checked(self, text) -> None:
-        step(self.world, ("output", text))
+    @rule(text=st.sampled_from(GOOD_LINES), audience=audiences)
+    def a_draft_is_checked(self, text, audience) -> None:
+        step(self.world, ("output", text, audience))
 
-    @rule(text=st.sampled_from(GOOD_LINES))
-    def a_text_is_preapproved(self, text) -> None:
-        step(self.world, ("preapprove", text))
+    @rule(text=st.sampled_from(GOOD_LINES), audience=audiences)
+    def a_text_is_preapproved(self, text, audience) -> None:
+        step(self.world, ("preapprove", text, audience))
 
     @rule(number=st.integers(0, 11), same=st.booleans())
     def a_fallback_is_read(self, number, same) -> None:

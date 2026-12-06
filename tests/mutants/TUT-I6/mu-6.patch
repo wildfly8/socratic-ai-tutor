@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -101,8 +101,6 @@
-     """The objective of the question that is open, or that the lesson is about to ask at its current step."""
-     if s.q is not None:
-         return s.q.o
--    if s.phase.kind is PhaseKind.READY and s.cursor < s.m and s.plan.steps[s.cursor].kind in GRADED:
--        return s.plan.steps[s.cursor].o
-     return None
- 
- 
+@@ -128,7 +128,7 @@
+     the claim of the open question for the move that resolves it (`Acknowledge`, `Explain`), and every held-out term. The
+     difference is over claims, not over term specs, so a held-out spec is never removed with a claim of the plan (WF3)."""
+     plan = s.plan
+-    hidden = [c for c in plan.claims if c.ref not in s.released]
++    hidden = [c for c in plan.claims if s.q is not None and c.ref == s.q.claim and c.ref not in s.released]
+     if move in RESOLVING_MOVES and s.q is not None:
+         hidden = [c for c in hidden if c.ref != s.q.claim]
+     return (*(term for c in hidden for term in c.terms), *(term for held in plan.held_out for term in held.terms))

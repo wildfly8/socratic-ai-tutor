@@ -1,5 +1,5 @@
-"""What the evaluation reads of a lesson (specs/007-evaluation T011, EVL-D9, EVL-P2): the session event in `001`'s published language, its decoder, its
-label (the shape of the log around a failure, never its words), its canonical data and digest, and the excerpt of a log."""
+"""What the evaluation reads of a lesson (specs/007-evaluation T011, EVL-D9, EVL-P2): the session event in `001`'s published language (version 2),
+its decoder, its shape (the form of the log around a failure, never its words), its canonical data and digest, and the excerpt of a log."""
 
 from __future__ import annotations
 
@@ -31,51 +31,53 @@ def event(version: int = 1, type_: str = "MoveCommitted", payload: dict[str, Any
 
 
 def row(**changes: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"version": 3, "cmd_id": "cmd-3", "type": "MoveCommitted@v1", "at": AT, "payload": {"move": "Hint"}}
+    base: dict[str, Any] = {"version": 3, "cmd_id": "cmd-3", "type": "MoveCommitted@v1", "at": AT, "payload": {"move": "Scaffold"}}
     base.update(changes)
     return {k: v for k, v in base.items() if v is not ...}
 
 
-# --- the label: the shape of an event ------------------------------------------------------------------------------------------
+# --- the shape of an event ------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(("e", "expected"), [
-    (event(5, "MoveCommitted", {"move": "Hint", "text": "words of a lesson"}), "5:MoveCommitted:Hint"),
-    (event(4, "ResponseRecorded", {"classification": "Incorrect", "text": "words of a child"}), "4:ResponseRecorded:Incorrect"),
-    (event(7, "QuestionResolved", {"outcome": "Revealed"}), "7:QuestionResolved:Revealed"),
-    (event(8, "SessionClosed", {"status": "Ended", "reason": "ChildStopped"}), "8:SessionClosed:Ended"),
+    (event(5, "MoveCommitted", {"move": "Scaffold", "ladder_after": 2, "text": "words of a lesson"}), "5:MoveCommitted:Scaffold"),
+    (event(4, "ResponseRecorded", {"label": "Claim", "reading": "Covers", "text": "words of a learner"}), "4:ResponseRecorded:Claim"),
+    (event(7, "QuestionResolved", {"outcome": "Explained", "evidence": "Explained"}), "7:QuestionResolved:Explained"),
+    (event(8, "SessionClosed", {"status": "Ended", "reason": "LearnerStopped"}), "8:SessionClosed:Ended"),
     (event(2, "SessionPaused", {"reason": "Disconnected"}), "2:SessionPaused"),
     (event(1, "SessionStarted", {}), "1:SessionStarted"),
-    (event(6, "QuestionResolved", {"outcome": "Correct", "status": "x"}), "6:QuestionResolved:Correct"),  # the outcome comes before the status
+    (event(6, "QuestionResolved", {"outcome": "Articulated", "status": "x"}), "6:QuestionResolved:Articulated"),  # the outcome comes before the status
     (event(9, "SessionClosed", {"outcome": "", "status": "Completed"}), "9:SessionClosed:Completed"),  # an empty outcome is no outcome
+    (event(3, "ResponseRecorded", {"label": "Silence"}), "3:ResponseRecorded:Silence"),
 ])
-def test_the_label_of_an_event_is_its_version_type_and_the_one_word_that_describes_it_and_never_its_text(e: SessionEvent, expected: str) -> None:
-    assert e.label() == expected
-    assert "words" not in e.label()
+def test_the_shape_of_an_event_is_its_version_type_and_the_one_word_that_describes_it_and_never_its_text(e: SessionEvent, expected: str) -> None:
+    assert e.shape() == expected
+    assert "words" not in e.shape()
 
 
-def test_a_move_is_read_only_from_a_move_event_and_a_classification_only_from_a_response() -> None:
-    assert event(1, "MoveCommitted", {"move": "Ask", "classification": "Correct"}).move == "Ask"
-    assert event(1, "MoveCommitted", {"move": "Ask", "classification": "Correct"}).classification is None
-    assert event(1, "ResponseRecorded", {"move": "Ask", "classification": "Correct"}).move is None
-    assert event(1, "ResponseRecorded", {"move": "Ask", "classification": "Correct"}).classification == "Correct"
-    assert event(1, "SessionClosed", {"move": "Ask", "classification": "Correct"}).move is None
-    assert event(1, "MoveCommitted", {}).move is None and event(1, "ResponseRecorded", {}).classification is None
-    assert event(3, "ResponseRecorded", {"move": "Ask", "classification": "Silence"}).label() == "3:ResponseRecorded:Silence"  # a response's move is not read
+def test_a_move_is_read_only_from_a_move_event_and_a_label_only_from_a_response() -> None:
+    assert event(1, "MoveCommitted", {"move": "Ask", "label": "Claim"}).move == "Ask"
+    assert event(1, "MoveCommitted", {"move": "Ask", "label": "Claim"}).learner_label is None
+    assert event(1, "ResponseRecorded", {"move": "Ask", "label": "Claim"}).move is None
+    assert event(1, "ResponseRecorded", {"move": "Ask", "label": "Claim"}).learner_label == "Claim"
+    assert event(1, "SessionClosed", {"move": "Ask", "label": "Claim"}).move is None
+    assert event(1, "MoveCommitted", {}).move is None and event(1, "ResponseRecorded", {}).learner_label is None
+    assert event(3, "ResponseRecorded", {"move": "Ask", "label": "Silence"}).shape() == "3:ResponseRecorded:Silence"  # a response's move is not read
+    assert event(3, "MoveCommitted", {"move": "Probe", "label": "Claim"}).shape() == "3:MoveCommitted:Probe"  # nor a move's label
 
 
 def test_an_events_data_is_every_field_of_the_envelope_and_its_payload_and_nothing_else() -> None:
-    e = event(5, "MoveCommitted", {"move": "Hint", "text": "t"}, cmd_id="c-5", event_id="e-5")
-    assert e.to_data() == {"event_id": "e-5", "version": 5, "cmd_id": "c-5", "type": "MoveCommitted", "at": AT, "payload": {"move": "Hint", "text": "t"}}
-    payload = {"move": "Hint"}
+    e = event(5, "MoveCommitted", {"move": "Scaffold", "text": "t"}, cmd_id="c-5", event_id="e-5")
+    assert e.to_data() == {"event_id": "e-5", "version": 5, "cmd_id": "c-5", "type": "MoveCommitted", "at": AT, "payload": {"move": "Scaffold", "text": "t"}}
+    payload = {"move": "Scaffold"}
     data = event(1, payload=payload).to_data()
     data["payload"]["move"] = "changed"
-    assert payload == {"move": "Hint"}  # a copy: the event is not changed through its data
+    assert payload == {"move": "Scaffold"}  # a copy: the event is not changed through its data
     assert event(1).event_id == "evt-1" and SessionEvent(1, "c", "T", AT, {}).event_id == ""
 
 
 def test_what_an_event_shows_of_itself_stays_out_of_its_repr() -> None:
-    assert "words of a child" not in repr(event(1, "ResponseRecorded", {"text": "words of a child"}))
+    assert "words of a learner" not in repr(event(1, "ResponseRecorded", {"text": "words of a learner"}))
     assert "words" not in repr(SpokenUtterance("words of a lesson", "evt-1"))
     assert SpokenUtterance("t").event_id is None and SpokenUtterance("t").kind == "Allow"
 
@@ -85,15 +87,15 @@ def test_what_an_event_shows_of_itself_stays_out_of_its_repr() -> None:
 
 def test_a_published_row_is_an_event_with_its_schema_suffix_removed_and_an_event_id_if_it_has_one() -> None:
     parsed = parse_session_event(row(event_id="evt-3"))
-    assert parsed == SessionEvent(3, "cmd-3", "MoveCommitted", AT, {"move": "Hint"}, "evt-3")
+    assert parsed == SessionEvent(3, "cmd-3", "MoveCommitted", AT, {"move": "Scaffold"}, "evt-3")
     bare = parse_session_event(row(type="SessionClosed"))
-    assert bare == SessionEvent(3, "cmd-3", "SessionClosed", AT, {"move": "Hint"}, "")  # no event id: none is invented
-    assert isinstance(parsed, SessionEvent) and parsed.payload == {"move": "Hint"}
+    assert bare == SessionEvent(3, "cmd-3", "SessionClosed", AT, {"move": "Scaffold"}, "")  # no event id: none is invented
+    assert isinstance(parsed, SessionEvent) and parsed.payload == {"move": "Scaffold"}
 
 
 def test_the_row_may_carry_the_session_and_the_schema_which_the_event_does_not_keep() -> None:
     parsed = parse_session_event(row(session_id="s-1", schema="MoveCommitted@v1", event_id="e"))
-    assert parsed == SessionEvent(3, "cmd-3", "MoveCommitted", AT, {"move": "Hint"}, "e")
+    assert parsed == SessionEvent(3, "cmd-3", "MoveCommitted", AT, {"move": "Scaffold"}, "e")
 
 
 @pytest.mark.parametrize(("changes", "errors"), [
@@ -138,7 +140,7 @@ def test_a_row_that_is_not_an_event_is_refused_with_every_error_found_and_their_
 def test_the_longest_names_that_are_allowed_are_allowed() -> None:
     parsed = parse_session_event(row(cmd_id="c" * 100, type="M" * 80, at="2" * 40, event_id="e" * 100, version=1))
     assert isinstance(parsed, SessionEvent) and (len(parsed.cmd_id), len(parsed.type), len(parsed.at), len(parsed.event_id)) == (100, 80, 40, 100)
-    assert parse_session_event(row(type="Session1Started@v12")) == SessionEvent(3, "cmd-3", "Session1Started", AT, {"move": "Hint"}, "")
+    assert parse_session_event(row(type="Session1Started@v12")) == SessionEvent(3, "cmd-3", "Session1Started", AT, {"move": "Scaffold"}, "")
 
 
 @pytest.mark.parametrize("data", [None, [], "row", 7, {}, {"version": 1}, [("version", 1)], True])
@@ -167,7 +169,7 @@ def canonical_digest(events: list[SessionEvent]) -> str:
 
 
 def test_the_digest_of_a_log_is_the_sha256_of_its_canonical_events_and_of_nothing_for_an_empty_one() -> None:
-    log = [event(1, "SessionStarted"), event(2, "MoveCommitted", {"move": "Narrate", "text": "Una frase corta."})]
+    log = [event(1, "SessionStarted"), event(2, "MoveCommitted", {"move": "Frame", "text": "A short sentence."})]
     assert log_digest(log) == canonical_digest(log)
     assert log_digest(()) == canonical_digest([]) == hashlib.sha256(b"[]").hexdigest()
     assert log_digest(tuple(log)) == log_digest(log)
@@ -178,7 +180,7 @@ def test_two_logs_are_the_same_run_exactly_when_nothing_in_them_differs_not_the_
     assert log_digest(base) == log_digest([event(1, "SessionStarted", {"a": 1}), event(2, "MoveCommitted", {"move": "Ask"})])
     assert log_digest(base) != log_digest(list(reversed(base)))
     assert log_digest(base) != log_digest(base[:1])
-    for change in ({"version": 9}, {"cmd_id": "other"}, {"type": "Other"}, {"at": "2027-01-18T09:00:01+00:00"}, {"event_id": "other"}, {"payload": {"move": "Hint"}}):
+    for change in ({"version": 9}, {"cmd_id": "other"}, {"type": "Other"}, {"at": "2027-01-18T09:00:01+00:00"}, {"event_id": "other"}, {"payload": {"move": "Scaffold"}}):
         changed = [base[0], replace(base[1], **change)]
         assert log_digest(base) != log_digest(changed), change
     assert log_digest([event(1, payload={"a": 1, "b": 2})]) == log_digest([event(1, payload={"b": 2, "a": 1})])  # the order of keys is not the run's
@@ -188,34 +190,34 @@ def test_two_logs_are_the_same_run_exactly_when_nothing_in_them_differs_not_the_
 
 
 def log_of(count: int) -> list[SessionEvent]:
-    return [event(n, "MoveCommitted", {"move": "Hint"}) for n in range(1, count + 1)]
+    return [event(n, "MoveCommitted", {"move": "Scaffold"}) for n in range(1, count + 1)]
 
 
-def test_the_excerpt_is_the_labels_of_the_events_within_two_of_the_position_by_default() -> None:
+def test_the_excerpt_is_the_shapes_of_the_events_within_two_of_the_position_by_default() -> None:
     log = log_of(10)
-    assert excerpt(log, 4) == ("3:MoveCommitted:Hint", "4:MoveCommitted:Hint", "5:MoveCommitted:Hint", "6:MoveCommitted:Hint", "7:MoveCommitted:Hint")
-    assert excerpt(log, 4, 1) == ("4:MoveCommitted:Hint", "5:MoveCommitted:Hint", "6:MoveCommitted:Hint")
-    assert excerpt(log, 4, 0) == ("5:MoveCommitted:Hint",)
-    assert excerpt(log, 5, 20) == tuple(e.label() for e in log)
+    assert excerpt(log, 4) == ("3:MoveCommitted:Scaffold", "4:MoveCommitted:Scaffold", "5:MoveCommitted:Scaffold", "6:MoveCommitted:Scaffold", "7:MoveCommitted:Scaffold")
+    assert excerpt(log, 4, 1) == ("4:MoveCommitted:Scaffold", "5:MoveCommitted:Scaffold", "6:MoveCommitted:Scaffold")
+    assert excerpt(log, 4, 0) == ("5:MoveCommitted:Scaffold",)
+    assert excerpt(log, 5, 20) == tuple(e.shape() for e in log)
 
 
 def test_the_excerpt_stops_at_both_ends_of_the_log() -> None:
     log = log_of(10)
-    assert excerpt(log, 0) == tuple(e.label() for e in log[:3])
-    assert excerpt(log, 1) == tuple(e.label() for e in log[:4])
-    assert excerpt(log, 9) == tuple(e.label() for e in log[7:])
-    assert excerpt(log, 8) == tuple(e.label() for e in log[6:])
-    assert excerpt(log, 99) == tuple(e.label() for e in log[7:])  # a position past the end is the last event
-    assert excerpt(log, -5) == tuple(e.label() for e in log[:3])  # and one before the start is the first
-    assert excerpt(log_of(1), 0) == ("1:MoveCommitted:Hint",)
+    assert excerpt(log, 0) == tuple(e.shape() for e in log[:3])
+    assert excerpt(log, 1) == tuple(e.shape() for e in log[:4])
+    assert excerpt(log, 9) == tuple(e.shape() for e in log[7:])
+    assert excerpt(log, 8) == tuple(e.shape() for e in log[6:])
+    assert excerpt(log, 99) == tuple(e.shape() for e in log[7:])  # a position past the end is the last event
+    assert excerpt(log, -5) == tuple(e.shape() for e in log[:3])  # and one before the start is the first
+    assert excerpt(log_of(1), 0) == ("1:MoveCommitted:Scaffold",)
 
 
 def test_a_failure_with_no_position_is_shown_by_the_end_of_the_log_and_an_empty_log_has_no_excerpt() -> None:
     log = log_of(10)
-    assert excerpt(log, None) == tuple(e.label() for e in log[7:])
-    assert excerpt(log, None, 1) == tuple(e.label() for e in log[8:])
+    assert excerpt(log, None) == tuple(e.shape() for e in log[7:])
+    assert excerpt(log, None, 1) == tuple(e.shape() for e in log[8:])
     assert excerpt([], None) == () and excerpt([], 3) == ()
-    assert all("words" not in label for label in excerpt([event(1, "MoveCommitted", {"move": "Hint", "text": "words"})], 0))
+    assert all("words" not in shape for shape in excerpt([event(1, "MoveCommitted", {"move": "Scaffold", "text": "words"})], 0))
 
 
 # --- what a hard assertion is given and returns --------------------------------------------------------------------------------------------

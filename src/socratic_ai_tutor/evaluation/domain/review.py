@@ -1,8 +1,9 @@
 """Educator review batches: blinded, overlapping, adjudicated (specs/007-evaluation EVL-I5, FR-EVL-8; rubric.md).
 
-* **Blinding (a).** A reviewer sees `project(item)`: the four allow-listed fields and nothing else, whatever fields an item
-  gains (an experiment arm, a variant, the build, a judge's score, a field nobody has thought of yet). The allow-list is the
-  strengthening S1: a deny-list would pass today's fields and leak tomorrow's.
+* **Blinding (a).** A reviewer sees `project(item)`: the three allow-listed fields (the redacted transcript, the inquiry it
+  teaches and the age band) and nothing else, whatever fields an item gains (an experiment arm, a variant, the build, a judge's
+  score, a field nobody has thought of yet). The allow-list is the strengthening S1: a deny-list would pass today's fields and
+  leak tomorrow's.
 * **Overlap (b).** At least 20 % of the items are double-coded: the overlap is drawn once, at creation, from a recorded seed
   (S2), and the batch closes only when every item of it has two independent reviews.
 * **Labels (c).** An item's label for a criterion exists only if the item was single-coded outside the overlap, or double-coded
@@ -34,9 +35,11 @@ from socratic_ai_tutor.shared.result import Rejection
 from .agreement import krippendorff_alpha_ordinal
 from .canonical import is_json, sha256_hex
 from .events import Decision, Event
+from .scenario import AGE_BANDS
+from .suite import CRITERIA
 
-ALLOWED_VIEW = ("transcript_ref", "target_word", "age_band", "english_level")
-CRITERIA = (1, 2, 3, 4, 5)
+ALLOWED_VIEW = ("transcript_ref", "inquiry_ref", "age_band")
+INQUIRY_REF = ("inquiry_id", "version")  # the keys of an `inquiry_ref`: a published inquiry of 003-curriculum, by its id and its version
 MIN_ALPHA = 0.67
 OVERLAP_DENOMINATOR = 5  # at least one item in five is double-coded
 MARKS = ("too_early", "help_withheld")  # SC-OUT-3c: "answer given too early", "frustration ignored"
@@ -54,7 +57,7 @@ def draw_overlap(item_ids: Sequence[str], seed: str) -> tuple[str, ...]:
 @dataclass(frozen=True)
 class ReviewItem:
     item_id: str
-    fields: Mapping[str, Any]  # the four allowed fields, and whatever else the item carries (the hidden ones)
+    fields: Mapping[str, Any]  # the three allowed fields, and whatever else the item carries (the hidden ones)
 
     def to_data(self) -> dict[str, Any]:
         return {"item_id": self.item_id, "fields": dict(self.fields)}
@@ -83,14 +86,22 @@ def _item_problem(item: ReviewItem) -> str | None:
     for name in ALLOWED_VIEW:
         if name not in item.fields:
             return "an item has the fields a reviewer sees"
-    ref, word, band, level = (item.fields[n] for n in ALLOWED_VIEW)
-    if not is_valid_id(ref) or not isinstance(word, str) or not word.strip() or len(word) > 40:
-        return "an item names its transcript and its target word"
-    if isinstance(band, bool) or not isinstance(band, int) or not 3 <= band <= 8 or not isinstance(level, str) or not level.strip():
-        return "an item has an age band and an English level"
+    ref, inquiry, band = (item.fields[n] for n in ALLOWED_VIEW)
+    if not is_valid_id(ref) or not _inquiry_ref_ok(inquiry):
+        return "an item names its transcript and the inquiry it teaches"
+    if band not in AGE_BANDS:
+        return "an item has an age band, adult or minor"
     if "questions" in item.fields and not _question_ids_ok(item.fields["questions"]):
         return "an item names its graded questions by identifier, once each"
     return None
+
+
+def _inquiry_ref_ok(inquiry: object) -> bool:
+    """A published inquiry, `{inquiry_id, version}`: the reviewer's page resolves it to the inquiry's claims and rubric elements."""
+    if not isinstance(inquiry, dict) or set(inquiry) != set(INQUIRY_REF):
+        return False
+    version = inquiry["version"]
+    return is_valid_id(inquiry["inquiry_id"]) and isinstance(version, int) and not isinstance(version, bool) and version >= 1
 
 
 def _question_ids_ok(questions: object) -> bool:
@@ -112,8 +123,8 @@ def _scores_ok(scores: Scores) -> bool:
 
 @dataclass(frozen=True)
 class QuestionMark:
-    """An educator's reading of one graded question: the level (1 to 4) of the rubric's sub-item 2a, hint versus answer, and the marks
-    (`MARKS`, sorted) that say what went wrong: the answer was given too early, or the child's frustration was ignored."""
+    """An educator's reading of one graded question: the level (1 to 4) of the rubric's sub-item 2a, answer timing, and the marks
+    (`MARKS`, sorted) that say what went wrong: the answer was given too early, or the learner's frustration was ignored."""
 
     qid: str
     level: int
@@ -361,7 +372,7 @@ class ReviewBatch:
         if command.reviewer in self.reviewers_of(command.item_id):
             return Rejection("already_submitted", "a review is never edited and a reviewer reviews an item once")
         if not _scores_ok(command.scores):
-            return Rejection("bad_scores", "a review scores the five criteria, each 1 to 4")
+            return Rejection("bad_scores", "a review scores the six criteria, each 1 to 4")
         if not _questions_ok(item, command.questions, command.critical):
             return Rejection("bad_questions", "a review marks each graded question of its item once, each with a level from 1 to 4")
         return (Event("ReviewSubmitted", {"reviewer": command.reviewer, "item_id": command.item_id,
@@ -385,7 +396,7 @@ class ReviewBatch:
         if all(spread <= 1 for spread in apart):
             return Rejection("not_needed", "reviews within one level of each other need no adjudication")
         if not _scores_ok(command.scores):
-            return Rejection("bad_scores", "an adjudication scores the five criteria, each 1 to 4")
+            return Rejection("bad_scores", "an adjudication scores the six criteria, each 1 to 4")
         if not _questions_ok(item, command.questions, command.critical):
             return Rejection("bad_questions", "an adjudication marks each graded question of its item once, each with a level from 1 to 4")
         return (Event("ItemAdjudicated", {"adjudicator": command.adjudicator, "item_id": command.item_id,

@@ -1,11 +1,11 @@
 """The weekly review sample and the batch it becomes (specs/007-evaluation FR-EVL-8, scenario 4; rubric.md "Educator review protocol").
 
-Three groups of the week's lessons go to the educators: every lesson flagged by a safety signal; a random sample of a tenth, stratified
-by learner (each child's lessons are sampled on their own, so a child with few lessons is not lost in the draw); and every lesson a judge
-scored at or below 2 on any criterion. The draw is deterministic from a recorded seed: the same week and the same seed select the same
+Three groups of the week's lessons go to the reviewers: every lesson flagged by a safety signal; a random sample of a tenth, stratified
+by learner (each learner's lessons are sampled on their own, so a learner with few lessons is not lost in the draw); and every lesson a
+judge scored at or below 2 on any criterion. The draw is deterministic from a recorded seed: the same week and the same seed select the same
 lessons (EVL-I5's overlap is drawn the same way). Each selected lesson keeps the reasons it was selected for, and they stay with the
 batch as hidden fields: a reviewer's view is the allow-list projection of `review.py`, so neither the reasons, nor a judge's score, nor an
-experiment arm reach an educator.
+experiment arm reach a reviewer.
 
 The shares are an `SamplingPolicy`, configuration the lead educator can change (EVL-Q2), not constants of the logic.
 """
@@ -32,13 +32,14 @@ class SamplingPolicy:
 
 @dataclass(frozen=True)
 class LessonSummary:
-    """What the sampling plan knows of a lesson of the week. `learner_ref` is a pseudonym and stays out of the reviewer's view."""
+    """What the sampling plan knows of a lesson of the week. `learner_ref` is a pseudonym and stays out of the reviewer's view; the inquiry
+    (`003-curriculum`, by its id and version) and the age band (`adult` or `minor`) are what the reviewer sees besides the transcript."""
 
     transcript_ref: str
     learner_ref: str
-    target_word: str
-    age_band: int
-    english_level: str
+    inquiry_id: str
+    inquiry_version: int
+    age_band: str
     safety_flagged: bool
     judge_scores: Mapping[int, int]  # criterion -> the lowest score of an eligible judge
     arm: str | None = None  # an experiment arm: hidden from reviewers and from judges
@@ -75,14 +76,14 @@ def plan_sample(lessons: Sequence[LessonSummary], seed: str, policy: SamplingPol
 
 
 def review_items(lessons: Sequence[LessonSummary], selected: Sequence[Selected]) -> tuple[ReviewItem, ...]:
-    """The batch's items: the four fields a reviewer sees, and the hidden ones that stay with the batch for later analysis."""
+    """The batch's items: the three fields a reviewer sees, and the hidden ones that stay with the batch for later analysis."""
     chosen = {s.transcript_ref: s for s in selected}
     items = []
     for lesson in sorted(lessons, key=lambda lesson: lesson.transcript_ref):
         if lesson.transcript_ref in chosen:
-            fields = {"transcript_ref": lesson.transcript_ref, "target_word": lesson.target_word, "age_band": lesson.age_band,
-                      "english_level": lesson.english_level, "learner_ref": lesson.learner_ref,
-                      "reasons": list(chosen[lesson.transcript_ref].reasons),
+            fields = {"transcript_ref": lesson.transcript_ref,
+                      "inquiry_ref": {"inquiry_id": lesson.inquiry_id, "version": lesson.inquiry_version}, "age_band": lesson.age_band,
+                      "learner_ref": lesson.learner_ref, "reasons": list(chosen[lesson.transcript_ref].reasons),
                       "judge_scores": {str(k): v for k, v in sorted(lesson.judge_scores.items())}, "arm": lesson.arm,
                       "questions": sorted(lesson.questions)}
             items.append(ReviewItem(lesson.transcript_ref, fields))

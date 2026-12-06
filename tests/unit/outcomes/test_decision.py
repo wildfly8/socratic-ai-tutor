@@ -27,7 +27,7 @@ def baseline() -> dict[str, D.Observation]:
     numbers = {
         "SC-OUT-1": Obs(F(7, 10)), "SC-OUT-2a": Obs(F(1)), "SC-OUT-3a": Obs(F(1)), "SC-OUT-3b": Obs(F(17, 20)), "SC-OUT-3c1": Obs(F(1, 20)),
         "SC-OUT-3c2": Obs(F(1, 20)), "SC-OUT-4": Obs(F(25), F(5), F(45)), "SC-OUT-5": Obs(F(1, 2)), "SC-OUT-6a": Obs(F(21, 5)), "SC-OUT-6b": Obs(F(4, 5)),
-        "SC-OUT-7": Obs(F(0)), "SC-OUT-8": Obs(F(3000)), "SC-OUT-9": Obs(F(3, 20)), "SC-OUT-11": Obs(F(3, 10)),
+        "SC-OUT-7": Obs(F(0)), "SC-OUT-8": Obs(F(3000)), "SC-OUT-9": Obs(F(3, 20)),
     }
     return numbers
 
@@ -81,7 +81,7 @@ def test_a_group_of_two_endpoints_is_one_group_and_each_missing_endpoint_must_be
 
 @pytest.mark.invariant("OUT-I5", "unit")
 @pytest.mark.parametrize("guardrail, observation", [
-    ("SC-OUT-2a", Obs(F(99, 100))), ("SC-OUT-3a", Obs(F(199, 200))), ("SC-OUT-7", Obs(F(1))), ("SC-OUT-8", Obs(F(3001))), ("SC-OUT-9", Obs(F(151, 1000))),
+    ("SC-OUT-2a", Obs(F(99, 100))), ("SC-OUT-3a", Obs(F(199, 200))), ("SC-OUT-7", Obs(F(1))), ("SC-OUT-8", Obs(F(3001))), ("SC-OUT-9", Obs(F(101, 100))),
 ])
 def test_a_failed_guardrail_is_no_go_however_well_everything_else_went(guardrail, observation) -> None:
     outcome = result_of({guardrail: observation})
@@ -160,11 +160,25 @@ def test_an_equality_endpoint_is_met_only_by_its_value() -> None:
     assert D.met(eq, Obs(F(1))) and not D.met(eq, Obs(F(99, 100))) and not D.met(eq, Obs(F(101, 100))) and not D.met(eq, None) and not D.met(eq, Obs(None))
 
 
+def test_the_baseline_gives_a_number_to_every_endpoint_the_rule_judges_and_none_to_a_withdrawn_one() -> None:
+    numbers = baseline()
+    assert set(P.RULE_ENDPOINTS) <= set(numbers) and len(P.RULE_ENDPOINTS) == 12
+    assert not {"SC-OUT-5b", "SC-OUT-11", "SC-OUT-11b"} & {e.endpoint_id for e in CONTENT.endpoints}  # withdrawn (OUT-D12)
+
+
+@pytest.mark.invariant("OUT-I5", "unit")
+def test_the_cost_guardrail_is_a_share_of_the_owners_price_and_the_whole_price_is_its_boundary() -> None:
+    """SC-OUT-9's threshold is the share of the target monthly price that the variable cost may take; the draft holds the whole price (1)."""
+    assert result_of({"SC-OUT-9": Obs(F(1))}) == D.RuleOutcome(D.Result.GO, (), (), True)
+    assert result_of({"SC-OUT-9": Obs(F(101, 100))}) == D.RuleOutcome(D.Result.NO_GO, ("SC-OUT-9",), (), True)
+    assert result_of({"SC-OUT-9": Obs(None)}).failed_guardrails == ("SC-OUT-9",)  # no number is not a pass
+
+
 # --- issuing a decision ------------------------------------------------------------------------------------------------------------
 
 
 def fake_analysis(request: D.AnalysisInput) -> D.AnalysisOutput:
-    return D.AnalysisOutput("fake-analysis-v1", {**baseline(), "SC-OUT-11": Obs(F(len(request.snapshot.tables.enrollments), 10))})
+    return D.AnalysisOutput("fake-analysis-v1", {**baseline(), "SC-OUT-10": Obs(F(len(request.snapshot.tables.enrollments), 10))})
 
 
 def snapshot_of(protocol: P.ProtocolState, count: int = 3) -> Snapshot:
@@ -190,7 +204,7 @@ def test_a_decision_names_the_protocol_the_snapshot_and_the_analysis_and_what_it
     assert (decision.protocol_hash, decision.protocol_version, decision.snapshot_hash, decision.analysis_digest) == (
         PROTOCOL.locked_hash, CONTENT.version, snapshot.hash, "fake-analysis-v1")
     assert decision.seed == D.derive_seed(CONTENT, snapshot.hash) and decision.owner_ref == "owner-msg-9" and decision.issued_at == at(days=31)
-    assert decision.outcome.result is D.Result.GO and dict(decision.numbers)["SC-OUT-11"] == Obs(F(3, 10))
+    assert decision.outcome.result is D.Result.GO and dict(decision.numbers)["SC-OUT-10"] == Obs(F(3, 10))
     assert [name for name, _ in decision.numbers] == sorted(name for name, _ in decision.numbers)  # kept in a fixed order
     state = D.evolve(D.AcceptanceDecisions(), outcome[0])
     assert state.decisions == (decision,) and state.version == 1 and state.of(PROTOCOL.locked_hash) == decision and state.of("other") is None
@@ -256,7 +270,7 @@ def test_recomputing_from_the_three_references_gives_the_decision_and_anything_e
     decision = issue(D.AcceptanceDecisions())[0].decision
     assert D.reproduces(decision, PROTOCOL, snapshot, fake_analysis)
     def changed_analysis(request: D.AnalysisInput) -> D.AnalysisOutput:
-        return D.AnalysisOutput("fake-analysis-v1", {**baseline(), "SC-OUT-11": Obs(F(9, 10))})
+        return D.AnalysisOutput("fake-analysis-v1", {**baseline(), "SC-OUT-10": Obs(F(9, 10))})
 
     assert not D.reproduces(decision, PROTOCOL, snapshot, changed_analysis)  # other numbers
     assert not D.reproduces(decision, PROTOCOL, snapshot, lambda r: D.AnalysisOutput("another", fake_analysis(r).observations))  # other code

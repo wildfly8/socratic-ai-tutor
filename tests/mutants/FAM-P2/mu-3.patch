@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/contracts/processors.py
 +++ b/src/socratic_ai_tutor/family/contracts/processors.py
-@@ -151,6 +151,6 @@
+@@ -161,6 +161,6 @@
          self.entry = entry
  
      def call(self, token: ProcessorPermit, purpose: str, send: Callable[[], T]) -> T:

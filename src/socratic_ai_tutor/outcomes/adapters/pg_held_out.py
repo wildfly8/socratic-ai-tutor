@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
-from socratic_ai_tutor.curriculum.contracts import ItemRef
+from socratic_ai_tutor.curriculum.contracts import ClaimRef
 from socratic_ai_tutor.family.contracts import Tx
 from socratic_ai_tutor.outcomes.application.held_out import held_out_refs
 from socratic_ai_tutor.outcomes.application.ports import PILOT_PROTOCOL_ID, protocol_stream
@@ -95,13 +95,13 @@ class PgHeldOut:
     def _protocol(self, unit: Unit) -> P.ProtocolState | None:
         return P.fold(self._log(unit, protocol_stream(self._protocol_id)))
 
-    def _own(self, unit: Unit, learner_id: str) -> frozenset[ItemRef]:
+    def _own(self, unit: Unit, learner_id: str) -> frozenset[ClaimRef]:
         self._lock_shared(unit, learner_id)
         return held_out_refs(self._protocol(unit), _enrollment(unit.fetchrow(_ENROLLMENT, learner_id)))
 
     # --- the port ---------------------------------------------------------------------------------------------------------------
 
-    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]:
+    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ClaimRef]:
         if tx is not None:
             return self._own(self._unit_of(tx), learner_id)
         with self._database.begin(self._lock_timeout_s, scope=LearnerScope(ChildId(learner_id))) as unit:

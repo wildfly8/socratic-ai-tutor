@@ -51,7 +51,7 @@ def test_every_contexts_migrations_apply_to_an_empty_database_and_the_lint_finds
             again = await migrate(files, PgMigrationStore(connection))
             assert again.applied == ()
             tables = {t.name: t for t in await read_table_facts(connection)}
-            assert tables["progress.evidence"].protected and tables["progress.word_state"].protected  # dynamic SQL counts
+            assert tables["progress.evidence"].protected and tables["progress.concept_state"].protected  # dynamic SQL counts
             assert not tables["public.outbox_deliveries"].protected and "learner_id" not in tables["public.outbox_deliveries"].columns
         finally:
             await connection.close()

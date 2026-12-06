@@ -1,24 +1,23 @@
-import { format } from '../i18n/messages';
+import type { DatedConcept, Subject } from '../api/types';
+import { format, t } from '../i18n/messages';
 import { formatDay } from '../logic/progress';
-import type { DatedWord } from '../api/types';
 import { usePortal } from './context';
-import { Heading, Link, Loading } from './shared';
+import { BackLink, Heading, Loading } from './shared';
 import { useLoad } from './useLoad';
 
-function Words({ title, words }: { title: string; words: DatedWord[] }) {
-  const { t, locale } = usePortal();
+function Concepts({ title, concepts }: { title: string; concepts: DatedConcept[] }) {
   return (
     <section className="panel" aria-label={title}>
       <h2>
-        {title} <span className="count">{format(t.count, { n: words.length })}</span>
+        {title} <span className="count">{format(t.count, { n: concepts.length })}</span>
       </h2>
       <ul className="words">
-        {words.map((entry, index) => (
-          <li key={`${entry.word}-${index}`}>
+        {concepts.map((entry, index) => (
+          <li key={`${entry.concept}-${index}`}>
             <span className="word" lang="en">
-              {entry.word}
+              {entry.concept}
             </span>
-            <time dateTime={entry.day}>{formatDay(entry.day, locale)}</time>
+            <time dateTime={entry.day}>{formatDay(entry.day)}</time>
           </li>
         ))}
       </ul>
@@ -27,39 +26,40 @@ function Words({ title, words }: { title: string; words: DatedWord[] }) {
 }
 
 /**
- * What the lessons recorded, and only that (specs/002-learner-progress FR-LRN-6, LRN-I4): words met, recalled on their own and mastered,
- * with their days, and the lessons and minutes. No score, no comparison, no streak, no word about how the child felt.
+ * What the sessions recorded, and only that (specs/002-learner-progress FR-LRN-6, LRN-I4): concepts met, put into the learner's own words
+ * and understood, with their days, and the sessions and minutes. No score, no comparison, no streak, no word about how the learner felt.
+ * The same screen for a guardian (about a minor), an adult (about themself) and a minor (about themself).
  */
-export function ProgressScreen({ id }: { id: string }) {
-  const { api, t, locale, fail } = usePortal();
-  const { state, reload } = useLoad(() => api.progress(id, locale), [api, id, locale], fail);
+export function ProgressScreen({ subject }: { subject: Subject }) {
+  const { api, fail } = usePortal();
+  const { state, reload } = useLoad(() => api.progress(subject), [api, subject.kind, subject.kind === 'learner' ? subject.id : ''], fail);
   return (
     <section data-testid="progress-screen">
       <Heading>{t.progressTitle}</Heading>
       <Loading state={state} retry={reload}>
         {(report) => {
-          const empty = report.met.length === 0 && report.recalled.length === 0 && report.mastered.length === 0 && report.lessons_completed === 0 && report.active_minutes === 0;
+          const empty = report.met.length === 0 && report.articulated.length === 0 && report.understood.length === 0 && report.sessions_completed === 0 && report.active_minutes === 0;
           return empty ? (
             <p data-testid="progress-nothing">{t.progressNothing}</p>
           ) : (
             <>
               <dl className="facts totals">
-                <dt>{t.lessonsCompleted}</dt>
-                <dd data-testid="lessons">{format(t.count, { n: report.lessons_completed })}</dd>
+                <dt>{t.sessionsCompleted}</dt>
+                <dd data-testid="sessions">{format(t.count, { n: report.sessions_completed })}</dd>
                 <dt>{t.activeMinutes}</dt>
                 <dd data-testid="minutes">{format(t.limitOption, { n: report.active_minutes })}</dd>
               </dl>
-              <Words title={t.wordsMet} words={report.met} />
-              <Words title={t.wordsRecalled} words={report.recalled} />
-              <section className="panel" aria-label={t.wordsMastered}>
+              <Concepts title={t.conceptsMet} concepts={report.met} />
+              <Concepts title={t.conceptsArticulated} concepts={report.articulated} />
+              <section className="panel" aria-label={t.conceptsUnderstood}>
                 <h2>
-                  {t.wordsMastered} <span className="count">{format(t.count, { n: report.mastered.length })}</span>
+                  {t.conceptsUnderstood} <span className="count">{format(t.count, { n: report.understood.length })}</span>
                 </h2>
                 <ul className="words">
-                  {report.mastered.map((word, index) => (
-                    <li key={`${word}-${index}`}>
+                  {report.understood.map((concept, index) => (
+                    <li key={`${concept}-${index}`}>
                       <span className="word" lang="en">
-                        {word}
+                        {concept}
                       </span>
                     </li>
                   ))}
@@ -79,9 +79,7 @@ export function ProgressScreen({ id }: { id: string }) {
         }}
       </Loading>
       <p className="hint">{t.progressFooter}</p>
-      <p>
-        <Link to={{ name: 'child', id }}>{t.backToChild}</Link>
-      </p>
+      <BackLink subject={subject} />
     </section>
   );
 }

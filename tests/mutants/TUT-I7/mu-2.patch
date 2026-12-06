@@ -1,12 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -319,7 +319,8 @@
+@@ -403,7 +403,7 @@
          return replace(s, q=None, resolutions=resolutions)
-     introduced = s.introduced | {e.o} if e.kind is StepKind.ELICIT else s.introduced
-     if e.outcome is OutcomeKind.REVEALED:  # `phase` and the prompt are the `Reveal`'s: the echo is awaited
--        return replace(s, q=None, introduced=introduced, resolutions=resolutions)
-+        return replace(s, q=None, introduced=introduced, resolutions=resolutions,
-+                       learned=s.learned | {e.o} if e.kind is StepKind.CHECK else s.learned)
-     independent = e.kind is StepKind.CHECK and e.hint == 0 and e.grade is Grade.CONFIDENT
-     return replace(s, q=None, introduced=introduced, resolutions=resolutions, phase=READY, cursor=s.cursor + 1,
-                    learned=s.learned | {e.o} if independent else s.learned)
+     released = s.released | {e.claim}
+     if e.outcome is OutcomeKind.EXPLAINED:  # `phase` and the prompt are the `Explain`'s: the check-in's reply is awaited
+-        return replace(s, q=None, released=released, resolutions=resolutions)
++        return replace(s, q=None, released=released, articulated=s.articulated | {e.claim}, resolutions=resolutions)
+     articulated = s.articulated | {e.claim} if e.evidence is Evidence.INDEPENDENT else s.articulated
+     return replace(s, q=None, released=released, articulated=articulated, resolutions=resolutions, phase=READY, cursor=s.cursor + 1)
+ 

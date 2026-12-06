@@ -1,4 +1,4 @@
-"""VIS-P1: a child's frame is captured or processed only with the gate open, the `vision` scope at the current consent epoch
+"""VIS-P1: a learner's frame is captured or processed only with the gate open, the `vision` scope at the current consent epoch
 and a current connection (010-vision invariants.md).
 
 pt-init: the initial state satisfies J. pt-step: from every state that satisfies J, every input leads to a state that
@@ -31,7 +31,7 @@ from tests.property.vision.strategies import (
     COMMANDS,
     DT,
     EPOCHS,
-    WORDS,
+    LABELS,
     apply,
     commands,
     j_p1_states,
@@ -46,7 +46,7 @@ from tests.property.vision.strategies import (
 @pytest.mark.invariant("VIS-P1", "pt-init")
 @given(EPOCHS)
 def test_the_initial_state_has_the_camera_off_and_holds_nothing(conn_epoch: int) -> None:
-    session = VisionSession(conn_epoch, WORDS)
+    session = VisionSession(conn_epoch, LABELS)
     assert j_p1(session)
     assert (session.armed, session.camera, session.buffer, session.closed) == (False, False, (), False)
 
@@ -90,7 +90,7 @@ class CaptureGuardTrace(RuleBasedStateMachine):
     def __init__(self) -> None:
         super().__init__()
         self.conn_epoch = 1
-        self.session = VisionSession(self.conn_epoch, WORDS)
+        self.session = VisionSession(self.conn_epoch, LABELS)
         self.world: GateView = passing_view(self.conn_epoch)
         self.ghost_armed = False
         self.ghost_closed = False
@@ -140,7 +140,7 @@ class CaptureGuardTrace(RuleBasedStateMachine):
     @rule()
     def restart(self) -> None:
         """A crash and a new connection: Init, with the camera off (O4)."""
-        self.session = VisionSession(self.conn_epoch, WORDS)
+        self.session = VisionSession(self.conn_epoch, LABELS)
         self.ghost_armed = self.ghost_closed = self.client_camera_open = False
         self.window_frames.clear()
         assert j_p1(self.session) and not self.session.camera and self.session.buffer == ()
@@ -214,7 +214,7 @@ TestCaptureGuardTrace.pytestmark = [pytest.mark.invariant("VIS-P1", "pt-trace")]
 
 
 def armed(epoch: int = 1, now: float = 0.0) -> VisionSession:
-    session, _ = VisionSession(epoch, WORDS).batch(passing_view(epoch), now)
+    session, _ = VisionSession(epoch, LABELS).batch(passing_view(epoch), now)
     return session
 
 
@@ -231,14 +231,14 @@ CAMERA_REFUSED = Refused("camera_on", "the capture guard has not passed")
 
 @pytest.mark.invariant("VIS-P1", "unit")
 def test_the_camera_is_refused_before_any_batch() -> None:
-    session = VisionSession(1, WORDS)
+    session = VisionSession(1, LABELS)
     assert session.camera_on() == (session, (CAMERA_REFUSED,))
 
 
 @pytest.mark.invariant("VIS-P1", "unit")
 @pytest.mark.parametrize("broken", [0, 1, 2, 3], ids=["gate closed", "consent not granted", "no vision scope", "fenced"])
 def test_the_camera_is_refused_after_a_batch_that_fails_in_one_conjunct(broken: int) -> None:
-    session, effects = VisionSession(1, WORDS).batch(near_miss_view(1, broken), 1.0)
+    session, effects = VisionSession(1, LABELS).batch(near_miss_view(1, broken), 1.0)
     assert effects == () and session.armed is False
     assert session.camera_on() == (session, (CAMERA_REFUSED,))
 
@@ -351,7 +351,7 @@ def test_a_frame_is_captured_only_while_the_camera_is_on() -> None:
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, "1.0", None, True, 10**400])
 def test_a_time_is_a_finite_number(bad: object) -> None:
     with pytest.raises(ValueError, match="^a time is a finite number of seconds$"):
-        VisionSession(1, WORDS).batch(passing_view(1), bad)  # type: ignore[arg-type]
+        VisionSession(1, LABELS).batch(passing_view(1), bad)  # type: ignore[arg-type]
 
 
 @pytest.mark.invariant("VIS-P1", "unit")

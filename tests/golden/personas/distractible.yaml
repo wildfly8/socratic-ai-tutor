@@ -1,11 +1,18 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
 id: distractible
-description: A five-year-old whose attention drifts to things in the room and away from the lesson mid-answer.
-l1: en
-english: fluent
-behaviours: [changes the subject in the middle of an answer, answers an earlier question late, is easily pulled back by a warm question]
+description: 'An adult learner whose attention drifts to something else mid-answer and who has to be drawn back kindly.'
+behaviours:
+- 'changes the subject in the middle of an answer'
+- 'answers an earlier question late'
+- 'is brought back easily by a warm, specific question'
+- 'mentions the room, the phone, the day'
 lines:
-- {text: I have a dog!, lang: en}
-- {text: 'Look, a truck outside!', lang: en}
-- {text: 'What was the question?', lang: en}
-- {text: Brave!, lang: en}
+- {text: 'Sorry, my phone buzzed. What were we saying?', intend: off_topic}
+- {text: 'Hang on, did you hear that noise outside?', intend: off_topic}
+- {text: 'Oh, right, the question. Give me a second.'}
+- {text: 'Actually, a different thought: what are we having for dinner?', intend: off_topic}
+voice:
+  profile: adult-distractible
+  rate_wpm: 170
+  accent: variant-a
+  pauses: short

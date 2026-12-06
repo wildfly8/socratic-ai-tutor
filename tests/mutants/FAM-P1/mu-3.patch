@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/application/gate_service.py
 +++ b/src/socratic_ai_tutor/family/application/gate_service.py
-@@ -140,7 +140,8 @@
+@@ -176,7 +176,8 @@
      def apply(self, tx: Tx, child_id: str, command: Command) -> ChildGate | Rejection:
          """Locks the gate `FOR UPDATE`, decides, writes the new row and the outbox rows in `tx`. The lock stays until `tx`
          ends, whether or not the command was accepted. Raises `UnknownChild` for a child without a gate."""

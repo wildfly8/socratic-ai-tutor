@@ -1,8 +1,8 @@
 # Contract: the knowledge-base importer (an anti-corruption layer)
 
-**Owner**: `003-curriculum` · **Consumers**: none outside this context (`009-platform` supplies the model route) · **Last amended**: 2026-12-03 (CUR-2026-12-03 b: new file)
+**Owner**: `003-curriculum` · **Consumers**: none outside this context (`009-platform` supplies the model route) · **Last amended**: 2026-12-05 (status: built) and 2026-12-03 (CUR-2026-12-03 b: new file)
 
-**Status**: proposed; nothing here is built. The earlier importers read the content files of sources that the owner removed on 2026-12-03; they are
+**Status**: built 2026-12-05 (T111 to T113, T115; the drafting step T112: record and replay only, no live call before CUR-Q15). The earlier importers read the content files of sources that the owner removed on 2026-12-03; they are
 withdrawn (spec.md, History) and the YAML reader is kept for the authoring files of [curriculum-api.md](./curriculum-api.md).
 
 ## Why an anti-corruption layer
@@ -98,6 +98,10 @@ class InquiryDrafter(Protocol):                                  # curriculum.ap
 `InquiryDraft` is an inquiry content (data-model §2) whose every text unit has `authorship = ai-drafted` and a `DraftRef`, with the provenance set by the importer from the
 essay and never by the model, and the inquiry id derived from the file name (a collision takes the first eight hex digits of the document id's hash as a suffix).
 `DraftingFailure.reason` is one of `no_recording`, `model_failure`, `refused`, `malformed` and `too_long`; a failure produces no file and publishes nothing.
+
+A draft file may also be written outside this port, in an AI assistant's session (CUR-2026-12-03 c, CUR-D39): it is `authorship: ai-drafted` with `draft_ref` `{route: assistant-session,
+config_hash: none, request_hash: none}`, which names no recorded call and is accepted for that route only; its `source.origin.content_hash` may be left for the importer to complete from the
+export (`stamp`, `import`). The importer treats it as any other proposal: a draft, never an approval.
 
 The adapter `curriculum/adapters/drafter.py` is built over `platform.contracts.model.SyncModelPort`: it makes a `ModelRequest` on the route `curriculum.draft` (a system
 prompt from a versioned template in the adapters' `prompts/` folder, the essay body in the user turn, and the JSON schema of the draft as `schema`), reads the reply with a

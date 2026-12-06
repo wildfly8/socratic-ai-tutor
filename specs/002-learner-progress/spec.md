@@ -1,6 +1,6 @@
 # Context: Learner progress
 
-**Spec**: `specs/002-learner-progress` · **Code**: LRN · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-03 (LRN-2026-12-03 b: REDEFINED for the Socratic tutor: understanding evidence per concept, not progress per word; before it LRN-2026-12-03: REMOVED the group-practice relation and the former partner's mentions; LRN-2026-11-29: `004`'s real gate under the stores, `003`'s types, the two `ProgressView`s reconciled)
+**Spec**: `specs/002-learner-progress` · **Code**: LRN · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-03 (LRN-2026-12-03 c: BUILT, phase 2 of tasks.md, T052 to T066, the code and its evidence; before it LRN-2026-12-03 b: REDEFINED for the Socratic tutor: understanding evidence per concept, not progress per word; before it LRN-2026-12-03: REMOVED the group-practice relation and the former partner's mentions; LRN-2026-11-29: `004`'s real gate under the stores, `003`'s types, the two `ProgressView`s reconciled)
 
 ## 1. Boundary
 
@@ -44,13 +44,13 @@
 | `004-family` | Customer of the learner gate (every evidence write takes its share lock, FAM-P1); conformist to the learner id; a manifest entry of the deletion job (`PurgeTarget`); `004` serves the report to the learner and, for a minor, to the guardian, and holds the learner's time zone (FAM-D37) | `family.contracts.ChildGate` (the learner gate: the code name stays until the mechanical rename), `GateToken`, `PurgeTarget`, `family.deletion` |
 | `009-platform` | Customer of the outbox relay, database, telemetry, scheduler and deploy | `platform.outbox`, `platform.db` |
 
-## 3. Current model (as of 2026-12-03 b)
+## 3. Current model (as of 2026-12-03 c)
 
-**Proposed; the redefinition is specified here and not built.** The code on disk is the earlier design's (built 2026-11-28 and 2026-11-29: progress per word) and is re-made in phase 2 of [tasks.md](./tasks.md), test first;
-until then the tests and curated mutants of the earlier design stand as they were, and the History says what the redefinition withdraws. What the new code keeps from the earlier build: the shape of the fold, the aggregate
-with its version and its snapshots, the consumer with the learner gate's share lock, the learner's row lock and the processed row, the purge target, the two audits, the report as a closed record, the in-memory and PostgreSQL
-stores, and `ProgressView.for_curriculum`. What changes: the unit (a concept, not a word), the evidence (four outcomes of a resolved question, one record for each concept of its claim), the vocabulary of the state
-(`Met`, `Practicing`, `Understood`), the confidence, the claims-resolved view, the report (the learner's own, English only) and the day's time zone.
+**As built (LRN-2026-12-03 c, phase 2 of [tasks.md](./tasks.md), T052 to T066); the decisions LRN-D14 to LRN-D16 stay *proposed* until the owner confirms them (T051).** The code, the tests, the 21 curated mutants and the measurements of the earlier design (progress per word) are
+deleted and re-made for concepts; plan.md "As built" has the figures and the History says what the build found. What the code keeps from the earlier build: the shape of the fold, the aggregate with its version and its snapshots, the consumer with the learner gate's share lock,
+the learner's row lock and the processed row, the purge target, the two audits, the report as a closed record, the in-memory and PostgreSQL stores, and `ProgressView.for_curriculum`. What changed: the unit (a concept, not a word), the evidence (four outcomes of a resolved question, one
+record for each concept of its claim), the vocabulary of the state (`Met`, `Practicing`, `Understood`), the confidence, the claims-resolved view, the report (the learner's own, English only) and the day's time zone. The shapes are in [data-model.md](./data-model.md) and
+[contracts/progress-api.md](./contracts/progress-api.md).
 
 ### User scenarios and acceptance
 
@@ -158,6 +158,17 @@ Technical decisions LRN-D5 and LRN-D10 are in [plan.md](./plan.md).
 ## 5. History (newest first)
 
 Entries before 2026-12-03 b describe the earlier design, progress per word for five-year-old Korean learners of English vocabulary, withdrawn on 2026-12-03; they are kept as the record of what was decided, built and measured.
+
+- **2026-12-03** · LRN-2026-12-03 c BUILT: phase 2 of tasks.md, T052 to T066 · the owner's authorisation of the code wave ("finish all above E2E autonomously"), the coordinating session's brief for agent W1-002; the decisions LRN-D14 to LRN-D16 are built as proposed and stay
+  proposed until the owner answers T051 · **built**, test first, in the order of plan.md "As planned": `progress/domain` (`evidence.py`, `concept.py`, `progress.py`, `report.py`), `progress/application` (`intake.py` as a total decoder of `001`'s `@v2` rows, `ports.py` with the `LearnerZones` port and the configured zone,
+  `consumer.py` applying all the records of an event with its processed row, `queries.py`, `reports.py`, `templates.py`, `audit.py`), `progress/contracts` (`ConceptProgress`, `ProgressView` with `resolved_claims`, `ReportView`, `LearnerReports`, `Audience`; `ConceptRef` is `003`'s own class), `progress/adapters`
+  (`memory.py`, `pg_progress.py` on asyncpg, `family.py` kept, `migrations/0001_progress.sql` rewritten in place) · **deleted**: `domain/word.py`, the introduction and recall kinds, `LessonFact` (now `SessionFact`), the Korean templates, the `ko` language and their golden files, `WordLabels` and `ItemRef` uses, the earlier
+  default zone and the caller-named completed plans, and the tests, fixtures and 21 patches of that design (the patches are re-made against the new code: same ids, same counts) · **found while building** (no invariant weakened; data-model.md §3 and §5 and progress-api.md say what the code does): (1) the guardian's copy has two more lines when the portal passes no name ("The learner's progress" and
+  "Concepts the learner put into their own words: {count}"), the understood list has undated lines, the definition line follows the understood list, a concept without a label is counted but not listed (the counts are the report's own), and a learner whose consent is not active is served the empty report (the weekly job writes none);
+  (2) LRN-I2's P with its converse and LRN-I3's P are table constraints of `concept_state` (a biconditional over a null `last_articulation` is null, which a CHECK lets pass: the constraint says `IS NOT DISTINCT FROM`), counted in hours so that a zone's daylight saving time cannot move `next_at`; (3) the store must keep the order in which
+  reports were rendered (`reports.ordinal`, an identity column) or the two stores differ on a rehydrated aggregate; `report` is a JSON object by a CHECK; (4) the crash test is by statement: each of the twelve statements of the PostgreSQL write of a two-concept event is a crash point, and none leaves a row, all release the gate row, and the redelivery applies the whole event once (A5); (5) a hold of the gate that runs out
+  before the store writes is a fault of the property model (`token-expired`: the repository refuses, A3), so `LRN-P1/mu-4` is killed by `pt-step` as well · **Not changed**: the invariants' statements and proofs (only the "to be re-made" note of each mutant is removed), the learner gate integration (LRN-D11), the purge target (LRN-D13), the report's cut-off (LRN-D8), the owner-only items.
+  **Open**: T036, T037, T038, T042, T045 and T051, as before, and T067 (the files outside this context that still use the earlier names). **Evidence** (plan.md "As built"): 720 tests in the context's four test directories, all passing on the `ci` profile with a real PostgreSQL 16; the 21 curated mutants (LRN-I1 4, LRN-I2 4, LRN-I3 3, LRN-I4 4, LRN-P1 6) all KILLED; `mutmut` on `progress/domain` 507 of 508 (99.8 %) and on `progress/application` 619 of 630 (98.3 %), so SC-LRN-3 holds; ruff, mypy (strict) and `lint-imports` clean; `tools/check_invariants.py` passes in both modes. SC-LRN-1, SC-LRN-2 and SC-LRN-4 are not measured (they need a pilot's data).
 
 - **2026-12-03** · LRN-2026-12-03 b REDEFINED for the Socratic tutor · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`, decisions 2 and 4: "require only one-on-one tutoring mode for this platform app, no more
   classroom multi-student setting or voice app"; "Older learners, English") and the redefinition brief `docs/socratic-redefinition-brief.md` (section 4; a draft for the owner, the design source of this amendment). **The earlier

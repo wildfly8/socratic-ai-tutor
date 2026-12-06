@@ -22,11 +22,11 @@ from socratic_ai_tutor.evaluation.domain.release import (
 from tests.unit.evaluation.builders import DIGEST, NOW, sha
 
 SCHEME = HmacSha256Scheme(secrets.token_bytes(32))  # a throwaway key, generated for this test run
-CURRENT = CurrentVersions("mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"))
+CURRENT = CurrentVersions("socratic", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"))
 
 
 def verdict(digest: str = DIGEST, result: str = "Pass", run_id: str = "run-1", issued_at=NOW, **changes) -> Verdict:
-    base = Verdict(run_id, digest, result, "mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), issued_at)
+    base = Verdict(run_id, digest, result, "socratic", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), issued_at)
     return dataclasses.replace(base, **changes)
 
 

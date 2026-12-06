@@ -1,6 +1,6 @@
 # Plan: Outcomes and MVP acceptance
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (OUT-2026-12-03 b: the redefinition for a pilot with volunteer adult learners, an "As planned" section for the code wave; OUT-2026-12-03: the class pilot removed; before: OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Last amended**: 2026-12-03 (OUT-2026-12-03 c: the code wave built, T101 to T109, with the "As built" entry and the code tree as it is; OUT-2026-12-03 b: the redefinition for a pilot with volunteer adult learners, an "As planned" section for the code wave; OUT-2026-12-03: the class pilot removed; before: OUT-2026-11-29 b: the build continued and measured; before it OUT-2026-11-29: built; before it OUT-2026-11-27 b)
 
 ## Decisions in force
 
@@ -22,11 +22,11 @@ Domain decisions OUT-D1 to OUT-D8, OUT-D11 to OUT-D14, OUT-D16 to OUT-D23, OUT-D
 src/socratic_ai_tutor/outcomes/
 ├── domain/        # pure: standard library and socratic_ai_tutor.shared only
 │   ├── canonical.py   # canonical JSON and SHA-256 content hashes (A2)      owner.py     # OwnerWord, OwnerAction, reference_for (OUT-D24)
-│   ├── words.py       # WordRef, WordSets (T, U, set C); claims.py after T101  schedule.py  # the calendar (relative after T101), blackout days, windows
+│   ├── claims.py      # InquiryPin, ClaimPin, ClaimKey, ItemSets (A, B, C), QuestionsPerClaim   schedule.py  # the relative calendar (ScheduleRules), the owner's enrollment days and blackout days
 │   ├── protocol.py    # PilotProtocol: Draft, Edit, Lock, Amend, Close (OUT-I1)   draft_protocol.py  # pilot-protocol.md as content, never lockable
 │   ├── enrollment.py  # the register: Enroll, Withdraw, OpenDelayWindow, Complete (OUT-I3, OUT-D16, OUT-D17)
 │   ├── assessment.py  # the session: Prompt, Repeat, Response, Acknowledge, End, Withdraw; ACKS; scoring (OUT-I2, OUT-I4)
-│   ├── exposure.py    # SessionFact, Exposure, ExposureLedger (OUT-I4)       held_out.py  # held_out_words, lessons_to_end (OUT-P1, OUT-D22)
+│   ├── exposure.py    # SessionFact, Exposure, ExposureLedger (OUT-I4)       held_out.py  # held_out_claims, lessons_to_end (OUT-P1, OUT-D22)
 │   ├── rows.py, snapshot.py  # the snapshot's rows and the content-addressed Snapshot (OUT-I5)
 │   ├── metrics.py, cost.py   # the criteria of acceptance-criteria.md as pure functions; unit economics (OUT-D18)
 │   ├── decision.py    # the rule (evaluate), AcceptanceDecisions, Issue, reproduces (OUT-I5, OUT-D19)
@@ -34,10 +34,11 @@ src/socratic_ai_tutor/outcomes/
 ├── application/   # use cases over ports; no vendor, no framework
 │   ├── ports.py            # the unit of work, the neighbours' ports, the stream names
 │   ├── protocol_service.py, enrollment_service.py   # draft, lock, amend, close; open the register, enroll, withdraw, complete
-│   ├── held_out.py         # HeldOutService: the held-out set in the caller's transaction, nothing cached (OUT-P1 S1)
+│   ├── refs.py, rubric.py  # the domain's pins as `003`'s InquiryRef and ClaimRef and back; TermRubricMatcher, the default RubricMatcher (OUT-D33)
+│   ├── held_out.py         # HeldOutService: the held-out set (ClaimRefs) in the caller's transaction, nothing cached (OUT-P1 S1)
 │   ├── window_job.py       # DelayWindowJob.run_for / run_all: end the sessions, then open the window (a function; OUT-P1 S3)
 │   ├── exposure.py         # ExposureConsumer of tutoring.lifecycle (OUT-I4 A3)
-│   ├── assessment_service.py  # items from 003's assets (assessment questions after T102), the scripted session, the delayed item on the exposure index (OUT-I2, OUT-I4)
+│   ├── assessment_service.py  # items from 003's assessment questions (build_items), the scripted session, the delayed item on the exposure index (OUT-I2, OUT-I4)
 │   ├── snapshot.py, decision_service.py  # export and the dashboard; freeze, issue (on the owner's word), verify (OUT-I5)
 │   └── offers.py, surveys.py, evidence_package.py   # the offer's records, surveys, the fundraising package (OUT-D14)
 ├── adapters/      # the only place a format or a store appears
@@ -47,10 +48,10 @@ src/socratic_ai_tutor/outcomes/
 │   ├── family.py           # OutcomesPurgeTarget: this context's entry in 004's deletion manifest (purges only when the gate says Deleted)
 │   ├── pinned_analysis.py  # AnalysisPort over analysis/
 │   └── evaluation.py       # 007's RunReport, CapabilityRow and ReviewSummary as the verdict, capability report, review rows and critical failures
-└── contracts/     # HeldOutPort (alias HeldOut), re-exports curriculum ItemRef (ClaimRef after T101)
+└── contracts/     # HeldOutPort (alias HeldOut), re-exports curriculum ClaimRef
 analysis/          # the pinned analysis (OUT-D15): prng.py (SplitMix64), intervals.py (bootstrap, Wilson, t), endpoints.py, run()
-tests/{unit,property,integration,contract}/outcomes/, tests/fixtures/outcomes/lifecycle/ (12 rows from the document, 6 recorded with `001`'s encoder and 7 derived
-                   # from them), tests/mutants/OUT-*/ (17 curated mutants)
+tests/{unit,property,integration,contract}/outcomes/, tests/fixtures/outcomes/lifecycle/ (34 `@v2` rows, recorded with `001`'s encoder and derived from those
+                   # recordings for the branches of the decoder), tests/mutants/OUT-*/ (17 curated mutants)
 web/               # the assessment and survey screens: NOT BUILT
 ```
 
@@ -71,11 +72,11 @@ the `research` scope; no real learner data anywhere (synthetic learners, cohorts
 | Invariant | Enforced in | J-state generator (`pt-step`) | Curated mutants | Integration tests | Formal model |
 |---|---|---|---|---|---|
 | OUT-I1 | `protocol.py`, `enrollment.py` guard | protocols in every status, lockable and not (`test_protocol_lock.py`; the oracle `lockable` restates OUT-D28) | `mu-1`…`mu-2` | the locked hash survives the store and the analysis reads the locked content; PostgreSQL | — |
-| OUT-I2 | `assessment.py`, `assessment_service.py` | sessions at every cursor (`test_assessment.py`) | `mu-1`…`mu-3` (to be re-made with the code (2026-12-03)) | a whole assessment through the service records every item; the same words to a learner who is right, wrong or silent | — |
+| OUT-I2 | `assessment.py`, `assessment_service.py` | sessions at every cursor (`test_assessment.py`) | `mu-1`…`mu-3` | a whole assessment through the service records every item; the same words to a learner who is right, wrong or silent | — |
 | OUT-I3 | `enrollment.py`, `enrollment_state` constraints | cohorts with withdrawals (`test_assignment.py`) | `mu-1`…`mu-3` | concurrent enrollments never share a number, in memory and on PostgreSQL; the register is locked before a learner, in every use case (`test_lock_protocol.py`) | — |
-| OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` (to be re-made with the code (2026-12-03)) | a session the ledger does not know still postpones the item, and one that only the ledger knows does too; an administration and a session start do not interleave; an administration locks the learner exclusively | — |
+| OUT-I4 | `exposure.py`, `assessment_service.py` | open, closed, concealing and unknown sessions (`test_spacing.py`) | `mu-1`…`mu-3` | a session the ledger does not know still postpones the item, and one that only the ledger knows does too; an administration and a session start do not interleave; an administration locks the learner exclusively | — |
 | OUT-I5 | `decision.py`, `decision_service.py`, `analysis/` | snapshots and later writes (`test_decision.py`) | `mu-1`…`mu-3` | the analysis twice, in and out of process; a pilot to a decision that recomputes | — |
-| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open sessions, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` (to be re-made with the code (2026-12-03)) | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a session's start locks the learner shared and the job exclusively | — |
+| OUT-P1 | `held_out.py`, `window_job.py`, `001` assembler (the reference assembler stands in) | schedules, open sessions, window transitions (`test_held_out.py`) | `mu-1`…`mu-3` | a simulated four-learner pilot in memory and on PostgreSQL; the start-versus-window race in both orders; the assembler contract; a session's start locks the learner shared and the job exclusively | — |
 
 ## Constitution check
 
@@ -90,7 +91,7 @@ the `research` scope; no real learner data anywhere (synthetic learners, cohorts
 
 ## As planned (2026-12-03): the redefinition for a pilot with volunteer adult learners
 
-*What the code wave changes, in order. Each step is spec first and test first, and its own change; the evidence of the invariants is re-run at the steps that touch them. **Nothing here is built and nothing here contacts anyone**: every transition that reaches a learner stays a record and a guard that only the owner's word performs (OUT-D24). The tasks are T101 to T109 in [tasks.md](./tasks.md).*
+*What the code wave changes, in order. Each step is spec first and test first, and its own change; the evidence of the invariants is re-run at the steps that touch them. **All of it is built (T101 to T109, "As built and measurements" below) and nothing here contacts anyone**: every transition that reaches a learner stays a record and a guard that only the owner's word performs (OUT-D24). The tasks are T101 to T109 in [tasks.md](./tasks.md).*
 
 1. **The mechanical rename** (a later change, not this context's): `child_*` to the learner names (`child_id`, `ChildGateReader`, `purge_child`, `lock_child`, `EndKind.CHILD_STOPPED`). The 17 patches of the curated mutants are re-checked afterwards (T108).
 2. **The domain vocabulary** (T101): `WordRef` and the word sets become `ClaimRef` and the item sets of claims (`item_sets`, `questions_per_claim`); the protocol content takes the declared age band in place of the age in months, the relative schedule in place of the Korean calendar and `blackout_days` of Seollal, no price endpoint and no assent for an adult; the draft protocol (`draft_protocol.py`) is a draft that cannot be locked (no price, no dates, empty sets); the lock's problem codes follow OUT-D28; `enrollment.py` reads the band and the learner's own consent.
@@ -104,6 +105,8 @@ the `research` scope; no real learner data anywhere (synthetic learners, cohorts
 10. **The gate** (T109): mutation testing on `outcomes/domain` and `outcomes/application`, `python3 tools/check_invariants.py --code --only OUT`, and the figures recorded in "As built and measurements".
 
 ## As built and measurements (newest first)
+
+- **2026-12-03** (OUT-2026-12-03 c), the code wave built (T101 to T109), measured. *Tests:* **753** in `tests/{unit,property,integration,contract}/outcomes` (449 unit, 43 property, 137 integration, 124 contract), 192 marked as evidence (OUT-I1 22, OUT-I2 40, OUT-I3 28, OUT-I4 25, OUT-I5 37, OUT-P1 40); all pass at the CI profile; branch coverage by the 710 non-property tests: 3,285 statements and 872 branches, 100 %. *Curated mutants:* all 17 KILLED by their own invariant's tests (OUT-P1 run on a copy of the tree without `001`'s stale `tests/unit/tutoring/test_app_assembler.py`, which imports the removed `ItemRef`). *Mutation testing* (`tools/run_mutmut.py outcomes --max-children 2`): **domain 3,242 of 3,255 detected, 99.6 %**, **application 1,913 of 1,962 detected, 97.5 %** (targets 90 % and 80 %); the 62 survivors (13 domain, 49 application) are listed in the run's log and have not been classified one by one. `ruff` and `mypy` clean, `lint-imports` 9 kept, `tests/architecture` 240 passed and 1 failed (`tests/unit/platform/test_gate.py`, not this context), `tools/check_invariants.py` (with `--code --only OUT`) OK. Nothing in the package imports `LeakSpec` or `leaks`.
 
 - **2026-12-03** (OUT-2026-12-03 b), the redefinition: specification only. No code, test or measurement changed. Every figure below was measured on the earlier design (the word-vocabulary pilot, its Korean calendar and its offer); the mutation figures cover the domain and the application, whose guards do not change, and are to be taken again after steps 2 to 7 of "As planned" (T109).
 

@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -164,7 +164,7 @@
-     if move in _OF_A_QUESTION:
-         assert q is not None  # the envelope offers these moves only while a question is open (rules 8a to 8d)
-         if move is MoveType.HINT:
--            return (made(pid=cmd.cmd_id, qid=q.qid, hint_after=q.hint + 1, frus_after=_frus(q, c)),)
-+            return (made(pid=cmd.cmd_id, qid=q.qid, hint_after=q.hint + (2 if c is Classification.FRUSTRATED else 1), frus_after=_frus(q, c)),)
-         if move is MoveType.REDIRECT:
-             return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
-         if move is MoveType.CONFIRM:
+@@ -227,7 +227,7 @@
+         return (made(),)  # Frame, Summarise, Acknowledge of a check-in, a welcome with nothing to re-ask
+     frus = q.frus + weight(c)  # the frustration after the contribution the move reacts to
+     if move is MoveType.SCAFFOLD:
+-        return (made(pid=cmd.cmd_id, qid=q.qid, ladder_after=q.ladder + 1, frus_after=frus),)
++        return (made(pid=cmd.cmd_id, qid=q.qid, ladder_after=q.ladder + (2 if c is Label.FRUSTRATED else 1), frus_after=frus),)
+     if move in (MoveType.PROBE, MoveType.CHALLENGE):
+         error = response.misconception if response is not None else None
+         return (made(pid=cmd.cmd_id, qid=q.qid, follow_after=q.follow + 1, frus_after=frus, misconception=error),)

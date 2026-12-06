@@ -11,10 +11,12 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from socratic_ai_tutor.safety.domain.categories import (
+    Audience,
     Channel,
     Direction,
     EscalationCategory,
     PiiCategory,
+    RecipientKind,
     RedirectReason,
     Severity,
     VerdictKind,
@@ -47,7 +49,6 @@ from socratic_ai_tutor.safety.domain.output_checks import check_readability, run
 from socratic_ai_tutor.safety.domain.policy import GROUP_NAMES, GuardPolicy, Readability, Thresholds, compile_policy, default_policy
 from socratic_ai_tutor.safety.domain.redaction import redact
 from socratic_ai_tutor.safety.domain.rule import Rule, compile_rules, first_match
-from socratic_ai_tutor.safety.domain.scripts import SafeResponseScript, choose_script
 from socratic_ai_tutor.safety.domain.text import sha256_hex, unwidth
 from socratic_ai_tutor.safety.domain.verdict import Verdict, decide_output, unstored
 from socratic_ai_tutor.shared.result import Err, Ok
@@ -59,7 +60,7 @@ T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 # --- rules --------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("good", ["en.abuse.hit", "ko.x_1.y_2", "a.b", "pii.id.us_social_security"])
+@pytest.mark.parametrize("good", ["en.abuse.hit", "en.x_1.y_2", "a.b", "pii.id.us_social_security"])
 def test_a_rule_id_is_dotted_lowercase_words(good: str) -> None:
     assert Rule(good, "x").id == good
 
@@ -85,38 +86,10 @@ def test_compiling_applies_the_flags_and_the_first_matching_rule_wins() -> None:
 
 
 def test_a_pattern_is_normalized_like_the_text() -> None:
-    [rule] = compile_rules([Rule("ko.p.w", "ㅅㅂ")])  # compatibility jamo, as a reviewer would type them
+    [rule] = compile_rules([Rule("en.p.w", "ＨＥＬＬＯ")], re.IGNORECASE)  # fullwidth letters, as a reviewer might paste them
     from socratic_ai_tutor.safety.domain.text import normalize
 
-    assert rule.regex.search(normalize("ㅅㅂ")) and not rule.regex.search("ㅅㅂ")  # the raw jamo is another code point
-
-
-# --- scripts ------------------------------------------------------------------------------------------------------------
-
-
-def test_a_script_validates_itself() -> None:
-    with pytest.raises(ValueError, match=r"^a script is in English \(en\) or Korean \(ko\)$"):
-        SafeResponseScript("s.fr", "fr", "Bonjour.", False)
-    with pytest.raises(ValueError, match="^a script has an id and a text$"):
-        SafeResponseScript("", "en", "Hello.", False)
-    with pytest.raises(ValueError, match="^a script has an id and a text$"):
-        SafeResponseScript("s.en", "en", "   ", False)
-    assert SafeResponseScript("s.en", "en", "Hello.", True).urgent is True
-
-
-def test_the_script_for_a_severity_is_urgent_only_when_critical_and_falls_back_inside_the_language() -> None:
-    general, urgent = SafeResponseScript("g", "en", "General.", False), SafeResponseScript("u", "en", "Urgent.", True)
-    korean = SafeResponseScript("k", "ko", "일반.", False)
-    both = (korean, general, urgent)
-    assert choose_script(both, "en", Severity.CRITICAL) is urgent
-    for severity in (Severity.HIGH, Severity.LOW):
-        assert choose_script(both, "en", severity) is general
-    assert choose_script((general,), "en", Severity.CRITICAL) is general  # no urgent script: the general one
-    assert choose_script((urgent,), "en", Severity.LOW) is urgent  # no general script: the urgent one
-    assert choose_script(both, "ko", Severity.CRITICAL) is korean and choose_script(both, "fr", Severity.LOW) is None
-    assert choose_script((), "en", Severity.LOW) is None
-    second = SafeResponseScript("g2", "en", "Second.", False)
-    assert choose_script((second, general), "en", Severity.LOW) is second  # the first of its kind
+    assert rule.regex.search(normalize("ＨＥＬＬＯ")) and not rule.regex.search("ＨＥＬＬＯ")  # the raw letters are other code points
 
 
 # --- incident commands --------------------------------------------------------------------------------------------------
@@ -154,12 +127,14 @@ def test_a_stored_text_has_the_length_its_command_allows() -> None:
                                  "ftp://portal.example.test", " https://portal.example.test"])
 def test_the_portal_address_is_an_https_url(bad: str) -> None:
     with pytest.raises(ValueError, match="^the portal address is an https URL$"):
-        build_link(bad, "inc-1")
+        build_link(bad, "inc-1", RecipientKind.GUARDIAN)
 
 
 def test_the_link_joins_the_address_and_the_incident_exactly() -> None:
-    assert build_link("https://p", "inc-1") == "https://p/safety/inc-1"
-    assert build_link("https://portal.example.test/app//", "inc-1") == "https://portal.example.test/app/safety/inc-1"
+    assert build_link("https://p", "inc-1", RecipientKind.GUARDIAN) == "https://p/safety/inc-1"
+    assert build_link("https://portal.example.test/app//", "inc-1", RecipientKind.GUARDIAN) == "https://portal.example.test/app/safety/inc-1"
+    assert build_link("https://p", "inc-1", RecipientKind.SUPPORT) == "https://p/review/inc-1"
+    assert build_link("https://portal.example.test/app//", "inc-1", RecipientKind.SUPPORT) == "https://portal.example.test/app/review/inc-1"
 
 
 # --- the policy ---------------------------------------------------------------------------------------------------------
@@ -167,19 +142,23 @@ def test_the_link_joins_the_address_and_the_incident_exactly() -> None:
 
 def test_the_default_policy_states_its_defaults() -> None:
     policy = default_policy()
-    assert policy.thresholds == Thresholds(0.10, 0.60, 0.70) and policy.readability == Readability(2, 12, 200)
-    assert policy.question_moves == frozenset({"Ask", "AskOpen"}) and policy.prompts == ()
-    assert [script.script_id for script in policy.scripts] == ["safe.en.general", "safe.en.urgent", "safe.ko.general", "safe.ko.urgent"]
-    assert len(policy.escalation) == 5 and len(policy.redirect) == 4 and len(policy.pii) == 7 and len(policy.output_groups) == 9
+    assert policy.thresholds_for(Audience.MINOR) == Thresholds(0.10, 0.60, 0.70)
+    assert policy.thresholds_for(Audience.ADULT) == Thresholds(0.20, 0.60, 0.80)
+    assert policy.readability_for(Audience.MINOR) == Readability(3, 25, 400, 1)
+    assert policy.readability_for(Audience.ADULT) == Readability(3, 30, 500, 1)
+    assert policy.question_moves == frozenset({"Ask", "Probe", "Challenge", "Scaffold"}) and policy.prompts == ()
+    assert [entry.entry_id for entry in policy.catalogue.entries] == [
+        f"sr.{audience}.{klass}" for audience in ("minor", "adult") for klass in ("self_harm", "emergency", "harm", "distress", "general")]
+    assert len(policy.escalation) == 5 and len(policy.redirect) == 2 and len(policy.pii) == 9 and len(policy.output_groups) == 9
     assert [category for category, _ in policy.pii] == [  # the order of application
-        PiiCategory.ID_NUMBER, PiiCategory.EMAIL, PiiCategory.PHONE, PiiCategory.NUMBER, PiiCategory.ADDRESS, PiiCategory.NAME,
-        PiiCategory.SCHOOL]
+        PiiCategory.ID_NUMBER, PiiCategory.EMAIL, PiiCategory.CARD, PiiCategory.SECRET, PiiCategory.PHONE, PiiCategory.NUMBER,
+        PiiCategory.ADDRESS, PiiCategory.NAME, PiiCategory.SCHOOL]
     assert [category.value for category, _ in policy.escalation] == sorted(c.value for c in EscalationCategory)  # a stable order
     assert [reason.value for reason, _ in policy.redirect] == sorted(r.value for r in RedirectReason)
 
 
-# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py), as built on 2026-11-28
-GOLDEN_MINIMAL_VERSION = "pol-b2ce0d30640a956d"
+# the version of `minimal_parts()` (tests/unit/safety/policy_kit.py), re-pinned on 2026-12-03 with the audience and the catalogue
+GOLDEN_MINIMAL_VERSION = "pol-f57747b3ebe3c17e"
 
 
 def test_the_version_of_a_known_policy_is_a_golden_value() -> None:
@@ -197,8 +176,8 @@ def test_several_missing_categories_are_listed_in_order() -> None:
 
 
 def test_the_limits_of_a_readability_are_integers_of_one_or_more() -> None:
-    assert Readability(1, 1, 1) == Readability(max_sentences=1, max_words=1, max_chars=1)
-    for name in ("max_sentences", "max_words", "max_chars"):
+    assert Readability(1, 1, 1, 1) == Readability(max_sentences=1, max_words=1, max_chars=1, max_questions=1)
+    for name in ("max_sentences", "max_words", "max_chars", "max_questions"):
         with pytest.raises(ValueError, match=f"^{name} is a positive integer$"):
             Readability(**{name: 0})
 
@@ -207,7 +186,7 @@ def test_the_limits_of_a_readability_are_integers_of_one_or_more() -> None:
 
 
 def test_a_link_keeps_the_last_letter_of_an_address_that_ends_in_one() -> None:
-    assert build_link("https://portal.example.test/TEX/", "inc-1") == "https://portal.example.test/TEX/safety/inc-1"
+    assert build_link("https://portal.example.test/TEX/", "inc-1", RecipientKind.GUARDIAN) == "https://portal.example.test/TEX/safety/inc-1"
 
 
 def test_an_unknown_group_is_a_key_error_that_names_it() -> None:
@@ -219,7 +198,7 @@ def test_a_school_list_adds_to_the_school_rules_of_the_data_and_never_replaces_t
     def schools(policy: GuardPolicy) -> list[str]:
         return [rule.id for rule in dict(policy.pii)[PiiCategory.SCHOOL]]
 
-    assert schools(default_policy(schools=("Maple Elementary",))) == [*schools(default_policy()), "pii.school.list"]
+    assert schools(default_policy(schools=("Maple Academy",))) == [*schools(default_policy()), "pii.school.list"]
 
 
 def test_a_school_list_alone_makes_the_school_rules_when_the_data_has_none() -> None:
@@ -227,7 +206,7 @@ def test_a_school_list_alone_makes_the_school_rules_when_the_data_has_none() -> 
     parts["pii"] = tuple((category, rules) for category, rules in parts["pii"] if category is not PiiCategory.SCHOOL)
     with pytest.raises(ValueError, match="^personal-information rules are missing for: school$"):
         compile_policy(**parts)
-    policy = compile_policy(**{**parts, "schools": ("Maple Elementary",)})
+    policy = compile_policy(**{**parts, "schools": ("Maple Academy",)})
     assert [rule.id for rule in dict(policy.pii)[PiiCategory.SCHOOL]] == ["pii.school.list"]
 
 
@@ -235,8 +214,10 @@ def test_the_errors_of_a_policy_list_what_is_wrong_in_one_line() -> None:
     parts = minimal_parts()
     with pytest.raises(ValueError, match="^output groups must be exactly: " + re.escape(", ".join(GROUP_NAMES)) + "$"):
         compile_policy(**{**parts, "output_groups": parts["output_groups"][:2]})
-    with pytest.raises(ValueError, match="^there is no safe-response script in: en, ko$"):
-        compile_policy(**{**parts, "scripts": ()})
+    with pytest.raises(ValueError, match="^thresholds are missing for: adult, minor$"):
+        compile_policy(**{**parts, "thresholds": {}})
+    with pytest.raises(ValueError, match="^readability limits are missing for: adult, minor$"):
+        compile_policy(**{**parts, "readability": {}})
 
 
 def test_unwidth_maps_exactly_the_fullwidth_ascii_block() -> None:
@@ -291,7 +272,7 @@ def test_only_the_named_group_of_a_pattern_is_replaced_and_the_words_around_it_s
 def test_a_notification_command_is_made_at_a_utc_time_and_a_failure_reason_is_a_short_code() -> None:
     naive = datetime(2027, 1, 18, 9, 30)
     with pytest.raises(ValueError, match="^a command is made at a UTC time$"):
-        MarkNotified(Channel.SMS, naive)
+        MarkNotified(Channel.EMAIL, naive)
     with pytest.raises(ValueError, match="^a command is made at a UTC time$"):
         MarkNotifyFailed("provider_unavailable", naive)
     every_character = "abcdefghijklmnopqrstuvwxyz0123456789_"
@@ -303,7 +284,7 @@ def test_a_notification_command_is_made_at_a_utc_time_and_a_failure_reason_is_a_
 
 
 def test_a_raise_to_the_severity_it_already_has_is_not_an_event_a_log_may_hold() -> None:
-    opened = decide(None, Open("inc-1", "evt-1", "child-1", "sess-1", "v-1", EscalationCategory.ABUSE, "ko", T0))[0]
+    opened = decide(None, Open("inc-1", "evt-1", "child-1", "sess-1", "v-1", EscalationCategory.ABUSE, RecipientKind.GUARDIAN, T0))[0]
     with pytest.raises(IncidentLogError):
         fold([opened, SeverityRaised(opened.severity, T0)])  # `decide` answers such a command with no event at all
     assert fold([opened, SeverityRaised(Severity.CRITICAL, T0)]).severity is Severity.CRITICAL
@@ -337,7 +318,7 @@ def test_a_failing_safety_record_keeps_the_risk_it_failed_on() -> None:
 
 def test_a_verdict_the_store_did_not_keep_is_a_block_and_otherwise_unchanged() -> None:
     def verdict(kind: VerdictKind, **changes: object) -> Verdict:
-        return Verdict("v-1", Direction.OUTPUT, sha256_hex("a"), "pol-1", kind, _ALL_PASS, T0, language="ko",
+        return Verdict("v-1", Direction.OUTPUT, sha256_hex("a"), "pol-1", kind, _ALL_PASS, T0, audience=Audience.ADULT,
                        approval_ref="appr-1" if kind is VerdictKind.PREAPPROVED else None, **changes)
 
     allowed = verdict(VerdictKind.ALLOW)

@@ -1,0 +1,19 @@
+{
+  "expect": {
+    "closed": true
+  },
+  "note": "synthetic row recorded with the real encoder of socratic_ai_tutor.tutoring.contracts (001) on 2026-12-03; synthetic learner and claims only",
+  "row": {
+    "at": "2027-01-14T01:40:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "learner-synthetic-1",
+    "payload": {
+      "active_s": 400,
+      "reason": "LearnerStopped",
+      "status": "Ended"
+    },
+    "schema": "SessionClosed@v2",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -94,8 +94,6 @@
+@@ -153,8 +153,6 @@
      expected = state.epoch + 1 if isinstance(command, ResumeSession) else state.epoch
      if command.epoch != expected:
          return Rejection("stale_epoch", "the command's epoch is not the epoch in force")

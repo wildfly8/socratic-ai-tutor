@@ -1,4 +1,5 @@
-"""OUT-I2: assessment gives no feedback or hints, keeps the locked order and covers every item (specs/008-outcomes invariants.md).
+"""OUT-I2: assessment gives no feedback or hints, keeps the locked order, covers every item and never states what it asks about
+(specs/008-outcomes invariants.md; T101, T102).
 
 pt-init: a session that has begun satisfies J. pt-step: from every session that satisfies J (at every cursor and in every phase,
 running, ended or withdrawn, with any mix of answers) and nothing else, every command, valid or not, leaves a session that satisfies J
@@ -9,6 +10,7 @@ but the opposite answers: everything the tutor says must be identical in both, w
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import timedelta
 
 import pytest
@@ -18,6 +20,7 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from socratic_ai_tutor.outcomes.domain import assessment as A
 from socratic_ai_tutor.outcomes.domain.exposure import Exposure
+from socratic_ai_tutor.shared.lexicon import states
 from socratic_ai_tutor.shared.result import Rejection
 from tests.property.outcomes import oracles
 from tests.property.outcomes.strategies import (
@@ -46,7 +49,7 @@ def apply(session: A.AssessmentSession | None, command):
 def step(session: A.AssessmentSession, command) -> A.AssessmentSession:
     spaced = None
     if isinstance(command, A.Prompt) and command.exposure is not None and command.index < len(session.items):
-        spaced = oracles.spaced(command.exposure.sessions, session.items[command.index].word.item_id, command.at)
+        spaced = oracles.spaced(command.exposure.sessions, oracles.key_of(session.items[command.index].claim), command.at)
     new, outcome = apply(session, command)
     assert new is not None
     assert (not isinstance(outcome, Rejection)) is oracles.accepts_assessment(session, command, spaced), (session.phase, command, outcome)
@@ -79,6 +82,40 @@ def test_a_session_that_has_begun_satisfies_j2(items, kind) -> None:
     assert outcome == (A.Begun("assessment-synthetic-1", CHILD, kind, items, at()),)
 
 
+@pytest.mark.invariant("OUT-I2", "pt-init")
+@given(item_lists(), st.sampled_from(list(A.AssessmentKind)), st.data())
+def test_a_stem_that_states_a_concealed_term_of_its_claim_is_never_begun(items, kind, data: st.DataObject) -> None:
+    """(d): the stem is checked against the concealed terms of its own claim, however it is worded; the same words in the options are
+    allowed (a published `choice` question may state the claim, CUR-D6), and a session whose items are all clean begins."""
+    index = data.draw(st.integers(0, len(items) - 1))
+    term = items[index].concealed[0].forms[0]
+    stem = data.draw(st.sampled_from([f"Is it about {term}?", f"What is {term.upper()}?", f"Tell me about the {term}."]))
+    leaking = (*items[:index], dataclasses.replace(items[index], prompt=stem), *items[index + 1:])
+    outcome = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, leaking, at()))
+    assert isinstance(outcome, Rejection) and outcome.code == "stem_leaks"
+    assert any(states(item.prompt, spec) for item in leaking for spec in item.concealed)
+    begun = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
+    assert not isinstance(begun, Rejection)
+    assert any(states(option.text, spec) for item in items for option in item.options for spec in item.concealed) or not any(
+        item.options for item in items)  # the options state the claim and are not checked
+
+
+@pytest.mark.invariant("OUT-I2", "pt-init")
+@given(item_lists(), st.sampled_from(list(A.AssessmentKind)), st.sampled_from(["no_options", "two_right", "none_right", "no_rubric", "empty_stem"]))
+def test_a_malformed_question_is_never_begun(items, kind, flaw) -> None:
+    first = items[0]
+    broken = {
+        "no_options": dataclasses.replace(first, format=A.Format.CHOICE, options=(), rubric=()),
+        "two_right": dataclasses.replace(first, format=A.Format.CHOICE, rubric=(), options=tuple(dataclasses.replace(o, correct=True) for o in first.options or (A.Option("o0", "x", True), A.Option("o1", "y", True)))),
+        "none_right": dataclasses.replace(first, format=A.Format.CHOICE, rubric=(), options=tuple(dataclasses.replace(o, correct=False) for o in first.options or (A.Option("o0", "x", False), A.Option("o1", "y", False)))),
+        "no_rubric": dataclasses.replace(first, format=A.Format.EXPLAIN, options=(), rubric=()),
+        "empty_stem": dataclasses.replace(first, prompt="  "),
+    }[flaw]
+    outcome = A.decide(None, A.Begin("assessment-synthetic-1", CHILD, kind, (broken, *items[1:]), at()))
+    assert isinstance(outcome, Rejection) and outcome.code == "item_malformed"
+    assert not oracles.well_formed(broken)
+
+
 # --- pt-step ---------------------------------------------------------------------------------------------------------------------
 
 
@@ -106,10 +143,10 @@ def test_every_command_on_a_delayed_session_preserves_j2_given_an_exposure_index
 @given(item_lists(min_size=2), st.sampled_from(list(A.AssessmentKind)), st.data())
 def test_the_acknowledgement_after_an_item_is_the_same_whatever_the_answer(items, kind, data: st.DataObject) -> None:
     """(b): the same item answered right, wrong, doubtfully, refused or not at all gets the same acknowledgement; the mutant that
-    chooses the words from the answer's correctness says different things to different children."""
+    chooses the words from the answer's correctness says different things to different learners."""
     heard = set()
     index = data.draw(st.integers(0, len(items) - 1))
-    for response_kind in ("answered", "wrong", "doubtful", "refused", "none"):
+    for response_kind in ("answered", "wrong", "partial", "doubtful", "refused", "none"):
         session, _ = apply(None, A.Begin("assessment-synthetic-1", CHILD, kind, items, at()))
         exposure = Exposure(()) if kind is A.AssessmentKind.DELAYED else None
         clock = at(days=21)
@@ -187,7 +224,7 @@ class AssessmentTrace(RuleBasedStateMachine):
         shadow_command = command
         if isinstance(command, A.RecordResponse) and command.response.index < len(self.session.items):
             item = self.session.items[command.response.index]
-            shadow_command = A.RecordResponse(wrong_when_right(item, command.response), command.at) if command.response.fits(item) else command
+            shadow_command = A.RecordResponse(wrong_when_right(item, command.response), command.at) if oracles.fits(item, command.response) else command
         self._both(command, shadow_command)
 
     @invariant()

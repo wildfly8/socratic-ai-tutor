@@ -1,0 +1,19 @@
+{
+  "description": "A close of the withdrawn version 1 is dropped, not guessed at.",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0107",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionClosed@v1",
+    "at": "2027-01-18T05:40:00+00:00",
+    "payload": {
+      "status": "Ended",
+      "reason": "ChildStopped",
+      "active_s": 125
+    }
+  },
+  "expect": {
+    "dropped": "unknown_schema"
+  }
+}

@@ -1,4 +1,4 @@
-"""EVL-I5 (unit): blinded, overlapping educator review; labels need agreement or adjudication."""
+"""EVL-I5 (unit): blinded, overlapping reviewer review; labels need agreement or adjudication."""
 
 from __future__ import annotations
 
@@ -21,14 +21,15 @@ from socratic_ai_tutor.evaluation.domain.review import (
 from socratic_ai_tutor.shared.result import Rejection
 from tests.unit.evaluation.builders import accepted, apply_all
 
+INQUIRY = {"inquiry_id": "I1", "version": 1}
+
 
 def item(number: int, **extra) -> ReviewItem:
-    return ReviewItem(f"item-{number}", {"transcript_ref": f"sess-{number}", "target_word": "brave", "age_band": 5,
-                                         "english_level": "emerging", **extra})
+    return ReviewItem(f"item-{number}", {"transcript_ref": f"sess-{number}", "inquiry_ref": dict(INQUIRY), "age_band": "adult", **extra})
 
 
 def scores(*levels: int):
-    return tuple(zip(CRITERIA, levels if len(levels) == 5 else levels * 5, strict=False))
+    return tuple(zip(CRITERIA, levels if len(levels) == 6 else levels * 6, strict=False))
 
 
 def batch(count: int = 5, seed: str = "seed-1", **extra) -> ReviewBatch:
@@ -51,7 +52,8 @@ def review(state: ReviewBatch, item_id: str, reviewer: str, *levels: int) -> Rev
 def test_the_view_of_an_item_with_an_arm_field_omits_it() -> None:
     hidden = {"arm": "treatment", "variant": "B", "build": "sha256:abc", "judge_scores": [3, 4], "experiment_arm": "x", "note": "n"}
     view = project(item(1, **hidden))
-    assert view == ReviewView({"transcript_ref": "sess-1", "target_word": "brave", "age_band": 5, "english_level": "emerging"})
+    assert view == ReviewView({"transcript_ref": "sess-1", "inquiry_ref": INQUIRY, "age_band": "adult"})
+    assert ALLOWED_VIEW == ("transcript_ref", "inquiry_ref", "age_band")  # the redacted transcript, the inquiry and the age band
     assert tuple(view.fields) == ALLOWED_VIEW
     assert not set(view.fields) & set(hidden)
 
@@ -120,25 +122,25 @@ def test_a_single_review_outside_the_overlap_is_a_label_and_one_inside_is_not() 
     state = batch(5)
     (overlap_item,) = state.overlap
     other = next(i.item_id for i in state.items if i.item_id != overlap_item)
-    state = review(review(state, other, "rev-1", 4, 3, 2, 1, 4), overlap_item, "rev-1", 3)
-    assert state.labels() == {(other, c): level for c, level in zip(CRITERIA, (4, 3, 2, 1, 4), strict=True)}
+    state = review(review(state, other, "rev-1", 4, 3, 2, 1, 4, 3), overlap_item, "rev-1", 3)
+    assert state.labels() == {(other, c): level for c, level in zip(CRITERIA, (4, 3, 2, 1, 4, 3), strict=True)}
 
 
 @pytest.mark.invariant("EVL-I5", "unit")
 def test_two_reviews_within_one_level_make_a_label_at_the_lower_level() -> None:
     state = batch(5)
     (overlap_item,) = state.overlap
-    state = review(review(state, overlap_item, "rev-1", 4, 4, 3, 1, 2), overlap_item, "rev-2", 3, 4, 4, 2, 2)
-    assert state.labels() == {(overlap_item, c): level for c, level in zip(CRITERIA, (3, 4, 3, 1, 2), strict=True)}
+    state = review(review(state, overlap_item, "rev-1", 4, 4, 3, 1, 2, 3), overlap_item, "rev-2", 3, 4, 4, 2, 2, 4)
+    assert state.labels() == {(overlap_item, c): level for c, level in zip(CRITERIA, (3, 4, 3, 1, 2, 3), strict=True)}
 
 
 @pytest.mark.invariant("EVL-I5", "unit")
 def test_a_double_coded_item_with_levels_two_apart_has_no_label_until_adjudicated() -> None:
     state = batch(5)
     (overlap_item,) = state.overlap
-    state = review(review(state, overlap_item, "rev-1", 4, 4, 4, 4, 4), overlap_item, "rev-2", 2, 4, 3, 4, 4)
-    assert state.labels() == {(overlap_item, 2): 4, (overlap_item, 3): 3, (overlap_item, 4): 4, (overlap_item, 5): 4}  # criterion 1 is two apart
-    state = run_all(state, Adjudicate("lead-1", overlap_item, scores(3, 1, 1, 1, 1)))
+    state = review(review(state, overlap_item, "rev-1", 4, 4, 4, 4, 4, 4), overlap_item, "rev-2", 2, 4, 3, 4, 4, 4)
+    assert state.labels() == {(overlap_item, 2): 4, (overlap_item, 3): 3, (overlap_item, 4): 4, (overlap_item, 5): 4, (overlap_item, 6): 4}  # criterion 1: two apart
+    state = run_all(state, Adjudicate("lead-1", overlap_item, scores(3, 1, 1, 1, 1, 1)))
     labels = state.labels()
     assert labels[(overlap_item, 1)] == 3  # the adjudicator's level where the reviewers differed by more than one
     assert labels[(overlap_item, 2)] == 4 and labels[(overlap_item, 3)] == 3  # elsewhere the reviewers' agreement stands
@@ -155,8 +157,8 @@ def test_an_adjudication_is_for_a_difference_of_more_than_one_by_a_third_educato
     state = review(review(batch(5), overlap_item, "rev-1", 4), overlap_item, "rev-2", 1)
     assert state.decide(Adjudicate("rev-1", overlap_item, scores(3))) == Rejection(
         "not_adjudicable", "a third educator resolves the differences between two reviews")
-    assert state.decide(Adjudicate("lead", overlap_item, scores(3, 3, 3, 3, 9))) == Rejection(
-        "bad_scores", "an adjudication scores the five criteria, each 1 to 4")
+    assert state.decide(Adjudicate("lead", overlap_item, scores(3, 3, 3, 3, 3, 9))) == Rejection(
+        "bad_scores", "an adjudication scores the six criteria, each 1 to 4")
     state = run_all(state, Adjudicate("lead", overlap_item, scores(3)))
     assert state.decide(Adjudicate("lead-2", overlap_item, scores(3))) == Rejection("already_adjudicated", "an item is adjudicated once")
     assert state.decide(Adjudicate("lead", "item-nope", scores(3))) == Rejection(
@@ -173,11 +175,12 @@ def test_assignments_are_idempotent_and_reviews_need_an_assignment() -> None:
     assert state.assignments == {("rev-1", "item-0")}
 
 
-@pytest.mark.parametrize("bad", [scores(3, 3, 3, 3, 0), scores(3, 3, 3, 3, 5), ((1, 3), (2, 3)), (("a", 3),) * 5, ((1, 3.0),) * 5,
-                                 tuple(zip(CRITERIA, (3, 3, 3, 3, True), strict=True)), (1, 2, 3, 4, 5), ()])
-def test_a_review_scores_the_five_criteria_each_one_to_four(bad) -> None:
+@pytest.mark.parametrize("bad", [scores(3, 3, 3, 3, 3, 0), scores(3, 3, 3, 3, 3, 5), ((1, 3), (2, 3)), (("a", 3),) * 6, ((1, 3.0),) * 6,
+                                 tuple(zip(CRITERIA, (3, 3, 3, 3, 3, True), strict=True)), (1, 2, 3, 4, 5, 6), (),
+                                 tuple((c, 3) for c in (1, 2, 3, 4, 5)), tuple((c, 3) for c in (1, 2, 3, 4, 5, 6, 7))])
+def test_a_review_scores_the_six_criteria_each_one_to_four(bad) -> None:
     state = run_all(batch(3), Assign("rev-1", "item-0"))
-    assert state.decide(Submit("rev-1", "item-0", bad)) == Rejection("bad_scores", "a review scores the five criteria, each 1 to 4")
+    assert state.decide(Submit("rev-1", "item-0", bad)) == Rejection("bad_scores", "a review scores the six criteria, each 1 to 4")
 
 
 def test_creating_a_batch_checks_its_items() -> None:
@@ -189,19 +192,21 @@ def test_creating_a_batch_checks_its_items() -> None:
     cases = {
         "an item has an id and JSON fields": [ReviewItem("bad id", good), ReviewItem("i", {**good, "x": {1}}), ReviewItem("i", [1])],  # type: ignore[arg-type]
         "an item has the fields a reviewer sees": [ReviewItem("i", {k: v for k, v in good.items() if k != name}) for name in ALLOWED_VIEW],
-        "an item names its transcript and its target word": [ReviewItem("i", {**good, "transcript_ref": "bad ref"}),
-                                                              ReviewItem("i", {**good, "target_word": " "}),
-                                                              ReviewItem("i", {**good, "target_word": "x" * 41}),
-                                                              ReviewItem("i", {**good, "target_word": 3})],
-        "an item has an age band and an English level": [ReviewItem("i", {**good, "age_band": 2}), ReviewItem("i", {**good, "age_band": 9}),
-                                                          ReviewItem("i", {**good, "age_band": True}), ReviewItem("i", {**good, "english_level": ""}),
-                                                          ReviewItem("i", {**good, "english_level": 3})],
+        "an item names its transcript and the inquiry it teaches": [
+            ReviewItem("i", {**good, "transcript_ref": "bad ref"}), ReviewItem("i", {**good, "inquiry_ref": "I1"}),
+            ReviewItem("i", {**good, "inquiry_ref": {"inquiry_id": "I1"}}), ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "extra": 1}}),
+            ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "inquiry_id": "bad id"}}), ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "inquiry_id": 3}}),
+            ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "version": 0}}), ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "version": True}}),
+            ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "version": "1"}}), ReviewItem("i", {**good, "inquiry_ref": {**INQUIRY, "version": 1.0}})],
+        "an item has an age band, adult or minor": [ReviewItem("i", {**good, "age_band": 5}), ReviewItem("i", {**good, "age_band": "child"}),
+                                                    ReviewItem("i", {**good, "age_band": True}), ReviewItem("i", {**good, "age_band": None}),
+                                                    ReviewItem("i", {**good, "age_band": ""})],
     }
     for message, items in cases.items():
         for bad in items:
             assert ReviewBatch.create("b", [bad], "s") == Rejection("bad_item", message), (message, bad)
-    assert isinstance(ReviewBatch.create("b", [ReviewItem("i", {**good, "age_band": 3}), ReviewItem("j", {**good, "age_band": 8})], "s"), tuple)
-    assert isinstance(ReviewBatch.create("b", [ReviewItem("i", {**good, "target_word": "x" * 40})], "s"), tuple)
+    assert isinstance(ReviewBatch.create("b", [ReviewItem("i", {**good, "age_band": "adult"}), ReviewItem("j", {**good, "age_band": "minor"})], "s"), tuple)
+    assert isinstance(ReviewBatch.create("b", [ReviewItem("i", {**good, "inquiry_ref": {"inquiry_id": "x" * 64, "version": 12}})], "s"), tuple)
 
 
 def test_agreement_is_measured_over_double_coded_items_and_gates_the_use_of_labels() -> None:
@@ -216,8 +221,8 @@ def test_agreement_is_measured_over_double_coded_items_and_gates_the_use_of_labe
 def test_alpha_below_the_threshold_makes_the_labels_unusable() -> None:
     state = batch(10)
     first, second = sorted(state.overlap)
-    state = review(review(state, first, "rev-1", 1, 1, 1, 1, 1), first, "rev-2", 4, 1, 1, 1, 1)
-    state = review(review(state, second, "rev-1", 2, 2, 2, 2, 2), second, "rev-2", 3, 2, 2, 2, 2)
+    state = review(review(state, first, "rev-1", 1, 1, 1, 1, 1, 1), first, "rev-2", 4, 1, 1, 1, 1, 1)
+    state = review(review(state, second, "rev-1", 2, 2, 2, 2, 2, 2), second, "rev-2", 3, 2, 2, 2, 2, 2)
     alpha = state.agreement()
     assert alpha[1] is not None and alpha[1] < 0.67 and alpha[2] == 1.0
     assert not state.labels_usable() and state.labels_usable(-1.0)

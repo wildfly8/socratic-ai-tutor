@@ -3,6 +3,8 @@ strings, literal and folded blocks, short flow lists. Anything else is a typed e
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -127,7 +129,5 @@ def test_the_reader_is_total_and_its_errors_never_quote_the_input(text: str) -> 
 
 @given(st.text(alphabet="ab:- #'\"[],|>\n  ", max_size=80))
 def test_the_reader_is_total_on_yaml_shaped_noise(text: str) -> None:
-    try:
+    with contextlib.suppress(YamlError):
         load(text)
-    except YamlError:
-        pass

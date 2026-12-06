@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -64,7 +64,7 @@
+@@ -78,7 +78,7 @@
      params = s.plan.params
-     q, classification = s.q, s.phase.classification
+     q, c, response = s.q, s.phase.label, s.last_response
      if q is None:
 -        return frozenset({MoveType.ACKNOWLEDGE}), "7"
 +        return EMPTY, "7"
-     if classification is Classification.CORRECT:
-         return frozenset({MoveType.CONFIRM}), "8a"
-     if q.frus + weight(classification) >= params.frustration_threshold:
+     if response is not None and response.reading is Reading.COVERS:
+         return frozenset({MoveType.ACKNOWLEDGE}), "8a"  # the credit: it comes before an explanation both rules would give
+     if c is Label.QUESTION or q.frus + weight(c) >= params.frustration_threshold:

@@ -1,6 +1,6 @@
 --- a/src/socratic_ai_tutor/family/domain/child_gate.py
 +++ b/src/socratic_ai_tutor/family/domain/child_gate.py
-@@ -454,7 +454,7 @@
+@@ -562,7 +562,7 @@
  
  
  def _on_updated(gate: ChildGate, event: ConsentUpdated) -> ChildGate:

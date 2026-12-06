@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -66,6 +67,9 @@ def make_gate(runner: Fake, **options: Any) -> Any:
         (["specs/009-platform/spec.md", "specs/002-learner-progress/tasks.md"], {"platform", "progress"}),
         (["README.md", "docs/x.md", ".github/workflows/change-gate.yml", "web/src/app.tsx"], set()),
         (["tests/golden/logs.py", "tests/golden/conftest.py"], {"evaluation"}),  # the scenarios and their runner belong to the evaluation (007 T091)
+        (["tests/golden/scenarios/soc/GS-SOC-01.yaml", "tests/golden/suites/socratic@1.yaml"], {"evaluation"}),  # the Socratic families and their suite
+        (["content/README.md", "content/notes/plan.yaml"], set()),  # the owner's content is data that the importer checks, not code (no path of it is named here)
+        (["web/src/portal/main.tsx", "tests/e2e/test_second_account.py", "tests/e2e/second_account.cjs"], set()),  # the web step's, not a context's
         (["src/socratic_ai_tutor/shared/clock.py", "src/socratic_ai_tutor/family/x.py"], None),
         (["pyproject.toml"], None),
         (["tools/run_mutants.py"], None),
@@ -191,6 +195,148 @@ def test_the_repositorys_own_record_is_well_formed_and_its_strict_paths_exist() 
     assert "src/socratic_ai_tutor/platform" in config["strict"] and "src/socratic_ai_tutor/shared" in config["strict"]
 
 
+# --- the English-only ratchet (009 T113, PLT-D37, FR-PLT-22) ---------------------------------------------------------------------------
+# Hangul is written here by code point, never as a literal: the repository's English-only rule holds for the tests of the rule too.
+
+
+def hangul_text(count: int, first: int = 0xAC00) -> str:
+    return "".join(chr(first + n) for n in range(count))
+
+
+def write(root: Path, name: str, content: str | bytes) -> Path:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return path
+
+
+@pytest.mark.parametrize(
+    "point",
+    [0x1100, 0x11FF, 0x3131, 0x318E, 0x3200, 0x321E, 0x3260, 0x327E, 0xA960, 0xA97C, 0xAC00, 0xD7A3, 0xD7B0, 0xD7C6, 0xFFA0, 0xFFDC],
+)
+def test_a_character_of_a_hangul_block_is_counted_at_the_ends_of_every_block(point: int) -> None:
+    """Jamo, Compatibility Jamo, the enclosed letters, Jamo Extended-A, Syllables, Jamo Extended-B and Halfwidth Jamo: the ends, by the standard."""
+    assert len(gate.HANGUL.findall("a" + chr(point) + "b")) == 1
+
+
+@pytest.mark.parametrize("point", [0x41, 0xE9, 0x10FF, 0x1200, 0x312F, 0x3190, 0x321F, 0x325F, 0x327F, 0xA95F, 0xA980, 0xFF9F, 0xFFDD, 0x30AB, 0x4E00])
+def test_a_character_just_outside_a_hangul_block_and_other_scripts_are_not_counted(point: int) -> None:
+    assert gate.HANGUL.findall("a" + chr(point) + "b") == []
+
+
+def test_hangul_is_counted_per_file_in_text_files_only_and_generated_directories_are_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(tmp_path, "src/a/x.py", 'name = "' + hangul_text(3) + '"\n')
+    write(tmp_path, "src/a/__pycache__/x.cpython-312.pyc", hangul_text(9))  # a directory that python writes
+    write(tmp_path, "web/src/p/y.tsx", hangul_text(2, 0x3131) + hangul_text(1, 0xFFA0))
+    write(tmp_path, "web/src/node_modules/z.js", hangul_text(5))  # a directory that npm writes
+    write(tmp_path, "tests/unit/t.py", "# " + hangul_text(1) + "\n")
+    write(tmp_path, "tests/unit/blob.bin", b"\0" + hangul_text(4).encode("utf-8"))  # binary: not text
+    write(tmp_path, "tests/unit/latin.txt", b"\xff\xfe " + hangul_text(1).encode("utf-8") + b" \xe9")  # one bad byte does not hide the rest
+    write(tmp_path, "tests/mutants/PLT-P1/mu-1.patch", "+ x = " + hangul_text(2) + "\n")  # the curated mutants are text of the repository
+    write(tmp_path, "specs/001/spec.md", "plain English\n")
+    write(tmp_path, "docs/old.md", hangul_text(7))
+    write(tmp_path, "tools/other.py", hangul_text(6))  # not a held directory
+    (tmp_path / "tests/unit/dangling.py").symlink_to(tmp_path / "nowhere")
+    assert gate.hangul_counts(gate.HANGUL_HELD, tmp_path) == Counter(
+        {"src/a/x.py": 3, "web/src/p/y.tsx": 3, "tests/unit/t.py": 1, "tests/unit/latin.txt": 1, "tests/mutants/PLT-P1/mu-1.patch": 2}
+    )
+    assert gate.hangul_counts(gate.HANGUL_REPORTED, tmp_path) == Counter({"docs/old.md": 7})
+    assert gate.hangul_counts(["nowhere"], tmp_path) == Counter()  # a directory that is not there holds none
+
+    def refuse(self: Path) -> bytes:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    with pytest.raises(PermissionError):
+        gate.hangul_counts(["src"], tmp_path)  # a file that was not read is not counted as clean
+
+
+def test_the_held_directories_and_the_reported_one_are_the_ones_the_decision_names() -> None:
+    assert gate.HANGUL_HELD == ("src", "web/src", "tests", "specs") and gate.HANGUL_REPORTED == ("docs",)
+    assert not set(gate.HANGUL_HELD) & set(gate.HANGUL_REPORTED) and {"node_modules", "__pycache__", ".venv"} <= gate.GENERATED
+
+
+def test_a_strict_path_may_have_no_hangul_and_elsewhere_a_directory_may_not_exceed_its_record() -> None:
+    found = {"specs/009-platform/spec.md": 2, "src/socratic_ai_tutor/family/a.py": 2, "src/socratic_ai_tutor/family/b.py": 1, "tests/unit/family/t.py": 4}
+    strict = ["specs"]
+    failures, notes = gate.hangul_ratchet(found, strict, {"src/socratic_ai_tutor/family": 3, "tests/unit/family": 4})
+    assert failures == ["specs/009-platform/spec.md: 2 Hangul character(s) in a strict path"] and notes == []
+    failures, notes = gate.hangul_ratchet({"src/socratic_ai_tutor/family/a.py": 2}, strict, {"src/socratic_ai_tutor/family": 5})
+    assert failures == [] and len(notes) == 1 and "2 Hangul character(s), the record says 5; lower it" in notes[0]  # the record can come down
+    failures, notes = gate.hangul_ratchet({}, strict, {"src/socratic_ai_tutor/gone": 4})
+    assert failures == [] and notes == [
+        "src/socratic_ai_tutor/gone: no Hangul left, the record says 4; delete it and add the directory to the strict list"
+    ]  # none left: the directory joins the strict list
+    failures, _ = gate.hangul_ratchet({"src/socratic_ai_tutor/family/a.py": 4}, [], {"src/socratic_ai_tutor/family": 3})
+    assert failures == ["src/socratic_ai_tutor/family: 4 Hangul character(s), the record allows 3"]
+    failures, _ = gate.hangul_ratchet({"src/socratic_ai_tutor/new/a.py": 1}, [], {})
+    assert failures == ["src/socratic_ai_tutor/new: 1 Hangul character(s), the record allows 0"]  # a directory without a record starts at zero
+    assert gate.hangul_ratchet({"specs2/x.md": 1}, ["specs"], {"specs2": 1}) == ([], [])  # a prefix is a path, not a string prefix
+    assert gate.hangul_ratchet({"specs/a/b/c/d.md": 1}, ["specs/a"], {}) == (["specs/a/b/c/d.md: 1 Hangul character(s) in a strict path"], [])
+
+
+def test_the_hangul_step_passes_within_the_records_fails_over_them_and_only_reports_the_docs(tmp_path: Path) -> None:
+    write(tmp_path, "src/a/x.py", hangul_text(3))
+    write(tmp_path, "tests/unit/t.py", hangul_text(1))
+    write(tmp_path, "docs/old.md", hangul_text(35))
+    config = {"hangul": {"strict": ["specs"], "src/a": 3, "tests/unit": 1}}
+    outcome = make_gate(Fake(), root=tmp_path, config=config).hangul()
+    assert outcome.step == "hangul" and outcome.ok
+    assert outcome.detail == "4 Hangul character(s), all within the record; docs/ holds 35, reported and not held" and outcome.log == ""
+    lower = make_gate(Fake(), root=tmp_path, config={"hangul": {"strict": [], "src/a": 5, "tests/unit": 1}}).hangul()
+    assert lower.ok and "src/a: 3 Hangul character(s), the record says 5" in lower.log  # a pass that says the record can come down
+    raised = make_gate(Fake(), root=tmp_path, config={"hangul": {"src/a": 2, "tests/unit": 1}}).hangul()
+    assert not raised.ok and "1 over the record" in raised.detail and "src/a: 3 Hangul character(s), the record allows 2" in raised.log
+    write(tmp_path, "specs/001/spec.md", hangul_text(1))
+    strict = make_gate(Fake(), root=tmp_path, config=config).hangul()
+    assert not strict.ok and "specs/001/spec.md: 1 Hangul character(s) in a strict path" in strict.log
+    assert not make_gate(Fake(), root=tmp_path, config={}).hangul().ok  # no record is a record of zero
+    clean = make_gate(Fake(), root=tmp_path / "empty", config={"hangul": {}}).hangul()
+    assert clean.ok and clean.detail == "none left"
+
+
+def test_the_hangul_step_fails_when_a_text_file_cannot_be_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(tmp_path, "src/a/x.py", "plain\n")
+
+    def refuse(self: Path) -> bytes:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    outcome = make_gate(Fake(), root=tmp_path, config={"hangul": {}}).hangul()
+    assert not outcome.ok and outcome.detail.startswith("a text file could not be read")
+
+
+def test_the_hangul_records_are_printed_as_toml_the_gate_reads_back() -> None:
+    found = {"src/a/x.py": 3, "specs/001/spec.md": 2, "tests/unit/t.py": 1, "tests/unit/u.py": 4}
+    text = gate.baseline_toml({}, {}, [], found, ["specs"])
+    parsed = tomllib.loads(text)["tool"]["socratic_ai_tutor"]["gate"]
+    assert parsed["hangul"] == {"strict": ["specs"], "src/a": 3, "tests/unit": 5}  # a strict path has no record
+    assert "hangul" not in tomllib.loads(gate.baseline_toml({}, {}, []))["tool"]["socratic_ai_tutor"]["gate"]  # not asked for: not printed
+
+
+def test_the_baseline_command_prints_the_hangul_of_the_day_under_the_repositorys_strict_list(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    measured = Counter({"src/socratic_ai_tutor/tutoring/x.py": 7, "specs/009-platform/spec.md": 1, "web/src/client/a.ts": 2, "web/src/client/b/c.ts": 3})
+    monkeypatch.setattr(gate, "hangul_counts", lambda directories, root=ROOT: measured if tuple(directories) == gate.HANGUL_HELD else Counter())
+    fake = Fake({"ruff": done(0, "[]"), "mypy": done(0, "Success: no issues found")})
+    assert gate.main(["--print-baseline", "--python", "python"], fake) == 0
+    printed = tomllib.loads(capsys.readouterr().out)["tool"]["socratic_ai_tutor"]["gate"]["hangul"]
+    assert printed == {"strict": gate.gate_config()["hangul"]["strict"], "src/socratic_ai_tutor/tutoring": 7, "web/src/client": 5}  # `specs` is strict
+
+
+def test_the_repositorys_hangul_records_are_well_formed_and_the_tree_is_within_them() -> None:
+    config = dict(gate.gate_config(ROOT / "pyproject.toml")["hangul"])
+    strict = config.pop("strict")
+    assert strict and all((ROOT / path).exists() for path in strict)
+    assert all(isinstance(count, int) and count > 0 for count in config.values()), "a record at zero is deleted and its directory joins the strict list"
+    assert all(any(path == root or path.startswith(root + "/") for root in gate.HANGUL_HELD) for path in [*strict, *config]), "held directories only"
+    assert not {path for path in config if gate.under(path + "/x", strict)}, "a strict path has no record"
+    assert {"specs", "src/socratic_ai_tutor/platform", "src/socratic_ai_tutor/composition", "tests/unit/platform"} <= set(strict)
+    failures, _ = gate.hangul_ratchet(gate.hangul_counts(gate.HANGUL_HELD, ROOT), strict, config)  # what the step checks, on the repository itself
+    assert failures == [], "more Hangul than the records allow (PLT-D37): remove it, do not raise a record"
+
+
 # --- the release gate's check -------------------------------------------------------------------------------------------------------
 
 
@@ -304,7 +450,8 @@ def test_the_curated_mutants_run_for_the_invariants_of_the_changed_contexts_and_
 
 def test_mutation_runs_only_when_asked_and_on_built_changed_contexts() -> None:
     assert "mutation" not in gate.DEFAULT_STEPS and gate.STEPS[-1] == "mutation"
-    assert gate.STEPS[:7] == ("ruff", "mypy", "imports", "invariants", "tools", "web", "tests")  # the order CI runs them in
+    assert gate.STEPS[:8] == ("ruff", "mypy", "hangul", "imports", "invariants", "tools", "web", "tests")  # the order CI runs them in
+    assert gate.STEPS[:-1] == gate.DEFAULT_STEPS and "hangul" in gate.DEFAULT_STEPS  # the English-only ratchet is not an extra
     fake = Fake({"run_mutmut": done(0, "domain 93.1 %, application 82.0 %")})
     outcome = make_gate(fake, contexts={"platform"}).mutation()
     assert outcome.ok and fake.commands[0][:3] == ["python", "tools/run_mutmut.py", "platform"]
@@ -354,7 +501,7 @@ def test_an_unknown_step_is_refused_and_the_steps_can_be_listed_and_skipped(caps
     assert gate.main(["--only", "ruff,lint"], Fake()) == 2 and "unknown step(s): lint" in capsys.readouterr().out
     assert gate.main(["--list"], Fake()) == 0 and capsys.readouterr().out.split() == list(gate.STEPS)
     fake = Fake()
-    assert gate.main(["--all-contexts", "--python", "python", "--skip", "ruff,mypy,imports,invariants,web,tests,mutants"], fake) == 0
+    assert gate.main(["--all-contexts", "--python", "python", "--skip", "ruff,mypy,hangul,imports,invariants,web,tests,mutants"], fake) == 0
     assert [c[2:] for c in fake.commands] == [["unittest", "discover", "-s", "tools", "-p", "test_*.py"]]
 
 
@@ -461,6 +608,8 @@ def test_a_gate_that_cannot_start_npm_fails_the_web_step() -> None:
     ("files", "expected"),
     [
         (["web/src/App.tsx"], True), (["web/package.json"], True), (["tests/e2e/test_portal.py"], True),
+        (["web/src/portal/main.tsx"], True), (["web/portal.html"], True),  # the guardian's and the learner's account pages are in the portal
+        (["tests/e2e/test_second_account.py"], True), (["tests/e2e/second_account.cjs"], True),  # the second-account run of PLT-P2 (009 T101)
         (["src/socratic_ai_tutor/family/x.py", "specs/009-platform/tasks.md", "tools/gate.py"], False), ([], False), (None, True),
     ],
 )
@@ -488,9 +637,38 @@ def test_the_golden_scenarios_are_played_on_the_real_adapter_of_001() -> None:
     for name in gate.GOLDEN_ENV.values():
         module, _, attribute = name.partition(":")
         assert (ROOT / "src" / Path(*module.split("."))).with_suffix(".py").exists() and attribute == "make_harness"
+    runner = Fake({"pytest": done(0, "6400 passed in 80.2s")})
+    assert make_gate(runner).tests().ok
+    assert all(env.get("SOCRATIC_AI_TUTOR_GOLDEN_HARNESS") == gate.GOLDEN_ENV["SOCRATIC_AI_TUTOR_GOLDEN_HARNESS"] for env in runner.envs)
 
 
-def test_the_web_package_is_named_for_the_three_pages_and_declares_playwright_pinned_in_its_lock_file() -> None:
+def test_a_run_whose_golden_scenarios_skipped_for_want_of_a_harness_fails_and_other_skips_of_the_directory_do_not() -> None:
+    """007 T091: an unset harness variable is a gate failure, not a pass that played nothing. The gate sets the variable, so a skip says it was lost."""
+    reason = "no TutoringHarness is wired (SOCRATIC_AI_TUTOR_GOLDEN_HARNESS names 001's adapter at the integration step)"
+    text = f"SKIPPED [89] tests/golden/test_execution.py:47: {reason}\n6400 passed, 89 skipped in 80.2s"
+    outcome = make_gate(Fake({"pytest": done(0, text)})).tests()
+    assert not outcome.ok and "89 golden scenario test(s) skipped" in outcome.detail and "SOCRATIC_AI_TUTOR_GOLDEN_HARNESS" in outcome.detail
+    assert make_gate(Fake({"pytest": done(0, text)}), allow_skips=True).tests().ok
+    assert not make_gate(Fake({"pytest": done(0, text)}), web_touched=False).tests().ok  # a Python-only change needs the harness as well
+    for other in (
+        "SKIPPED [2] tests/golden/test_vision_partner.py:9: the partner is not registered\n10 passed",
+        f"SKIPPED [2] tests/unit/evaluation/test_x.py:9: {reason}\n10 passed",  # the reason, in a test that is not a golden scenario's
+    ):
+        assert make_gate(Fake({"pytest": done(0, other)})).tests().ok, other
+
+
+def test_every_page_of_the_web_client_is_an_input_of_the_build_that_the_web_step_runs() -> None:
+    """The web step's `npm run build` builds what `vite.config.ts` lists; a page that is not listed (a new screen's `.html`) would pass the gate
+    unbuilt. The talk screen and the portal are the two pages today; a learner's settings screen is a page of the portal or a page of its own."""
+    config = (ROOT / "web" / "vite.config.ts").read_text(encoding="utf-8")
+    inputs = set(re.findall(r"page\('([^']+\.html)'\)", config))
+    pages = {path.name for path in (ROOT / "web").glob("*.html")}
+    assert pages == inputs and {"index.html", "portal.html"} <= pages
+    package = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
+    assert package["scripts"]["build"] == "tsc --noEmit && vite build" and package["scripts"]["check"].endswith("npm run licences")
+
+
+def test_the_web_package_is_named_and_declares_playwright_pinned_in_its_lock_file() -> None:
     package = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "web" / "package-lock.json").read_text(encoding="utf-8"))
     assert package["name"] == "socratic-ai-tutor-web" == lock["name"] == lock["packages"][""]["name"]

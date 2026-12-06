@@ -34,7 +34,7 @@ BAD_ITEM = Rejection("bad_item", "an item names its graded questions by identifi
 
 
 def item(number: int, questions=("q-1", "q-2"), **extra) -> ReviewItem:
-    fields = {"transcript_ref": f"sess-{number}", "target_word": "brave", "age_band": 5, "english_level": "emerging", **extra}
+    fields = {"transcript_ref": f"sess-{number}", "inquiry_ref": {"inquiry_id": "I1", "version": 1}, "age_band": "adult", **extra}
     if questions is not None:
         fields["questions"] = list(questions)
     return ReviewItem(f"item-{number}", fields)
@@ -79,7 +79,7 @@ def test_an_item_names_its_graded_questions_sorted_and_the_reviewers_view_does_n
     assert named.question_ids == ("q-1", "q-10", "q-2")
     assert item(1, None).question_ids == ()
     view = project(named)
-    assert view == ReviewView({"transcript_ref": "sess-1", "target_word": "brave", "age_band": 5, "english_level": "emerging"})
+    assert view == ReviewView({"transcript_ref": "sess-1", "inquiry_ref": {"inquiry_id": "I1", "version": 1}, "age_band": "adult"})
     assert "questions" not in view.fields and tuple(view.fields) == ALLOWED_VIEW
     state = run_all(batch(3), Assign("rev-1", "item-0"))
     seen = state.view("rev-1", "item-0")
@@ -141,7 +141,7 @@ def test_the_order_of_the_checks_is_assignment_then_scores_then_questions() -> N
     state = batch(3)
     assert state.decide(Submit("rev-1", "item-0", scores(), marks(3, 3))) == Rejection("not_assigned", "a reviewer reviews only the items assigned to them")
     state = run_all(state, Assign("rev-1", "item-0"))
-    assert state.decide(Submit("rev-1", "item-0", ((1, 3),), marks(9))) == Rejection("bad_scores", "a review scores the five criteria, each 1 to 4")
+    assert state.decide(Submit("rev-1", "item-0", ((1, 3),), marks(9))) == Rejection("bad_scores", "a review scores the six criteria, each 1 to 4")
 
 
 # --- the labels of a question ------------------------------------------------------------------------------------------------
@@ -194,7 +194,7 @@ def test_a_difference_in_questions_alone_calls_for_an_adjudication_and_none_is_a
     assert apart.decide(Adjudicate("lead", overlap_item, scores(), (*marks(3, 3), QuestionMark("q-3", 3)))) == BAD_ADJUDICATION
     assert apart.decide(Adjudicate("lead", overlap_item, scores(), marks(3, 3), 1)) == BAD_ADJUDICATION  # type: ignore[arg-type]
     assert apart.decide(Adjudicate("lead", overlap_item, ((1, 3),), marks(3, 3))) == Rejection(
-        "bad_scores", "an adjudication scores the five criteria, each 1 to 4")
+        "bad_scores", "an adjudication scores the six criteria, each 1 to 4")
 
 
 # --- a critical finding -----------------------------------------------------------------------------------------------------

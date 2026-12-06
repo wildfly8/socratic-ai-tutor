@@ -12,9 +12,12 @@ from pathlib import Path
 import pytest
 
 from socratic_ai_tutor.family.adapters.http_portal_security import CSRF_COOKIE, CSRF_HEADER, MAX_BODY_BYTES, SESSION_COOKIE
-from tests.unit.family.portal_support import ORIGIN, OTHER_ORIGIN, SKIP_IN_MUTATION_RUNS, Guardian, PortalRig, make_rig
+from tests.unit.family.portal_support import OPEN, ORIGIN, OTHER_ORIGIN, SKIP_IN_MUTATION_RUNS, Guardian, PortalRig, make_rig
 
 pytestmark = SKIP_IN_MUTATION_RUNS
+
+MINOR = {"nickname": "x", "age_band": "minor", "jurisdiction": "US"}
+MINOR_BYTES = b'{"nickname": "x", "age_band": "minor", "jurisdiction": "US"}'
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; "
        "form-action 'none'; frame-ancestors 'none'; object-src 'none'")
@@ -33,7 +36,7 @@ HEADERS = {
 def site(tmp_path: Path) -> Path:
     """A built portal, as far as the server can tell: its document, a hashed asset, an icon, and the talk screen's own page."""
     (tmp_path / "assets").mkdir()
-    (tmp_path / "portal.html").write_text('<!doctype html><html lang="ko"><title>t</title><div id="root"></div>', encoding="utf-8")
+    (tmp_path / "portal.html").write_text('<!doctype html><html lang="en"><title>t</title><div id="root"></div>', encoding="utf-8")
     (tmp_path / "index.html").write_text("<!doctype html><title>talk</title>", encoding="utf-8")
     (tmp_path / "assets" / "portal-abc123.js").write_text("export {};", encoding="utf-8")
     (tmp_path / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
@@ -54,18 +57,17 @@ def browser(rig: PortalRig, persona: str = "alpha") -> Guardian:
 
 def test_every_response_carries_the_policy_headers_whatever_it_is(rig: PortalRig) -> None:
     g = browser(rig)
-    cid = g.child_ids[0]
+    g.child_ids[0]
     answers = [
         g.get("/healthz"),
         g.get("/api/me"),  # 200
-        g.get("/api/children"),
-        g.get("/api/children/unknown-child"),  # 404
+        g.get("/api/learners"),
+        g.get("/api/learners/unknown-child"),  # 404
         g.get("/api/nothing-here"),  # 404, no such route
         g.client.put("/api/me", headers=g.headers()),  # 405
-        g.post("/api/children", json={"nickname": ""}),  # 422
-        g.client.post("/api/children", json={}, headers={"Origin": OTHER_ORIGIN}),  # 403
+        g.post("/api/learners", json={"nickname": ""}),  # 422
+        g.client.post("/api/learners", json={}, headers={"Origin": OTHER_ORIGIN}),  # 403
         rig.guardian("beta", sign_in=False).get("/api/me"),  # 401
-        g.get(f"/api/children/{cid}/progress?lang=xx"),  # 422
         g.get("/"),  # the document
         g.get("/portal.html"),
         g.get("/assets/portal-abc123.js"),
@@ -81,7 +83,7 @@ def test_every_response_carries_the_policy_headers_whatever_it_is(rig: PortalRig
 
 def test_every_response_is_never_stored_except_the_hashed_assets(rig: PortalRig) -> None:
     g = browser(rig)
-    for path in ("/", "/portal.html", "/api/me", "/api/children", "/healthz", "/favicon.svg", "/nothing"):
+    for path in ("/", "/portal.html", "/api/me", "/api/learners", "/healthz", "/favicon.svg", "/nothing"):
         assert g.get(path).headers["cache-control"] == "no-store", path
     asset = g.get("/assets/portal-abc123.js")
     assert asset.status_code == 200 and asset.headers["cache-control"] == "public, max-age=31536000, immutable"
@@ -118,7 +120,7 @@ def test_the_files_are_served_from_the_build_and_nowhere_else(rig: PortalRig, si
 # --- cross-site requests: the origin, the fetch metadata, the content type and the token -----------------------------------------
 
 
-STATE_CHANGING = [("post", "/api/children"), ("put", "/api/children/x/limit"), ("patch", "/api/children/x"), ("delete", "/api/session")]
+STATE_CHANGING = [("post", "/api/learners"), ("put", "/api/learners/x/limit"), ("patch", "/api/learners/x"), ("delete", "/api/session")]
 
 
 @pytest.mark.parametrize(("method", "path"), STATE_CHANGING)
@@ -134,34 +136,34 @@ def test_a_state_changing_request_without_an_origin_is_refused_before_any_route_
 ])
 def test_only_the_origin_on_the_list_may_change_anything(rig: PortalRig, origin: str) -> None:
     g = browser(rig)
-    refused = g.client.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Origin": origin, CSRF_HEADER: g.csrf})
+    refused = g.client.post("/api/learners", json=MINOR, headers={"Origin": origin, CSRF_HEADER: g.csrf})
     assert refused.status_code == 403 and refused.json() == {"error": "forbidden_origin"}
 
 
 @pytest.mark.parametrize("site_of_request", ["cross-site", "same-site", "weird", ""])
 def test_a_browser_that_says_the_request_came_from_another_site_is_believed(rig: PortalRig, site_of_request: str) -> None:
     g = browser(rig)
-    refused = g.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Sec-Fetch-Site": site_of_request})
+    refused = g.post("/api/learners", json=MINOR, headers={"Sec-Fetch-Site": site_of_request})
     assert refused.status_code == 403 and refused.json() == {"error": "forbidden_origin"}
 
 
 @pytest.mark.parametrize("site_of_request", ["same-origin", "none"])
 def test_a_request_the_browser_says_is_from_this_site_or_typed_by_the_person_passes_the_origin_rule(rig: PortalRig, site_of_request: str) -> None:
     g = browser(rig)
-    allowed = g.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Sec-Fetch-Site": site_of_request})
+    allowed = g.post("/api/learners", json=MINOR, headers={"Sec-Fetch-Site": site_of_request})
     assert allowed.status_code == 201
 
 
 def test_a_state_changing_request_needs_the_token_in_the_header_and_in_the_cookie_and_the_two_alike(rig: PortalRig) -> None:
     g = browser(rig)
-    body = {"nickname": "x", "age_band": 5}
+    body = MINOR
     refused = {"error": "csrf"}
-    assert g.client.post("/api/children", json=body, headers={"Origin": ORIGIN}).json() == refused  # no header
-    assert g.client.post("/api/children", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: ""}).json() == refused
-    assert g.client.post("/api/children", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: g.csrf + "x"}).json() == refused
-    assert g.client.post("/api/children", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: "A" * len(g.csrf)}).json() == refused
+    assert g.client.post("/api/learners", json=body, headers={"Origin": ORIGIN}).json() == refused  # no header
+    assert g.client.post("/api/learners", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: ""}).json() == refused
+    assert g.client.post("/api/learners", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: g.csrf + "x"}).json() == refused
+    assert g.client.post("/api/learners", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: "A" * len(g.csrf)}).json() == refused
     g.client.cookies.delete(CSRF_COOKIE)  # the header alone is not enough
-    answer = g.client.post("/api/children", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: g.csrf})
+    answer = g.client.post("/api/learners", json=body, headers={"Origin": ORIGIN, CSRF_HEADER: g.csrf})
     assert answer.status_code == 403 and answer.json() == refused
 
 
@@ -169,20 +171,20 @@ def test_the_cookie_alone_is_not_enough_and_a_cookie_that_the_header_does_not_re
     g = browser(rig)
     valid = g.csrf
     g.client.cookies.set(CSRF_COOKIE, "forged-by-a-sibling-site", domain="portal.example.test")
-    answer = g.client.post("/api/children", json={"nickname": "x", "age_band": 5},
+    answer = g.client.post("/api/learners", json=MINOR,
                            headers={"Origin": ORIGIN, CSRF_HEADER: "forged-by-a-sibling-site"})
     assert answer.status_code == 403 and answer.json() == {"error": "csrf"}  # equal in both places, and not the one made for this session
-    planted = g.client.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Origin": ORIGIN, CSRF_HEADER: valid})
+    planted = g.client.post("/api/learners", json=MINOR, headers={"Origin": ORIGIN, CSRF_HEADER: valid})
     assert planted.status_code == 403 and planted.json() == {"error": "csrf"}  # the right token in the header, a planted one in the cookie
 
 
 def test_the_token_of_one_session_is_not_the_token_of_another(rig: PortalRig) -> None:
     first, second = browser(rig, "alpha"), browser(rig, "beta")
     assert first.csrf != second.csrf
-    answer = first.client.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Origin": ORIGIN, CSRF_HEADER: second.csrf})
+    answer = first.client.post("/api/learners", json=MINOR, headers={"Origin": ORIGIN, CSRF_HEADER: second.csrf})
     assert answer.status_code == 403 and answer.json() == {"error": "csrf"}
     first.client.cookies.set(CSRF_COOKIE, second.csrf, domain="portal.example.test")  # even when the cookie is planted to match the header
-    answer = first.client.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Origin": ORIGIN, CSRF_HEADER: second.csrf})
+    answer = first.client.post("/api/learners", json=MINOR, headers={"Origin": ORIGIN, CSRF_HEADER: second.csrf})
     assert answer.status_code == 403 and answer.json() == {"error": "csrf"}
 
 
@@ -197,14 +199,14 @@ def test_two_sign_ins_of_the_same_guardian_are_two_sessions_with_two_tokens(rig:
 
 def test_a_request_without_a_session_is_not_authenticated_even_with_a_correct_token_for_nothing(rig: PortalRig) -> None:
     g = rig.guardian("alpha", sign_in=False)
-    answer = g.client.post("/api/children", json={}, headers={"Origin": ORIGIN, CSRF_HEADER: "x"})
+    answer = g.client.post("/api/learners", json={}, headers={"Origin": ORIGIN, CSRF_HEADER: "x"})
     assert answer.status_code == 403 and answer.json() == {"error": "csrf"}  # the guards come first: no route, no service, no scope
 
 
 def test_reads_need_no_token_and_no_origin(rig: PortalRig) -> None:
     g = browser(rig)
     assert g.client.get("/api/me").status_code == 200  # no header at all
-    assert g.client.get("/api/children", headers={"Origin": OTHER_ORIGIN}).status_code == 200  # a read changes nothing
+    assert g.client.get("/api/learners", headers={"Origin": OTHER_ORIGIN}).status_code == 200  # a read changes nothing
 
 
 @pytest.mark.parametrize("content_type", ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x",
@@ -212,20 +214,20 @@ def test_reads_need_no_token_and_no_origin(rig: PortalRig) -> None:
 def test_a_body_that_is_not_json_is_refused(rig: PortalRig, content_type: str) -> None:
     g = browser(rig)
     headers = g.headers({"Content-Type": content_type} if content_type else None)
-    refused = g.client.post("/api/children", content=b'{"nickname": "x", "age_band": 5}', headers=headers)
+    refused = g.client.post("/api/learners", content=MINOR_BYTES, headers=headers)
     assert refused.status_code == 415 and refused.json() == {"error": "unsupported_media_type"}
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "application/json; charset=utf-8", "Application/JSON", "application/json;charset=UTF-8"])
 def test_json_in_any_of_its_usual_spellings_is_accepted(rig: PortalRig, content_type: str) -> None:
     g = browser(rig)
-    answer = g.client.post("/api/children", content=b'{"nickname": "x", "age_band": 5}', headers=g.headers({"Content-Type": content_type}))
+    answer = g.client.post("/api/learners", content=MINOR_BYTES, headers=g.headers({"Content-Type": content_type}))
     assert answer.status_code == 201
 
 
 def test_a_request_without_a_body_needs_no_content_type(rig: PortalRig) -> None:
     g = browser(rig)
-    assert g.post(f"/api/children/{g.child_ids[0]}/deletion").status_code == 200  # a POST with no body at all
+    assert g.post(f"/api/learners/{g.child_ids[0]}/deletion").status_code == 200  # a POST with no body at all
     assert g.client.delete("/api/session", headers=g.headers()).status_code == 200
 
 
@@ -246,20 +248,20 @@ def test_the_other_state_changing_routes_do_not_share_the_sign_ins_exemption(rig
 
 def test_a_preflight_from_another_site_gets_no_permission_to_read_anything(rig: PortalRig) -> None:
     g = browser(rig)
-    answer = g.client.options("/api/children", headers={"Origin": OTHER_ORIGIN, "Access-Control-Request-Method": "POST"})
+    answer = g.client.options("/api/learners", headers={"Origin": OTHER_ORIGIN, "Access-Control-Request-Method": "POST"})
     assert answer.status_code in (403, 405)
     assert not any(name.startswith("access-control-") for name in answer.headers)
-    cross = g.client.get("/api/children", headers={"Origin": OTHER_ORIGIN})
+    cross = g.client.get("/api/learners", headers={"Origin": OTHER_ORIGIN})
     assert "access-control-allow-origin" not in cross.headers
 
 
 def test_without_a_list_of_origins_the_origin_that_the_request_came_to_is_the_one_allowed_in_development(site: Path) -> None:
     from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 
-    rig = make_rig(config=PortalConfig(profile="development"), static_dir=site)
+    rig = make_rig(config=PortalConfig(profile="development", enrolment=OPEN), static_dir=site)
     g = rig.guardian("alpha", children=0)
-    assert g.post("/api/children", json={"nickname": "x", "age_band": 5}).status_code == 201  # the helper sends Origin = ORIGIN
-    refused = g.client.post("/api/children", json={"nickname": "x", "age_band": 5}, headers={"Origin": OTHER_ORIGIN, CSRF_HEADER: g.csrf})
+    assert g.post("/api/learners", json=MINOR).status_code == 201  # the helper sends Origin = ORIGIN
+    refused = g.client.post("/api/learners", json=MINOR, headers={"Origin": OTHER_ORIGIN, CSRF_HEADER: g.csrf})
     assert refused.status_code == 403
 
 
@@ -365,24 +367,23 @@ def test_nothing_that_was_sent_comes_back_in_an_error(rig: PortalRig) -> None:
     g = browser(rig)
     cid = g.child_ids[0]
     answers = [
-        g.post("/api/children", json={"nickname": ECHO * 20, "age_band": 5}),  # too long
-        g.post("/api/children", json={"nickname": ECHO, "age_band": "five"}),
-        g.post("/api/children", json={"nickname": ECHO, "age_band": 5, ECHO: ECHO}),  # a field that does not exist
-        g.post("/api/children", json={"nickname": ECHO, "age_band": 5, "interests": [ECHO]}),
-        g.post("/api/children", content=ECHO.encode(), headers={"Content-Type": "application/json"}),  # not JSON
-        g.post("/api/children", json=[ECHO]),
-        g.put(f"/api/children/{cid}/limit", json={"minutes": ECHO}),
-        g.put(f"/api/children/{cid}/limit", json={"minutes": 10**9}),
-        g.get(f"/api/children/{ECHO}"),
-        g.get(f"/api/children/{cid}/progress?lang={ECHO}"),
+        g.post("/api/learners", json={"nickname": ECHO * 20, "age_band": "minor", "jurisdiction": "US"}),  # too long
+        g.post("/api/learners", json={"nickname": ECHO, "age_band": ECHO, "jurisdiction": "US"}),
+        g.post("/api/learners", json={"nickname": ECHO, "age_band": "minor", "jurisdiction": "US", ECHO: ECHO}),  # a field that does not exist
+        g.post("/api/learners", json={"nickname": ECHO, "age_band": "minor", "jurisdiction": "US", "birth_date": ECHO}),
+        g.post("/api/learners", content=ECHO.encode(), headers={"Content-Type": "application/json"}),  # not JSON
+        g.post("/api/learners", json=[ECHO]),
+        g.put(f"/api/learners/{cid}/limit", json={"minutes": ECHO}),
+        g.put(f"/api/learners/{cid}/limit", json={"minutes": 10**9}),
+        g.get(f"/api/learners/{ECHO}"),
         g.get(f"/{ECHO}"),
         g.get(f"/api/{ECHO}"),
         g.client.post("/api/session", json={"proof": ECHO}, headers={"Origin": ORIGIN}),
-        g.client.post("/api/children", json={"nickname": ECHO}, headers={"Origin": ECHO}),
-        g.client.post("/api/children", json={"nickname": ECHO}, headers={"Origin": ORIGIN, CSRF_HEADER: ECHO}),
-        g.post(f"/api/children/{cid}/consent", json={"scopes": [ECHO], "accepted_disclosure": [ECHO], "ai_notice_version": ECHO}),
-        g.post(f"/api/children/{cid}/safety/acknowledgement", json={"cause": ECHO}),
-        g.post(f"/api/children/{cid}/deletion/confirm", json={"challenge": ECHO, "typed": ECHO}),
+        g.client.post("/api/learners", json={"nickname": ECHO}, headers={"Origin": ECHO}),
+        g.client.post("/api/learners", json={"nickname": ECHO}, headers={"Origin": ORIGIN, CSRF_HEADER: ECHO}),
+        g.post(f"/api/learners/{cid}/consent", json={"scopes": [ECHO], "accepted_disclosure": [ECHO], "ai_notice_version": ECHO}),
+        g.post(f"/api/learners/{cid}/safety/acknowledgement", json={"cause": ECHO}),
+        g.post(f"/api/learners/{cid}/deletion/confirm", json={"challenge": ECHO, "typed": ECHO}),
     ]
     assert len({a.status_code for a in answers}) > 3
     for answer in answers:
@@ -395,26 +396,27 @@ def test_nothing_that_was_sent_comes_back_in_an_error(rig: PortalRig) -> None:
 def test_an_error_is_a_code_and_at_most_a_detail_from_a_closed_set(rig: PortalRig) -> None:
     g = browser(rig)
     details = set()
-    for body in ({"nickname": ""}, {"nickname": "a", "age_band": 9}, {"nickname": "a", "age_band": 5, "interests": ["x"]},
-                 {"nickname": "a", "age_band": 5, "interests": "animals"}, {"age_band": 5}, {"nickname": "a" * 41, "age_band": 5}):
-        answer = g.post("/api/children", json=body)
+    for body in ({"nickname": ""}, {"nickname": "a", "age_band": 9, "jurisdiction": "US"}, {"nickname": "a", "age_band": "minor"},
+                 {"nickname": "a", "age_band": "minor", "jurisdiction": "US", "interests": ["x"]}, {"age_band": "minor", "jurisdiction": "US"},
+                 {"nickname": "a" * 41, "age_band": "minor", "jurisdiction": "US"}):
+        answer = g.post("/api/learners", json=body)
         assert answer.status_code == 422 and answer.json()["error"] == "invalid_request"
         details.add(answer.json().get("detail"))
-    assert details <= {None, "nickname_invalid", "age_band_invalid", "age_band_not_supported", "interests_invalid", "interest_not_offered"}
+    assert details <= {None, "nickname_invalid", "age_band_invalid", "jurisdiction_invalid", "time_zone_invalid"}
     assert details - {None}  # and the screen is told which field to look at, by the name of a field that the body declares
 
 
 def test_an_unexpected_failure_is_a_plain_500_that_names_nothing(site: Path) -> None:
     class Exploding:
-        async def labels(self, item_ids):
+        async def labels(self, concept_ids):
             raise RuntimeError(ECHO)
 
     rig = make_rig(static_dir=site, wrap=lambda services: replace(services, labels=Exploding()))
     g = rig.guardian("alpha", children=1, raise_server_exceptions=False)
-    answer = g.get(f"/api/children/{g.child_ids[0]}/progress")
+    answer = g.get(f"/api/learners/{g.child_ids[0]}/progress")
     assert answer.status_code == 500 and answer.json() == {"error": "server_error"}
     assert ECHO not in answer.text and "Traceback" not in answer.text
     assert all(ECHO not in record.getMessage() and not record.exc_info for record in rig.records)
     assert [r.getMessage() for r in rig.records if "unhandled" in r.getMessage()] == ["portal.unhandled type=RuntimeError"]
     assert rig.app.state.metrics.unhandled == 1
-    assert rig.app.state.metrics.count("GET", "/api/children/{child_id}/progress", 500) == 1
+    assert rig.app.state.metrics.count("GET", "/api/learners/{child_id}/progress", 500) == 1

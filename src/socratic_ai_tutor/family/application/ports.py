@@ -3,7 +3,8 @@
 Repositories are ports: the in-memory implementations (`adapters/memory.py`) are the reference, and the PostgreSQL ones
 must satisfy the same tests (FAM-D3's co-transactions and FAM-P1's linearizable gate rest on the row-lock semantics of
 `GateRows`). Anything that needs a person, a vendor or a key is a port with a fake in the tests: the guardian
-verification (FAM-D5), the notices to guardians, the lessons that a revocation must close.
+verification of a minor's consent and the record of an adult's own consent (FAM-D5), the notices to the account holder, the
+lessons that a revocation must close.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Any, Protocol
 
 from socratic_ai_tutor.family.contracts import Entitlement, Tx
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent
-from socratic_ai_tutor.family.domain.household import Household
+from socratic_ai_tutor.family.domain.household import Household, LearnerProfile
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 
@@ -101,18 +102,25 @@ class HouseholdRows(Protocol):
     def has_child(self, tx: Tx, child_id: str) -> bool:
         """Whether a profile exists for the child: all that a child's own scope can ask (it sees no household)."""
 
+    def profile_of(self, tx: Tx, child_id: str) -> LearnerProfile | None:
+        """The learner's own profile (their band, jurisdiction, time zone and, for an adult, their contact), which the learner's
+        scope reads: it is the row that `LearnerProfiles` and the learner's local day come from (FAM-D37)."""
+
     def remove_child(self, tx: Tx, child_id: str) -> bool:
         """Deletes the child's profile (the purge, in the child's scope); False when there was none."""
 
 
 @dataclass(frozen=True)
 class ConsentRecord:
-    """One consent change, kept as evidence (the `consent_records` table): who, when, on what evidence, accepting what."""
+    """One consent change, kept as evidence (the `consent_records` table): who, when, on what evidence, accepting what. The
+    party is the account holder that acted: `party_kind` is `guardian` (and `party_id` the guardian's id) or `self` (and `party_id`
+    the learner's own id)."""
 
     child_id: str
     epoch: int
     kind: str  # granted, updated, revoked or deleted
-    guardian_id: str
+    party_kind: str
+    party_id: str
     at: datetime
     scopes: frozenset[str]
     disclosure: frozenset[str]
@@ -150,10 +158,26 @@ class NotVerified:
 
 
 class GuardianVerifier(Protocol):
-    """The anti-corruption layer to the guardian verification (FAM-D5): for the pilot a signed form collected through the guardian-verification
-    channel, before a wider launch a Korean mobile identity-verification service. Called outside any transaction."""
+    """The anti-corruption layer to the verification of a minor's guardian (FAM-D5): the method is the one that the learner's
+    jurisdiction accepts, chosen with the legal review (FAM-Q1), and the domain keeps only the `vpc_ref` it returns. Called
+    outside any transaction."""
 
     def verify(self, request: VerificationRequest) -> Verified | NotVerified: ...
+
+
+@dataclass(frozen=True)
+class SelfConsentRequest:
+    learner_id: str
+    session_ref: str  # the reference of the authenticated session in which the adult learner consents (FAM-D35)
+    scopes: frozenset[str]
+
+
+class SelfConsentVerifier(Protocol):
+    """What an adult's own consent is evidence of (FAM-D5): the record of an authenticated session of that learner, which the
+    `LearnerAuthenticator` issued and which is still live. It answers `Verified` with the reference that the gate keeps, or
+    `NotVerified` with a stable code. Called outside any transaction."""
+
+    def verify(self, request: SelfConsentRequest) -> Verified | NotVerified: ...
 
 
 class NoticeCatalog(Protocol):
@@ -171,8 +195,8 @@ class LessonCloser(Protocol):
 
 
 class GuardianNotifier(Protocol):
-    """Asks a household's guardians for something in their portal; nothing here contacts a guardian (AGENTS.md): the
-    channel (SAF-Q4) is a port the owner connects."""
+    """Asks a learner's account holder (a minor's guardians, an adult themselves) for something in their portal; nothing here
+    contacts anyone (AGENTS.md): the channel (SAF-Q4) is a port the owner connects."""
 
     def ask_to_reconsent(self, child_id: str, missing: frozenset[str]) -> None: ...
 

@@ -1,13 +1,13 @@
-"""`Course`: the ordered lesson plans of an age band and the prerequisites between words (specs/003-curriculum CUR-I1).
+"""`Course`: the ordered inquiries of a course and the prerequisites between them (specs/003-curriculum CUR-I1, data-model.md §8).
 
-A course lists its plans in order; each plan introduces some words, and a word is introduced by one plan only. `a ≺ b` (here
-`AddPrerequisite(first, then)`) says word `a` is a prerequisite of word `b`. The invariant: the prerequisites form no cycle,
-and each one points forward in the course order, strictly (`pos(intro(a)) < pos(intro(b))`).
+A course lists its inquiries in order. `AddPrerequisite(first, then)` says inquiry `first` is a prerequisite of inquiry `then`
+(`first ≺ then`). The invariant: the prerequisites form no cycle, and each one points forward in the course order, strictly
+(`pos(first) < pos(then)`), between members of the course.
 
-The guards read the current state, never a cache. Note that the strict order alone already rules out a cycle (every edge
-climbs a plan position); the cycle check gives the precise reason ("cycle") and stays the guard if positions ever stop
-being strict. `AddPlan` needs no order guard: inserting a plan keeps the relative order of the plans already there, and its
-words have no edges because an edge needs both words introduced.
+The guards read the current state, never a cache. Note that the strict order alone already rules out a cycle (every edge climbs a
+position); the cycle check gives the precise reason ("cycle") and stays the guard if positions ever stop being strict.
+`AddInquiry` needs no order guard: inserting an inquiry keeps the relative order of the members already there, and an edge needs
+both its ends to be members, so a new member has none. `RemoveInquiry` is refused while an edge touches the inquiry.
 """
 
 from __future__ import annotations
@@ -26,59 +26,45 @@ def _require_position(value: object) -> None:
 
 
 @dataclass(frozen=True)
-class CoursePlan:
-    plan_id: str
-    introduces: tuple[str, ...] = ()  # item ids of the words this plan teaches for the first time
-
-    def __post_init__(self) -> None:
-        require_id(self.plan_id, "a plan id")
-        object.__setattr__(self, "introduces", tuple(self.introduces))
-        for word in self.introduces:
-            require_id(word, "a word id")
-        if len(set(self.introduces)) != len(self.introduces):
-            raise ValueError("a plan introduces a word once")
-
-
-@dataclass(frozen=True)
 class Course:
     course_id: str
-    plans: tuple[CoursePlan, ...] = ()
+    members: tuple[str, ...] = ()  # inquiry ids in course order
     prerequisites: frozenset[Edge] = frozenset()  # (first, then): `first` is a prerequisite of `then`
 
     def __post_init__(self) -> None:
         require_id(self.course_id, "a course id")
 
-    def position(self, plan_id: str) -> int | None:
-        return next((index for index, plan in enumerate(self.plans) if plan.plan_id == plan_id), None)
-
-    def introducer(self, word: str) -> str | None:
-        """`intro(word)`: the plan that introduces the word."""
-        return next((plan.plan_id for plan in self.plans if word in plan.introduces), None)
+    def position(self, inquiry_id: str) -> int | None:
+        return self.members.index(inquiry_id) if inquiry_id in self.members else None
 
 
 # commands
 @dataclass(frozen=True)
-class AddPlan:
-    plan_id: str
-    introduces: tuple[str, ...]
-    index: int
+class AddInquiry:
+    inquiry_id: str
+    at: int
 
     def __post_init__(self) -> None:
-        require_id(self.plan_id, "a plan id")
-        object.__setattr__(self, "introduces", tuple(self.introduces))
-        for word in self.introduces:
-            require_id(word, "a word id")
-        _require_position(self.index)
+        require_id(self.inquiry_id, "an inquiry id")
+        _require_position(self.at)
 
 
 @dataclass(frozen=True)
-class MovePlan:
-    plan_id: str
-    index: int
+class RemoveInquiry:
+    inquiry_id: str
 
     def __post_init__(self) -> None:
-        require_id(self.plan_id, "a plan id")
-        _require_position(self.index)
+        require_id(self.inquiry_id, "an inquiry id")
+
+
+@dataclass(frozen=True)
+class MoveInquiry:
+    inquiry_id: str
+    at: int
+
+    def __post_init__(self) -> None:
+        require_id(self.inquiry_id, "an inquiry id")
+        _require_position(self.at)
 
 
 @dataclass(frozen=True)
@@ -87,8 +73,8 @@ class AddPrerequisite:
     then: str
 
     def __post_init__(self) -> None:
-        require_id(self.first, "a word id")
-        require_id(self.then, "a word id")
+        require_id(self.first, "an inquiry id")
+        require_id(self.then, "an inquiry id")
 
 
 @dataclass(frozen=True)
@@ -97,27 +83,32 @@ class RemovePrerequisite:
     then: str
 
     def __post_init__(self) -> None:
-        require_id(self.first, "a word id")
-        require_id(self.then, "a word id")
+        require_id(self.first, "an inquiry id")
+        require_id(self.then, "an inquiry id")
 
 
-Command = AddPlan | MovePlan | AddPrerequisite | RemovePrerequisite
+Command = AddInquiry | RemoveInquiry | MoveInquiry | AddPrerequisite | RemovePrerequisite
 
 
 # events
 @dataclass(frozen=True)
-class PlanAdded:
-    plan_id: str
-    introduces: tuple[str, ...]
-    index: int
-    type_ref = "PlanAdded@v1"
+class InquiryAdded:
+    inquiry_id: str
+    at: int
+    type_ref = "InquiryAdded@v1"
 
 
 @dataclass(frozen=True)
-class PlanMoved:
-    plan_id: str
-    index: int
-    type_ref = "PlanMoved@v1"
+class InquiryRemoved:
+    inquiry_id: str
+    type_ref = "InquiryRemoved@v1"
+
+
+@dataclass(frozen=True)
+class InquiryMoved:
+    inquiry_id: str
+    at: int
+    type_ref = "InquiryMoved@v1"
 
 
 @dataclass(frozen=True)
@@ -134,68 +125,70 @@ class PrerequisiteRemoved:
     type_ref = "PrerequisiteRemoved@v1"
 
 
-Event = PlanAdded | PlanMoved | PrerequisiteAdded | PrerequisiteRemoved
+Event = InquiryAdded | InquiryRemoved | InquiryMoved | PrerequisiteAdded | PrerequisiteRemoved
 
 
 def _reaches(edges: frozenset[Edge], source: str, target: str) -> bool:
-    """Whether `target` can be reached from `source` along prerequisites; a word reaches itself."""
+    """Whether `target` can be reached from `source` along prerequisites; an inquiry reaches itself."""
     seen: set[str] = set()
     stack = [source]
     while stack:
-        word = stack.pop()
-        if word == target:
+        inquiry = stack.pop()
+        if inquiry == target:
             return True
-        if word not in seen:
-            seen.add(word)
-            stack.extend(then for first, then in edges if first == word)
+        if inquiry not in seen:
+            seen.add(inquiry)
+            stack.extend(then for first, then in edges if first == inquiry)
     return False
 
 
-def _order_holds(plans: tuple[CoursePlan, ...], edges: frozenset[Edge]) -> bool:
-    """Whether every edge points to a word introduced by a strictly later plan."""
-    position = {word: index for index, plan in enumerate(plans) for word in plan.introduces}
+def _order_holds(members: tuple[str, ...], edges: frozenset[Edge]) -> bool:
+    """Whether every edge joins two members and points to a strictly later one."""
+    position = {inquiry: index for index, inquiry in enumerate(members)}
     return all(first in position and then in position and position[first] < position[then] for first, then in edges)
 
 
-def _moved(plans: tuple[CoursePlan, ...], plan_id: str, index: int) -> tuple[CoursePlan, ...]:
-    moving = next(plan for plan in plans if plan.plan_id == plan_id)
-    rest = [plan for plan in plans if plan.plan_id != plan_id]
-    rest.insert(index, moving)
+def _moved(members: tuple[str, ...], inquiry_id: str, at: int) -> tuple[str, ...]:
+    rest = [member for member in members if member != inquiry_id]
+    rest.insert(at, inquiry_id)
     return tuple(rest)
 
 
 def decide(course: Course, command: Command) -> tuple[Event, ...] | Rejection:
     """What `command` does to the course, or why it is refused (`()` when it would change nothing)."""
-    if isinstance(command, AddPlan):
-        if course.position(command.plan_id) is not None:
-            return Rejection("plan_exists", "that plan is already in the course")
-        words = command.introduces
-        if len(set(words)) != len(words) or any(course.introducer(word) is not None for word in words):
-            return Rejection("word_introduced", "a word is introduced by one plan only")
-        if not 0 <= command.index <= len(course.plans):
+    if isinstance(command, AddInquiry):
+        if command.inquiry_id in course.members:
+            return Rejection("inquiry_exists", "that inquiry is already in the course")
+        if not 0 <= command.at <= len(course.members):
             return Rejection("bad_position", "the position is outside the course")
-        return (PlanAdded(command.plan_id, words, command.index),)
-    if isinstance(command, MovePlan):
-        current = course.position(command.plan_id)
+        return (InquiryAdded(command.inquiry_id, command.at),)
+    if isinstance(command, RemoveInquiry):
+        if command.inquiry_id not in course.members:
+            return Rejection("unknown_inquiry", "that inquiry is not in the course")
+        if any(command.inquiry_id in edge for edge in course.prerequisites):
+            return Rejection("has_edges", "a prerequisite still names that inquiry")
+        return (InquiryRemoved(command.inquiry_id),)
+    if isinstance(command, MoveInquiry):
+        current = course.position(command.inquiry_id)
         if current is None:
-            return Rejection("unknown_plan", "that plan is not in the course")
-        if not 0 <= command.index < len(course.plans):
+            return Rejection("unknown_inquiry", "that inquiry is not in the course")
+        if not 0 <= command.at < len(course.members):
             return Rejection("bad_position", "the position is outside the course")
-        if command.index == current:
+        if command.at == current:
             return ()
-        if not _order_holds(_moved(course.plans, command.plan_id, command.index), course.prerequisites):
-            return Rejection("order", "a prerequisite would come after the word it is for")
-        return (PlanMoved(command.plan_id, command.index),)
+        if not _order_holds(_moved(course.members, command.inquiry_id, command.at), course.prerequisites):
+            return Rejection("order", "a prerequisite would come after the inquiry it is for")
+        return (InquiryMoved(command.inquiry_id, command.at),)
     if isinstance(command, AddPrerequisite):
-        first_plan, then_plan = course.introducer(command.first), course.introducer(command.then)
-        if first_plan is None or then_plan is None:
-            return Rejection("unknown_word", "both words must be introduced by plans of the course")
+        first_at, then_at = course.position(command.first), course.position(command.then)
+        if first_at is None or then_at is None:
+            return Rejection("unknown_inquiry", "both inquiries must be in the course")
         if (command.first, command.then) in course.prerequisites:
             return ()
         if _reaches(course.prerequisites, command.then, command.first):
             return Rejection("cycle", "that prerequisite would make a cycle")
-        if not course.position(first_plan) < course.position(then_plan):  # type: ignore[operator]
-            return Rejection("order", "a prerequisite must be introduced before the word it is for")
+        if not first_at < then_at:
+            return Rejection("order", "a prerequisite must come before the inquiry it is for")
         return (PrerequisiteAdded(command.first, command.then),)
     if (command.first, command.then) not in course.prerequisites:
         return ()
@@ -204,15 +197,17 @@ def decide(course: Course, command: Command) -> tuple[Event, ...] | Rejection:
 
 def evolve(course: Course, event: Event) -> Course:
     """The course after `event`."""
-    if isinstance(event, PlanAdded):
-        plans = list(course.plans)
-        plans.insert(event.index, CoursePlan(event.plan_id, event.introduces))
-        return Course(course.course_id, tuple(plans), course.prerequisites)
-    if isinstance(event, PlanMoved):
-        return Course(course.course_id, _moved(course.plans, event.plan_id, event.index), course.prerequisites)
+    if isinstance(event, InquiryAdded):
+        members = list(course.members)
+        members.insert(event.at, event.inquiry_id)
+        return Course(course.course_id, tuple(members), course.prerequisites)
+    if isinstance(event, InquiryRemoved):
+        return Course(course.course_id, tuple(member for member in course.members if member != event.inquiry_id), course.prerequisites)
+    if isinstance(event, InquiryMoved):
+        return Course(course.course_id, _moved(course.members, event.inquiry_id, event.at), course.prerequisites)
     if isinstance(event, PrerequisiteAdded):
-        return Course(course.course_id, course.plans, course.prerequisites | {(event.first, event.then)})
-    return Course(course.course_id, course.plans, course.prerequisites - {(event.first, event.then)})
+        return Course(course.course_id, course.members, course.prerequisites | {(event.first, event.then)})
+    return Course(course.course_id, course.members, course.prerequisites - {(event.first, event.then)})
 
 
 def apply(course: Course, command: Command) -> tuple[Course, tuple[Event, ...]] | Rejection:

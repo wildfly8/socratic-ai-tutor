@@ -2,15 +2,20 @@
 
 `TelemetryAttributes` is a typed record of ids, names, enumerated labels, counts, numbers, flags and durations, under keys of a
 closed registry (`KEYS`). Nothing else can be built, so nothing else can be exported: not a transcript, not a nickname, not a
-guardian's contact, not a model's text. A value is refused by its *shape*, not by looking for words in it:
+guardian's or an adult learner's contact, not a model's text, not a passage of an essay. A value is refused by its *shape*, not by looking
+for words in it:
 
-- an **id** is a UUID or a generated id (`child-synthetic-1`: lower-case segments, then digits), so a child's one-word answer is
-  not an id and neither is a phone number; ids are produced by the system (`shared.ids`), never taken from what a person said;
+- an **id** is a UUID or a generated id (`learner-synthetic-1`: lower-case segments, then digits), so a learner's one-word answer is
+  not an id and neither is a phone number; ids are produced by the system (`shared.ids`), never taken from what a person said; an
+  inquiry's id is exported with its version (`ratios-and-rates:2`, as `tutoring` writes it), which has that shape: a bare slug, or one
+  with a digit at the start of a segment, has not, and is left out by its caller rather than exported;
 - a **name** is a code name of two or more segments (`tutoring.evidence`, `claude-opus-5-5`): routes, topics, handlers, models;
 - a **label** is a member of an `Enum` (`Node.REALIZE`): a closed set, written in code;
 - a **count** is a non-negative integer, a **number** a finite one, a **flag** a bool, a **duration** a non-negative number of ms.
 
-Every pattern is ASCII, so Hangul never passes. A refusal never quotes the value: it names the registered key and a fixed reason.
+Every pattern is ASCII, so text in no other script passes: accented Latin, Greek, Cyrillic, Han, Arabic, a symbol of logic or mathematics
+is refused under every key, as an email address, a phone number and an address are. A refusal never quotes the value: it names the
+registered key and a fixed reason.
 Exceptions are summarised by `safe_error_summary`: the exception's type, the frames (file, line, function) and nothing else, no
 message, no arguments, no locals. Span, metric and event names are registries too (`SPANS`, `METRICS`, `EVENTS`). Adding a key or
 a name is a reviewed change to this module and to the collector's allow-list, which is rendered from `KEYS` (`collector.py`).
@@ -69,17 +74,17 @@ class Level(Enum):
 KEYS: Mapping[str, Kind] = MappingProxyType({
     **dict.fromkeys(
         ("session_id", "learner_id", "guardian_id", "household_id", "event_id", "connection_id", "turn_id", "request_id", "incident_id",
-         "run_id", "plan_id", "utterance_id"),
+         "run_id", "inquiry_id", "utterance_id"),
         Kind.ID,
     ),
     **dict.fromkeys(("route", "topic", "handler", "source", "model", "processor", "component"), Kind.NAME),
     **dict.fromkeys(
-        ("node", "stage", "outcome", "kind", "failure", "status", "verdict", "move", "reason", "language", "scope", "context", "phase"),
+        ("node", "stage", "outcome", "kind", "failure", "status", "verdict", "move", "reason", "scope", "context", "phase"),
         Kind.LABEL,
     ),
     **dict.fromkeys(
         ("attempt", "attempts", "count", "rows", "bytes", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
-         "hint_level", "step", "applied", "pending", "cost_micro_usd"),
+         "scaffold_level", "step", "applied", "pending", "cost_micro_usd"),
         Kind.COUNT,
     ),
     **dict.fromkeys(("score", "confidence"), Kind.NUMBER),
@@ -87,14 +92,16 @@ KEYS: Mapping[str, Kind] = MappingProxyType({
     **dict.fromkeys(("latency_ms", "duration_ms", "timeout_ms", "delay_ms"), Kind.MILLIS),
 })
 """The attribute keys that may leave a process, and the kind of value each takes (PLT-P1 S1, S3). The collector's allow-list is
-rendered from these keys and `ERROR_KEYS`."""
+rendered from these keys and `ERROR_KEYS`. `scaffold_level` and `inquiry_id` follow `001`'s and `003`'s names (T104); there is no key for a
+language, because the product has one."""
 
 ERROR_KEYS: tuple[str, ...] = ("error.type", "error.node", "error.frames")
 """The keys under which an `ErrorSummary` is exported; they are not attributes a caller can set."""
 
 WIRE_PREFIX = "socratic."
-"""Every attribute key leaves the process under this prefix (`socratic.node`, `socratic.error.type`): the collector's allow-list names only such keys,
-so a library's own attribute (`http.url`, `gen_ai.prompt`) can never share a name with one of ours and ride through the allow-list."""
+"""Every attribute key leaves the process under this prefix (`socratic.node`, `socratic.error.type`): the collector's allow-list names only
+such keys, so a library's own attribute (`http.url`, `gen_ai.prompt`) can never share a name with one of ours and ride through the
+allow-list."""
 
 
 def wire_key(key: str) -> str:

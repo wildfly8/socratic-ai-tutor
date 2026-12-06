@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/resume.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/resume.py
-@@ -50,7 +50,7 @@
-     """`q.o` while a question is open, else the objective of the first step from the cursor on that has one."""
+@@ -51,7 +51,7 @@
+     """`q.claim` while a question is open, else the claim of the first `Guide` step from the cursor on."""
      if s.q is not None:
-         return s.q.o
--    return next((step.o for step in s.plan.steps[s.cursor:] if step.o is not None), None)
-+    return next((step.o for step in s.plan.steps if step.o is not None), None)
+         return s.q.claim
+-    return next((step.claim_ref for step in s.plan.steps[s.cursor :] if step.kind is StepKind.GUIDE), None)
++    return next((step.claim_ref for step in s.plan.steps if step.kind is StepKind.GUIDE), None)
  
  
  def next_step(s: LessonSession) -> Next | None:

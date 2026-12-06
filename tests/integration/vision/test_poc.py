@@ -1,6 +1,8 @@
 """The PoC runner (010-vision FR-VIS-5, VIS-D7) over a fake source of recordings and a scripted partner: synthetic frames, no
 camera, no recording, no network. The real source waits for VIS-Q1 and VIS-Q2 and for the owner's word to share any recording
-with a partner (AGENTS.md); what is built is the port and what the runner does with it."""
+with a partner (AGENTS.md): consented recordings of adult actors or of adult volunteers with their own research consent first, a
+minor's only with the guardian's consent and the owner's word, kept where the owner names. What is built is the port and what the
+runner does with it; nothing here runs the real harness."""
 
 from __future__ import annotations
 
@@ -25,7 +27,7 @@ from socratic_ai_tutor.vision.application.ports import PartnerContractViolation,
 from socratic_ai_tutor.vision.domain.observation import ObservationKind
 from tests.integration.vision.rig import FakeClock, permit_all
 
-WORDS = frozenset({"ball", "apple", "brave"})
+LABELS = frozenset({"ball", "apple", "cup"})  # a closed list a test gives the run; the product has none until VIS-Q5 is answered
 GAZE, HAND, OBJECT = ObservationKind.GAZE_OFF_SCREEN, ObservationKind.HAND_RAISED, ObservationKind.OBJECT_SHOWN
 
 
@@ -71,7 +73,8 @@ class ScriptedPartner:
         return step.answer
 
 
-def labels() -> list[LabelledInterval]:
+def intervals() -> list[LabelledInterval]:
+    """What people marked in the (invented) recordings."""
     return [LabelledInterval("r1", GAZE, None, 1.0, 3.0), LabelledInterval("r1", HAND, None, 5.0, 5.0),
             LabelledInterval("r2", OBJECT, "ball", 0.0, 2.0)]
 
@@ -81,9 +84,9 @@ def adapter_over(transport):
     return nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region)
 
 
-def run(source, partner, clock, permit=None):
-    return asyncio.run(run_poc(source, partner=partner, permit=permit or permit_all(), clock=clock, word_list=WORDS,
-                               labels=labels(), tolerance_s=0.25, bins=2))
+def run(source, partner, clock, permit=None, labels=LABELS):
+    return asyncio.run(run_poc(source, partner=partner, permit=permit or permit_all(), clock=clock, labels=labels,
+                               intervals=intervals(), tolerance_s=0.25, bins=2))
 
 
 def test_a_run_measures_precision_recall_calibration_latency_and_failures() -> None:
@@ -118,6 +121,30 @@ def test_a_run_measures_precision_recall_calibration_latency_and_failures() -> N
     assert report.failure_latency.count == 1 and report.failure_latency.maximum == pytest.approx(1.0), "it took a second to find out"
 
 
+def test_a_run_with_no_labels_predicts_no_object_and_counts_every_object_detection_as_dropped() -> None:
+    """VIS-Q5 is open: the list is empty until the owner answers, so no object is ever predicted whatever the partner saw; the
+    behaviours go on being measured, and the interval of a ball that no list let through is simply not found."""
+    clock = FakeClock()
+    answer = payload({"name": "object", "score": 0.95, "object": "ball"}, {"name": "gaze_off_screen", "score": 0.9})
+    report = run(ScriptedSource(("r2", 1.0)), ScriptedPartner(clock, Step(answer)), clock, labels=frozenset())
+    kinds = {m.kind: m for m in report.kinds}
+    assert report.dropped_detections == 1 and kinds[GAZE].predictions == 1
+    assert (kinds[OBJECT].predictions, kinds[OBJECT].intervals, kinds[OBJECT].intervals_found) == (0, 1, 0)
+    assert kinds[OBJECT].precision is None and kinds[OBJECT].recall == 0.0
+    later = FakeClock()
+    unasked = asyncio.run(run_poc(ScriptedSource(("r2", 1.0)), partner=ScriptedPartner(later, Step(answer)), permit=permit_all(),
+                                  clock=later, intervals=intervals(), tolerance_s=0.25, bins=2))  # no list given: the empty one
+    assert unasked.dropped_detections == 1 and {m.kind: m for m in unasked.kinds}[OBJECT].predictions == 0
+
+
+def test_a_run_with_a_list_measures_the_objects_of_the_list_and_drops_the_others() -> None:
+    clock = FakeClock()
+    answer = payload({"name": "object", "score": 0.95, "object": "ball"}, {"name": "object", "score": 0.9, "object": "cat"})
+    report = run(ScriptedSource(("r2", 1.0)), ScriptedPartner(clock, Step(answer)), clock, labels=frozenset({"ball"}))
+    obj = {m.kind: m for m in report.kinds}[OBJECT]
+    assert report.dropped_detections == 1 and (obj.predictions, obj.true_positives, obj.recall) == (1, 1, 1.0)
+
+
 def test_every_frame_is_offered_once_and_a_failed_one_is_never_tried_again() -> None:
     clock = FakeClock()
     source = ScriptedSource(("r1", 0.0), ("r1", 0.5), ("r1", 1.0))
@@ -149,7 +176,7 @@ def test_a_consent_that_does_not_permit_the_partner_stops_the_run_before_the_nex
 @pytest.mark.parametrize("refusing", [
     GateToken(False, frozenset(), 2, frozenset({ENTRY.hash}), consent_status="revoked"),  # the consent was revoked
     GateToken(True, frozenset({"core"}), 1, frozenset({ENTRY.hash})),  # no `vision` scope: `core` and the disclosure are not enough
-    GateToken(True, frozenset({"core", "vision"}), 1, frozenset()),  # the guardian was not shown this partner
+    GateToken(True, frozenset({"core", "vision"}), 1, frozenset()),  # the account holder was not shown this partner
 ], ids=["revoked", "no-vision-scope", "partner-not-disclosed"])
 def test_the_real_adapter_sends_no_frame_at_all_when_the_permit_refuses(refusing: GateToken) -> None:
     sent: list[bytes] = []

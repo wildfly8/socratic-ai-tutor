@@ -1,12 +1,12 @@
-"""In-memory stand-ins for the progress consumer's neighbours: `004`'s child gate and the database transaction around it.
+"""In-memory stand-ins for the progress consumer's neighbours: `004`'s learner gate and the database transaction around it.
 Synthetic data only.
 
-`FakeGate` is the child gate as the progress port `GateAccess` sees it: a transaction holds its share lock, a change of consent
+`FakeGate` is the learner gate as the progress port `GateAccess` sees it: a transaction holds its share lock, a change of consent
 holds the exclusive one (FAM-P1). Its tokens are `family.contracts.GateToken`s, bound to a transaction that is open while the block
 that read them lasts, as the real gate's are; the real gate itself is exercised by `test_family_gate.py` and the PostgreSQL tests.
 `AuditedUnitOfWork` wraps the real in-memory store and keeps ghost records outside it: for every record a committed
 transaction added, what the gate said inside that very transaction, and it can crash a transaction at a chosen statement
-(LRN-P1: the consumer killed between statements).
+or between the records of one event (LRN-P1, A5: the consumer killed between statements).
 """
 
 from __future__ import annotations
@@ -91,8 +91,9 @@ class FakeGate:
 
 @dataclass
 class FaultPlan:
-    """Crash at the `n`-th time a statement is reached: points `load`, `save`, `record_processed`, `purge`, `commit` (everything
-    done, nothing committed) and `after_commit` (committed, the relay not told)."""
+    """Crash at the `n`-th time a statement is reached: points `load`, `save`, `record` (each new evidence record or session fact
+    that a `save` writes, in the order applied: a crash at the second record of an event is a crash between its records),
+    `record_processed`, `purge`, `commit` (everything done, nothing committed) and `after_commit` (committed, the relay not told)."""
 
     at: dict[str, int] = field(default_factory=dict)
     seen: Counter = field(default_factory=Counter)
@@ -107,8 +108,16 @@ class _AuditedTransaction:
     def __init__(self, outer: AuditedUnitOfWork, inner) -> None:
         self._outer, self._inner = outer, inner
         self.token = inner.token
-        self.pending: dict[str, GateToken] = {}
+        self.pending: dict[tuple[str, ...], GateToken] = {}
         self._loaded: LearnerProgress | None = None
+
+    def _new_records(self, progress: LearnerProgress) -> list[tuple[str, ...]]:
+        """The keys of the records `progress` has that the transaction loaded without, in the order they were applied."""
+        known_evidence = self._loaded.evidence if self._loaded else {}
+        known_sessions = self._loaded.sessions if self._loaded else {}
+        added = [(a.seq, ("evidence", *key)) for key, a in progress.evidence.items() if key not in known_evidence]
+        added += [(a.seq, ("session", event_id)) for event_id, a in progress.sessions.items() if event_id not in known_sessions]
+        return [key for _, key in sorted(added)]
 
     async def load(self) -> LearnerProgress:
         self._outer.faults.hit("load")
@@ -121,9 +130,11 @@ class _AuditedTransaction:
 
     async def save(self, progress: LearnerProgress) -> None:
         self._outer.faults.hit("save")
-        known = set(self._loaded.evidence) | set(self._loaded.lessons) if self._loaded else set()
-        for event_id in (set(progress.evidence) | set(progress.lessons)) - known:
-            self.pending[event_id] = self.token
+        if self._outer.stale_hold and self.token.tx is not None:
+            self.token.tx.is_open = False  # the hold of the gate ran out before the store wrote (`FamilyGate.share`, `max_hold_s`; A3)
+        for key in self._new_records(progress):
+            self._outer.faults.hit("record")
+            self.pending[key] = self.token
         await self._inner.save(progress)
 
     async def record_processed(self, record: ProcessedRecord) -> None:
@@ -141,7 +152,8 @@ class AuditedUnitOfWork:
         self.faults = faults or FaultPlan()
         self.delay = delay  # seconds a transaction takes to load: it holds its locks meanwhile
         self.on_load = None  # called when a transaction starts to load, that is, once it holds the gate's share lock
-        self.stamps: dict[str, GateToken] = {}  # ghost: event id -> the gate as read in the transaction that applied it
+        self.stale_hold = False  # the token's transaction has ended by the time a transaction saves: the repository must refuse (A3)
+        self.stamps: dict[tuple[str, ...], GateToken] = {}  # ghost: a record's key -> the gate as read in the transaction that applied it
         self.commits = 0
 
     @asynccontextmanager

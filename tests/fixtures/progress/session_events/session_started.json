@@ -1,14 +1,74 @@
 {
-  "description": "A lifecycle event that is not a lesson's close is ignored.",
+  "description": "A session that started: its plan, audience and sources are read by other consumers; here it is ignored.",
   "row": {
     "topic": "tutoring.lifecycle",
-    "event_id": "evt-0104",
-    "learner_id": "child-synthetic-1",
+    "event_id": "evt-0201",
+    "learner_id": "learner-synthetic-1",
     "session_id": "sess-synthetic-1",
-    "schema": "SessionStarted@v1",
-    "at": "2027-01-18T05:30:00+00:00",
+    "schema": "SessionStarted@v2",
+    "at": "2027-01-18T05:10:00+00:00",
     "payload": {
-      "learner_id": "child-synthetic-1",
+      "session_id": "sess-synthetic-1",
+      "learner_id": "learner-synthetic-1",
+      "audience": "adult",
+      "sources": [
+        {
+          "inquiry_id": "inq-synthetic-logic",
+          "version": 3,
+          "content_hash": "hash-synthetic-0001"
+        }
+      ],
+      "plan": {
+        "steps": [
+          {
+            "kind": "Frame",
+            "inquiry": {
+              "inquiry_id": "inq-synthetic-logic",
+              "version": 3
+            }
+          },
+          {
+            "kind": "Guide",
+            "inquiry": {
+              "inquiry_id": "inq-synthetic-logic",
+              "version": 3
+            },
+            "question": "q-1",
+            "claim": "claim-valid-argument",
+            "review": false
+          },
+          {
+            "kind": "Summarise",
+            "inquiry": {
+              "inquiry_id": "inq-synthetic-logic",
+              "version": 3
+            }
+          }
+        ],
+        "claims": [
+          {
+            "claim_id": "claim-valid-argument",
+            "inquiry": {
+              "inquiry_id": "inq-synthetic-logic",
+              "version": 3
+            },
+            "concepts": [
+              "c-valid-argument"
+            ]
+          }
+        ],
+        "params": {
+          "ladder_levels": 4,
+          "redirects": 2,
+          "follow_ups": 2,
+          "frustration_threshold": 3,
+          "budget_s": 1800,
+          "wrap_up_reserve_s": 180,
+          "discard_gap_s": 30
+        }
+      },
+      "held_out_refs": [],
+      "consent_epoch_at_start": 1,
       "epoch": 1
     }
   },

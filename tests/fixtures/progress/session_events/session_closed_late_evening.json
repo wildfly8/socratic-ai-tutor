@@ -1,0 +1,26 @@
+{
+  "description": "A session that closed at 19:40 on the 18th in Los Angeles: the local day depends on the learner's zone.",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0103",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionClosed@v2",
+    "at": "2027-01-19T03:40:00+00:00",
+    "payload": {
+      "status": "Completed",
+      "active_s": 1200
+    }
+  },
+  "expect": {
+    "session": {
+      "completed": true,
+      "active_seconds": 1200
+    },
+    "local_day": {
+      "UTC": "2027-01-19",
+      "America/Los_Angeles": "2027-01-18",
+      "Pacific/Auckland": "2027-01-19"
+    }
+  }
+}

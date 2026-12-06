@@ -4,7 +4,7 @@
 
 ## Decisions in force
 
-Domain decisions CUR-D1 to CUR-D6, CUR-D9 to CUR-D15 and CUR-D20 to CUR-D38 (the published language is CUR-D37) are in [spec.md](./spec.md); the technical decisions below are CUR-D7, CUR-D8 and CUR-D16 to CUR-D19.
+Domain decisions CUR-D1 to CUR-D6, CUR-D9 to CUR-D15 and CUR-D20 to CUR-D39 (the published language is CUR-D37) are in [spec.md](./spec.md); the technical decisions below are CUR-D7, CUR-D8 and CUR-D16 to CUR-D19.
 
 | Label | Decision | Why |
 |---|---|---|
@@ -70,7 +70,7 @@ content/inquiries/                 # drafts and reviewed sources; none until the
 ## Constitution check
 
 - [x] No learner data in content; every spoken text pre-approved (I)
-- [ ] A dated amendment in the owning context's spec before code (II): CUR-2026-12-03 b is written; the owner's confirmation of the proposed decisions CUR-D27 to CUR-D38 and the answers to CUR-Q12, CUR-Q13 and CUR-Q15 precede the code wave
+- [ ] A dated amendment in the owning context's spec before code (II): CUR-2026-12-03 b is written; the owner's confirmation of the proposed decisions CUR-D27 to CUR-D39 and the answers to CUR-Q12, CUR-Q13 and CUR-Q15 precede the code wave
 - [x] Every invariant has its proof and evidence plan (III)
 - [x] A model proposes and nothing more: the drafting step produces drafts, a person's approval of the exact hash is the only way to publication, and no model has a reviewer id (IV)
 - [x] Pinned versions make resume exact (V)
@@ -81,7 +81,7 @@ content/inquiries/                 # drafts and reviewed sources; none until the
 ## As planned (2026-12-03 b): what code changes, and in what order
 
 The redefinition is **specification only** in this change. The code follows in the order below, test first, one step per working-tree-green stopping point; each step is a task of phase 8 of [tasks.md](./tasks.md). The owner's
-approval of the proposed decisions (CUR-D27 to CUR-D38) and of the knowledge-base export (CUR-Q13) comes before step 1.
+approval of the proposed decisions (CUR-D27 to CUR-D39) and of the knowledge-base export (CUR-Q13) comes before step 1.
 
 0. **Preconditions across contexts.** `001` adopts the published language (names and shapes of contracts/curriculum-api.md; its data model already reads claims with concepts, rubric, concealed terms and
    misconceptions); `002` adopts `ConceptRef` and `ConceptLabels` (its LRN-D12, LRN-D14); `008` adopts `AssessmentPort` and `concealed_terms`; `005` offers pre-approval for a spoken text with a
@@ -105,6 +105,25 @@ deleted: their ids stay). **Not decided here**: the reviewers and the first essa
 ## As built and measurements (the earlier design, newest first; kept as the record, re-made by the phase of tasks.md)
 
 *The entries below describe the word-item and lesson-plan build of 2026-11-28 and its trimming of 2026-12-03. The code, the tests, the 14 curated mutants and the measurements are those of that design; the redefinition re-makes them ("As planned" above) and measures again.*
+
+- **2026-12-05** (CUR-2026-12-05), phase 8 built (T102 to T117): the inquiry design of 2026-12-03 b as code, test first. **Tests: 1486**
+  (`tests/{unit,property,integration,contract}/curriculum` and `tests/unit/shared`: 645 + 98 + 260 + 146 + 337 collected; the full set in about 100 s
+  with `tests/architecture`). **Curated mutants: 14 of 14 killed** again after the last source change (`CUR-I1` mu-1 to mu-3, `CUR-I2` mu-1 to mu-6,
+  `CUR-I3` mu-1 and mu-2, `CUR-P1` mu-1 to mu-3), each by the test the invariants table names. **mutmut (`tools/run_mutmut.py curriculum`)**: application
+  1619 killed of 1747 (92.7 %, floor 80 %); domain 2077 of 2081 detected (99.8 %, floor 90 %). The domain run was slow on a shared machine, so it was measured in two parts: mutmut's own run
+  (1393 killed, 223 survived, 464 not yet run when it was stopped) and then every survivor and every mutant not yet run replayed one by one against the
+  mutant tree it had made (`MUTANT_UNDER_TEST`, the whole curriculum suite): the survivors were nearly all the words of a refusal (a message or a
+  validator's label mutated to `None`, `XX..XX` or capitals) and a few boundaries, which `test_course_messages.py` and `test_domain_messages.py` now pin;
+  none of the 566 not yet run survived. Four equivalent mutants remain (`_reaches` marks `None` as seen, `<=` where an inquiry cannot precede itself,
+  `XXwxyXX` around letters it still contains, `<=` after the cycle check that already refused the same case). `shared` (`tools/run_mutmut.py shared`,
+  T103): domain 649 of 659 (98.5 %); the lexicon has no survivor, the ten that remain are in `clock`, `ids` and `events`. **The drafting step** (`adapters/drafter.py`, T112): route `curriculum.draft` over `SyncModelPort`, prompt
+  `prompts/draft_inquiry_v1.md` frozen by hash, a closed JSON schema, a total decoder (property-tested on arbitrary text and arbitrary JSON; whatever it accepts is
+  written by `dump_inquiry` and read back identical), `ReplayModelPort` and `RecordingModelPort` in the platform's recording format (the platform's own
+  `load_recordings` reads the committed files), fixtures made by `tests/contract/curriculum/draft_fixtures.py` from five synthetic essays (valid, malformed,
+  refusal, timeout, none recorded); the module imports no workflow, approval, importer or file adapter, and `cli.py` does not import it. **The golden channel**:
+  `curriculum/testing/publication.py` observes the real publication service for GS-LEAK-05; the two cells left in `golden_gaps.json` pass and the file is empty.
+  **Deleted** (T116): `domain/plan.py`, `domain/item.py` and the invented seed fixtures of the earlier design. **Open**: the PostgreSQL adapter (T038, T002),
+  CUR-Q15 (no live call), the owner's T100, T101 and T118, and the legacy lexicon names (`LeakSpec`, `leaks`, `has_hangul`), ready for deletion.
 
 - **2026-12-03** (CUR-2026-12-03), removal. The group plan code, tests, fixtures and curated mutants (`CUR-I2/mu-7` to `mu-11`, `CUR-P1/mu-4`), the two source layers and their fixtures, the agreement reference of `Source` and the licences other than `in-house` are deleted; `src/socratic_ai_tutor/curriculum`, `tests/*/curriculum` are as they were on 2026-11-28 except the source and licence model (`CUR-I2/mu-5` re-made: only the first asset's licence is checked). Checked by running the context's unit, property, integration and contract tests (all pass); mutation (`tools/run_mutmut.py curriculum`) was not repeated.
 

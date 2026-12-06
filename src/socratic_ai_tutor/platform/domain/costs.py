@@ -3,11 +3,12 @@
 
 The gateway counts every call in a `UsageLedger`, and the ledger hands over what it counted as **deltas**: one per (hour, route, model,
 processor), the hour being the instant's hour at UTC. A store adds them up (a delta is added, never replaced, so that several processes
-write one table), and a day's cost is the sum of the hours that fall in that day *in the pilot's zone*, so the same rows answer for Korea's
-days and for any other zone. An hour is counted to the day it starts in: exact for a zone whose offset is a whole number of hours, as
-Korea's is; a half-hour zone would put the half hour that crosses midnight on the earlier day.
+write one table), and a day's cost is the sum of the hours that fall in that day *in the zone asked for*, so the same rows answer for the
+days of any zone: the caller names it and the code has no default (PLT-Q20 asks the owner which is the operator's). An hour is counted to
+the day it starts in: exact for a zone whose offset is a whole number of hours, as the zones of the United States and of most of Europe are,
+daylight-saving changes included; a half-hour zone would put the half hour that crosses midnight on the earlier day.
 
-Only counts, sums, route names and processor names are here: no prompt, no reply, no child.
+Only counts, sums, route names and processor names are here: no prompt, no reply, no learner.
 
 Pure: the standard library only.
 """
@@ -24,7 +25,6 @@ from .outbox import is_code
 
 __all__ = [
     "CATEGORY_MODEL",
-    "DEFAULT_ZONE",
     "UNKNOWN",
     "CostLine",
     "Totals",
@@ -44,10 +44,9 @@ CATEGORY_MODEL = "model"
 """The category of the lines the gateway's own usage gives; any other category is a figure from an invoice, entered by an operator."""
 
 VARIABLE_CATEGORIES = ("model", "speech", "infrastructure")
-"""What `008-outcomes` counts as the product's variable cost (OUT-D13); any other category is reported and not counted."""
-
-DEFAULT_ZONE = "Asia/Seoul"
-"""The pilot's families live in Korea, whose days are at UTC+9 all year (`008` data model: local days in Korea)."""
+"""What `008-outcomes` counts as the product's variable cost (OUT-D13); any other category is reported and not counted. The charges of the
+audio platform, hosted or self-hosted, are entered under `infrastructure` until the owner says otherwise (PLT-Q12, PLT-D34); whether it is a
+category of its own is a reviewed change to this module and to `008`'s port."""
 
 UNKNOWN = "unknown"
 MAX_TEXT = 80
@@ -79,13 +78,13 @@ def hour_bucket(at: datetime) -> datetime:
 
 
 def check_zone(zone: str) -> ZoneInfo:
-    """The time zone named `zone` (`Asia/Seoul`, the pilot's, is what the exports default to)."""
+    """The time zone named `zone`, as the IANA database names it: there is no default, the caller says whose days they are."""
     if isinstance(zone, str):
         try:
             return ZoneInfo(zone)
         except (ZoneInfoNotFoundError, ValueError):
             pass
-    raise ValueError("a zone is the name of a time zone, such as Asia/Seoul")
+    raise ValueError("a zone is the name of a time zone, such as America/Los_Angeles")
 
 
 def local_day_of(bucket: datetime, zone: str) -> date:

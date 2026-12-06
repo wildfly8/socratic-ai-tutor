@@ -1,8 +1,8 @@
-"""Exact interval arithmetic for the pilot's analysis: a seeded cluster bootstrap, the Wilson interval and a paired t interval.
+"""Exact interval arithmetic for the pilot's analysis: a seeded cluster bootstrap and a paired t interval.
 
-Every number is a `Fraction`: a mean of per-child proportions is rational, and the bootstrap's draws are sums of integers over a common
-denominator, so nothing depends on floating point. The two square roots are integer square roots at a fixed scale. The bootstrap resamples
-*children* (the clusters) with replacement; the interval is the nearest-rank percentiles of the sorted resampled means.
+Every number is a `Fraction`: a mean of per-learner scores is rational, and the bootstrap's draws are sums of integers over a common
+denominator, so nothing depends on floating point. The square root is an integer square root at a fixed scale. The bootstrap resamples
+*learners* (the clusters) with replacement; the interval is the nearest-rank percentiles of the sorted resampled means.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from math import isqrt, lcm
 from .prng import SplitMix64
 
 SCALE = 10 ** 9
-Z95 = Fraction(1959964, 1_000_000)
 T95 = {1: "12.706", 2: "4.303", 3: "3.182", 4: "2.776", 5: "2.571", 6: "2.447", 7: "2.365", 8: "2.306", 9: "2.262", 10: "2.228",
        11: "2.201", 12: "2.179", 13: "2.160", 14: "2.145", 15: "2.131", 16: "2.120", 17: "2.110", 18: "2.101", 19: "2.093", 20: "2.086",
        21: "2.080", 22: "2.074", 23: "2.069", 24: "2.064", 25: "2.060", 26: "2.056", 27: "2.052", 28: "2.048", 29: "2.045", 30: "2.042"}
@@ -42,19 +41,8 @@ def percentile_interval(sorted_means: list[Fraction], percent: int) -> tuple[Fra
     return sorted_means[low], sorted_means[len(sorted_means) - 1 - low]
 
 
-def wilson(successes: int, total: int) -> tuple[Fraction, Fraction] | None:
-    """The 95 % Wilson interval of a share, or none without a denominator."""
-    if total < 1:
-        return None
-    n, p = Fraction(total), Fraction(successes, total)
-    divisor = 1 + Z95 * Z95 / n
-    centre = (p + Z95 * Z95 / (2 * n)) / divisor
-    spread = Z95 * sqrt_fraction(p * (1 - p) / n + Z95 * Z95 / (4 * n * n)) / divisor
-    return max(Fraction(0), centre - spread), min(Fraction(1), centre + spread)
-
-
 def paired_t(values: list[Fraction]) -> dict[str, Fraction | int | None]:
-    """Mean, standard deviation, the t statistic and the 95 % t interval of per-child values (a paired t-test's quantities)."""
+    """Mean, standard deviation, the t statistic and the 95 % t interval of per-learner values (a paired t-test's quantities)."""
     n = len(values)
     if n == 0:
         return {"n": 0, "mean": None, "sd": None, "t": None, "df": None, "lower": None, "upper": None}

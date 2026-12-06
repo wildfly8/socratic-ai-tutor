@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/shared/lexicon.py
 +++ b/src/socratic_ai_tutor/shared/lexicon.py
-@@ -139,7 +139,7 @@
+@@ -217,7 +217,7 @@
  
  @lru_cache(maxsize=4096)
- def _compile(spec: LeakSpec) -> _Compiled:
--    forms = {normalize(spec.lexeme), spec.spelled, *(normalize(variant) for variant in spec.variants)}
-+    forms = {normalize(spec.lexeme), spec.spelled}
-     allowed = tuple((normalize(pattern), _HANGUL_ONE.match(normalize(pattern)[-1]) is not None)
-                     for pattern in spec.allow_patterns)
-     return _Compiled(frozenset(forms), allowed, tuple(unicodedata.normalize("NFKC", item) for item in spec.transliterations))
+ def _compile_term(spec: TermSpec) -> tuple[frozenset[str], tuple[str, ...]]:
+-    forms = frozenset({*(normalize(form) for form in spec.forms), spec.spelled})
++    forms = frozenset({normalize(spec.forms[0]), spec.spelled})
+     return forms, tuple(normalize(pattern) for pattern in spec.allow_patterns)
+ 
+ 

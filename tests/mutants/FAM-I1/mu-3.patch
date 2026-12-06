@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/family/domain/child_gate.py
 +++ b/src/socratic_ai_tutor/family/domain/child_gate.py
-@@ -315,8 +315,6 @@
-         return Rejection("consent-deleted")
-     if gate.consent is Consent.GRANTED:
-         return Rejection("consent-already-granted")
--    if CORE not in command.scopes:
--        return Rejection("core-scope-required")
-     if not command.required <= command.disclosure:
-         return Rejection("disclosure-incomplete")
-     return (ConsentGranted(command.scopes, command.vpc_ref, command.disclosure),)
+@@ -409,7 +409,7 @@
+ 
+ 
+ def _grant(gate: ChildGate, command: GrantConsent) -> tuple[Event, ...] | Rejection:
+-    kind = _holder(gate, command.by)
++    kind = _holder(replace(gate, band=AgeBand.MINOR if isinstance(command.by, GuardianScope) else AgeBand.ADULT), command.by)
+     if isinstance(kind, Rejection):
+         return kind
+     if gate.consent is Consent.DELETED:

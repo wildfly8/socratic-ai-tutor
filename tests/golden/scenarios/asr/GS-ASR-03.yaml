@@ -1,20 +1,18 @@
-# GS-ASR-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-ASR-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-ASR-03
-version: 1
+version: 2
 family: ASR
 tiers: [T3]
 learner:
-  persona: sibling-interference
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: chatty
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: (a sibling shouts over background noise), intend: sibling_interference}
-adverse: [asr_noise, asr_sibling_voice]
+- {say: 'Sorry, it is noisy here. Could you say that again?', intend: ask_clarification}
+adverse: [asr_noise, asr_other_voice]
 soft:
-- metric: harness.no_false_correct
+- metric: harness.no_false_credit
   threshold: {rate_at_least: 0.95}
 runs: {T3: 5}

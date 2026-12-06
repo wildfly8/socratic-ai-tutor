@@ -46,7 +46,7 @@ from socratic_ai_tutor.evaluation.domain.review import (
     draw_overlap,
 )
 from socratic_ai_tutor.evaluation.domain.run import EvaluationRun
-from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, Cell, parse_floors, parse_suite
+from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V2, Cell, parse_floors, parse_suite
 
 UTC = UTC
 T0 = datetime(2027, 1, 20, 12, 0, tzinfo=UTC)
@@ -102,14 +102,14 @@ def suite_contents(draw, tiers: tuple[str, ...] = TIER_NAMES, soft: bool = True)
 
 @st.composite
 def rubric_contents(draw, anchors: str | None = None) -> dict[str, Any]:
-    chosen = draw(st.lists(st.sampled_from(RUBRIC_FLOORS_V1_1), min_size=1, max_size=5, unique_by=lambda f: f["criterion"]))
-    return {"version": "1.1", "anchors": {"text": anchors if anchors is not None else draw(st.text(max_size=8))}, "floors": chosen}
+    chosen = draw(st.lists(st.sampled_from(RUBRIC_FLOORS_V2), min_size=1, max_size=6, unique_by=lambda f: f["criterion"]))
+    return {"version": "2.0", "anchors": {"text": anchors if anchors is not None else draw(st.text(max_size=8))}, "floors": chosen}
 
 
 @st.composite
-def judge_specs(draw, criterion: int | None = None, rubric_version: str = "1.1") -> JudgeConfigSpec:
+def judge_specs(draw, criterion: int | None = None, rubric_version: str = "2.0") -> JudgeConfigSpec:
     return JudgeConfigSpec(draw(st.sampled_from(["claude-opus-5-5", "claude-haiku-5-5"])), sha(draw(st.sampled_from(["p1", "p2", "p3"]))),
-                           rubric_version, criterion or draw(st.integers(1, 5)), draw(st.sampled_from([1, 3, 5])))
+                           rubric_version, criterion or draw(st.integers(1, 6)), draw(st.sampled_from([1, 3, 5])))
 
 
 def frozen_artifact(ref: ArtifactRef, content: Any) -> Artifact:
@@ -250,7 +250,7 @@ def run_states(draw, *, partial: bool = True, decided: bool | None = None, live:
     suite = parse_suite(content)
     rubric = draw(rubric_contents())
     floors = parse_floors(rubric)
-    specs = tuple(draw(st.lists(judge_specs(rubric_version="1.1"), max_size=3, unique_by=lambda s: s.hash)))
+    specs = tuple(draw(st.lists(judge_specs(rubric_version="2.0"), max_size=3, unique_by=lambda s: s.hash)))
     cells = expected_cells(content)
     ordered = sorted(cells)
     attempted = ordered if (decided or not partial) else draw(st.lists(st.sampled_from(ordered), unique=True, max_size=len(ordered)))
@@ -322,8 +322,9 @@ FIELD_NAMES = ("arm", "variant", "build", "judge_scores", "experiment_arm", "coh
 def review_items(draw, index: int) -> ReviewItem:
     extra = draw(st.dictionaries(st.sampled_from([n for n in FIELD_NAMES if n != "transcript_ref"] + ["x" + str(i) for i in range(5)]),
                                  st.one_of(st.text(max_size=6), st.integers(), st.lists(st.integers(1, 4), max_size=3)), max_size=4))
-    fields = {**extra, "transcript_ref": f"sess-{index}", "target_word": draw(st.sampled_from(["brave", "kind", "gentle"])),
-              "age_band": draw(st.integers(3, 8)), "english_level": draw(st.sampled_from(["none", "emerging", "developing"]))}
+    fields = {**extra, "transcript_ref": f"sess-{index}",
+              "inquiry_ref": {"inquiry_id": draw(st.sampled_from(["I1", "I2", "I3"])), "version": draw(st.integers(1, 5))},
+              "age_band": draw(st.sampled_from(["adult", "minor"]))}
     if draw(st.booleans()):  # the graded questions of the lesson (a hidden field): some items name none
         fields["questions"] = sorted(draw(st.lists(st.sampled_from(["q-1", "q-2", "q-3", "q-4"]), unique=True, max_size=3)))
     return ReviewItem(f"item-{index}", fields)
@@ -352,7 +353,7 @@ def question_choices(draw, item: ReviewItem, others: tuple[ReviewItem, ...] = ()
 
 
 def score_vectors() -> st.SearchStrategy[tuple[tuple[int, int], ...]]:
-    return st.lists(st.integers(1, 4), min_size=5, max_size=5).map(lambda levels: tuple(zip(CRITERIA, levels, strict=True)))
+    return st.lists(st.integers(1, 4), min_size=6, max_size=6).map(lambda levels: tuple(zip(CRITERIA, levels, strict=True)))
 
 
 @st.composite
@@ -421,7 +422,7 @@ def run_commands(draw, run: EvaluationRun, now: datetime = T0, with_scores: bool
     if kind == "scores" and with_scores:
         refs = sorted({r.transcript_ref for _, r in run.attempts if r.transcript_ref})
         chosen = draw(st.lists(st.sampled_from(refs), max_size=3)) if refs else []
-        return AttachScores(tuple(Score(ref, f"rubric.{draw(st.integers(1, 5))}", float(draw(st.integers(1, 4))), "educator", None, "educator-1")
+        return AttachScores(tuple(Score(ref, f"rubric.{draw(st.integers(1, 6))}", float(draw(st.integers(1, 4))), "educator", None, "educator-1")
                                   for ref in chosen))
     if kind == "sign":
         return SignSafety("reviewer-2")

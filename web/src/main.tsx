@@ -5,7 +5,7 @@ import { createWebAudio } from './audio/webaudio';
 import { applyLanguage, takeToken } from './boot';
 import { browserEnv } from './client/browser';
 import { GatewaySession } from './client/session';
-import { catalogs, pickLocale } from './i18n/messages';
+import { catalog } from './i18n/messages';
 import { gatewayUrl } from './protocol/url';
 import { Uuid7Generator } from './protocol/uuid';
 import { TalkController } from './screen/controller';
@@ -14,9 +14,7 @@ import './styles.css';
 
 const token = takeToken(window);
 const url = gatewayUrl(window.location);
-const locale = pickLocale(navigator.languages);
-const catalog = catalogs[locale];
-applyLanguage(document, locale, catalog);
+applyLanguage(document, catalog);
 
 const audio = createWebAudio({
   AudioContextCtor: window.AudioContext ?? (window as unknown as { webkitAudioContext?: new () => AudioContext }).webkitAudioContext,
@@ -24,6 +22,8 @@ const audio = createWebAudio({
   workletUrl,
 });
 const ids = new Uuid7Generator();
+// No `windowChoice` is given: the learner's choice of silence window has no home until VOX-Q18 is decided, so the page offers none
+// and the gateway's configured window applies.
 const controller = new TalkController({
   audio,
   now: () => performance.now(),
@@ -31,7 +31,7 @@ const controller = new TalkController({
     url === null || token === null ? null : new GatewaySession({ url, token, env: browserEnv(() => ids.next()), onEvent }),
 });
 
-// A lesson does not go on in the background: the microphone closes and the child taps to come back.
+// A lesson does not go on in the background: the microphone closes and the learner starts again.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) controller.pause();
 });

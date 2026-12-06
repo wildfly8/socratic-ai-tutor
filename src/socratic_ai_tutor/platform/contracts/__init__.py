@@ -7,6 +7,7 @@
 - scheduled jobs: `Job`, `Every`, `Daily`, `Weekly` (`contracts.jobs`; a body raises `GiveUp` or `RetryLater` as an outbox handler does);
 - telemetry: `TelemetryPort`, `TelemetryAttributes`, `NullTelemetry` and the registries of keys and names (`contracts.telemetry`);
 - learner isolation: `bind_row`, `ScopedValue`, `ScopedCache`, `scoped_transaction`, `assert_rls_enforced` (`contracts.scope`);
+- a library's tables keyed by a free-text thread id (LangGraph's checkpoints): `ThreadLeases`, `LeaseStartupFailed` (`contracts.threads`);
 - the processor registry's startup check: `ProcessorDeclaration` (`contracts.processors`).
 
 Composition roots wire the implementations (`platform.application`, `platform.adapters`, `platform.model_gateway`); a context depends on
@@ -28,11 +29,12 @@ from .scope import (
     scoped_transaction,
 )
 from .telemetry import Level, NullTelemetry, TelemetryAttributes, TelemetryPort, TelemetryRefused
+from .threads import LeaseStartupFailed, ThreadLeases
 
 __all__ = [
-    "CostExport", "CostLine", "Daily", "Every", "FailureKind", "GiveUp", "Job", "Level", "ModelFailure", "ModelPort", "ModelReply",
-    "ModelRequest", "NullTelemetry", "OutboxHandler", "OutboxRow", "OutboxSource", "Permit", "ProcessorDeclaration", "PromptBlock",
-    "RetryLater", "RetryPolicy", "Schedule", "ScopedCache", "ScopedValue", "StartupCheckFailed", "SyncModelPort", "TelemetryAttributes",
-    "TelemetryPort", "TelemetryRefused", "Usage", "Weekly", "assert_rls_enforced", "bind_row", "outbox_ddl", "outbox_grants",
-    "require_scope", "scope_setting", "scoped_transaction",
+    "CostExport", "CostLine", "Daily", "Every", "FailureKind", "GiveUp", "Job", "LeaseStartupFailed", "Level", "ModelFailure", "ModelPort",
+    "ModelReply", "ModelRequest", "NullTelemetry", "OutboxHandler", "OutboxRow", "OutboxSource", "Permit", "ProcessorDeclaration",
+    "PromptBlock", "RetryLater", "RetryPolicy", "Schedule", "ScopedCache", "ScopedValue", "StartupCheckFailed", "SyncModelPort",
+    "TelemetryAttributes", "TelemetryPort", "TelemetryRefused", "ThreadLeases", "Usage", "Weekly", "assert_rls_enforced", "bind_row",
+    "outbox_ddl", "outbox_grants", "require_scope", "scope_setting", "scoped_transaction",
 ]

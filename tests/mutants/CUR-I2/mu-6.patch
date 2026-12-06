@@ -1,11 +1,12 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -171,7 +171,7 @@
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -598,7 +598,8 @@
+ 
+ def leak_gaps(content: InquiryContent) -> list[Problem]:
+     """`LeakFree(content)`: no text states a concealed term of its forbidden set (CUR-D28, CUR-D29)."""
+-    return [Problem("leak", item.text_id) for item in content.text_items if any(states(item.text, spec) for spec in item.forbidden)]
++    return [Problem("leak", item.text_id) for item in content.text_items
++            if any(states(item.text, TermSpec(spec.forms[:1], spec.allow_patterns)) for spec in item.forbidden)]
  
  
- def _says(content: PlanContent, text: str, refs: tuple[ItemRef, ...]) -> bool:
--    return any(leaks(text, item.leak_spec) for ref in refs if (item := content.item(ref)) is not None)
-+    return any(leaks(text, replace(item.leak_spec, transliterations=())) for ref in refs if (item := content.item(ref)) is not None)
- 
- 
- # --- Complete (FR-CUR-2, FR-CUR-3) ---------------------------------------------------------------------------------------
+ def readability_gaps(content: InquiryContent, limits: dict[str, Limits] | None = None) -> list[Problem]:

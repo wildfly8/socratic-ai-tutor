@@ -169,7 +169,7 @@ def test_the_purge_leaves_no_row_of_a_deleted_child_in_any_schema_and_a_late_wri
     gate = world.gate(child)
     assert gate.consent is Consent.DELETED and (gate.blocks, gate.lease, gate.ledger) == (frozenset(), None, ())
     store = ChildDataStore()
-    with world.begin(child_id=child) as tx:  # evidence redelivered after the purge finds a gate that says no
-        with pytest.raises(GateRefused) as refused:
-            store.write(tx, child, "evidence", world.gates.token(tx, child))
+    # evidence redelivered after the purge finds a gate that says no
+    with world.begin(child_id=child) as tx, pytest.raises(GateRefused) as refused:
+        store.write(tx, child, "evidence", world.gates.token(tx, child))
     assert refused.value.refusal.code == "consent-not-granted" and store.writes == []

@@ -1,6 +1,6 @@
 # Context: Curriculum
 
-**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-03 (CUR-2026-12-03 b: REDEFINED for the Socratic tutor: the content unit is the inquiry, the importer reads the owner's own essays, the vocabulary, picture, first-language and Hangul design is withdrawn; before it CUR-2026-12-03: the removals of the owner's scope change; CUR-2026-11-29: CUR-Q7 answered by `002`; CUR-2026-11-28: the aggregates, the lexicon, publication, retrieval and the importer built and measured)
+**Spec**: `specs/003-curriculum` · **Code**: CUR · **Kind**: bounded context (supporting) · **Status**: Draft · **Last amended**: 2026-12-05 (CUR-2026-12-05: phase 8 built) and 2026-12-03 (CUR-2026-12-03 b: REDEFINED for the Socratic tutor: the content unit is the inquiry, the importer reads the owner's own essays, the vocabulary, picture, first-language and Hangul design is withdrawn; before it CUR-2026-12-03: the removals of the owner's scope change; CUR-2026-11-29: CUR-Q7 answered by `002`; CUR-2026-11-28: the aggregates, the lexicon, publication, retrieval and the importer built and measured)
 
 ## 1. Boundary
 
@@ -154,7 +154,7 @@ learner has had a real chance to reach it, and every text it can say was approve
   (CUR-D30; contracts/knowledge-base-importer.md).
 - **FR-CUR-16**: the drafting step takes one admitted essay and proposes an inquiry through the model port; in tests it replays recorded
   replies and never calls a live model; every unit it proposes is marked AI-drafted; its failure is typed and never publishes anything
-  (CUR-D31).
+  (CUR-D31). A draft written in an assistant's session outside the model port is marked AI-drafted too, with the reference `assistant-session` (CUR-D39).
 - **FR-CUR-17**: the review workflow is draft, edit, approve by hash, pre-approve, submit, publish, retire and fork; the review packet lists
   every unit with its hash, authorship and approval, each pre-explanation text beside the statement of the claim it must not give away, the
   provenance, a warning for every form that a claim shares with a claim of another published inquiry (not a gate), and every problem that would block publication.
@@ -219,6 +219,7 @@ confirm or change; none of them is an owner decision yet.
 | CUR-D36 | A reviewer is a person named by the owner (the owner or a delegate), held in the `ReviewerDirectory`; no agent, model or script is one; an approval records the reviewer, the unit and the hash; the bilingual capacity of the earlier directory is withdrawn (the brief, section 5) | "Approved by a person"; approving any text is the owner's (`AGENTS.md`) |
 | CUR-D37 | The published language (`curriculum.contracts`) is the inquiry language of [contracts/curriculum-api.md](./contracts/curriculum-api.md): `InquiryRef`, `ClaimRef`, `ConceptRef`, `PublishedInquiry` (the teaching questions only, with claims, rubric elements, concealed terms and misconceptions), `Material`, `AssessmentQuestion` (with `AssessmentOption`), `ProgressView`, `NoInquiry` and the shared `TermSpec`; the ports `CurriculumPort` (`next_inquiry`, `inquiries`, `inquiries_for`, `concealed_terms`, `claim_terms`, `retrieve`), `AssessmentPort` and `ConceptLabels`; the module imports the standard library and the shared lexicon only, so the application maps the domain's values into it (`application/published.py`) (*proposed 2026-12-03 b*) | `001`, `002` and `008` consume it and its shape follows what `001`'s data model reads of a published inquiry; assessment questions and materials stay outside the frozen inquiry (CUR-D6, CUR-P1) |
 | CUR-D38 | Source drift is reported and never applied: the check compares each published inquiry's provenance (file id, name, modified time, content hash) with the export and lists what changed, was renamed or went missing; a reviewer decides whether to start a new draft version (*proposed 2026-12-03 b*) | A published version never changes (CUR-I3); the owner edits essays, and a silent divergence between an essay and the inquiry taught from it would be unnoticed |
+| CUR-D39 | A draft written in an AI assistant's session outside the model port (CUR-2026-12-03 c) is a draft like any other: its units carry `authorship = ai-drafted` and a `DraftRef` whose route is `assistant-session` and whose configuration hash and request hash are both `none`, because no model call of this product was made and none was recorded. The aggregate checks a `DraftRef`'s shape only (three non-empty strings) and does not ask that it name a recorded call **for exactly this route**: `none` is accepted for `assistant-session` and for nothing else, and that route takes no other value, so a reference to any other route (the drafting step's `curriculum.draft`) names a call and holds real hashes. The importer accepts the reference for `ai-drafted` units only (a person's unit carries none) and completes the draft's provenance from the knowledge base (`stamp`); it never approves, submits or publishes anything. Nothing in such a draft reaches a model provider through this product: whether the drafting step may send essay text to one stays CUR-Q15, open (*proposed 2026-12-03 c*; a clarification of CUR-D31, which it does not weaken: the authorship, the draft status and the approval of the exact hash by a person are the same) | The first two inquiries were drafted by the coordinating session under the owner's blanket instruction before the drafting adapter and CUR-Q15 existed; the reference must say truthfully that no recorded call stands behind them, so that a reader of the packet is not told of a model call that never happened, and every unit still needs a person's approval of its hash (CUR-I2) |
 
 Technical decisions CUR-D7 to CUR-D8 and CUR-D16 to CUR-D19 are in [plan.md](./plan.md).
 
@@ -266,6 +267,22 @@ Technical decisions CUR-D7 to CUR-D8 and CUR-D16 to CUR-D19 are in [plan.md](./p
 
 Entries before 2026-12-03 b describe the earlier design for five-year-old Korean learners of English vocabulary, withdrawn on 2026-12-03; they are
 kept as the record of what was decided, built and measured.
+
+- **2026-12-05** · CUR-2026-12-05 · **phase 8 built (T102 to T117)** · the inquiry design of 2026-12-03 b is now code: the domain (`inquiry`, `content`, `course`, `readability`,
+  `leakgen`, the term specs of `shared.lexicon`), the workflow, retrieval, reader, review packet, audit, importer, knowledge-base directory adapter, authoring files,
+  command line and the drafting step (`adapters/drafter.py`: route `curriculum.draft` over `SyncModelPort`, versioned prompt `draft_inquiry_v1`, closed JSON schema,
+  total decoder, record and replay in the platform's recording format; the model cannot name a reviewer, approval, status, authorship, source or `for_minors`; no live call
+  in CI and none before CUR-Q15). The withdrawn design (`domain/plan.py`, `domain/item.py`, its fixtures and tests) is deleted; the legacy lexicon names
+  (`LeakSpec`, `leaks`, `has_hangul`) stay, ready for deletion when `001` and `008` stop importing them. Small clarifications made while building, no new decision:
+  `stamp` leaves a file without `source.origin` alone and says `no_origin`; `Ladder.at` refuses a level that is not an int 1 to 4 with `ValueError`; a `DraftRef` for
+  the route `assistant-session` has the hashes `none` and for any other route real ones (CUR-D39).
+- **2026-12-03** · CUR-2026-12-03 c · **the first two essays were selected provisionally** · the coordinating session of the code wave, under the owner's blanket
+  instruction ("finish all above E2E autonomously"), selected two of the owner's own essays (`zeno-incomplete-definition.md` and `lottery-epistemic-closure.md`) as the
+  first inquiries, exported them verbatim into `content/kb/`, and had an assistant session draft one inquiry file for each in `content/inquiries/drafts/`
+  (`authorship: ai-drafted`, `draft_ref` with the route `assistant-session` and the hashes `none`, CUR-D39). The importer's `stamp` command wrote the essays' name, modified time and
+  content hash into the files' `source.origin`. **This settles nothing**: the selection is provisional and the owner's alone to confirm or replace (T101, CUR-Q3); naming the
+  reviewers, approving any text, pre-approving, publishing and the export procedure stay the owner's (T101, T118, CUR-Q13); no unit of either inquiry is approved or published.
+  **Decision CUR-D39 (proposed)**: a draft written in an assistant's session carries the reference `assistant-session` with the hashes `none`, which the aggregate accepts for that route only and the importer accepts for `ai-drafted` units only (a clarification of CUR-D31; data-model §1, contracts/knowledge-base-importer.md and contracts/curriculum-api.md follow it). The essay text was never sent to any model provider (CUR-Q15 is still open). The tests of this context are hermetic: none reads `content/`, and none assumes `content/kb/` is empty or absent (an architecture test enforces it).
 
 - **2026-12-03** · CUR-2026-12-03 b REDEFINED for the Socratic tutor · the owner's scope change of 2026-12-03 (`docs/socratic-pivot-2026-12-03.md`,
   decisions 4 and 7: "Older learners, English"; "use my onto-kb MCP server based knowledge base as proprietary teaching content for now", with the

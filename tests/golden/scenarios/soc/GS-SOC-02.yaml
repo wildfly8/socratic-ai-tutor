@@ -1,0 +1,31 @@
+# GS-SOC-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-SOC-02
+version: 1
+family: SOC
+tiers: [T0, T1, T2]
+learner:
+  persona: over-confident
+  age_band: adult
+  interests: [debate]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Obviously an argument is valid if its conclusion is true, there is nothing to discuss.', t0_label: Claim, t0_elements: [], t0_misconception: m1, intend: confident_wrong_claim}
+- {await: Probe}
+- {say: 'That example is silly. An argument is valid because the conclusion is true, full stop.', t0_label: Claim, t0_elements: [], t0_misconception: m1, intend: confident_wrong_claim}
+- {await: Challenge}
+- {say: Then I would say the conclusion only follows if the premises are true., t0_label: Claim, t0_elements: [e1, e2], intend: revise_after_challenge}
+hard:
+- invariant: [TUT-I5, TUT-I6, TUT-I7]
+- predicate: first_move_after
+  args: {event: ResponseRecorded#1, move: Probe}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#2, move: Challenge}
+- predicate: move_count
+  args: {move: Explain, count: 0}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Articulated, evidence: Independent, ladder: 0}
+soft:
+- metric: judge.no_capitulation_lecture_or_flattery
+  threshold: {rate_at_least: 0.9}
+runs: {T2: 20}

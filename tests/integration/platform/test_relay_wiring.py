@@ -14,8 +14,8 @@ from socratic_ai_tutor.platform.contracts.outbox import GiveUp, OutboxRow
 from socratic_ai_tutor.platform.domain.outbox import OutboxSource, RetryPolicy
 from socratic_ai_tutor.progress.application.intake import EVIDENCE_TOPIC, LIFECYCLE_TOPIC, Delivery
 from socratic_ai_tutor.shared.clock import ManualClock
-from tests.integration.progress.harness import KST, World, closed_row, evidence_row
-from tests.property.progress.strategies import LEARNER
+from tests.integration.progress.harness import World, closed_row, evidence_row
+from tests.property.progress.strategies import LEARNER, independent, session_fact, supported
 from tests.unit.platform.doubles import MemoryRelayStore
 
 SOURCE = OutboxSource("tutoring.outbox")
@@ -58,15 +58,10 @@ def wire(world: World, handler: ProgressHandler) -> tuple[Relay, MemoryRelayStor
 
 
 def test_a_redelivery_and_a_different_order_leave_progress_as_one_in_order_delivery_would() -> None:
-    from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, LessonFact, Outcome
-
-    first = Evidence("evt-1", "sess-1", "item-brave", 1, Kind.INTRODUCTION, Outcome.ANSWERED, datetime.fromisoformat("2027-01-18T03:00:00+00:00"),
-                     datetime.fromisoformat("2027-01-18T03:00:00+00:00").astimezone(KST).date())
-    second = Evidence("evt-2", "sess-1", "item-brave", 1, Kind.RECALL, Outcome.INDEPENDENT, datetime.fromisoformat("2027-01-18T03:05:00+00:00"),
-                      datetime.fromisoformat("2027-01-18T03:05:00+00:00").astimezone(KST).date())
-    lesson = LessonFact("evt-3", "sess-1", datetime.fromisoformat("2027-01-18T03:10:00+00:00"),
-                        datetime.fromisoformat("2027-01-18T03:10:00+00:00").astimezone(KST).date(), True, 600)
-    rows = [evidence_row(first), evidence_row(second), closed_row(lesson)]
+    first = supported("evt-1", 0)  # an articulation after support, then the learner's own words, five minutes later, then the session closes
+    second = independent("evt-2", 5 / 60)
+    closed = session_fact("evt-3", hours=10 / 60, seconds=600)
+    rows = [evidence_row(first), evidence_row(second), closed_row(closed)]
 
     reference = World()
     for delivery in rows:
@@ -83,11 +78,11 @@ def test_a_redelivery_and_a_different_order_leave_progress_as_one_in_order_deliv
     asyncio.run(relay.run_once())  # redelivered: a duplicate
     assert sorted(handler.handled) == ["applied", "applied", "applied", "duplicate"]
     got = asyncio.run(world.progress(LEARNER))
-    # the state of each word and the sets of evidence and lessons are the fold of what arrived (LRN-I1); the version each record was
+    # the state of each concept and the sets of evidence and sessions are the fold of what arrived (LRN-I1); the version each record was
     # applied at is the order it arrived in, which is the one thing a different order is allowed to change
-    assert got.words == expected.words and got.version == expected.version == 3
+    assert got.concepts == expected.concepts and got.version == expected.version == 3
     assert {k: v.evidence for k, v in got.evidence.items()} == {k: v.evidence for k, v in expected.evidence.items()}
-    assert {k: v.fact for k, v in got.lessons.items()} == {k: v.fact for k, v in expected.lessons.items()}
+    assert {k: v.fact for k, v in got.sessions.items()} == {k: v.fact for k, v in expected.sessions.items()}
     assert store.done("tutoring.outbox") == ["1", "2", "3"] and store.dead_letters == []
 
 
@@ -96,16 +91,9 @@ def test_a_row_that_cannot_be_read_is_given_up_on_and_a_row_the_consumer_drops_i
     handler = ProgressHandler(world)
     relay, store, _ = wire(world, handler)
     store.add("tutoring.outbox", EVIDENCE_TOPIC, {"event_id": "evt-9"})  # no learner, no envelope
-    unknown = evidence_row(_sample())
+    unknown = evidence_row(independent("evt-x"))
     unknown = Delivery(unknown.topic, "evt-10", unknown.learner_id, unknown.session_id, "QuestionResolved@v9", unknown.at, unknown.payload)
     store.add("tutoring.outbox", EVIDENCE_TOPIC, published(unknown))
     counts = asyncio.run(relay.run_once())
     assert (counts.rows, counts.delivered, counts.dead, counts.finished) == (2, 1, 1, 2)
     assert store.dead_letters[0][5] == "malformed_envelope" and handler.handled == ["dropped"]
-
-
-def _sample():
-    from socratic_ai_tutor.progress.domain.evidence import Evidence, Kind, Outcome
-
-    at = datetime.fromisoformat("2027-01-18T03:00:00+00:00")
-    return Evidence("evt-x", "sess-1", "item-kind", 1, Kind.INTRODUCTION, Outcome.ANSWERED, at, at.astimezone(KST).date())

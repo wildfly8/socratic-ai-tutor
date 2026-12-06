@@ -18,7 +18,7 @@ from tests.property.voice.strategies import message
 from tests.support import SyntheticDataOnly, run
 
 
-async def child_says(rig, number: int = 1) -> None:
+async def learner_says(rig, number: int = 1) -> None:
     await rig.runner.on_audio_frame(frame(number))
     await rig.runner.on_end_of_speech()
 
@@ -26,26 +26,27 @@ async def child_says(rig, number: int = 1) -> None:
 def test_the_tutoring_service_receives_every_field_of_the_delivery() -> None:
     async def scenario() -> None:
         rig = await make_rig(clock=lambda: 12.5)
-        await child_says(rig)
+        await learner_says(rig)
         (call,) = rig.tutoring.calls
         assert call == dict(
             session_id="session-synthetic",
             connection_id="conn-1",
             epoch=rig.epoch,
             utterance_id="conn-1-utt-1",
-            transcript=Transcript("Brave.", (("Brave.", 0.9), ("Braves.", 0.4)), 0.9, ("en",), 12.5),
+            transcript=Transcript("Brave.", (("Brave.", 0.9), ("Braves.", 0.4)), 0.9, 12.5),
+            probe=None,
         )
 
     run(scenario())
 
 
-def test_the_recognizer_receives_the_sample_rate_the_language_and_the_permit() -> None:
+def test_the_recognizer_receives_the_sample_rate_and_the_permit_and_no_language() -> None:
     async def scenario() -> None:
         rig = await make_rig()
-        await child_says(rig)
+        await learner_says(rig)
         (call,) = rig.recognizer.calls
+        assert sorted(call) == ["keyterms", "permit", "sample_rate"]  # English only: the call names no language (FR-VOX-3)
         assert call["sample_rate"] == SAMPLE_RATE == 16_000
-        assert call["language"] == "en-US"
         assert isinstance(call["permit"], SyntheticDataOnly)
 
     run(scenario())
@@ -65,7 +66,7 @@ def test_the_synthesizer_receives_the_permit_and_the_tablet_every_chunk() -> Non
 def test_a_redaction_is_applied_to_every_hypothesis_and_the_best_sets_the_text() -> None:
     async def scenario() -> None:
         rig = await make_rig(words=("brave",), redact=lambda text: text.replace("Brave", "[name]"))
-        await child_says(rig)
+        await learner_says(rig)
         transcript = rig.tutoring.calls[0]["transcript"]
         assert transcript.text == "[name]." and transcript.hypotheses[0] == ("[name].", 0.9)
         assert transcript.hypotheses[1] == ("[name]s.", 0.4)  # the redaction saw this hypothesis too
@@ -76,7 +77,7 @@ def test_a_redaction_is_applied_to_every_hypothesis_and_the_best_sets_the_text()
 def test_a_redaction_that_empties_the_best_hypothesis_delivers_nothing() -> None:
     async def scenario() -> None:
         rig = await make_rig(redact=lambda text: "" if text == "Brave." else text)
-        await child_says(rig)
+        await learner_says(rig)
         assert rig.tutoring.calls == [] and rig.runner.connection.pending == ()
 
     run(scenario())
@@ -85,19 +86,9 @@ def test_a_redaction_that_empties_the_best_hypothesis_delivers_nothing() -> None
 def test_a_redaction_that_empties_a_lesser_hypothesis_drops_only_that_one() -> None:
     async def scenario() -> None:
         rig = await make_rig(redact=lambda text: "" if text == "Braves." else text)
-        await child_says(rig)
+        await learner_says(rig)
         transcript = rig.tutoring.calls[0]["transcript"]
         assert transcript.hypotheses == (("Brave.", 0.9),) and transcript.asr_confidence == 0.9
-
-    run(scenario())
-
-
-def test_a_korean_locale_is_reported_as_korean() -> None:
-    async def scenario() -> None:
-        rig = await make_rig()
-        rig.runner._language = "ko-KR"  # the locale the pipeline chose for this utterance
-        await child_says(rig)
-        assert rig.tutoring.calls[0]["transcript"].languages == ("ko",)
 
     run(scenario())
 
@@ -105,10 +96,10 @@ def test_a_korean_locale_is_reported_as_korean() -> None:
 def test_vendor_failures_are_counted_and_lose_nothing_else() -> None:
     async def scenario() -> None:
         rig = await make_rig(fail_recognitions=2, words=("brave",))
-        await child_says(rig, 1)
-        await child_says(rig, 2)
+        await learner_says(rig, 1)
+        await learner_says(rig, 2)
         assert rig.runner.recognition_failures == 2 and rig.tutoring.calls == []
-        await child_says(rig, 3)  # the vendor is back
+        await learner_says(rig, 3)  # the vendor is back
         assert rig.runner.recognition_failures == 2 and len(rig.tutoring.calls) == 1
 
     run(scenario())
@@ -118,7 +109,7 @@ def test_a_failed_delivery_stays_pending_is_counted_and_goes_out_on_the_next_ret
     async def scenario() -> None:
         rig = await make_rig()
         rig.tutoring.fail_sends = 2
-        await child_says(rig)
+        await learner_says(rig)
         await rig.runner.retry_deliveries()
         assert rig.runner.send_failures == 2 and rig.tutoring.calls == []
         assert [p.utterance_id for p in rig.runner.connection.pending] == ["conn-1-utt-1"]
@@ -148,7 +139,7 @@ def test_audio_segments_are_numbered_from_zero_in_order() -> None:
         rig = await make_rig(gate=gate, words=("a", "b", "c"))
         assert rig.runner.audio_stopped is False
         for number in (1, 2, 3):
-            await child_says(rig, number)
+            await learner_says(rig, number)
         assert rig.runner.audio_stopped is False
         assert [put.key.rsplit("/", 1)[-1] for put in rig.objects.puts] == ["0", "1", "2"]
 
@@ -204,13 +195,13 @@ def test_a_speech_vendor_failure_keeps_its_message() -> None:
 def test_keyterms_reach_the_recognizer_until_a_new_list_replaces_them() -> None:
     async def scenario() -> None:
         rig = await make_rig(words=("a", "b", "c"))
-        await child_says(rig, 1)
+        await learner_says(rig, 1)
         await rig.runner.on_keyterms(["brave", " brain ", "brave"])
-        await child_says(rig, 2)
-        await child_says(rig, 3)
+        await learner_says(rig, 2)
+        await learner_says(rig, 3)
         await rig.runner.on_keyterms([])
         rig.recognizer.words.append("d")
-        await child_says(rig, 4)
+        await learner_says(rig, 4)
         assert [call["keyterms"] for call in rig.recognizer.calls] == [(), ("brave", "brain"), ("brave", "brain"), ()]
         with pytest.raises(ValueError):
             await rig.runner.on_keyterms("brave")  # type: ignore[arg-type]

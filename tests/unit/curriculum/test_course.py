@@ -1,24 +1,20 @@
-"""`Course`: prerequisites that stay acyclic and respected by the course order (003-curriculum CUR-I1).
-
-Words are item ids. The examples are the spec's: a three-word cycle is refused; a move that breaks an edge is refused.
-"""
+"""The `Course` aggregate (specs/003-curriculum CUR-I1, data-model.md §8): an ordered list of inquiries and prerequisites that point forward."""
 
 from __future__ import annotations
-
-import re
 
 import pytest
 
 from socratic_ai_tutor.curriculum.domain.course import (
-    AddPlan,
+    AddInquiry,
     AddPrerequisite,
     Course,
-    CoursePlan,
-    MovePlan,
-    PlanAdded,
-    PlanMoved,
+    InquiryAdded,
+    InquiryMoved,
+    InquiryRemoved,
+    MoveInquiry,
     PrerequisiteAdded,
     PrerequisiteRemoved,
+    RemoveInquiry,
     RemovePrerequisite,
     apply,
     decide,
@@ -27,148 +23,206 @@ from socratic_ai_tutor.curriculum.domain.course import (
 from socratic_ai_tutor.shared.result import Rejection
 
 
-def refused(outcome: object, code: str, detail: str) -> None:
-    assert outcome == Rejection(code, detail), outcome
+def course(*members: str, edges: tuple[tuple[str, str], ...] = ()) -> Course:
+    return Course("course-1", tuple(members), frozenset(edges))
 
 
-def built(*plans: tuple[str, tuple[str, ...]], edges: tuple[tuple[str, str], ...] = ()) -> Course:
-    course = Course("course-1")
-    for index, (plan_id, words) in enumerate(plans):
-        course, _ = apply(course, AddPlan(plan_id, words, index))
-    for first, then in edges:
-        course, _ = apply(course, AddPrerequisite(first, then))
-    return course
+def done(state: Course, command: object) -> Course:
+    outcome = apply(state, command)  # type: ignore[arg-type]
+    assert not isinstance(outcome, Rejection), outcome
+    return outcome[0]
 
 
-THREE = built(("p1", ("a",)), ("p2", ("b",)), ("p3", ("c",)))
+def refused(state: Course, command: object) -> str:
+    outcome = apply(state, command)  # type: ignore[arg-type]
+    assert isinstance(outcome, Rejection), outcome
+    return outcome.code
+
+
+# --- values --------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_course_starts_empty_and_names_the_position_of_a_member() -> None:
+    empty = Course("course-1")
+    assert empty.members == () and empty.prerequisites == frozenset() and empty.position("a") is None
+    assert course("a", "b", "c").position("c") == 2
+
+
+@pytest.mark.parametrize("bad", ["", " ", "has space", "x" * 101, None, 3])
+def test_a_course_and_its_commands_refuse_an_id_that_is_not_an_identifier(bad: object) -> None:
+    with pytest.raises(ValueError):
+        Course(bad)  # type: ignore[arg-type]
+    for make in (lambda: AddInquiry(bad, 0), lambda: RemoveInquiry(bad), lambda: MoveInquiry(bad, 0),  # type: ignore[arg-type]
+                 lambda: AddPrerequisite(bad, "a"), lambda: AddPrerequisite("a", bad), lambda: RemovePrerequisite(bad, "a")):  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            make()
+
+
+@pytest.mark.parametrize("bad", [True, 1.5, "1", None])
+def test_a_position_is_an_integer(bad: object) -> None:
+    with pytest.raises(ValueError):
+        AddInquiry("a", bad)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        MoveInquiry("a", bad)  # type: ignore[arg-type]
+
+
+# --- AddInquiry and RemoveInquiry --------------------------------------------------------------------------------------------------
+
+
+def test_an_inquiry_is_inserted_at_a_position_and_the_others_keep_their_relative_order() -> None:
+    state = done(course(), AddInquiry("a", 0))
+    state = done(state, AddInquiry("c", 1))
+    state = done(state, AddInquiry("b", 1))
+    state = done(state, AddInquiry("z", 0))
+    assert state.members == ("z", "a", "b", "c")
+    assert decide(course("a"), AddInquiry("b", 1)) == (InquiryAdded("b", 1),)
+
+
+def test_an_inquiry_already_in_the_course_or_at_a_position_outside_it_is_refused() -> None:
+    assert refused(course("a"), AddInquiry("a", 0)) == "inquiry_exists"
+    assert refused(course("a"), AddInquiry("b", 2)) == "bad_position"
+    assert refused(course("a"), AddInquiry("b", -1)) == "bad_position"
+    assert apply(course("a"), AddInquiry("b", 1)) is not None  # the end of the course is a position
+
+
+def test_an_inquiry_is_removed_when_no_prerequisite_names_it() -> None:
+    assert done(course("a", "b"), RemoveInquiry("a")).members == ("b",)
+    assert decide(course("a"), RemoveInquiry("a")) == (InquiryRemoved("a"),)
+
+
+def test_an_inquiry_that_a_prerequisite_names_cannot_be_removed_so_no_edge_names_a_non_member() -> None:
+    state = course("a", "b", "c", edges=(("a", "b"),))
+    assert refused(state, RemoveInquiry("a")) == "has_edges"
+    assert refused(state, RemoveInquiry("b")) == "has_edges"
+    assert done(state, RemoveInquiry("c")).members == ("a", "b")
+    assert refused(state, RemoveInquiry("zz")) == "unknown_inquiry"
+    freed = done(state, RemovePrerequisite("a", "b"))
+    assert done(freed, RemoveInquiry("a")).members == ("b", "c")
+
+
+# --- MoveInquiry -------------------------------------------------------------------------------------------------------------------
+
+
+def test_an_inquiry_moves_to_a_position_among_the_others() -> None:
+    assert done(course("a", "b", "c"), MoveInquiry("a", 2)).members == ("b", "c", "a")
+    assert done(course("a", "b", "c"), MoveInquiry("c", 0)).members == ("c", "a", "b")
+    assert decide(course("a", "b"), MoveInquiry("a", 1)) == (InquiryMoved("a", 1),)
+
+
+def test_a_move_to_the_same_position_changes_nothing_and_outside_the_course_is_refused() -> None:
+    state = course("a", "b", "c")
+    assert decide(state, MoveInquiry("b", 1)) == ()
+    assert apply(state, MoveInquiry("b", 1)) == (state, ())
+    assert refused(state, MoveInquiry("b", 3)) == "bad_position"
+    assert refused(state, MoveInquiry("b", -1)) == "bad_position"
+    assert refused(state, MoveInquiry("zz", 0)) == "unknown_inquiry"
 
 
 @pytest.mark.invariant("CUR-I1", "unit")
-def test_a_prerequisite_that_would_close_a_three_word_cycle_is_refused() -> None:
-    course = built(("p1", ("a",)), ("p2", ("b",)), ("p3", ("c",)), edges=(("a", "b"), ("b", "c")))
-    refused(decide(course, AddPrerequisite("c", "a")), "cycle", "that prerequisite would make a cycle")
-    refused(decide(course, AddPrerequisite("b", "a")), "cycle", "that prerequisite would make a cycle")
-    refused(decide(course, AddPrerequisite("a", "a")), "cycle", "that prerequisite would make a cycle")
-    assert isinstance(decide(course, AddPrerequisite("a", "c")), tuple)  # forward, and not yet an edge
+def test_a_move_that_puts_a_prerequisite_after_the_inquiry_it_is_for_is_refused() -> None:
+    state = course("a", "b", "c", edges=(("a", "b"),))
+    assert refused(state, MoveInquiry("a", 2)) == "order"
+    assert refused(state, MoveInquiry("b", 0)) == "order"
+    assert refused(state, MoveInquiry("a", 1)) == "order"  # b would then come first
+    assert done(state, MoveInquiry("c", 0)).members == ("c", "a", "b")  # an inquiry no edge touches moves anywhere
 
 
 @pytest.mark.invariant("CUR-I1", "unit")
-def test_a_move_that_breaks_an_edge_is_refused_and_one_that_keeps_every_edge_is_accepted() -> None:
-    course = built(("p1", ("a",)), ("p2", ("b",)), ("p3", ("c",)), edges=(("a", "b"), ("b", "c")))
-    detail = "a prerequisite would come after the word it is for"
-    refused(decide(course, MovePlan("p1", 1)), "order", detail)
-    refused(decide(course, MovePlan("p1", 2)), "order", detail)
-    refused(decide(course, MovePlan("p3", 0)), "order", detail)
-    refused(decide(course, MovePlan("p2", 0)), "order", detail)
-    loose = built(("p1", ("a",)), ("p2", ("b",)), ("p3", ("c",)), edges=(("a", "b"),))
-    moved, events = apply(loose, MovePlan("p3", 0))
-    assert [p.plan_id for p in moved.plans] == ["p3", "p1", "p2"] and events == (PlanMoved("p3", 0),)
+def test_a_move_that_keeps_every_edge_pointing_forward_is_allowed() -> None:
+    state = course("a", "b", "c", edges=(("a", "c"),))
+    assert done(state, MoveInquiry("b", 2)).members == ("a", "c", "b")
+    assert done(state, MoveInquiry("b", 0)).members == ("b", "a", "c")
+
+
+# --- AddPrerequisite and RemovePrerequisite ----------------------------------------------------------------------------------------
 
 
 @pytest.mark.invariant("CUR-I1", "unit")
-def test_a_prerequisite_must_be_introduced_earlier_by_another_plan() -> None:
-    detail = "a prerequisite must be introduced before the word it is for"
-    refused(decide(THREE, AddPrerequisite("b", "a")), "order", detail)
-    twins = built(("p1", ("a", "b")), ("p2", ("c",)))
-    refused(decide(twins, AddPrerequisite("a", "b")), "order", detail)  # the same plan: not strictly earlier
-    assert isinstance(decide(twins, AddPrerequisite("a", "c")), tuple) and isinstance(decide(twins, AddPrerequisite("b", "c")), tuple)
+def test_a_prerequisite_points_forward_between_members() -> None:
+    state = done(course("a", "b", "c"), AddPrerequisite("a", "c"))
+    assert state.prerequisites == {("a", "c")}
+    assert decide(course("a", "b"), AddPrerequisite("a", "b")) == (PrerequisiteAdded("a", "b"),)
 
 
-def test_both_words_must_be_introduced_by_the_course() -> None:
-    detail = "both words must be introduced by plans of the course"
-    refused(decide(THREE, AddPrerequisite("a", "x")), "unknown_word", detail)
-    refused(decide(THREE, AddPrerequisite("x", "c")), "unknown_word", detail)
-    refused(decide(THREE, AddPrerequisite("x", "y")), "unknown_word", detail)
+@pytest.mark.invariant("CUR-I1", "unit")
+def test_a_prerequisite_on_an_inquiry_that_is_not_a_member_is_refused() -> None:
+    state = course("a", "b")
+    assert refused(state, AddPrerequisite("a", "zz")) == "unknown_inquiry"
+    assert refused(state, AddPrerequisite("zz", "b")) == "unknown_inquiry"
+    assert refused(state, AddPrerequisite("zz", "yy")) == "unknown_inquiry"
 
 
-def test_adding_a_prerequisite_twice_and_removing_one_that_is_not_there_change_nothing() -> None:
-    course, events = apply(THREE, AddPrerequisite("a", "b"))
-    assert course.prerequisites == frozenset({("a", "b")}) and events == (PrerequisiteAdded("a", "b"),)
-    assert decide(course, AddPrerequisite("a", "b")) == ()
-    assert decide(course, RemovePrerequisite("b", "c")) == ()
-    removed, events = apply(course, RemovePrerequisite("a", "b"))
-    assert removed == THREE and events == (PrerequisiteRemoved("a", "b"),)
-    assert PrerequisiteAdded("a", "b").type_ref == "PrerequisiteAdded@v1" and PrerequisiteRemoved("a", "b").type_ref == (
-        "PrerequisiteRemoved@v1")
+@pytest.mark.invariant("CUR-I1", "unit")
+def test_a_prerequisite_that_points_backward_is_refused_as_order() -> None:
+    assert refused(course("a", "b"), AddPrerequisite("b", "a")) == "order"
 
 
-def test_a_plan_is_added_at_a_position_and_introduces_each_word_once() -> None:
-    course, events = apply(THREE, AddPlan("p4", ("d", "e"), 1))
-    assert [p.plan_id for p in course.plans] == ["p1", "p4", "p2", "p3"] and course.plans[1] == CoursePlan("p4", ("d", "e"))
-    assert events == (PlanAdded("p4", ("d", "e"), 1),) and events[0].type_ref == "PlanAdded@v1"
-    assert [p.plan_id for p in apply(THREE, AddPlan("p0", (), 0))[0].plans] == ["p0", "p1", "p2", "p3"]
-    assert [p.plan_id for p in apply(THREE, AddPlan("p4", (), 3))[0].plans] == ["p1", "p2", "p3", "p4"]
-    refused(decide(THREE, AddPlan("p1", ("z",), 0)), "plan_exists", "that plan is already in the course")
-    refused(decide(THREE, AddPlan("p4", ("a",), 0)), "word_introduced", "a word is introduced by one plan only")
-    refused(decide(THREE, AddPlan("p4", ("d", "d"), 0)), "word_introduced", "a word is introduced by one plan only")
-    refused(decide(THREE, AddPlan("p4", (), -1)), "bad_position", "the position is outside the course")
-    refused(decide(THREE, AddPlan("p4", (), 4)), "bad_position", "the position is outside the course")
+@pytest.mark.invariant("CUR-I1", "unit")
+def test_a_three_inquiry_cycle_is_refused_with_the_reason_cycle() -> None:
+    state = course("a", "b", "c", edges=(("a", "b"), ("b", "c")))
+    assert refused(state, AddPrerequisite("c", "a")) == "cycle"
+    assert refused(course("a"), AddPrerequisite("a", "a")) == "cycle"  # an inquiry reaches itself
+    assert refused(course("a", "b", edges=(("a", "b"),)), AddPrerequisite("b", "a")) == "cycle"  # reason: cycle comes before order
 
 
-def test_a_plan_moves_to_a_position_of_the_course_and_staying_put_changes_nothing() -> None:
-    refused(decide(THREE, MovePlan("p9", 0)), "unknown_plan", "that plan is not in the course")
-    refused(decide(THREE, MovePlan("p1", -1)), "bad_position", "the position is outside the course")
-    refused(decide(THREE, MovePlan("p1", 3)), "bad_position", "the position is outside the course")
-    assert decide(THREE, MovePlan("p2", 1)) == ()
-    moved, events = apply(THREE, MovePlan("p1", 2))
-    assert [p.plan_id for p in moved.plans] == ["p2", "p3", "p1"] and events[0].type_ref == "PlanMoved@v1"
-    back, _ = apply(moved, MovePlan("p1", 0))
-    assert back == THREE
+@pytest.mark.invariant("CUR-I1", "unit")
+def test_a_cycle_is_found_through_a_chain_longer_than_one_edge() -> None:
+    chain = tuple((str(i), str(i + 1)) for i in range(6))
+    state = course(*[str(i) for i in range(7)], edges=chain)
+    assert refused(state, AddPrerequisite("6", "0")) == "cycle"
+    assert done(state, AddPrerequisite("0", "6")).prerequisites == frozenset(chain) | {("0", "6")}
 
 
-def test_a_review_plan_introduces_no_word() -> None:
-    course = built(("p1", ("a",)), ("review-1", ()), ("p2", ("b",)), edges=(("a", "b"),))
-    assert course.introducer("a") == "p1" and course.introducer("zzz") is None
-    assert course.position("review-1") == 1 and course.position("nothing") is None
-    moved, _ = apply(course, MovePlan("review-1", 2))
-    assert [p.plan_id for p in moved.plans] == ["p1", "p2", "review-1"]
+@pytest.mark.invariant("CUR-I1", "unit")
+def test_the_guard_looks_at_the_edges_the_course_has_now_not_at_those_it_had_when_the_question_was_last_asked() -> None:
+    state = course("a", "b", "c")
+    assert refused(state, AddPrerequisite("c", "a")) == "order"  # no edge yet: not a cycle, only backward
+    state = done(done(state, AddPrerequisite("a", "b")), AddPrerequisite("b", "c"))
+    assert refused(state, AddPrerequisite("c", "a")) == "cycle"  # the same question, now a cycle
+    state = done(done(state, RemovePrerequisite("a", "b")), RemovePrerequisite("b", "c"))
+    assert refused(state, AddPrerequisite("c", "a")) == "order"  # and not a cycle again once the chain is gone
+    assert done(state, AddPrerequisite("a", "c")).prerequisites == frozenset({("a", "c")})
 
 
-@pytest.mark.parametrize(
-    ("build", "message"),
-    [
-        (lambda: Course("has space"), "a course id is a short identifier"),
-        (lambda: CoursePlan("has space", ()), "a plan id is a short identifier"),
-        (lambda: CoursePlan("p1", ("a", "has space")), "a word id is a short identifier"),
-        (lambda: CoursePlan("p1", ("a", "a")), "a plan introduces a word once"),
-        (lambda: AddPlan("p1", ("a",), "0"), "a position is an integer"),
-        (lambda: AddPlan("p1", ("a",), True), "a position is an integer"),
-        (lambda: MovePlan("p1", 1.5), "a position is an integer"),
-        (lambda: AddPlan("has space", (), 0), "a plan id is a short identifier"),
-        (lambda: AddPlan("p1", ("has space",), 0), "a word id is a short identifier"),
-        (lambda: MovePlan("has space", 0), "a plan id is a short identifier"),
-        (lambda: AddPrerequisite("a", "has space"), "a word id is a short identifier"),
-        (lambda: AddPrerequisite("has space", "a"), "a word id is a short identifier"),
-        (lambda: RemovePrerequisite("has space", "a"), "a word id is a short identifier"),
-        (lambda: RemovePrerequisite("a", "has space"), "a word id is a short identifier"),
-    ],
-)
-def test_invalid_course_values_cannot_be_built(build, message: str) -> None:
-    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
-        build()
+def test_adding_a_prerequisite_that_exists_or_removing_one_that_does_not_changes_nothing() -> None:
+    state = course("a", "b", edges=(("a", "b"),))
+    assert apply(state, AddPrerequisite("a", "b")) == (state, ())
+    assert apply(course("a", "b"), RemovePrerequisite("a", "b")) == (course("a", "b"), ())
 
 
-def test_replaying_the_events_gives_the_same_course() -> None:
-    course, log = Course("course-1"), []
-    for command in (AddPlan("p1", ("a",), 0), AddPlan("p2", ("b",), 1), AddPrerequisite("a", "b"), AddPlan("p3", ("c",), 0),
-                    MovePlan("p3", 2), RemovePrerequisite("a", "b"), AddPrerequisite("b", "c")):
-        course, events = apply(course, command)
-        log += events
-    rebuilt = Course("course-1")
+def test_a_prerequisite_is_removed_and_the_order_of_the_members_stays() -> None:
+    state = course("a", "b", "c", edges=(("a", "b"), ("b", "c")))
+    freed = done(state, RemovePrerequisite("a", "b"))
+    assert freed.members == state.members and freed.prerequisites == {("b", "c")}
+    assert decide(state, RemovePrerequisite("a", "b")) == (PrerequisiteRemoved("a", "b"),)
+
+
+# --- evolve ------------------------------------------------------------------------------------------------------------------------
+
+
+def test_evolve_applies_each_event_and_replaying_the_events_gives_the_same_course() -> None:
+    state = course()
+    log = []
+    for command in (AddInquiry("a", 0), AddInquiry("b", 1), AddInquiry("c", 1), AddPrerequisite("a", "b"), MoveInquiry("c", 2),
+                    RemovePrerequisite("a", "b"), RemoveInquiry("a")):
+        outcome = apply(state, command)
+        assert not isinstance(outcome, Rejection), command
+        state = outcome[0]
+        log += outcome[1]
+    replayed = course()
     for event in log:
-        rebuilt = evolve(rebuilt, event)
-    assert rebuilt == course and [p.plan_id for p in course.plans] == ["p1", "p2", "p3"]
+        replayed = evolve(replayed, event)
+    assert replayed == state and state.members == ("b", "c")  # a, c, b; then c moves behind b; then a goes
 
 
-def test_lists_given_to_a_plan_or_a_command_become_tuples() -> None:
-    assert CoursePlan("p1", ["a", "b"]).introduces == ("a", "b") and AddPlan("p1", ["a", "b"], 0).introduces == ("a", "b")
-    assert apply(Course("course-1"), AddPlan("p1", ["a", "b"], 0))[0].plans == (CoursePlan("p1", ("a", "b")),)
+def test_the_events_carry_a_versioned_type_reference() -> None:
+    assert {InquiryAdded.type_ref, InquiryRemoved.type_ref, InquiryMoved.type_ref, PrerequisiteAdded.type_ref, PrerequisiteRemoved.type_ref} == {
+        "InquiryAdded@v1", "InquiryRemoved@v1", "InquiryMoved@v1", "PrerequisiteAdded@v1", "PrerequisiteRemoved@v1",
+    }
 
 
-def test_the_guards_read_the_state_they_are_given_and_finish_on_a_state_no_command_could_make() -> None:
-    # edges inside one plan and a cycle between two words: a corrupted course; the guards still answer, and strictly
-    corrupt = Course("course-1", (CoursePlan("p1", ("a", "b")), CoursePlan("p2", ("c",))), frozenset({("a", "b"), ("b", "a")}))
-    refused(decide(corrupt, AddPrerequisite("c", "a")), "order", "a prerequisite must be introduced before the word it is for")
-    refused(decide(corrupt, MovePlan("p2", 0)), "order", "a prerequisite would come after the word it is for")  # same-plan edges are not strictly ordered
-    assert decide(corrupt, AddPrerequisite("a", "c")) == (PrerequisiteAdded("a", "c"),)
-    refused(decide(corrupt, AddPrerequisite("a", "a")), "cycle", "that prerequisite would make a cycle")
+def test_a_refused_command_leaves_the_course_as_it_was() -> None:
+    state = course("a", "b", edges=(("a", "b"),))
+    for command in (AddInquiry("a", 0), RemoveInquiry("a"), MoveInquiry("a", 1), AddPrerequisite("b", "a")):
+        assert isinstance(apply(state, command), Rejection)
+    assert state == course("a", "b", edges=(("a", "b"),))

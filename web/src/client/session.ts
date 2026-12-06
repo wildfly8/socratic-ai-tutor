@@ -1,5 +1,5 @@
 /**
- * The tablet's connection to the voice gateway (specs/006-voice/contracts/voice-protocol.md), with the client's rules:
+ * The client's connection to the voice gateway (specs/006-voice/contracts/voice-protocol.md), with the client's rules:
  *
  * - `hello` is the first frame of every connection, with a new UUIDv7 connection id every time, a reconnection's included
  *   (`001` derives the resume command's id from it, TUT-D3); the session token is held privately and appears in `hello`
@@ -11,8 +11,11 @@
  * - a connection closed with reason `fenced` (another tablet took the lesson over, the tablet's epoch is no longer the
  *   session's) or `ended` closes for good: no reconnection, however long it waits, for a fenced tablet would fence the
  *   other one in turn;
- * - the tablet's audio goes out only in frames the gateway accepts (a whole number of 10 ms, at most a second: anything
+ * - the learner's audio goes out only in frames the gateway accepts (a whole number of 10 ms, at most a second: anything
  *   else makes the gateway close the connection) and is dropped, not queued, when the network cannot keep up;
+ * - a typed message goes out only as the gateway accepts it (some text, at most 2000 characters, `encodeText`), and only on
+ *   an open connection: it is never queued for a later one, so that a message the learner typed cannot arrive after the
+ *   lesson has moved on; the caller is told when it did not go and keeps the draft;
  * - frames it does not understand are ignored and counted, never quoted.
  *
  * The socket, the timers, the randomness and the connection ids come in through `SessionEnv`, so every rule is tested
@@ -20,10 +23,10 @@
  */
 
 import { DEFAULT_BACKOFF, backoffDelayMs, validateBackoff, type BackoffConfig } from './backoff';
-import { encodeHello, encodeTalkButton } from '../protocol/encode';
+import { encodeHello, encodeStop, encodeTalkButton, encodeText, type TextError } from '../protocol/encode';
 import { decodeFrame } from '../protocol/decode';
 import { isValidAudioFrameSize } from '../protocol/audio';
-import type { GatewayState } from '../protocol/messages';
+import type { CaptionMessage, GatewayState } from '../protocol/messages';
 
 /** The part of a WebSocket that the session uses; a `WebSocket` is one. */
 export interface SocketLike {
@@ -63,8 +66,11 @@ export type SessionStatus =
 export type SessionEvent =
   | { readonly kind: 'status'; readonly status: SessionStatus }
   | { readonly kind: 'state'; readonly state: GatewayState }
-  | { readonly kind: 'display'; readonly pictureAssetId: string | null }
+  | { readonly kind: 'caption'; readonly caption: CaptionMessage }
   | { readonly kind: 'audio'; readonly bytes: Uint8Array };
+
+/** What became of a typed message: it went, or why it did not. */
+export type SendResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'not_open' | 'failed' | TextError };
 
 export interface SessionOptions {
   readonly url: string;
@@ -139,7 +145,7 @@ export class GatewaySession {
     this.#setStatus({ name: 'stopped' });
   }
 
-  /** Sends one frame of the child's audio; false when it did not go (not open, a size the gateway refuses, a congested socket). */
+  /** Sends one frame of the learner's audio; false when it did not go (not open, a size the gateway refuses, a congested socket). */
   sendAudio(frame: Uint8Array<ArrayBuffer>): boolean {
     const socket = this.#socket;
     if (this.#status.name !== 'open' || socket === null || socket.readyState !== OPEN) return false;
@@ -160,10 +166,32 @@ export class GatewaySession {
   }
 
   sendTalkButton(down: boolean): boolean {
+    return this.#sendText(encodeTalkButton(down));
+  }
+
+  /** Sends one typed message. It goes only on an open connection and only as the gateway accepts it; otherwise nothing is sent and the result says why. */
+  sendText(text: string, pasted: boolean): SendResult {
+    const encoded = encodeText(text, pasted);
+    if (!encoded.ok) return { ok: false, reason: encoded.error };
+    if (!this.#isOpen()) return { ok: false, reason: 'not_open' };
+    return this.#sendText(encoded.text) ? { ok: true } : { ok: false, reason: 'failed' };
+  }
+
+  /** Sends the Stop control: the learner ends the lesson from the screen. */
+  sendStop(): boolean {
+    return this.#sendText(encodeStop());
+  }
+
+  #isOpen(): boolean {
     const socket = this.#socket;
-    if (this.#status.name !== 'open' || socket === null || socket.readyState !== OPEN) return false;
+    return this.#status.name === 'open' && socket !== null && socket.readyState === OPEN;
+  }
+
+  #sendText(text: string): boolean {
+    const socket = this.#socket;
+    if (!this.#isOpen() || socket === null) return false;
     try {
-      socket.send(encodeTalkButton(down));
+      socket.send(text);
       return true;
     } catch {
       return false;
@@ -243,7 +271,7 @@ export class GatewaySession {
       if (this.#status.name === 'open') this.#emit({ kind: 'state', state: message.state });
       return;
     }
-    if (this.#status.name === 'open') this.#emit({ kind: 'display', pictureAssetId: message.pictureAssetId });
+    if (this.#status.name === 'open') this.#emit({ kind: 'caption', caption: message });
   }
 
   #closedBy(reason: 'fenced' | 'ended' | 'error'): void {

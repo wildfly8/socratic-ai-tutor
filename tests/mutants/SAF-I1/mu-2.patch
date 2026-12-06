@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/safety/application/preapproval.py
 +++ b/src/socratic_ai_tutor/safety/application/preapproval.py
-@@ -56,7 +56,7 @@
-             return Refused(PreapprovalRefusal.NOT_ALLOWED, withheld.reasons)
+@@ -68,7 +68,7 @@
+         audience = judged.effective_audience
          text_hash = sha256_hex(text)  # S2: from the text itself, never from the caller
          for earlier in self._verdicts.find(Direction.OUTPUT, text_hash, self._policy.version):
--            if earlier.kind is VerdictKind.PREAPPROVED:  # a person approved it and the guard allowed it, under this policy
-+            if earlier.kind is not VerdictKind.BLOCK:  # MUTANT: a text seen before and allowed counts as approved
-                 return earlier.ref
+-            if earlier.kind is VerdictKind.PREAPPROVED and earlier.audience is audience:
++            if earlier.kind is not VerdictKind.BLOCK and earlier.audience is audience:  # MUTANT: a text seen before and allowed counts as approved
+                 return earlier.ref  # a person approved it and the guard allowed it for this audience, under this policy
          records = self._approvals.find(text_hash)  # S1: the approval records of this very text
          refused = check_approval(text_hash=text_hash, claim=approval_ref, records=records)

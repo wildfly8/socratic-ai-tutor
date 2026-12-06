@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
-from socratic_ai_tutor.curriculum.contracts import ItemRef
+from socratic_ai_tutor.curriculum.contracts import ClaimRef
 from socratic_ai_tutor.family.contracts import Tx
 from socratic_ai_tutor.outcomes.application.held_out import held_out_refs
 from socratic_ai_tutor.outcomes.application.ports import PILOT_PROTOCOL_ID, check_scope, protocol_stream
@@ -160,7 +160,7 @@ class InMemoryHeldOut:
     def __init__(self, store: InMemoryOutcomesStore, protocol_id: str = PILOT_PROTOCOL_ID) -> None:
         self._store, self._protocol_id = store, protocol_id
 
-    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ItemRef]:
+    def held_out(self, learner_id: str, tx: Tx | None = None) -> frozenset[ClaimRef]:
         protocol = P.fold(self._store.peek(protocol_stream(self._protocol_id)))
         for stream in sorted(name for name in self._store.logs if name.startswith("register:")):
             register = E.fold(self._store.peek(stream))

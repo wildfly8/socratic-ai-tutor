@@ -124,21 +124,47 @@ the same commit as its code and tests. Tasks marked `(owner)` are the owner's wo
 - [ ] T060 MEDIUM The mechanical rename in `vision`: `ChildGate`, `child_id`, `lesson_epoch` and the docstrings that speak of the child and the
   guardian follow `004`'s and `001`'s rename (`learner_*`, "session epoch"); no behaviour changes; the curated-mutant patches that stop applying are
   re-made (T063) (VIS-P1, VIS-I2)
-- [ ] T061 MEDIUM The label set of `object_shown`: rename `word_list` to `labels` in `domain/observation.py`, `domain/session.py`,
+- [x] T061 MEDIUM The label set of `object_shown`: rename `word_list` to `labels` in `domain/observation.py`, `domain/session.py`,
   `application/route.py` and `application/poc.py` and say in the docstrings that it is the closed list the session is given, empty until the owner
   answers VIS-Q5; a test that an empty list drops every object detection and makes no object cue; rename the test of the lesson's words in
   `tests/unit/vision/test_observation.py` (VIS-I1, VIS-D3, FR-VIS-6)
-- [ ] T062 HIGH VIS-I1, VIS-I2 and VIS-P1 evidence re-read for adult learners, tests first: the unit tests of VIS-P1 gain "a learner's own `vision`
+  *Done 2026-12-03 c (VIS-2026-12-03 c)*: `translate(payload, *, labels=frozenset())`, `VisionSession.labels` (empty by default), the route's
+  call and `run_poc(..., labels=frozenset(), intervals=...)` (what people marked in a recording is `intervals` now, so that the name `labels` means
+  one thing); the behaviour is unchanged, the docstrings say what the list is, and the lesson's-words test is the closed-list test. The empty list
+  is tested at every tier: `test_observation.py`, `test_session.py` and `test_cues.py` (unit), `test_observation_language.py` (property, a
+  `pt-step`) and, in `tests/integration/vision`, `test_poc.py` (the harness) and `test_observation_language.py` (the Nuance adapter, the route, the
+  session and the cue function, for every recorded shape).
+- [x] T062 HIGH VIS-I1, VIS-I2 and VIS-P1 evidence re-read for adult learners, tests first: the unit tests of VIS-P1 gain "a learner's own `vision`
   consent with the gate closed captures nothing" (an adult's consent never opens the camera) and "consent withdrawn by the learner or by a minor's
   guardian stops the next batch"; the integration tests of the real gate (`test_capture_guard_real_gate.py`) name both cases; the fixtures stay
   synthetic and no image of a real person is added; all three invariants keep their curated mutants, all killed (`python3 tools/run_mutants.py --only
   VIS-I1 --only VIS-I2 --only VIS-P1`); `python3 tools/check_invariants.py --code --only VIS` passes (VIS-I1, VIS-I2, VIS-P1, FR-VIS-8)
+  *Done 2026-12-03 c (VIS-2026-12-03 c)*: `tests/unit/vision/test_capture_guard.py` (new; evidence VIS-P1 `unit`) gives the real `FamilyGateReader` a
+  stand-in gate that hands out `004`'s tokens with the learner's band, for an adult's own consent and for a guardian's for a minor: "a learner's own
+  `vision` consent with the gate closed captures nothing" (no batch arms the session, the camera is never turned on, no frame is held or offered to
+  the partner) with its control (the same consent passes once the owner has opened the gate, so the closed gate alone stopped it), the truth table of
+  the guard, "the guard cannot tell the two holders apart" (the view has no field for who consented), and "consent withdrawn by the learner or by a
+  minor's guardian stops the next batch" (revoked, `vision` removed, deleted: the camera is turned off, every frame held is dropped, nothing is
+  offered to the partner after it). `test_capture_guard_real_gate.py` runs every scenario on `004`'s real gate (in memory and on PostgreSQL 16) for
+  a minor's guardian and for an adult for themselves, through `004`'s own consent flow, names both cases, and adds the default build: with `004`'s
+  `vision` switch closed an adult's consent for `vision` is refused (`scope-not-offered`) and the camera stays off. The fixtures are synthetic (no
+  image of a real person, no learner). The evidence of VIS-I2 does not depend on who consented: it is re-read for its vocabulary only. The 17 curated
+  mutants (3, 4 and 10) are all killed (the run's figures and what it left out are in plan.md, "As built", 2026-12-03 c), and `--code --only VIS` finds
+  every VIS patch applying and every marker present (it stops today on a decision that another context's `specs/003-curriculum/spec.md` refers to
+  and does not define yet, before it reaches ours). The gate is not opened by any of it.
 - [ ] T063 MEDIUM Re-make the curated-mutant patches whose lines the rename (T060) or the label set (T061) moves, with `tools/make_mutant.py`
   (`python3 tools/check_invariants.py --code --only VIS` says which; likely `VIS-P1/mu-2` and `mu-8`): the counts stay 3, 4 and 10, and each is killed
   by its own invariant's tests (VIS-I1, VIS-I2, VIS-P1)
-- [ ] T064 LOW The PoC's recordings: the docstring of `RecordingSource` and the manifest say adult actors or adult volunteers with their own research
+  *Partly done 2026-12-03 c (VIS-2026-12-03 c), and open until T060*: only what T061 moved is re-made: `VIS-I1/mu-1` (its context line was the
+  comment of `OBJECT_SHOWN`), with `tools/make_mutant.py`, the same defect; the other 16 still apply and are killed. What T060 moves is re-made after
+  it, when `--code --only VIS` says which (likely `VIS-P1/mu-2` and `mu-3`, which quote `view.lesson_epoch`). The counts are 3, 4 and 10.
+- [x] T064 LOW The PoC's recordings: the docstring of `RecordingSource` and the manifest say adult actors or adult volunteers with their own research
   consent first, and a minor's only with the guardian's consent and the owner's word; where they are kept and in which region is the owner's (VIS-D7,
   VIS-Q2); nothing is run (FR-VIS-5, FR-VIS-8)
+  *Done 2026-12-03 c (VIS-2026-12-03 c)*: the docstring of `RecordingSource.frames` and the module docstring of `application/poc.py` say it (and that
+  there is no manifest of recordings in the repository, no recording is shared with a partner and nothing is run without the owner's word); the
+  `about` of `tests/fixtures/vision/partner_payloads.json` says what a recorded response added to it will come from; `tests/unit/vision/test_poc.py`
+  pins the wording. No recording exists and none is read.
 - [ ] T065 LOW The gate-closed tripwire after the redesign of the talk screen (`006`): `tests/unit/vision/test_gate_closed.py` keeps scanning `voice`
   and `web/` for a camera, a screen or an automatic subscription (`VOICE_CODE_TOKENS`); if the redesigned screen adds a module, the scanned paths and
   the tokens are re-read, and any amendment of the tripwire needs the owner's word (T040) (FR-VIS-1, VIS-D1)

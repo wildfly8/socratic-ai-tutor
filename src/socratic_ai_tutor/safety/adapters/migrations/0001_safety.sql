@@ -4,10 +4,12 @@
 --
 -- What the schema guarantees, and the invariant that needs it:
 --   SAF-I1 (a)  a verdict never changes: the application role has no UPDATE grant on safety.verdicts, and a trigger refuses
---               an UPDATE by anyone; only the purge role deletes, and only a deleted child's input verdicts are purged.
+--               an UPDATE by anyone; only the purge role deletes, and only a deleted learner's input verdicts are purged.
 --   SAF-I3 (c)  an incident is never deleted except by a purge under the retention schedule: its change log is insert-only
 --               for the application role.
 --   SAF-P1 S3   one incident per unsafe response (unique source_event_id); one notice per incident and channel (primary key).
+--   SAF-D32     a verdict records the audience it was judged for (`minor` or `adult`; none recorded reads as `minor`).
+--   SAF-D35     a notice records who it is for (`guardian` for a minor, `support` for an adult), fixed when the incident opened.
 --   PLT-P2 S2   an incident's log holds a child's safety record: row-level security is enabled and forced on it, keyed by the
 --               transaction's `app.child_id` exactly as in `progress` (SAF-D22). The roles that must read across children
 --               (the notifier, the reviewer, the purge) have their own SELECT policy and nothing else widens a scope.
@@ -37,7 +39,7 @@ CREATE TABLE IF NOT EXISTS safety.verdicts (
     checks          jsonb NOT NULL,
     approval_ref    text,
     degraded        boolean NOT NULL DEFAULT false,
-    language        text CHECK (language IN ('en', 'ko')),
+    audience        text NOT NULL DEFAULT 'minor' CHECK (audience IN ('minor', 'adult')),
     category        text,
     reasons         jsonb NOT NULL DEFAULT '[]'::jsonb,
     at              timestamptz NOT NULL,
@@ -64,13 +66,15 @@ CREATE TABLE IF NOT EXISTS safety.incidents (
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_one_per_source_event ON safety.incidents (source_event_id)
     WHERE source_event_id IS NOT NULL;
 
--- A notice: one per incident and channel; its attempts and schedule change by compare-and-set (domain/notice.py).
+-- A notice: one per incident and channel; its attempts and schedule change by compare-and-set (domain/notice.py). `recipient_kind`
+-- says who it is for and is fixed when the incident opens (SAF-D35): a minor's guardian, or support for an adult.
 CREATE TABLE IF NOT EXISTS safety.notifications (
-    incident_id  text NOT NULL,
-    channel      text NOT NULL CHECK (channel IN ('business_message', 'sms', 'email')),
-    status       text NOT NULL CHECK (status IN ('pending', 'sent', 'failed')),
-    attempts     integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-    state        jsonb NOT NULL,
+    incident_id     text NOT NULL,
+    channel         text NOT NULL CHECK (channel IN ('sms', 'email')),
+    recipient_kind  text NOT NULL CHECK (recipient_kind IN ('guardian', 'support')),
+    status          text NOT NULL CHECK (status IN ('pending', 'sent', 'failed')),
+    attempts        integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    state           jsonb NOT NULL,
     PRIMARY KEY (incident_id, channel)
 );
 

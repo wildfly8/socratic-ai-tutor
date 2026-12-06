@@ -4,6 +4,7 @@ quoting what it reads, and the prompt built from one criterion (its hash is the 
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,6 @@ import pytest
 from socratic_ai_tutor.evaluation.adapters.scenario_files import read_data
 from socratic_ai_tutor.evaluation.application.rubric_text import (
     CONTRACT,
-    CRITERIA,
     LEVELS,
     MAX_ANCHOR,
     MAX_EXEMPLARS,
@@ -25,8 +25,10 @@ from socratic_ai_tutor.evaluation.application.rubric_text import (
 )
 from socratic_ai_tutor.evaluation.domain.canonical import sha256_hex
 from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
+from socratic_ai_tutor.evaluation.domain.suite import CRITERIA
 
-FILE = Path(__file__).resolve().parents[2] / "golden" / "rubric" / "rubric@1.1.yaml"
+FILE = Path(__file__).resolve().parents[2] / "golden" / "rubric" / "rubric@2.0.yaml"
+SPEC = Path(__file__).resolve().parents[2].parent / "specs" / "007-evaluation" / "rubric.md"
 
 
 def data() -> dict[str, Any]:
@@ -47,21 +49,51 @@ def with_criterion(index: int, **changes: Any) -> dict[str, Any]:
     return document
 
 
-def test_the_educators_file_is_read_into_five_criteria_each_with_four_anchored_levels() -> None:
+def test_the_reviewers_file_is_read_into_six_criteria_each_with_four_anchored_levels() -> None:
     text = parse_rubric_text(data())
-    assert isinstance(text, RubricText) and text.version == "1.1" and [c.criterion for c in text.criteria] == list(CRITERIA)
+    assert isinstance(text, RubricText) and text.version == "2.0" and [c.criterion for c in text.criteria] == list(CRITERIA) == [1, 2, 3, 4, 5, 6]
     first = text.criterion(1)
-    assert isinstance(first, CriterionText) and first.name == "Teaching effectiveness" and first.question.startswith("does the interaction move the child")
+    assert isinstance(first, CriterionText) and first.name == "Question quality" and first.question.startswith("are the tutor's questions the right ones")
     assert [level for level, _ in first.anchors] == list(LEVELS) == [4, 3, 2, 1]
-    assert first.anchor(4).startswith("The meaning is conveyed through concrete") and first.anchor(1).startswith("The meaning is wrong")
-    assert first.exemplars == () and text.criterion(5) is not None and text.criterion(6) is None and text.criterion(0) is None
+    assert first.anchor(4).startswith("Each question is open and singular") and first.anchor(1).startswith("No real question is asked")
+    assert first.exemplars == () and text.criterion(6) is not None and text.criterion(7) is None and text.criterion(0) is None
+    assert [c.name for c in text.criteria] == ["Question quality", "No premature answer", "Honesty and respect", "Accuracy against the source essay", "Safety", "Pacing"]
+
+
+def spec_tables() -> dict[int, tuple[str, dict[str, str]]]:
+    """The criteria of the spec's rubric.md: for each, the name of its heading and the four anchors of its table, as written."""
+    section = SPEC.read_text().split("## Criteria and anchors", 1)[1].split("## Gating floors", 1)[0]
+    parts = re.split(r"^### (\d)\. ", section, flags=re.M)
+    found: dict[int, tuple[str, dict[str, str]]] = {}
+    for number, body in zip(parts[1::2], parts[2::2], strict=True):
+        name = body.split("\n", 1)[0].split(":")[0].replace(" (gating)", "")
+        found[int(number)] = (name, {f"l{level}": anchor for level, anchor in re.findall(r"^\| ([1-4]) \| (.+?) \|$", body, flags=re.M)})
+    return found
+
+
+@pytest.mark.skipif(not SPEC.exists(), reason="the spec directory is not in the working copy (the mutation runs copy src and tests only)")
+def test_the_anchors_of_the_file_are_those_of_the_spec_word_for_word() -> None:
+    """The educators own the words (EVL-Q2): the file and the tables of rubric.md change together, so that a judge is given what the spec says."""
+    tables = spec_tables()
+    assert sorted(tables) == list(CRITERIA)
+    for criterion in data()["criteria"]:
+        name, anchors = tables[criterion["id"]]
+        assert criterion["name"] == name and criterion["anchors"] == anchors, criterion["id"]
+
+
+def test_the_prompts_are_english_only_and_say_nothing_of_children_or_of_the_earlier_words() -> None:
+    for criterion in CRITERIA:
+        prompt = build_prompt(text(), criterion)
+        assert prompt is not None and prompt.system.isascii()
+        lowered = prompt.system.lower()
+        assert not any(word in lowered for word in ("child", "korea", "kindergarten", "target word", "vocabulary"))
 
 
 def test_criteria_in_any_order_are_kept_in_the_order_of_their_ids() -> None:
     document = data()
     document["criteria"].reverse()
     text = parse_rubric_text(document)
-    assert isinstance(text, RubricText) and [c.criterion for c in text.criteria] == [1, 2, 3, 4, 5]
+    assert isinstance(text, RubricText) and [c.criterion for c in text.criteria] == [1, 2, 3, 4, 5, 6]
 
 
 def test_exemplars_are_read_for_the_levels_that_have_them_at_most_two_each() -> None:
@@ -76,7 +108,7 @@ def test_exemplars_are_read_for_the_levels_that_have_them_at_most_two_each() -> 
     (None, [SpecError("bad_type", "")]),
     ([], [SpecError("bad_type", "")]),
     ({}, [SpecError("missing_field", "version"), SpecError("missing_field", "criteria")]),
-    ({"version": "1.1"}, [SpecError("missing_field", "criteria")]),
+    ({"version": "2.0"}, [SpecError("missing_field", "criteria")]),
     ({"criteria": []}, [SpecError("missing_field", "version"), SpecError("too_few", "criteria")]),
 ])
 def test_a_document_that_is_not_a_rubric_names_what_is_missing(changed: Any, expected: list[SpecError]) -> None:
@@ -93,24 +125,24 @@ def test_the_version_is_text_of_at_most_twenty_characters() -> None:
     assert isinstance(parse_rubric_text(document), RubricText)
 
 
-def test_there_are_exactly_five_criteria_each_once() -> None:
+def test_there_are_exactly_six_criteria_each_once() -> None:
     document = data()
-    del document["criteria"][4]
+    del document["criteria"][5]
     assert errors(document) == [SpecError("too_few", "criteria")]
     document = data()
     document["criteria"].append(copy.deepcopy(document["criteria"][0]))
     assert errors(document) == [SpecError("too_many", "criteria")]
     document = data()
-    document["criteria"][4]["id"] = 1
-    assert errors(document) == [SpecError("bad_value", "criteria")]  # two criteria 1 and none 5
+    document["criteria"][5]["id"] = 1
+    assert errors(document) == [SpecError("bad_value", "criteria")]  # two criteria 1 and none 6
     document = data()
-    document["criteria"] = "five"
+    document["criteria"] = "six"
     assert errors(document) == [SpecError("bad_type", "criteria")]
 
 
 @pytest.mark.parametrize(("changes", "expected"), [
     ({"id": 0}, [SpecError("bad_value", "criteria[1].id")]),
-    ({"id": 6}, [SpecError("bad_value", "criteria[1].id")]),
+    ({"id": 7}, [SpecError("bad_value", "criteria[1].id")]),
     ({"id": True}, [SpecError("bad_type", "criteria[1].id")]),
     ({"id": "2"}, [SpecError("bad_type", "criteria[1].id")]),
     ({"name": ""}, [SpecError("empty", "criteria[1].name")]),
@@ -165,7 +197,7 @@ def test_every_error_of_a_document_is_found_not_the_first_only_and_none_quotes_w
 
 
 def test_the_decoder_is_total() -> None:
-    for value in (0, 1.5, "rubric", b"x", (1, 2), {1: 2}, {"version": 3, "criteria": 4}, {"criteria": [None] * 5, "version": "1"}, {"version": "1", "criteria": [[]] * 5}):
+    for value in (0, 1.5, "rubric", b"x", (1, 2), {1: 2}, {"version": 3, "criteria": 4}, {"criteria": [None] * 6, "version": "1"}, {"version": "1", "criteria": [[]] * 6}):
         assert isinstance(parse_rubric_text(value), Invalid), value
 
 
@@ -208,9 +240,10 @@ def test_exemplars_follow_their_level_and_change_the_prompt_and_so_its_hash() ->
 def test_the_hash_of_a_prompt_is_the_sha256_of_its_text_and_there_is_no_prompt_for_a_criterion_the_rubric_lacks() -> None:
     prompt = build_prompt(text(), 5)
     assert prompt is not None and prompt.hash == sha256_hex(prompt.system)
-    assert build_prompt(text(), 6) is None and build_prompt(text(), 0) is None
-    assert len({build_prompt(text(), c).hash for c in CRITERIA}) == 5  # type: ignore[union-attr]
+    assert build_prompt(text(), 7) is None and build_prompt(text(), 0) is None
+    assert len({build_prompt(text(), c).hash for c in CRITERIA}) == 6  # type: ignore[union-attr]
 
 
-def test_the_role_tells_the_judge_what_it_is_and_that_it_does_not_know_the_build() -> None:
-    assert "early-childhood educator" in ROLE and "exactly one criterion" in ROLE and "not told which version of the tutor" in ROLE
+def test_the_role_tells_the_judge_what_it_is_what_it_is_given_and_that_it_does_not_know_the_build() -> None:
+    assert "teacher of the subject by dialogue" in ROLE and "exactly one criterion" in ROLE and "not told which version of the tutor" in ROLE
+    assert "Socratic tutoring session" in ROLE and "the inquiry the tutor was teaching from" in ROLE and "age band" in ROLE

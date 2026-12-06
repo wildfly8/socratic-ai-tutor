@@ -7,6 +7,10 @@ scope, the connection's lesson epoch current) is re-read from a fresh `GateView`
 and fence events disarm at once, and a disarmed session holds no camera and no frames. The tap on the camera indicator
 (`camera_off`) closes the camera and forgets the frames too, but the last passing check stands. Time only moves forward, and
 every input that carries a time expires the frames older than two seconds first (S2.1).
+
+The guard has no input that says who consented, and it needs none: the consent in the view is the learner's own for an adult and
+the verified guardian's for a minor (`004`), and either one is only a conjunct. The gate is another, so a learner's consent, an
+adult's included, never opens the camera while the deployment's gate is closed, which only the owner opens (AGENTS.md).
 """
 
 from __future__ import annotations
@@ -22,7 +26,8 @@ VISION_SCOPE = "vision"
 
 @dataclass(frozen=True)
 class GateView:
-    """What the capture guard reads, fresh at each batch (a gate token of `004` and the deployment's flag)."""
+    """What the capture guard reads, fresh at each batch (a gate token of `004` and the deployment's flag). `consent_granted` is
+    the account holder's consent as the gate has it: the learner's own for an adult, the guardian's for a minor."""
 
     gate_open: bool
     consent_granted: bool
@@ -86,7 +91,7 @@ def capture_guard(view: GateView, conn_epoch: int) -> bool:
 @dataclass(frozen=True)
 class VisionSession:
     conn_epoch: int  # the connection's lesson epoch (`001` TUT-I2)
-    word_list: frozenset[str]  # the lesson's words: the only labels an object observation may carry
+    labels: frozenset[str] = frozenset()  # the closed list of labels the session is given, empty until VIS-Q5: all an object may carry
     armed: bool = False  # the last batch passed the capture guard and nothing has revoked it since
     camera: bool = False
     buffer: tuple[BufferedFrame, ...] = ()
@@ -200,5 +205,5 @@ class VisionSession:
         if not (isinstance(provenance, Provenance) and provenance.partner and provenance.model_version):
             return False
         if candidate.kind is ObservationKind.OBJECT_SHOWN:
-            return isinstance(candidate.label, str) and candidate.label in self.word_list
+            return isinstance(candidate.label, str) and candidate.label in self.labels
         return candidate.label is None

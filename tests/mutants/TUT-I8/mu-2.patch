@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -295,7 +295,7 @@
-     if move is MoveType.ACKNOWLEDGE:
-         return replace(s, phase=READY, cursor=s.cursor + 1)
-     if move in (MoveType.ASK_OPEN, MoveType.REVEAL):  # a Reveal's invitation to say the word is a prompt without a question
+@@ -364,7 +364,7 @@
+     if move is MoveType.ACKNOWLEDGE:  # with a question open, its `QuestionResolved` does the work
+         return s if e.qid is not None else replace(s, phase=READY, cursor=s.cursor + 1)  # the reply to a check-in: the session goes on
+     if move is MoveType.EXPLAIN:  # the check-in: no question is open after it, and its reply is credited to none
 -        return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text))
-+        return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text) if move is MoveType.ASK_OPEN else s.last_prompt)
-     if move is MoveType.ASK:
-         step, pid = s.plan.steps[s.cursor], _need(e.pid, "prompt id")
-         return replace(s, q=Question(pid, s.cursor, _need(step.o, "objective"), step.kind), phase=AWAIT_GRADED,
++        return replace(s, phase=AWAIT_OPEN)
+     if move is MoveType.RE_ENGAGE:
+         return _on_welcome(s, e)
+     if move in (MoveType.SCAFFOLD, MoveType.PROBE, MoveType.CHALLENGE, MoveType.REDIRECT):

@@ -21,7 +21,7 @@ from typing import Protocol
 
 from socratic_ai_tutor.shared.clock import Clock
 
-from ..domain.costs import CATEGORY_MODEL, DEFAULT_ZONE, CostLine, UsageDay, UsageDelta, check_days, check_zone
+from ..domain.costs import CATEGORY_MODEL, CostLine, UsageDay, UsageDelta, check_days, check_zone
 from ..domain.telemetry import Level
 from .model_gateway import UsageLedger
 from .telemetry import Telemetry
@@ -94,9 +94,10 @@ async def enter(entries: EntryStore, clock: Clock, line: CostLine) -> None:
 
 
 class CostExporter:
-    """`008-outcomes`' `CostExports`: the cost lines of the pilot's days. `zone` says whose days they are (Korea's by default)."""
+    """`008-outcomes`' `CostExports`: the cost lines of the operator's days. `zone` says whose days they are and has no default: the caller
+    names it (PLT-Q20)."""
 
-    def __init__(self, usage: UsageStore, entries: EntryStore, *, zone: str = DEFAULT_ZONE) -> None:
+    def __init__(self, usage: UsageStore, entries: EntryStore, *, zone: str) -> None:
         check_zone(zone)
         self._usage, self._entries, self._zone = usage, entries, zone
 

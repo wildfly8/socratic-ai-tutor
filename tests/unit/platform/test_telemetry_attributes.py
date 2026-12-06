@@ -9,6 +9,7 @@ from __future__ import annotations
 import enum
 import math
 import re
+from collections.abc import Mapping
 
 import pytest
 
@@ -39,8 +40,10 @@ from socratic_ai_tutor.platform.domain.telemetry import (
 from socratic_ai_tutor.shared.childdata import Frame as ChildFrame
 from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator
+from tests.property.platform.oracles import leaked
+from tests.property.platform.strategies import PASSAGES, SHAPES, canary
 
-CANARY = "xylophone canary 93"  # words with spaces, like what a child says: not shaped like an id or a name
+CANARY = "xylophone canary 93"  # words with spaces, like what a learner says: not shaped like an id or a name
 
 
 class Node(enum.Enum):
@@ -60,6 +63,26 @@ def key_of(kind: Kind) -> str:
     return next(key for key, k in KEYS.items() if k is kind)
 
 
+# The registry as reviewed, written out by hand (PLT-P1 S3): a key added, removed, renamed or moved to another kind is a change here as well
+# as in `telemetry.py` and in the collector's allow-list, and a reviewer sees all three in one diff. It is the one place the keys are listed twice.
+REVIEWED_KEYS: Mapping[Kind, frozenset[str]] = {
+    Kind.ID: frozenset({
+        "session_id", "learner_id", "guardian_id", "household_id", "event_id", "connection_id", "turn_id", "request_id", "incident_id",
+        "run_id", "inquiry_id", "utterance_id",
+    }),
+    Kind.NAME: frozenset({"route", "topic", "handler", "source", "model", "processor", "component"}),
+    Kind.LABEL: frozenset({"node", "stage", "outcome", "kind", "failure", "status", "verdict", "move", "reason", "scope", "context", "phase"}),
+    Kind.COUNT: frozenset({
+        "attempt", "attempts", "count", "rows", "bytes", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+        "scaffold_level", "step", "applied", "pending", "cost_micro_usd",
+    }),
+    Kind.NUMBER: frozenset({"score", "confidence"}),
+    Kind.FLAG: frozenset({"fallback", "cached", "degraded", "permitted", "ok", "retryable"}),
+    Kind.MILLIS: frozenset({"latency_ms", "duration_ms", "timeout_ms", "delay_ms"}),
+}
+WITHDRAWN_KEYS = ("language", "hint_level", "plan_id")  # the first design's names (T104); `language` has no successor: the product has one
+
+
 # --- the registry itself --------------------------------------------------------------------------------------------------
 
 
@@ -73,6 +96,33 @@ def test_the_registry_has_every_kind_and_no_free_text_key() -> None:
     assert not any(re.search(r"(^|_)(text|word|transcript|nickname|contact|interest|prompt|completion|message)s?($|_)", key) for key in KEYS)
     assert all(re.fullmatch(r"[a-z][a-z_]*", key) for key in KEYS)
     assert len(ERROR_KEYS) == 3 and not set(ERROR_KEYS) & set(KEYS)
+
+
+def test_the_registry_is_exactly_the_reviewed_one() -> None:
+    assert {kind: frozenset(key for key, k in KEYS.items() if k is kind) for kind in Kind} == REVIEWED_KEYS
+    assert len(KEYS) == sum(len(group) for group in REVIEWED_KEYS.values()) == 57  # no key is in two kinds, and none is unlisted
+
+
+def test_the_keys_of_the_withdrawn_design_are_gone_and_their_successors_are_there() -> None:
+    assert not set(WITHDRAWN_KEYS) & set(KEYS)
+    assert KEYS["scaffold_level"] is Kind.COUNT and KEYS["inquiry_id"] is Kind.ID
+    assert not {wire_key(key) for key in WITHDRAWN_KEYS} & WIRE_KEYS
+    assert {"socratic.scaffold_level", "socratic.inquiry_id"} <= WIRE_KEYS
+    for key in WITHDRAWN_KEYS:
+        with pytest.raises(TelemetryRefused, match="^an attribute key is not in the allow-list$"):
+            TelemetryAttributes.of(**{key: 1})
+
+
+def test_a_scaffold_level_is_a_count_and_an_inquiry_is_exported_with_its_version() -> None:
+    attributes = TelemetryAttributes.of(scaffold_level=2, inquiry_id="ratios-and-rates:2", incident_id="incident-synthetic-3")
+    assert attributes.as_dict() == {"incident_id": "incident-synthetic-3", "inquiry_id": "ratios-and-rates:2", "scaffold_level": 2}
+    for bad in (-1, 1.5, "2", True, None):
+        with pytest.raises(TelemetryRefused, match="^attribute scaffold_level is not an acceptable count$"):
+            TelemetryAttributes.of(scaffold_level=bad)
+    # an inquiry is named by its slug and its version together: a bare slug, a slug with a digit at the start of a segment and a title are no id
+    for bad in ("ratios-and-rates", "2-step-equations:1", "Ratios And Rates 2", "ratios--rates:2", "ratios-and-rates:2 ", "ratios-and-rates:v2"):
+        with pytest.raises(TelemetryRefused, match="^attribute inquiry_id is not an acceptable id$"):
+            TelemetryAttributes.of(inquiry_id=bad)
 
 
 # --- accepted values --------------------------------------------------------------------------------------------------------
@@ -116,13 +166,13 @@ def test_a_record_built_by_hand_is_checked_like_one_built_by_of() -> None:
 # --- ids --------------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("good", ["child-synthetic-1", "c-1", "sess-12", "evt_7", "a1.b2:3", "x" * 90 + "-7"])
+@pytest.mark.parametrize("good", ["learner-synthetic-1", "c-1", "sess-12", "evt_7", "a1.b2:3", "ratios-and-rates:2", "x" * 90 + "-7"])
 def test_a_generated_id_is_an_id(good: str) -> None:
     assert is_id(good) and TelemetryAttributes.of(session_id=good).as_dict() == {"session_id": good}
 
 
 def test_the_ids_of_the_kernel_are_ids() -> None:
-    generator = SequentialIds("child-synthetic")
+    generator = SequentialIds("learner-synthetic")
     assert all(is_id(generator.new()) for _ in range(5))
     uuid7 = Uuid7Generator()
     assert all(is_id(uuid7.new()) for _ in range(5))
@@ -132,7 +182,7 @@ def test_the_ids_of_the_kernel_are_ids() -> None:
 @pytest.mark.parametrize(
     "bad",
     ["apple", "brave", "I live at 12 Oak Street", "010-1234-5678", "01012345678", "123", "c-", "-1", "Child-1", "child-1 ", " child-1", "child 1",
-     "사과", "사과-1", "", "x" * 101, "child-1\n", "CHILD-1", "child--1", "a-b", "child-1a", None, 5, 1.5, b"child-1", ("child-1",)],
+     "яблоко", "яблоко-1", "苹果-1", "", "x" * 101, "child-1\n", "CHILD-1", "child--1", "a-b", "child-1a", None, 5, 1.5, b"child-1", ("child-1",)],
 )
 def test_a_word_a_phone_number_or_any_text_is_not_an_id(bad: object) -> None:
     assert not is_id(bad)
@@ -155,7 +205,7 @@ def test_a_code_name_is_a_name(good: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", ["apple", "brave", "Tutoring.Evidence", "tutoring.", ".evidence", "tutoring evidence", "tutoring..evidence", "사과.사과", "", "a." + "b" * 64,
+    "bad", ["apple", "brave", "Tutoring.Evidence", "tutoring.", ".evidence", "tutoring evidence", "tutoring..evidence", "яблоко.яблоко", "苹果.苹果", "", "a." + "b" * 64,
             None, 7],
 )
 def test_a_single_word_or_any_other_text_is_not_a_name(bad: object) -> None:
@@ -255,7 +305,7 @@ def test_at_most_twenty_four_attributes_fit() -> None:
     [Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), ChildFrame(CANARY.encode())],
 )
 @pytest.mark.parametrize("key", sorted(KEYS))
-def test_child_data_is_refused_under_every_key_and_the_message_never_quotes_it(key: str, value: object) -> None:
+def test_learner_data_is_refused_under_every_key_and_the_message_never_quotes_it(key: str, value: object) -> None:
     with pytest.raises(TelemetryRefused) as raised:
         TelemetryAttributes.of(**{key: value})
     assert CANARY not in str(raised.value) and CANARY not in repr(raised.value)
@@ -264,13 +314,48 @@ def test_child_data_is_refused_under_every_key_and_the_message_never_quotes_it(k
 @pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize("key", sorted(KEYS))
 def test_a_canary_text_is_refused_under_every_key_without_being_quoted(key: str) -> None:
-    for canary in (CANARY, "I live at 12 Oak Street", "010-1234-5678", "사과를 먹었어요", "brave"):
+    """An email address, a phone number, a street address, a display name, text in English, accented Latin, Greek letters, the symbols of logic
+    and mathematics or any other script, and a passage of an essay or of an inquiry: none has the shape of an id, a name or a label."""
+    for said in (CANARY, *SHAPES, *(f"ZQ0001 {shape}" for shape in SHAPES)):
         try:
-            TelemetryAttributes.of(**{key: canary})
+            TelemetryAttributes.of(**{key: said})
         except TelemetryRefused as refusal:
-            assert canary not in str(refusal)
+            assert "ZQ0001" not in str(refusal) and (len(said) < 5 or said not in str(refusal))  # a one-letter text is in any message by chance
         else:  # only a generated-looking id or name can pass, and none of these is one
             pytest.fail(f"{key} accepted a text")
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("shape", ["parent@example.test", "ada.merrow@example.test", "my name is Quill Merrow", "call me Quill", "+1 415 555 0134"])
+def test_an_email_address_a_display_name_and_a_phone_number_are_refused_whatever_the_key_and_the_kind(shape: str) -> None:
+    for key in KEYS:
+        with pytest.raises(TelemetryRefused):
+            TelemetryAttributes.of(**{key: shape})
+        with pytest.raises(TelemetryRefused):
+            TelemetryAttributes.of(**{key: Transcript(shape)})
+    assert "learner_id" in KEYS  # the id of a learner leaves, as a generated id: the learner's words and profile never do
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("shape", [shape for shape in SHAPES if not shape.isascii()])
+def test_text_in_any_script_is_refused_even_where_a_pattern_would_have_let_letters_through(shape: str) -> None:
+    for key, kind in KEYS.items():
+        with pytest.raises(TelemetryRefused) as raised:
+            TelemetryAttributes.of(**{key: shape})
+        assert shape not in str(raised.value) and kind.value in str(raised.value)  # the kind is named, the value never
+    for word in (w for w in shape.split() if not w.isascii()):  # a word with a letter or a digit of another script: no pattern of an id or a name takes it
+        assert not is_id(word) and not is_name(word) and not is_name(f"{word}.{word}") and not is_id(f"{word}-1") and not is_id(f"learner-{word}")
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("digits", ["\u0661\u0662\u0663", "\uff11\uff12\uff13", "\u0967\u0968\u0969", "\u00b2\u00b3", "\u2460\u2461"])
+def test_digits_of_other_scripts_do_not_make_an_id_or_a_name(digits: str) -> None:
+    """Arabic-Indic, full-width and Devanagari digits, superscripts and circled digits: a pattern written with `\\d` would let them through."""
+    assert not is_id(f"learner-synthetic-{digits}") and not is_id(f"learner-{digits}")
+    assert not is_name(f"tutoring.evidence{digits}") and not is_name(f"claude-opus-{digits}")
+    for key in ("session_id", "route"):
+        with pytest.raises(TelemetryRefused):
+            TelemetryAttributes.of(**{key: f"learner-synthetic-{digits}"})
 
 
 # --- exceptions without their contents -------------------------------------------------------------------------------------
@@ -278,7 +363,7 @@ def test_a_canary_text_is_refused_under_every_key_without_being_quoted(key: str)
 
 def _raise_with_locals() -> None:
     secret_local = CANARY  # noqa: F841  (a local that a traceback printer with locals would show)
-    raise ValueError(f"the child said {CANARY}", CANARY)
+    raise ValueError(f"the learner said {CANARY}", CANARY)
 
 
 @pytest.mark.invariant("PLT-P1", "unit")
@@ -294,6 +379,23 @@ def test_an_error_summary_has_the_type_and_the_frames_and_nothing_the_exception_
     )  # the caller first, as a traceback reads
     assert CANARY not in repr(summary) and CANARY not in "".join(map(str, shown.values()))
     assert "/" not in str(shown["error.frames"]) and set(shown) == set(ERROR_KEYS)
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("passage", PASSAGES)
+@pytest.mark.parametrize("make", [
+    lambda text: ValueError(f"cannot read the passage: {text}"), lambda text: KeyError(text), lambda text: RuntimeError("x", text),
+    lambda text: ExceptionGroup("several", [ValueError(text), LookupError(text)]),
+])
+def test_a_passage_of_an_essay_in_an_exceptions_message_is_not_in_its_summary(passage: str, make: object) -> None:
+    said = canary(99, passage)
+    try:
+        raise make(said)  # type: ignore[operator]
+    except BaseException as error:  # noqa: BLE001
+        summary = safe_error_summary(error, "importer")
+    shown = "".join(map(str, summary.exported().values())) + repr(summary) + str(wire_form(LogRecord(Level.ERROR, "unhandled.error", TelemetryAttributes(), summary)))
+    assert leaked(shown, [said]) == []  # not whole, not escaped, not a part of it
+    assert summary.node == "importer" and summary.type_name in {"ValueError", "KeyError", "RuntimeError", "ExceptionGroup"}
 
 
 def test_a_summary_without_a_node_has_no_node_key_and_a_bad_node_is_dropped() -> None:
@@ -336,7 +438,7 @@ def test_deep_stacks_are_cut_at_twenty_frames() -> None:
 
 
 def test_an_exception_with_an_odd_class_name_is_summarised_as_a_plain_exception() -> None:
-    odd = type("사과", (Exception,), {})
+    odd = type("яблоко", (Exception,), {})
     assert safe_error_summary(odd(CANARY)).type_name == "Exception"
     nested = type("Outer.<locals>.Inner", (Exception,), {})
     assert safe_error_summary(nested()).type_name == "Exception" or safe_error_summary(nested()).type_name

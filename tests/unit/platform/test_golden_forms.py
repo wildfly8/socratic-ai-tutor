@@ -61,8 +61,35 @@ def test_the_collectors_configuration_is_exactly_this_for_an_allow_list() -> Non
     assert config == expected and check_collector_config(config) == ()
 
 
+# The production allow-list, written out by hand from the registry as reviewed (T104): a key that joins `KEYS` joins the collector's allow-list in
+# the same change, and this is where a reviewer sees it as bytes. `socratic.scaffold_level` and `socratic.inquiry_id` are the redefinition's;
+# there is no `socratic.language`, `socratic.hint_level` or `socratic.plan_id`.
+PRODUCTION_ALLOW_LIST = [
+    "socratic.applied", "socratic.attempt", "socratic.attempts", "socratic.bytes", "socratic.cache_read_tokens",
+    "socratic.cache_write_tokens", "socratic.cached", "socratic.component", "socratic.confidence", "socratic.connection_id",
+    "socratic.context", "socratic.cost_micro_usd", "socratic.count", "socratic.degraded", "socratic.delay_ms", "socratic.duration_ms",
+    "socratic.error.frames", "socratic.error.node", "socratic.error.type", "socratic.event_id", "socratic.failure",
+    "socratic.fallback", "socratic.guardian_id", "socratic.handler", "socratic.household_id", "socratic.incident_id",
+    "socratic.input_tokens", "socratic.inquiry_id", "socratic.kind", "socratic.latency_ms", "socratic.learner_id", "socratic.model",
+    "socratic.move", "socratic.node", "socratic.ok", "socratic.outcome", "socratic.output_tokens", "socratic.pending",
+    "socratic.permitted", "socratic.phase", "socratic.processor", "socratic.reason", "socratic.request_id", "socratic.retryable",
+    "socratic.route", "socratic.rows", "socratic.run_id", "socratic.scaffold_level", "socratic.scope", "socratic.score",
+    "socratic.session_id", "socratic.source", "socratic.stage", "socratic.status", "socratic.step", "socratic.timeout_ms",
+    "socratic.topic", "socratic.turn_id", "socratic.utterance_id", "socratic.verdict",
+]
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+def test_the_production_collector_allows_exactly_these_sixty_keys() -> None:
+    config = render_collector_config()
+    assert config["processors"]["redaction"]["allowed_keys"] == PRODUCTION_ALLOW_LIST  # type: ignore[index]
+    assert len(PRODUCTION_ALLOW_LIST) == 60 and sorted(set(PRODUCTION_ALLOW_LIST)) == PRODUCTION_ALLOW_LIST
+    assert not {"socratic.language", "socratic.hint_level", "socratic.plan_id"} & set(PRODUCTION_ALLOW_LIST)
+    assert check_collector_config(config) == ()
+
+
 def test_the_text_of_a_configuration_is_two_space_json_in_ascii_with_a_final_newline() -> None:
-    assert to_text({"b": ["사과", 1], "a": {}}) == '{\n  "b": [\n    "\\uc0ac\\uacfc",\n    1\n  ],\n  "a": {}\n}\n'
+    assert to_text({"b": ["яблоко", 1], "a": {}}) == '{\n  "b": [\n    "\\u044f\\u0431\\u043b\\u043e\\u043a\\u043e",\n    1\n  ],\n  "a": {}\n}\n'
     assert to_text({}) == "{}\n"
 
 
@@ -91,7 +118,7 @@ def test_every_field_of_a_route_changes_its_hash() -> None:
     changed = [
         {"name": "tutoring.other"}, {"model": "claude-haiku-5-5"}, {"entry_hash": "cd" * 32}, {"effort": "high"},
         {"thinking_off": True, "model": "claude-haiku-5-5"}, {"max_tokens": 2048}, {"timeout_s": 5.0}, {"connect_timeout_s": 1.5},
-        {"structured": True}, {"cache": False}, {"fallbacks": True}, {"child_data": False}, {"purpose": "guardian-notice"},
+        {"structured": True}, {"cache": False}, {"fallbacks": True}, {"child_data": False}, {"purpose": "safety-notice"},
     ]
     hashes = {Route(**{**base, **change}).config_hash(host=HOST, api_version=VERSION) for change in changed}
     assert len(hashes) == len(changed) and reference not in hashes
@@ -102,11 +129,11 @@ def test_every_field_of_a_route_changes_its_hash() -> None:
 
 def test_a_requests_hash_is_the_sha256_of_what_it_asks_in_sorted_compact_json_with_the_words_as_written() -> None:
     request = ModelRequest(
-        "tutoring.realize", (PromptBlock("Persona 사과", cache=True), PromptBlock("Plan")), "Child said: brave", max_tokens=200, timeout_s=2.0
+        "tutoring.realize", (PromptBlock("Persona яблоко", cache=True), PromptBlock("Plan")), "Learner said: brave", max_tokens=200, timeout_s=2.0
     )
     content = (
-        '{"max_tokens":200,"route":"tutoring.realize","schema":null,"system":[["Persona 사과",true],["Plan",false]],'
-        '"user":"Child said: brave","v":1}'
+        '{"max_tokens":200,"route":"tutoring.realize","schema":null,"system":[["Persona яблоко",true],["Plan",false]],'
+        '"user":"Learner said: brave","v":1}'
     )
     assert request_hash(request) == sha256(content)  # the words are not escaped; the timeout is not what is asked
 
@@ -114,11 +141,11 @@ def test_a_requests_hash_is_the_sha256_of_what_it_asks_in_sorted_compact_json_wi
 def test_a_requests_hash_with_a_schema_does_not_depend_on_the_order_of_its_keys() -> None:
     schema = {"type": "object", "properties": {"b": {"type": "string"}, "a": {"type": "number"}}, "required": ["a"]}
     reordered = {"required": ["a"], "properties": {"a": {"type": "number"}, "b": {"type": "string"}}, "type": "object"}
-    first = ModelRequest("safety.classify", "System", "User 사과", schema=schema, max_tokens=50)
-    second = ModelRequest("safety.classify", "System", "User 사과", schema=reordered, max_tokens=50)
+    first = ModelRequest("safety.classify", "System", "User яблоко", schema=schema, max_tokens=50)
+    second = ModelRequest("safety.classify", "System", "User яблоко", schema=reordered, max_tokens=50)
     content = (
         '{"max_tokens":50,"route":"safety.classify","schema":{"properties":{"a":{"type":"number"},"b":{"type":"string"}},"required":["a"],'
-        '"type":"object"},"system":[["System",false]],"user":"User 사과","v":1}'
+        '"type":"object"},"system":[["System",false]],"user":"User яблоко","v":1}'
     )
     assert request_hash(first) == request_hash(second) == sha256(content)
 
@@ -132,13 +159,13 @@ def test_the_request_on_the_wire_is_exactly_this_for_an_opus_route_with_fallback
         connect_timeout_s=1.0, fallbacks=True,
     )
     request = ModelRequest(
-        "tutoring.realize", (PromptBlock("Persona 사과", cache=True), PromptBlock("Plan")), "Child said: brave", max_tokens=200, timeout_s=2.0
+        "tutoring.realize", (PromptBlock("Persona яблоко", cache=True), PromptBlock("Plan")), "Learner said: brave", max_tokens=200, timeout_s=2.0
     )
     wire = build_wire(route, request, base_url="https://api.anthropic.com/")
     assert wire.url == "https://api.anthropic.com/v1/messages"  # one slash, whatever the base URL ends with
     assert wire.body.decode("utf-8") == (
-        '{"fallbacks":"default","inference_geo":"us","max_tokens":200,"messages":[{"content":"Child said: brave","role":"user"}],'
-        '"model":"claude-opus-5-5","output_config":{"effort":"low"},"system":[{"cache_control":{"type":"ephemeral"},"text":"Persona 사과",'
+        '{"fallbacks":"default","inference_geo":"us","max_tokens":200,"messages":[{"content":"Learner said: brave","role":"user"}],'
+        '"model":"claude-opus-5-5","output_config":{"effort":"low"},"system":[{"cache_control":{"type":"ephemeral"},"text":"Persona яблоко",'
         '"type":"text"},{"text":"Plan","type":"text"}]}'
     )
     assert wire.headers == (

@@ -16,7 +16,7 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from socratic_ai_tutor.voice.adapters.fastapi_gateway import create_app
-from tests.integration.voice.gateway_rig import frames, make_rig, quiet, tone
+from tests.integration.voice.gateway_rig import WINDOW_MS, frames, make_rig, quiet, tone
 
 HELLO = json.dumps({"type": "hello", "session_token": "tok-1", "connection_id": "conn-1"})
 
@@ -34,25 +34,46 @@ def test_the_health_check_says_ok_and_nothing_else() -> None:
         assert response.status_code == 200 and response.json() == {"status": "ok"}
 
 
-def test_a_tablet_talks_to_the_gateway_over_a_websocket() -> None:
+def test_a_client_talks_to_the_gateway_over_a_websocket() -> None:
     rig = make_rig()
     with TestClient(create_app(rig.hub)) as client:
         with client.websocket_connect("/voice") as tablet:
             tablet.send_text(HELLO)
             assert tablet.receive_json() == {"type": "state", "state": "listening"}
 
-            client.portal.call(rig.tutoring.speak, "session-1", "Can you say brave?")
+            client.portal.call(rig.tutoring.speak, "session-1", "What would count as a counterexample?")
+            assert tablet.receive_json() == {"type": "caption", "speaker": "tutor", "id": "e-1", "text": "What would count as a counterexample?"}
             assert tablet.receive_json() == {"type": "state", "state": "speaking"}
             assert [tablet.receive_bytes() for _ in range(8)] == [b"\x01\x00" * 160] * 8
             assert tablet.receive_json() == {"type": "state", "state": "listening"}
 
-            for chunk in frames(quiet(400) + tone(400) + quiet(1200)):
+            for chunk in frames(quiet(400) + tone(400) + quiet(WINDOW_MS)):
                 tablet.send_bytes(chunk)
             wait_for(lambda: rig.tutoring.of_type("transcript_final"))
+            assert tablet.receive_json() == {"type": "caption", "speaker": "learner", "id": "utt-1", "text": "Brave.", "modality": "voice"}
             assert tablet.receive_json() == {"type": "state", "state": "thinking"}
             assert rig.tutoring.of_type("transcript_final")[0]["text"] == "Brave."
-        wait_for(lambda: rig.tutoring.of_type("connection_closed"))  # the tablet went away
+        wait_for(lambda: rig.tutoring.of_type("connection_closed"))  # the client went away
         assert rig.tutoring.of_type("connection_closed")[0]["reason"] == "ended"
+
+
+def test_a_typed_message_and_stop_travel_over_the_websocket_and_the_message_is_shown_back() -> None:
+    rig = make_rig()
+    with TestClient(create_app(rig.hub)) as client, client.websocket_connect("/voice") as tablet:
+        tablet.send_text(HELLO)
+        assert tablet.receive_json() == {"type": "state", "state": "listening"}
+        tablet.send_text(json.dumps({"type": "text", "text": "I think the second premise is false.", "pasted": False}))
+        assert tablet.receive_json() == {
+            "type": "caption", "speaker": "learner", "id": "utt-1", "text": "I think the second premise is false.", "modality": "typed",
+        }
+        assert tablet.receive_json() == {"type": "state", "state": "thinking"}
+        wait_for(lambda: rig.tutoring.of_type("transcript_final"))
+        client.portal.call(rig.tutoring.ack_all)  # contributions are delivered in order: the next goes out when this one is acknowledged
+        tablet.send_text(json.dumps({"type": "stop"}))
+        wait_for(lambda: {d["modality"] for d in rig.tutoring.of_type("transcript_final")} == {"typed", "control"})
+        deliveries = {d["modality"]: d for d in rig.tutoring.of_type("transcript_final")}
+        assert deliveries["typed"]["text"] == "I think the second premise is false." and deliveries["typed"]["pasted"] is False
+        assert deliveries["control"]["control"] == "stop" and deliveries["control"]["text"] == ""
 
 
 def test_a_bad_frame_ends_the_connection_with_reason_error_and_the_socket_closes() -> None:
@@ -67,7 +88,7 @@ def test_a_bad_frame_ends_the_connection_with_reason_error_and_the_socket_closes
     assert rig.hub.protocol_errors == 1 and rig.hub._connections == {}
 
 
-def test_a_fence_from_the_tutoring_service_closes_the_tablets_socket() -> None:
+def test_a_fence_from_the_tutoring_service_closes_the_clients_socket() -> None:
     rig = make_rig()
     with TestClient(create_app(rig.hub)) as client, client.websocket_connect("/voice") as tablet:
         tablet.send_text(HELLO)

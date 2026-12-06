@@ -83,8 +83,12 @@ class SpeakableUtterance:
 
     def to_message(self) -> dict[str, Any]:
         """The `speak` message of `006-voice` (contracts/voice-protocol.md): the text and the verdict that clears it."""
-        return {"session_id": self._session_id, "event_id": self._event_id, "text": self._text,
-                "verdict": {"text_hash": self._text_hash, "policy_version": self._policy_version, "kind": self._kind}}
+        return {
+            "session_id": self._session_id,
+            "event_id": self._event_id,
+            "text": self._text,
+            "verdict": {"text_hash": self._text_hash, "policy_version": self._policy_version, "kind": self._kind},
+        }
 
     def __repr__(self) -> str:
         return f"SpeakableUtterance(event_id={self._event_id!r}, chars={len(self._text)})"

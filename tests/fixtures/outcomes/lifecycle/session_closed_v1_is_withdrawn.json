@@ -1,0 +1,19 @@
+{
+  "expect": {
+    "dropped": "unknown_schema"
+  },
+  "note": "a `@v1` close is withdrawn like a `@v1` start",
+  "row": {
+    "at": "2027-01-14T01:40:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "learner-synthetic-1",
+    "payload": {
+      "active_s": 400,
+      "reason": null,
+      "status": "Completed"
+    },
+    "schema": "SessionClosed@v1",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

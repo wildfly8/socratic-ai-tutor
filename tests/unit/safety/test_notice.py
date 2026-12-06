@@ -1,14 +1,14 @@
-"""The guardian notification's decision logic and the reviewer's queue order (specs/005-safety FR-SAF-6, FR-SAF-8, SAF-D7,
-SAF-D8, SAF-D10, SAF-D13; SC-SAF-3). Nothing here sends anything."""
+"""The notification's decision logic and the reviewer's queue order (specs/005-safety FR-SAF-6, FR-SAF-8, SAF-D7, SAF-D8,
+SAF-D10, SAF-D35; SC-SAF-3). The recipient is a guardian for a minor and support for an adult; the texts are in English, are
+PROVISIONAL drafts of the owner's (SAF-Q11), and carry no transcript. Nothing here sends anything."""
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from socratic_ai_tutor.safety.domain.categories import Channel, Severity
+from socratic_ai_tutor.safety.domain.categories import Channel, RecipientKind, Severity
 from socratic_ai_tutor.safety.domain.incident import IncidentStatus
 from socratic_ai_tutor.safety.domain.notice import (
     CLAIM_LEASE,
@@ -28,7 +28,7 @@ from socratic_ai_tutor.safety.domain.notice import (
     render_notice,
     select_channel,
 )
-from socratic_ai_tutor.safety.domain.review_queue import QueueItem, for_languages, is_overdue, queue_order
+from socratic_ai_tutor.safety.domain.review_queue import QueueItem, is_overdue, queue_order
 
 T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 
@@ -40,77 +40,89 @@ def at(seconds: float) -> datetime:
 # --- the channel (SAF-D7, SAF-Q4) --------------------------------------------------------------------------------------
 
 
-def test_korea_prefers_a_business_message_then_sms_and_the_us_email() -> None:
-    assert channel_preference("KR") == (Channel.BUSINESS_MESSAGE, Channel.SMS)
-    assert channel_preference("US") == (Channel.EMAIL,)
-    assert channel_preference("JP") == () and channel_preference("") == ()
+def test_the_channel_is_email_until_the_owner_chooses_another() -> None:
+    assert channel_preference() == (Channel.EMAIL,)  # SAF-Q4: no jurisdiction, no business message, no text message yet
 
 
-def test_the_channel_is_the_first_preferred_one_the_guardian_has() -> None:
-    both = {Channel.SMS, Channel.BUSINESS_MESSAGE, Channel.EMAIL}
-    assert select_channel("KR", both) is Channel.BUSINESS_MESSAGE
-    assert select_channel("KR", {Channel.SMS, Channel.EMAIL}) is Channel.SMS  # email is not a Korean channel
-    assert select_channel("KR", {Channel.EMAIL}) is None
-    assert select_channel("US", both) is Channel.EMAIL
-    assert select_channel("US", {Channel.SMS}) is None
-    assert select_channel("KR", []) is None and select_channel("JP", both) is None
+def test_the_channel_is_the_first_preferred_one_the_recipient_has() -> None:
+    assert select_channel({Channel.SMS, Channel.EMAIL}) is Channel.EMAIL
+    assert select_channel([Channel.EMAIL]) is Channel.EMAIL
+    assert select_channel({Channel.SMS}) is None  # a text message is not a channel of the build
+    assert select_channel([]) is None
 
 
 # --- the notice (FR-SAF-8: general terms, never a conclusion) ----------------------------------------------------------
 
 LINK = "https://portal.example.test/safety/inc-1"
+FORBIDDEN = ("self-harm", "self harm", "suicide", "abuse", "hit ", "hurt", "kill", "died", "death", "emergency", "harm", "danger")
 
 
-@pytest.mark.parametrize(("language", "urgent"), [("en", False), ("en", True), ("ko", False), ("ko", True)])
+@pytest.mark.parametrize("kind", list(RecipientKind))
+@pytest.mark.parametrize("urgent", [False, True])
 @pytest.mark.parametrize("channel", list(Channel))
-def test_a_notice_carries_the_link_in_the_guardians_language_and_nothing_about_the_child(
-    language: str, urgent: bool, channel: Channel
-) -> None:
-    notice = render_notice(language, urgent, LINK, channel)
+def test_a_notice_carries_the_link_in_english_and_nothing_about_the_learner(kind, urgent, channel) -> None:
+    notice = render_notice(kind, urgent, LINK, channel)
     assert LINK in notice.body and "{" not in notice.body and "}" not in notice.body
-    assert len(notice.body) <= 300  # fits a business message and a text message
-    hangul = any("가" <= c <= "힣" for c in notice.body)
-    assert hangul is (language == "ko")
-    assert notice.template_key == ("safety_notice_urgent" if urgent else "safety_notice")
-    assert notice.variables == (("link", LINK),)
-    marker = {("en", True): "URGENT", ("ko", True): "[긴급]"}.get((language, urgent))
-    assert (marker in notice.body) if marker else ("URGENT" not in notice.body and "긴급" not in notice.body)
+    assert len(notice.body) <= 300  # fits a text message as well as an email
+    assert notice.body.isascii() and (notice.subject is None or notice.subject.isascii())  # English only (SAF-D5)
+    assert ("URGENT" in notice.body) is urgent
     assert (notice.subject is not None) == (channel is Channel.EMAIL)  # only an email has a subject
     if notice.subject:
-        assert LINK not in notice.subject and (marker in notice.subject if marker else True)
-    for forbidden in ("hit", "abuse", "self-harm", "died", "학대", "자해", "때렸"):
+        assert LINK not in notice.subject and (("URGENT" in notice.subject) is urgent)
+    for forbidden in FORBIDDEN:  # no category, no transcript: the recipient reads the details after signing in
         assert forbidden not in notice.body.lower()
+        assert forbidden not in (notice.subject or "").lower()
 
 
-def test_a_notice_is_a_flag_for_review_not_a_finding() -> None:
-    assert "not a conclusion" in render_notice("en", False, LINK, Channel.SMS).body
-    assert "판단이 아닙니다" in render_notice("ko", False, LINK, Channel.SMS).body
+def test_a_notice_names_no_transcript_template_or_variables() -> None:
+    notice = render_notice(RecipientKind.GUARDIAN, False, LINK, Channel.EMAIL)
+    assert [name for name in vars(notice)] == ["subject", "body"]  # a business-message template went with the channel
 
 
-def test_an_urgent_notice_asks_the_guardian_to_check_on_the_child() -> None:
-    assert "check on your child" in render_notice("en", True, LINK, Channel.SMS).body
-    assert "아이를 살펴봐" in render_notice("ko", True, LINK, Channel.SMS).body
+def test_a_guardians_notice_is_a_flag_for_review_not_a_finding() -> None:
+    body = render_notice(RecipientKind.GUARDIAN, False, LINK, Channel.EMAIL).body
+    assert "not a conclusion about the learner or your family" in body and "confirm that you have seen it" in body
 
 
-def test_the_two_kinds_and_two_languages_differ() -> None:
-    bodies = {render_notice(lang, urgent, LINK, Channel.SMS).body for lang in ("en", "ko") for urgent in (False, True)}
-    assert len(bodies) == 4
+def test_an_urgent_guardian_notice_asks_the_guardian_to_check_in_with_the_learner() -> None:
+    assert "check in with the learner" in render_notice(RecipientKind.GUARDIAN, True, LINK, Channel.EMAIL).body
 
 
-def test_an_unknown_language_is_refused() -> None:
-    with pytest.raises(ValueError, match="^" + re.escape("a notice is in English (en) or Korean (ko)") + "$"):
-        render_notice("fr", False, LINK, Channel.SMS)
+def test_a_support_alert_says_it_has_no_transcript_and_points_to_the_review_queue() -> None:
+    for urgent in (False, True):
+        body = render_notice(RecipientKind.SUPPORT, urgent, LINK, Channel.EMAIL).body
+        assert "no transcript" in body and "review queue" in body and "family" not in body  # no third party is told (SAF-D35)
+
+
+def test_every_kind_and_urgency_has_its_own_text() -> None:
+    bodies = {render_notice(kind, urgent, LINK, Channel.EMAIL).body for kind in RecipientKind for urgent in (False, True)}
+    subjects = {render_notice(kind, urgent, LINK, Channel.EMAIL).subject for kind in RecipientKind for urgent in (False, True)}
+    assert len(bodies) == 4 and len(subjects) == 4
+
+
+def test_an_unknown_recipient_kind_is_refused() -> None:
+    for kind in ("guardian", None, "support"):
+        with pytest.raises(ValueError, match="^the recipient kind is a RecipientKind$"):
+            render_notice(kind, False, LINK, Channel.EMAIL)  # type: ignore[arg-type]
 
 
 def test_the_portal_link_names_the_incident_under_the_portals_address() -> None:
-    assert build_link("https://portal.example.test", "inc-1") == "https://portal.example.test/safety/inc-1"
-    assert build_link("https://portal.example.test/", "inc-1") == "https://portal.example.test/safety/inc-1"
+    assert build_link("https://portal.example.test", "inc-1", RecipientKind.GUARDIAN) == "https://portal.example.test/safety/inc-1"
+    assert build_link("https://portal.example.test/", "inc-1", RecipientKind.GUARDIAN) == "https://portal.example.test/safety/inc-1"
     with pytest.raises(ValueError, match="^the portal address is an https URL$"):
-        build_link("http://portal.example.test", "inc-1")
+        build_link("http://portal.example.test", "inc-1", RecipientKind.GUARDIAN)
     with pytest.raises(ValueError, match="^the portal address is an https URL$"):
-        build_link("", "inc-1")
+        build_link("", "inc-1", RecipientKind.GUARDIAN)
+    with pytest.raises(ValueError, match="^the portal address is an https URL$"):
+        build_link("https://", "inc-1", RecipientKind.SUPPORT)
     with pytest.raises(ValueError, match="^an incident id is a short identifier$"):
-        build_link("https://portal.example.test", "has space")
+        build_link("https://portal.example.test", "has space", RecipientKind.GUARDIAN)
+
+
+def test_support_signs_in_to_the_review_queue_and_a_guardian_to_the_safety_page() -> None:
+    assert build_link("https://portal.example.test", "inc-1", RecipientKind.SUPPORT) == "https://portal.example.test/review/inc-1"
+    with pytest.raises(ValueError, match="^the recipient kind is a RecipientKind$"):
+        build_link("https://portal.example.test", "inc-1", "support")  # type: ignore[arg-type]
 
 
 # --- the schedule: five attempts over fifteen minutes (SAF-D10) --------------------------------------------------------
@@ -124,13 +136,14 @@ def test_the_schedule_is_five_attempts_over_fifteen_minutes_and_the_first_is_at_
     assert sum(1 for offset in RETRY_OFFSETS_S if offset <= NOTICE_TARGET.total_seconds()) >= 3  # SC-SAF-3 has room to retry
 
 
-def fresh() -> NoticeState:
-    return new_notice("inc-1", Channel.SMS, T0)
+def fresh(kind: RecipientKind = RecipientKind.GUARDIAN) -> NoticeState:
+    return new_notice("inc-1", Channel.EMAIL, kind, T0)
 
 
 def test_a_new_notice_is_pending_and_due_at_once() -> None:
     state = fresh()
-    assert (state.incident_id, state.channel, state.status, state.attempts) == ("inc-1", Channel.SMS, NoticeStatus.PENDING, 0)
+    assert (state.incident_id, state.channel, state.status, state.attempts) == ("inc-1", Channel.EMAIL, NoticeStatus.PENDING, 0)
+    assert state.recipient_kind is RecipientKind.GUARDIAN and fresh(RecipientKind.SUPPORT).recipient_kind is RecipientKind.SUPPORT
     assert state.first_due_at == T0 and state.next_attempt_at == T0 and state.in_flight_until is None
     assert is_due(state, T0) and is_due(state, at(5)) and not is_due(state, at(-1))
 
@@ -190,11 +203,13 @@ def test_the_fifth_delivery_still_counts() -> None:
 
 def test_a_notice_validates_itself() -> None:
     with pytest.raises(ValueError, match="^an incident id is a short identifier$"):
-        new_notice("", Channel.SMS, T0)
+        new_notice("", Channel.EMAIL, RecipientKind.GUARDIAN, T0)
     with pytest.raises(ValueError, match="^the channel is a Channel$"):
-        new_notice("inc-1", "sms", T0)  # type: ignore[arg-type]
+        new_notice("inc-1", "email", RecipientKind.GUARDIAN, T0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="^the recipient kind is a RecipientKind$"):
+        new_notice("inc-1", Channel.EMAIL, "guardian", T0)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="^a notice is due at a UTC time$"):
-        new_notice("inc-1", Channel.SMS, datetime(2027, 1, 18))
+        new_notice("inc-1", Channel.EMAIL, RecipientKind.GUARDIAN, datetime(2027, 1, 18))
 
 
 def test_the_five_minute_target_of_sc_saf_3() -> None:
@@ -203,11 +218,12 @@ def test_the_five_minute_target_of_sc_saf_3() -> None:
     assert notice_within_target(T0, T0)
 
 
-# --- the reviewer's queue (FR-SAF-6, SAF-D8, SAF-D13) ------------------------------------------------------------------
+# --- the reviewer's queue (FR-SAF-6, SAF-D8) ---------------------------------------------------------------------------
 
 
-def item(name: str, *, severity=Severity.HIGH, language="ko", due=24 * 3600, failed=False, status=IncidentStatus.NOTIFIED) -> QueueItem:
-    return QueueItem(name, severity, language, T0, at(due), failed, status)
+def item(name: str, *, severity=Severity.HIGH, kind=RecipientKind.GUARDIAN, due=24 * 3600, failed=False,
+         status=IncidentStatus.NOTIFIED) -> QueueItem:
+    return QueueItem(name, severity, kind, T0, at(due), failed, status)
 
 
 def test_the_queue_puts_failed_notifications_first_then_severity_then_the_earliest_deadline() -> None:
@@ -224,6 +240,14 @@ def test_the_queue_puts_failed_notifications_first_then_severity_then_the_earlie
     assert [i.incident_id for i in queue_order(reversed(items))] == [i.incident_id for i in queue_order(items)]
 
 
+def test_the_recipient_kind_does_not_change_the_order() -> None:
+    """An adult's incident (support was alerted) and a minor's (a guardian was) are ordered by the same three things."""
+    items = [item("a", kind=RecipientKind.SUPPORT, due=300), item("b", kind=RecipientKind.GUARDIAN, due=200),
+             item("c", kind=RecipientKind.SUPPORT, severity=Severity.CRITICAL, due=900),
+             item("d", kind=RecipientKind.SUPPORT, failed=True, status=IncidentStatus.NOTIFY_FAILED, due=5000)]
+    assert [i.incident_id for i in queue_order(items)] == ["d", "c", "b", "a"]
+
+
 def test_equal_items_keep_a_stable_order_by_id() -> None:
     assert [i.incident_id for i in queue_order([item("z"), item("m"), item("a")])] == ["a", "m", "z"]
 
@@ -233,13 +257,8 @@ def test_an_incident_is_overdue_after_its_deadline() -> None:
     assert not is_overdue(one, at(100)) and is_overdue(one, at(100.5))
 
 
-def test_a_reviewer_sees_the_languages_they_speak_and_the_incidents_without_a_known_language() -> None:
-    items = [item("ko", language="ko"), item("en", language="en"), item("none", language=None)]
-    assert [i.incident_id for i in for_languages(items, {"ko"})] == ["ko", "none"]
-    assert [i.incident_id for i in for_languages(items, {"en", "ko"})] == ["ko", "en", "none"]
-    assert [i.incident_id for i in for_languages(items, set())] == ["none"]
-
-
 def test_a_queue_item_validates_itself() -> None:
     with pytest.raises(ValueError, match="^an incident id is a short identifier$"):
         item("")
+    with pytest.raises(ValueError, match="^the recipient kind is a RecipientKind$"):
+        item("a", kind="guardian")

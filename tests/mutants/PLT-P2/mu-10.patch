@@ -1,0 +1,11 @@
+--- a/src/socratic_ai_tutor/platform/adapters/pg_scoped_connection.py
++++ b/src/socratic_ai_tutor/platform/adapters/pg_scoped_connection.py
+@@ -80,7 +80,7 @@
+     leases = PooledThreadLeases(PoolSource(pool), schema=schema, is_idle=is_idle)
+     try:
+         pool.open(wait=True, timeout=timeout)
+-        leases.check_startup()
++        pass
+     except BaseException:
+         pool.close()
+         raise

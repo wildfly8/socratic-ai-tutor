@@ -47,10 +47,18 @@ def valid_speech(event: MoveCommitted, revoked=frozenset()) -> bool:
 
 
 def expected_fallback(state, move: MoveType):
-    """The plan's pre-approved text for `move` where the lesson is (a hint's level is the one it reaches), derived here from data-model §2
-    and not by `fallback_for` of the domain, which the tests below compare with it."""
-    step = None if move in (M.WRAP_UP, M.RE_ENGAGE) else state.cursor
-    return state.plan.fallback(step, move, state.q.hint + 1 if move is M.HINT else None)
+    """The plan's pre-approved text for `move` where the lesson is (a scaffold's level is the one it reaches, a probe's or challenge's the
+    misconception the last response matched, else the step's generic one), derived here from data-model §2 and not by `fallback_for` of the
+    domain, which the tests below compare with it."""
+    plan = state.plan
+    if move in (M.WRAP_UP, M.RE_ENGAGE):
+        return plan.fallback(None, move)
+    if move is M.SCAFFOLD:
+        return plan.fallback(state.cursor, move, state.q.ladder + 1)
+    if move in (M.PROBE, M.CHALLENGE):
+        error = state.last_response.misconception if state.last_response is not None else None
+        return (plan.fallback(state.cursor, move, error) if error is not None else None) or plan.fallback(state.cursor, move)
+    return plan.fallback(state.cursor, move)
 
 
 def fallback_commit(state, move: MoveType, cmd_id: str = "fb"):
@@ -131,7 +139,7 @@ def test_after_a_resume_the_first_move_is_the_welcome_back_unless_a_hold_a_stop_
     assert allowed(after) == expected == o.allowed_ref(after)
     assert resume(after) == resume(o.ref_fold(js.log + outcome))
     # the connection that was fenced cannot write any more
-    stale = decide(after, CommitMove("late", s.epoch, after.last_now, M.NARRATE, "Lovely.", verdict("Lovely.")))
+    stale = decide(after, CommitMove("late", s.epoch, after.last_now, M.FRAME, "Lovely.", verdict("Lovely.")))
     assert isinstance(stale, Rejection) and stale.code == "stale_epoch"
 
 

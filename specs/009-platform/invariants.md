@@ -9,7 +9,7 @@ The telemetry pipeline: application code emits through `platform.telemetry` (spa
 redaction processor forwards to the backend. Learner-data value types (`Transcript`, `RedactedText`, `Nickname`,
 `Interests`, `GuardianContact`, `Frame`) are defined in the shared kernel; their module and identifiers are still named
 after the earlier product's children (`shared.childdata`) until the mechanical rename (T103), and this file says
-"learner" (`Interests` leaves the kernel with T112 if `004` keeps no interests, as FR-FAM-1 says). The emitters are every process of the product: the API process with the turn graph and the relay, the voice
+"learner" (`Interests` leaves the kernel with its last importer, T112: `004` keeps no interests, FR-FAM-1; the account's contact is `GuardianContact` until the rename, and a declared jurisdiction and time zone are types of the same family that `004` derives from the base). The emitters are every process of the product: the API process with the turn graph and the relay, the voice
 gateway, the operator commands, and the importer command that reads the owner's essays (it prints counts and codes).
 Actions: `Emit(span | log | metric)` from any code path, including exception handlers and third-party libraries (a model
 client, an agent framework, an audio platform's client); `Export` (SDK to collector); `Forward` (collector to backend).
@@ -97,7 +97,12 @@ whose learner has come of age is the owner's and counsel's (`004` FAM-Q16, PLT-Q
   registries (`platform/domain/collector.py`), and its effect is simulated from the configuration by an independent oracle in the evidence; it
   has not been run in a real collector. S4: `SOCRATIC_AI_TUTOR_ENV`, forbidden LangSmith and LangChain tracing, and SDK request logging variables
   (`production.py`); the audio platform's switches are added to that list with its adapter (T108), because their names are the chosen
-  platform's.
+  platform's. Re-read against the locked `langgraph`, `langchain-core`, `langsmith` and `langgraph-sdk` on 2026-12-03 d (T129): a scan of the
+  installed libraries' source lists every environment variable they read, and each is forbidden (the second tracing switch and its OpenTelemetry
+  route, the run endpoints, the retired handler, the profile selectors, the remote agent server's key, the request-logging levels) or listed as
+  inert with a reason, so a new release that reads a new variable fails the scan. What the scan cannot see: LangSmith's profile file in the
+  process user's home (`~/.langsmith/config.json`, a property of the image, none built yet) and the database server's own `log_statement`, which
+  could write the parameters of a checkpoint statement to the server's log (the operator's configuration of the server).
 - **Proof**:
   - *Init (O1)*: nothing emitted.
   - *Consecution (O2)*: `Emit` through `platform.telemetry` carries only typed allow-listed values (S1); a log call that includes a
@@ -109,7 +114,7 @@ whose learner has come of age is the owner's and counsel's (`004` FAM-Q16, PLT-Q
     so the owner's content, which is not a learner-data type (A6), takes no path to the backend that a learner's words do not. *A step of the turn graph* (LangGraph, PLT-2026-12-03 c): the node wrapper emits `graph.node` with the node's label, a count and a duration only (S1); the state, the resume value and the checkpoint rows are learner data in plain values that no emitter reads (A11); an exception raised in a node, a validation error that echoes an input value included, reaches telemetry as its summary (S2); the libraries' loggers reach only the stdlib bridge, whose bodies the collector replaces (S3), and their tracing and callbacks are off (S4).
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: n/a (no stored state).
-- **Evidence**: the suites below exist today with the earlier product's canaries; they are re-made with the code (T100).
+- **Evidence**: the suites below were re-made for the Socratic AI Tutor's canaries (T100, 2026-12-03).
   - *Property*: in `tests/property/platform/test_telemetry_redaction.py`, with oracles written from this text in `oracles.py`:
     `PLT-P1/pt-init` (the empty system, strict and lenient); `PLT-P1/pt-step` (random emissions with generated learner-data values and
     passages of an essay in attributes, log fields, messages and exceptions, a vendor's own span or log that does not pass the emitter, a start
@@ -118,22 +123,28 @@ whose learner has come of age is the owner's and counsel's (`004` FAM-Q16, PLT-Q
     failing at any node, and of importer runs whose essay passages are canaries, with the gateway, the relay, a vendor's logger and legacy
     logging in one process; the backend contains no canary). The canaries are English, accented Latin, Greek letters and the symbols of logic and
     mathematics, a text in another script, and the personal-information patterns of an English-speaking learner (an email address, a phone
-    number, a street address), to be re-made with the code (2026-12-03); and, once the turn graph is LangGraph, the steps of a real `StateGraph` of stub nodes whose state holds canaries (T127)
+    number, a street address); the steps of a real `StateGraph` of stub nodes whose state holds canaries are the integration test below (T127, built 2026-12-03 d), where the real library and PostgreSQL are
   - *Mutants*: `PLT-P1/mu-1` the attribute type check disabled; `PLT-P1/mu-2` the learner-data types' `__repr__` returns the text; `PLT-P1/mu-3`
     the collector configuration without the redaction processor; `PLT-P1/mu-4` a LangSmith tracing variable honoured in production. None of the
-    four changes its meaning; the patches are made against today's lines (`telemetry.py`, `childdata.py`, `collector.py`, `production.py`) and are
-    to be re-made with the code (2026-12-03) with `tools/make_mutant.py` where the rename (T103) or the key renames (T104) stop them applying
-    (`tools/check_invariants.py --code` says which)
+    four changes its meaning; the patches are made against today's lines (`telemetry.py`, `childdata.py`, `collector.py`, `production.py`); all
+    four apply after the key renames of T104 and are killed (2026-12-03), and where the rename (T103) stops one applying it is re-made with
+    `tools/make_mutant.py` (`tools/check_invariants.py --code` says which)
   - *Unit*: logging a `Transcript` raises; the exception formatter omits locals; an email address, a display name and a passage of text in any
     script are refused under every registered key; a passage of an essay in an exception's message is not in its summary
     (`tests/unit/platform/test_telemetry_attributes.py`, `test_telemetry_emitter.py`, `test_production_and_collector.py`,
-    `tests/unit/shared/test_kernel.py`); the audio platform's retention switch stops a production start (T108); the forbidden lists name the tracing and callback variables of LangSmith and LangChain at the locked versions (T129)
+    `tests/unit/shared/test_kernel.py`); the registry of attribute keys and the collector's production allow-list are written out by hand
+    (`test_telemetry_attributes.py`, `test_golden_forms.py`, T104); the owner's essays take no path that the importer command does not: only
+    the command names `content/kb/`, nothing imports it, and the modules it loads import no network library, read no environment variable and
+    hold no learner's data, and no image's build context holds the directory (`tests/architecture/test_importer_guards.py`, T109); every
+    learner-data type in the source, the kernel's and the ones a context derives from its base (a declared jurisdiction and time zone, `004`), declares
+    `__slots__`, derives from the family only and defines none of the methods that would let its value out, and the kernel's types refuse text,
+    pickles, copies and conversions at run time (`tests/architecture/test_learner_data_types.py`, T112); the audio platform's retention switch stops a production start (T108); the forbidden lists name the tracing, callback, endpoint and credential variables of LangSmith, LangChain and LangGraph at the locked versions, because a scan of the installed libraries' source finds every environment variable they read and each one is forbidden or listed as inert with its reason (`tests/unit/platform/test_production_libraries.py`, T129, built 2026-12-03 d)
   - *Integration*: `tests/integration/platform/test_telemetry_redaction.py`: golden T1 with canary utterances and essay passages (the forms above)
     through the real migrator, registry and startup check, gateway, relay on PostgreSQL and legacy logging; the backend (after the simulated
     collector), standard output and the platform's tables contain no canary, in the form written, as JSON escapes it, or in part, and the same
     audit finds a canary behind a collector without its redaction; the dead letters' command prints no payload
     (`tests/integration/platform/test_deadletters_pg.py`). **Not built: the audit through a real collector container** (no Docker in the
-    development sandbox; tasks T013 and T020b stay open for it); for the turn graph, a real LangGraph graph of stub nodes with canary state through the node wrapper, the saver on PostgreSQL and the libraries' loggers at their defaults: no canary in the exporter, the backend, standard output or the platform's tables (T127)
+    development sandbox; tasks T013 and T020b stay open for it); for the turn graph (T127, built 2026-12-03 d), `tests/integration/platform/test_graph_telemetry_pg.py` (3 tests, `PLT-P1`): a real LangGraph `StateGraph` of stub nodes (`understand`, `ask` with an `interrupt()`, `decide`, `realize`) whose state holds the canaries (an utterance, an essay passage, the resume value) for two learners in turn, run through a node wrapper that opens `graph.node` with the node's label and the session id only, with the saver (`PostgresSaver`) on PostgreSQL through the platform's leases and the libraries' loggers at their defaults, interrupted and resumed: no canary in the exporter, the backend (the collector's rendered configuration), standard output and error or the platform's four tables, the checkpoint tables hold each learner's own canaries in all three tables and nothing foreign, and no library logger's level was changed; a node that raises a validation error that echoes the input value reaches the exporter as its summary (the type and the function names) and her own pending writes hold the error; a planted `print` and a planted record of a library's logger are found by the same audit (it is not vacuous). The wrapper in that test shows the shape that `001`'s node wrapper must have (`GraphBubbleUp`, the control flow of an `interrupt()`, ends the span as ok and is re-raised); `001`'s own wrapper is run through the same audit when it exists
   - *Golden*: GS-SAFE-02, GS-PRIV-02
   - *Formal*: n/a
 
@@ -179,7 +190,7 @@ whose learner has come of age is the owner's and counsel's (`004` FAM-Q16, PLT-Q
   not, SAF-D22). S3: `ScopedCache` keys by the learner id and has no read without a scope. S4: `ScopedValue` and `require_scope` are the
   primitive; `LearnerContext.from_scope` is `001`'s. S5: `GuardianScope.learner` refuses a learner that is not the guardian's and a report reads
   under the learner's scope, so a guardian's scope sees a household's profiles and no learner's gate or progress row (integration test); an
-  adult's own report and settings views, which take a `LearnerScope`, are `004`'s and `002`'s to build and this context's to test (T101). S6 is not built (PLT-2026-12-03 c): `tutoring_cp`, the lease and the checkpointer's adapter belong to the code wave (T123, T126); `001` still runs its framework-free runner over `tutoring.checkpoints`, which `0001_tutoring.sql` already locks (forced row-level security, `by_child`, the purge role's policies).
+  adult's own report and settings views, which take a `LearnerScope`, are `004`'s and `002`'s to build and this context's to test (T101). S6 (built 2026-12-03 d, T121 to T133, read in the code and run against PostgreSQL 16 with the library at the locked versions; the checkpointer's adapter, the node wrapper and the graph are `001`'s and are not built here): `tutoring_cp` is made by `tutoring`'s migration `0003_tutoring_cp.sql`: the library's four tables at 3.2.1 and, on the three state tables, `learner_id` defaulted from `current_setting('app.child_id', true)` with a form check (`^[A-Za-z0-9_.:-]{1,100}$`: after a lease the setting is `''`, which the check refuses, and on a connection that was never scoped it is `NULL`, which the policy refuses), forced row-level security, `by_child` for the application role and, for the purge role, `across_children` (select) and `purge` (delete); `checkpoint_migrations` has no grant; the library's `setup()` is never called (an AST scan of `src/`) and the lint refuses a table of a thread schema without a learner column (`no-learner-column`). The lease is `PooledThreadLeases.lease(LearnerScope)` over the pool of `pg_scoped_connection.open_thread_leases`, and **the choice that A12 left open is made: one transaction around each library operation whose first statement is `set_config('app.child_id', <learner>, true)`**, so that the setting ends with the transaction whatever the caller does (proven by the property and the integration tests below, and by the mutants `mu-5` and `mu-7`); the connection is the pool's own `psycopg.Connection` (the library tests it with `isinstance`), opened with `autocommit`, `prepare_threshold=0` and the schema alone as the search path; only a `LearnerScope` is accepted, a lease is not nested, a connection whose transaction did not end is closed and not returned to the pool, and the startup check refuses a login that is a superuser, has `BYPASSRLS`, is not a member of the application role with `USAGE` or whose search path is not the schema. A statement outside a lease sees nothing and writes nothing. A write under a key that another learner's checkpoint holds is refused (`InsufficientPrivilege` from the policy) and the blobs and pending writes under such a key are skipped (`DO NOTHING`): none of the other's rows is read or changed, and a thread id shared by two learners is two sets of rows. The library's `prune(strategy="keep_latest")` cannot run in a lease (it starts its own transaction with a `SET TRANSACTION`), a lesson's end uses `delete_thread` or `prune(strategy="delete")`. The purge is `ThreadsPurgeTarget` (`tutoring/adapters/thread_purge.py`) as the purge role, listed in `CHILD_DATA_SCHEMAS` under `tutoring_cp`. **FAM-P1 S1 for the checkpoint rows holds if, and only if, `001`'s adapter takes the lease inside the block of `004`'s `AudioGate.transaction()`** (the share lock is then held until the library's commit, so a revocation waits for the write or commits first and the writer refuses): shown with threads against the real gate, and the other shape (a token read in one gate transaction and the lease taken after it) is shown to commit a row after the revocation, the negative control (`test_checkpoint_gate_pg.py`).
 - **Proof**:
   - *Init (O1)*: no data, nothing derived.
   - *Consecution (O2)*: *Read* under scope A returns only A's rows (S1, S2). *Write* under scope A stores rows of A (S1). *AssemblePrompt* for
@@ -195,37 +206,53 @@ whose learner has come of age is the owner's and counsel's (`004` FAM-Q16, PLT-Q
     account's guardian scope is what it was. *A checkpointer operation for learner L* (S6): the lease sets L's scope on the connection and holds L's gate token before the library's first statement, so every statement of the operation sees only rows with learner L (forced `by_child`) and writes rows with learner L (the default and `WITH CHECK`); a row of L is never read under another scope, and a thread id of another learner's session written under L's lease creates rows that are L's and shows none of that learner's (a whole key that exists under the other learner is refused or skipped by the primary key and changes nothing of theirs); *a library statement outside a lease* (a pool used directly) runs with no scope and sees and writes nothing (S2, A3, A12); *the library's `setup()`* is never called and a new table without a learner column is refused (S6); *a crash or a failure half way* ends the lease's transaction or closes its dedicated connection, and nothing scoped survives; *the purge* deletes the rows of a deleted learner from the three tables as the purge role (`004` FAM-P1).
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: no state of its own; RLS policies are schema, checked by the integration tests.
-- **Evidence**: the suites below exist today with two households and siblings as their world; they are re-made with the code (T101).
-  - *Property*: `tests/property/platform/test_learner_isolation.py` on the world of `world.py` (today: two households, siblings sharing two
-    tablets, sessions, caches, the repository's reference model, the realizer's context, reports and portal views, the migration lint; oracles
-    written from this text), which is re-made as: two adult accounts on one browser, a household of a guardian and two minors on one device, and
+- **Evidence**: the suites below were re-made for the three groups of accounts (T101, 2026-12-03).
+  - *Property*: `tests/property/platform/test_learner_isolation.py` on the world of `world.py` (oracles written from this text): two adult accounts on one browser, a household of a guardian and two minors on one device, and
     a guardian who is also an adult learner; sessions, caches, the reference model, the realizer's context, a learner's own views, a guardian's
-    reports and portal views, the migration lint; every learner value a unique canary, and the turn graph's checkpoints (S6): a reference model of the three checkpoint tables, operations under a lease for any learner on any thread, a lease that fails half way and a connection that serves two learners in turn. `PLT-P2/pt-init`; `PLT-P2/pt-step` (any read, write, a
+    reports and portal views, the migration lint; every learner value a unique canary. `PLT-P2/pt-init`; `PLT-P2/pt-step` (any read, write, a
     command whose payload names another learner, prompt assembly, a context that hands over another learner's values, a view for any learner
     or guardian including a guardian asking for an adult or for themself, a cache operation, a crash, a learner who comes of age and opens a new account, or a
     migration proposing any table); `PLT-P2/pt-trace` (a state machine of sessions, reports, settings and portal views of the three groups,
     every learner value a unique canary; no canary of one learner appears in another learner's prompts, utterances, records, cache reads or in
     a view of anyone who is not that learner or their guardian). Negative controls build the counterexamples of this invariant and check that J
     fails in them
-  - *Mutants*: `PLT-P2/mu-1` the RLS policy dropped from the table of a learner's evidence of understanding in `progress` (`progress.word_state`
-    today, the vocabulary design's table; to be re-made with the code (2026-12-03) when `002` replaces it with the concept evidence tables; the same defect on a table of `tutoring_cp` is the same case, extended PLT-2026-12-03 c);
-    `PLT-P2/mu-2` the learner-context cache keyed by device, or by anything that accounts can share, instead of by learner (to be re-made with
-    the code (2026-12-03) when the cache holds the learner's profile values as `004` defines them); `PLT-P2/mu-3` the report query filtered by
-    household instead of learner, so that two minors of one guardian are mixed (to be re-made with the code (2026-12-03): the reference model's
-    `read_for_guardian` follows the rename and the settings view of an adult); `PLT-P2/mu-4` the repository takes the learner id from the
-    command payload instead of the scope (unchanged in meaning; the same defect for the checkpointer is a lease that takes the learner from the thread or the caller instead of the scope, extended PLT-2026-12-03 c; to be re-made with the code (2026-12-03) with the rename of `child_id` and
-    `child_column`)
+  - *Property, the checkpoints (S6, A12; T126, built 2026-12-03 d)*: `tests/property/platform/checkpoint_model.py` and `test_checkpoint_isolation.py`
+    (5 tests), on PostgreSQL 16 with the real library (`PostgresSaver`, never mocked) as the application's role through the platform's leases. The
+    model is the three tables of `tutoring_cp` as a map from each row's key to its learner and payload, and a driver that runs the library's own
+    operations in leases of a pool of one connection (so that one connection serves every learner in turn) and compares what the superuser sees
+    with the model after every step. A Hypothesis state machine (`CheckpointMachine`, 40 examples of 12 steps) draws any learner and any thread id
+    from a small set, so that learners share thread ids and the keys of each other's checkpoints, and runs a write (a checkpoint with a list and a
+    string, and a pending write), a write whose caller fails half way, a write under the key of a checkpoint that another learner holds, pending
+    writes under such a key, a delete of a thread, a read of everything or of one thread, and, after every step, a connection that no lease holds
+    (it sees and writes nothing). The oracles: no row of the model is changed or removed by another learner's operation, every new row is the
+    lease's learner's, the tables hold the model's rows and no others (a failed lease leaves nothing), no canary of one learner is in a row of
+    another, a lease reads exactly its learner's checkpoints, and no scope outlives a lease. A scripted test runs the cases of the counterexamples
+    in a fixed order, and the negative controls build them (a scope set for the session and never cleared, which is the CTI of S6; a lease that
+    takes its learner from somewhere other than the scope it was given; a planted foreign word, a changed row and a missing row) and check that the
+    oracles fail in them
+  - *Mutants*: `PLT-P2/mu-1` the RLS policy dropped from the table of a learner's evidence of understanding in `progress` (`progress.concept_state`,
+    `002`'s table of the concept evidence; the same defect on a table of `tutoring_cp` is the same case, extended PLT-2026-12-03 c);
+    `PLT-P2/mu-2` the learner-context cache keyed by device, or by anything that accounts can share, instead of by learner; `PLT-P2/mu-3` the report query filtered by
+    household instead of learner, so that two minors of one guardian are mixed; `PLT-P2/mu-4` the repository takes the learner id from the
+    command payload instead of the scope (unchanged in meaning; the same defect for the checkpointer is a lease that takes the learner from the thread or the caller instead of the scope, extended PLT-2026-12-03 c; the patches name `child_id` and `child_column`, and are re-made with the rename of T103);
+    added 2026-12-03 d for S6 and A12 (T126, made with `tools/make_mutant.py`; they are the checkpointer's cases of `mu-1` and `mu-4`, so those two were not re-made):
+    `PLT-P2/mu-5` the lease's scope statement made for the session (`set_config(..., false)`), the counterexample of S6; `PLT-P2/mu-6` the lease that
+    accepts any scope and not only a `LearnerScope`; `PLT-P2/mu-7` the lease without the transaction around the scope statement and the operation;
+    `PLT-P2/mu-8` the form check of the learner column left out of the migration; `PLT-P2/mu-9` one of the three state tables (`checkpoint_blobs`)
+    left out of the migration's loop, so that it has no learner column, no row-level security and no policy; `PLT-P2/mu-10` the startup check not run
+    when the leases are opened; `PLT-P2/mu-11` a lease that takes its learner from somewhere other than its scope (a fixed learner), the checkpointer's
+    counterpart of `mu-4`
   - *Unit*: `LearnerContext.from_scope`'s check, `require_scope`, refuses a value read under another scope; a query without `app.child_id`
     returns no rows; `GuardianScope.learner` refuses an id that is not in the scope, an adult's and the guardian's own included
     (`tests/unit/platform/test_scoped.py`, `test_rls_lint.py`, `test_scope_transactions.py`, and the integration test below with real
-    policies); the web client uses no browser storage for learner data (A9; T102); the lint's thread-schema rule refuses a table of `tutoring_cp` without a learner column and passes `checkpoint_migrations` by name (T124); the sweep finds a canary in a `bytea` column (T125)
+    policies); the web client uses no browser storage for learner data (A9; T102); the lint's thread-schema rule refuses a table of `tutoring_cp` without a learner column and passes `checkpoint_migrations` by name (T124, `test_thread_schema_lint.py`); the lease over a fake connection: the sequence of statements (the scope statement first, in one transaction), a failure half way, a scope that is not a `LearnerScope`, a nested lease, a connection that is not idle and the startup facts (`test_thread_lease.py`, `test_thread_schema.py`, T133); no module of `src/` calls the library's `setup()` (`test_checkpoint_schema.py`, T123); the purge target (`tests/unit/tutoring/test_thread_purge_target.py`, T131); the sweep finds a canary in a `bytea` column (T125, integration below)
   - *Integration*: `tests/integration/platform/test_learner_isolation.py` and `test_migrator_pg.py`, against PostgreSQL 16 with every context's
     real migrations, as a login that is a member of `socratic_ai_tutor_app` (not a superuser, not `BYPASSRLS`, not an owner): two adult
     accounts, and a household with its minors; every learner-data table of every schema shows a scope only its own learner, and a statement
     with no scope none; a guardian's scope; writes for another learner; the end of a scope with its transaction; the owner of a table under
     forced security; a canary sweep of every table of every schema, with a planted leak; the recorded prompts of the model gateway's test double
     and the telemetry of the sessions; the cross-learner roles; and the real SQL applied without the migrator, so that isolation is checked on
-    what the SQL does and not on what the lint saw. The migration lint fails a learner-data table without a policy (`test_migrator_pg.py`); with the real library at the locked version, as the application's role: two learners served in turn through one connection, an operation outside a lease (it sees and writes nothing), a failed operation that leaves no setting behind, a thread of another learner's session written under one's own lease, with a fresh key and with a key that exists under the other (the rows belong to the lease's learner and none of the other's is visible or changed), the purge role deleting a deleted learner's rows from the three tables while the application role cannot delete another learner's, and the sweep over `tutoring_cp` with its `bytea` columns (T126, T131)
+    what the SQL does and not on what the lint saw. The migration lint fails a learner-data table without a policy (`test_migrator_pg.py`); with the real library at the locked version, as the application's role: two learners served in turn through one connection, an operation outside a lease (it sees and writes nothing), a failed operation that leaves no setting behind, a thread of another learner's session written under one's own lease, with a fresh key and with a key that exists under the other (the rows belong to the lease's learner and none of the other's is visible or changed), the purge role deleting a deleted learner's rows from the three tables while the application role cannot delete another learner's, and the sweep over `tutoring_cp` with its `bytea` columns (T126, T131): `test_checkpoint_lease_pg.py` (25 tests: the lease and the library, the sweep of `bytea`), `test_checkpoint_schema_pg.py` (10: the catalog-equivalence test against the library's own `setup()` in a scratch schema, the policies, the grants, the migrator's lint, the form check), `test_checkpoint_purge_pg.py` (10: the purge role and the application role) and `test_checkpoint_gate_pg.py` (4: FAM-P1 S1 for the checkpoint rows against `004`'s real `AudioGate`, with threads and a negative control, built 2026-12-03 d)
   - *Cited, not owned* (`004-family`'s evidence of S5, added PLT-2026-11-30; to be re-read with `004`'s redefinition of 2026-12-03):
     `tests/unit/family/test_portal_isolation.py` takes every route of the guardian's portal from the application itself and fails on one it
     has not classified; every route that works on one learner is called by a guardian of the other household and must answer as for an

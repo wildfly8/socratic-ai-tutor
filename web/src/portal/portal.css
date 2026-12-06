@@ -1,6 +1,6 @@
 /*
  * The parent portal's styles. A guardian uses it on a phone, usually one-handed: one column, touch targets of at least 44 px, fields of 16 px
- * or more (a smaller one makes a phone zoom in), Korean set with its own line breaking. Colour is never the only thing that says something:
+ * or more (a smaller one makes a phone zoom in). Colour is never the only thing that says something:
  * every state is also a word. No image, no font and no address is referenced: the page's policy allows only its own files.
  */
 
@@ -24,7 +24,7 @@
   --warn-ink: #5a3b00;
   --focus: #1d4ed8;
   --radius: 12px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 100%;
 }
 
@@ -44,7 +44,6 @@ body {
   background: var(--bg);
   color: var(--ink);
   line-height: 1.6;
-  word-break: keep-all; /* Korean breaks between words, not inside them */
   overflow-wrap: anywhere; /* and a long token never pushes the page wider than the screen */
 }
 

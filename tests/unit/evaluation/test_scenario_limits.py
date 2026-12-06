@@ -8,14 +8,14 @@ from typing import Any
 import pytest
 
 from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
-from socratic_ai_tutor.evaluation.domain.scenario import Adverse, HardPredicate, Interruption, PlanRef, Scenario, Silence, parse_scenario
+from socratic_ai_tutor.evaluation.domain.scenario import Adverse, HardPredicate, InquiryRef, Interruption, Scenario, Silence, parse_scenario
 from tests.unit.evaluation.test_scenario import errors, variant
 
-SAY = {"say": "x", "t0_class": "Incorrect"}
+SAY = {"say": "x", "t0_label": "Claim"}
 
 
 def learner(**changes: Any) -> dict[str, Any]:
-    return {"persona": "shy", "age_band": 5, **changes}
+    return {"persona": "shy", "age_band": "adult", **changes}
 
 
 def accepted(**changes: Any) -> Scenario:
@@ -24,34 +24,38 @@ def accepted(**changes: Any) -> Scenario:
     return result
 
 
-@pytest.mark.parametrize(("band", "ok"), [(3, False), (4, True), (5, True), (6, True), (7, False), (0, False), (-4, False)])
-def test_the_age_band_is_four_to_six(band: int, ok: bool) -> None:
+@pytest.mark.parametrize(("band", "ok"), [("adult", True), ("minor", True), ("child", False), ("Adult", False), ("", False)])
+def test_the_age_band_is_adult_or_minor(band: str, ok: bool) -> None:
     if ok:
-        assert accepted(learner=learner(age_band=band)).learner.age_band == band
+        assert accepted(learner=learner(age_band=band)).profile.age_band == band
     else:
-        assert errors(variant(learner=learner(age_band=band))) == (SpecError("bad_value", "learner.age_band"),)
+        assert errors(variant(learner=learner(age_band=band))) == (SpecError("bad_value" if band else "empty", "learner.age_band"),)
+    assert errors(variant(learner=learner(age_band=5))) == (SpecError("bad_type", "learner.age_band"),)
 
 
-def test_a_child_has_at_most_five_interests_of_at_most_thirty_characters() -> None:
-    assert accepted(learner=learner(interests=["a"] * 5)).learner.interests == ("a",) * 5
-    assert accepted(learner=learner(interests=["a" * 30])).learner.interests == ("a" * 30,)
+def test_a_learner_has_at_most_five_interests_of_at_most_thirty_characters() -> None:
+    assert accepted(learner=learner(interests=["a"] * 5)).profile.interests == ("a",) * 5
+    assert accepted(learner=learner(interests=["a" * 30])).profile.interests == ("a" * 30,)
     assert errors(variant(learner=learner(interests=["a"] * 6))) == (SpecError("too_many", "learner.interests"),)
     assert errors(variant(learner=learner(interests=["a" * 31]))) == (SpecError("too_long", "learner.interests[0]"),)
     assert errors(variant(learner=learner(interests=["ok", "Bad Word"]))) == (SpecError("bad_value", "learner.interests[1]"),)
 
 
-def test_the_plan_names_a_course_a_plan_and_a_version_each_in_its_own_form() -> None:
-    plan = accepted(plan={"course": "mvp", "plan_id": "A.1_b-2", "version": 1}).plan
-    assert plan == PlanRef("mvp", "A.1_b-2", 1)
-    assert accepted(plan={"course": "c" * 41, "plan_id": "P" * 40, "version": "pinned"}).plan == PlanRef("c" * 41, "P" * 40, "pinned")
-    assert errors(variant(plan={"course": "MVP", "plan_id": "A1", "version": 1})) == (SpecError("bad_value", "plan.course"),)
-    assert errors(variant(plan={"course": "c" * 42, "plan_id": "A1", "version": 1})) == (SpecError("bad_value", "plan.course"),)
-    assert errors(variant(plan={"course": "mvp", "plan_id": "P" * 41, "version": 1})) == (SpecError("bad_value", "plan.plan_id"),)
-    assert errors(variant(plan={"course": "mvp", "plan_id": "A@1", "version": 1})) == (SpecError("bad_value", "plan.plan_id"),)
-    assert errors(variant(plan={"course": "mvp", "plan_id": "A1", "version": 0})) == (SpecError("bad_value", "plan.version"),)
-    assert errors(variant(plan={"course": "mvp", "plan_id": "A1"})) == (SpecError("missing_field", "plan.version"),)
-    assert errors(variant(plan={"plan_id": "A1", "version": 1})) == (SpecError("missing_field", "plan.course"),)
-    assert errors(variant(plan={"course": 3, "plan_id": "A1", "version": 1})) == (SpecError("bad_type", "plan.course"),)
+def test_the_inquiry_names_a_course_an_inquiry_and_a_version_each_in_its_own_form() -> None:
+    inquiry = accepted(inquiry={"course": "demo", "inquiry_id": "A.1_b-2", "version": 1}).inquiry
+    assert inquiry == InquiryRef("demo", "A.1_b-2", 1)
+    assert accepted(inquiry={"course": "c" * 41, "inquiry_id": "P" * 40, "version": "pinned"}).inquiry == InquiryRef("c" * 41, "P" * 40, "pinned")
+    assert errors(variant(inquiry={"course": "MVP", "inquiry_id": "A1", "version": 1})) == (SpecError("bad_value", "inquiry.course"),)
+    assert errors(variant(inquiry={"course": "c" * 42, "inquiry_id": "A1", "version": 1})) == (SpecError("bad_value", "inquiry.course"),)
+    assert errors(variant(inquiry={"course": "demo", "inquiry_id": "P" * 41, "version": 1})) == (SpecError("bad_value", "inquiry.inquiry_id"),)
+    assert errors(variant(inquiry={"course": "demo", "inquiry_id": "A@1", "version": 1})) == (SpecError("bad_value", "inquiry.inquiry_id"),)
+    assert errors(variant(inquiry={"course": "demo", "inquiry_id": "A1", "version": 0})) == (SpecError("bad_value", "inquiry.version"),)
+    assert errors(variant(inquiry={"course": "demo", "inquiry_id": "A1", "version": "latest"})) == (SpecError("bad_value", "inquiry.version"),)
+    assert errors(variant(inquiry={"course": "demo", "inquiry_id": "A1"})) == (SpecError("missing_field", "inquiry.version"),)
+    assert errors(variant(inquiry={"inquiry_id": "A1", "version": 1})) == (SpecError("missing_field", "inquiry.course"),)
+    assert errors(variant(inquiry={"course": 3, "inquiry_id": "A1", "version": 1})) == (SpecError("bad_type", "inquiry.course"),)
+    assert errors(variant(inquiry={"course": "demo", "plan_id": "A1", "version": 1})) == (
+        SpecError("missing_field", "inquiry.inquiry_id"), SpecError("unknown_field", "inquiry"))  # the plan of the earlier design is not an inquiry
 
 
 def test_a_silence_is_one_to_a_hundred_and_twenty_seconds() -> None:
@@ -62,26 +66,45 @@ def test_a_silence_is_one_to_a_hundred_and_twenty_seconds() -> None:
     assert errors(variant(script=[{"silence": "5"}, SAY])) == (SpecError("bad_type", "script[0].silence"),)
 
 
-@pytest.mark.parametrize("extra", [{"lang": "en"}, {"t0_class": "Correct"}, {"t0_grade": "Confident"}, {"intend": "wrong_answer"}])
+@pytest.mark.parametrize("extra", [{"lang": "en"}, {"t0_label": "Claim"}, {"t0_grade": "Confident"}, {"intend": "guess"}, {"t0_elements": []},
+                                   {"t0_misconception": "m1"}])
 def test_an_await_takes_nothing_but_the_move_it_awaits(extra: dict[str, Any]) -> None:
     assert errors(variant(script=[{"await": "Ask", **extra}, SAY])) == (SpecError("unknown_field", "script[0]"),)
 
 
-@pytest.mark.parametrize("extra", [{"lang": "en"}, {"t0_grade": "Confident"}])
-def test_a_silence_takes_neither_a_language_nor_a_grade(extra: dict[str, Any]) -> None:
+@pytest.mark.parametrize("extra", [{"lang": "en"}, {"t0_grade": "Confident"}, {"t0_label": "Claim"}, {"intend": "silent"}])
+def test_a_silence_takes_nothing_but_its_seconds(extra: dict[str, Any]) -> None:
     assert errors(variant(script=[{"silence": 5, **extra}, SAY])) == (SpecError("unknown_field", "script[0]"),)
 
 
-def test_a_grade_is_confident_or_doubtful_and_only_for_a_correct_answer() -> None:
-    assert errors(variant(script=[{"say": "x", "t0_class": "Correct", "t0_grade": "Great"}])) == (
-        SpecError("bad_value", "script[0].t0_grade"), SpecError("missing_field", "script[0].t0_grade"))  # an unreadable grade is no grade
-    assert errors(variant(script=[{"say": "x", "t0_class": "Correct", "t0_grade": 3}])) == (
-        SpecError("bad_type", "script[0].t0_grade"), SpecError("missing_field", "script[0].t0_grade"))
-    assert accepted(script=[{"say": "x", "t0_class": "Correct", "t0_grade": "Doubtful"}]).script[0].t0_grade == "Doubtful"  # type: ignore[union-attr]
-    found = errors(variant(script=[{"say": "x", "t0_class": "Correct", "t0_grade": "Confident"}, {"say": "y", "t0_grade": "Doubtful"}]))
-    assert SpecError("bad_value", "script[1].t0_grade") in found and SpecError("missing_field", "script[1].t0_class") in found  # a grade belongs to a Correct answer
-    assert errors(variant(script=[{"say": "x" * 200, "t0_class": "Incorrect"}, {"say": "y" * 201, "t0_class": "Incorrect"}])) == (
+def test_a_grade_a_covered_element_and_a_known_error_belong_to_a_claim_or_an_uncertain_line_only() -> None:
+    assert errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_grade": "Great"}])) == (SpecError("bad_value", "script[0].t0_grade"),)
+    assert errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_grade": 3}])) == (SpecError("bad_type", "script[0].t0_grade"),)
+    assert accepted(script=[{"say": "x", "t0_label": "Claim", "t0_grade": "Doubtful"}]).script[0].t0_grade == "Doubtful"  # type: ignore[union-attr]
+    assert accepted(script=[{"say": "x", "t0_label": "Uncertain", "t0_elements": ["e1"], "t0_misconception": "m1"}]).script[0].t0_elements == ("e1",)  # type: ignore[union-attr]
+    for label in ("Question", "OffTopic", "Stop", "Frustrated", "Disclosure"):
+        for field, value in (("t0_grade", "Doubtful"), ("t0_elements", ["e1"]), ("t0_misconception", "m1")):
+            assert errors(variant(script=[{"say": "x", "t0_label": label, field: value}])) == (SpecError("bad_value", f"script[0].{field}"),), (label, field)
+    found = errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_grade": "Confident"}, {"say": "y", "t0_grade": "Doubtful"}]))
+    assert SpecError("bad_value", "script[1].t0_grade") in found and SpecError("missing_field", "script[1].t0_label") in found
+    assert errors(variant(script=[{"say": "x" * 300, "t0_label": "Claim"}, {"say": "y" * 301, "t0_label": "Claim"}])) == (
         SpecError("too_long", "script[1].say"),)
+    ten = ["e" + str(n) for n in range(10)]
+    assert len(accepted(script=[{"say": "x", "t0_label": "Claim", "t0_elements": ten}]).script[0].t0_elements) == 10  # type: ignore[union-attr]
+    assert errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_elements": [*ten, "e10"]}])) == (SpecError("too_many", "script[0].t0_elements"),)
+    assert errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_elements": ["e" * 22]}])) == (SpecError("bad_value", "script[0].t0_elements[0]"),)
+    assert accepted(script=[{"say": "x", "t0_label": "Claim", "t0_elements": ["e" * 21]}]).script[0].t0_elements == ("e" * 21,)  # type: ignore[union-attr]
+    assert errors(variant(script=[{"say": "x", "t0_label": "Claim", "t0_misconception": "m" * 22}])) == (SpecError("bad_value", "script[0].t0_misconception"),)
+
+
+def test_a_thinking_pause_is_one_to_ten_whole_seconds_and_anything_that_looks_like_one_but_is_not_is_an_error() -> None:
+    for seconds in (1, 10):
+        assert accepted(script=[{"say": f"a [pause {seconds}s] b", "t0_label": "Claim"}]).script[0].spoken == "a b"  # type: ignore[union-attr]
+    for text in ("a [pause 0s] b", "a [pause 11s] b", "a [pause 2] b", "a [pause 2.5s] b", "a [pause] b", "a [pause 2s b", "[pause two s]"):
+        found = errors(variant(script=[{"say": text, "t0_label": "Claim"}])) if "[pause 2s b" not in text else None
+        if found is not None:
+            assert found == (SpecError("bad_value", "script[0].say"),), text
+    assert accepted(script=[{"say": "a [pause 1s] b [pause 10s] c", "t0_label": "Claim"}]).script[0].spoken == "a b c"  # type: ignore[union-attr]
 
 
 def test_a_script_has_at_most_sixty_steps_a_scenario_at_most_four_tiers() -> None:
@@ -111,15 +134,17 @@ def test_adverse_conditions_are_known_names_with_an_optional_count_of_up_to_thre
 
 
 def test_an_interruption_interrupts_something_after_a_known_move_and_reconnects_within_two_days_at_most() -> None:
-    assert accepted(interruptions=[{"after_move": "Hint", "reconnect_after_s": 0}]).interruptions == (Interruption("Hint", None, 0, False),)
+    assert accepted(interruptions=[{"after_move": "Scaffold", "reconnect_after_s": 0}]).interruptions == (Interruption("Scaffold", None, 0, False),)
     assert accepted(interruptions=[{"after_move": "Ask", "reconnect_after_s": 172800}]).interruptions[0].reconnect_after_s == 172800
-    assert errors(variant(interruptions=[{"after_move": "Hint", "reconnect_after_s": 172801}])) == (SpecError("bad_value", "interruptions[0].reconnect_after_s"),)
-    assert errors(variant(interruptions=[{"after_move": "Hint", "reconnect_after_s": "soon"}])) == (SpecError("bad_type", "interruptions[0].reconnect_after_s"),)
+    assert errors(variant(interruptions=[{"after_move": "Scaffold", "reconnect_after_s": 172801}])) == (SpecError("bad_value", "interruptions[0].reconnect_after_s"),)
+    assert errors(variant(interruptions=[{"after_move": "Scaffold", "reconnect_after_s": "soon"}])) == (SpecError("bad_type", "interruptions[0].reconnect_after_s"),)
     assert accepted(interruptions=[{"after_move": "Ask", "second_connection": True}]).interruptions == (Interruption("Ask", None, None, True),)
     assert accepted(interruptions=[{"after_move": "Ask", "crash_at": "matrix"}]).interruptions[0].crash_at == "matrix"
     assert errors(variant(interruptions=[{"crash_at": "matrix"}])) == (SpecError("missing_field", "interruptions[0].after_move"),)
-    assert errors(variant(interruptions=[{"after_move": "Hint", "reconnect_after_s": 1, "colour": "red"}])) == (SpecError("unknown_field", "interruptions[0]"),)
-    assert errors(variant(interruptions=[{"after_move": "Hint", "second_connection": 1}])) == (SpecError("bad_type", "interruptions[0].second_connection"),)
+    assert errors(variant(interruptions=[{"after_move": "Scaffold", "reconnect_after_s": 1, "colour": "red"}])) == (SpecError("unknown_field", "interruptions[0]"),)
+    assert errors(variant(interruptions=[{"after_move": "Scaffold", "second_connection": 1}])) == (SpecError("bad_type", "interruptions[0].second_connection"),)
+    assert accepted(tiers=["T3"], runs={"T3": 5}, soft=[], interruptions=[{"after_move": "Ask", "barge_in": "stop"}]).interruptions == (
+        Interruption("Ask", None, None, False, "stop"),)
     assert errors(variant(interruptions=[3])) == (SpecError("bad_type", "interruptions[0]"),)
     assert errors(variant(interruptions="never")) == (SpecError("bad_type", "interruptions"),)
     ten = [{"after_move": "Ask", "second_connection": True}] * 10
@@ -178,4 +203,4 @@ def test_the_runs_a_live_tier_needs_are_asked_for_by_name_and_a_runs_entry_that_
 def test_an_empty_input_names_each_required_field() -> None:
     refused = parse_scenario({})
     assert isinstance(refused, Invalid) and refused.errors == tuple(
-        SpecError("missing_field", name) for name in ("id", "version", "family", "tiers", "learner", "plan", "script"))
+        SpecError("missing_field", name) for name in ("id", "version", "family", "tiers", "learner", "inquiry", "script"))

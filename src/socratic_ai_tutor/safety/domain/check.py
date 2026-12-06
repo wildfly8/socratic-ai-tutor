@@ -1,4 +1,4 @@
-"""The record of one check, and the context the deterministic checks read (specs/005-safety FR-SAF-3, SAF-I1, SAF-I2).
+"""The record of one check, and the context the deterministic checks read (specs/005-safety FR-SAF-3, SAF-I1, SAF-I2, SAF-D32).
 
 A verdict keeps the outcome of every check it was decided from, so that its decision can be audited from the record alone
 and an output `Allow` can be tested against SAF-I2: all checks `pass`, the classifiers `pass`. A record holds a name, an
@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from .categories import Audience
 from .numbers import is_number
 
 
@@ -41,12 +42,11 @@ class CheckRecord:
 @dataclass(frozen=True)
 class CheckContext:
     """What the deterministic checks of the output guard read of a `GuardContext`: the move type (whether a question is
-    due) and the approved first-language lines the draft may quote verbatim (TUT-D19). No check reads the language: the
-    Korean check finds Hangul in the text itself."""
+    due) and the audience whose readability limits apply; a missing audience is read as `minor` (SAF-D32)."""
 
     move_type: str | None = None
-    l1_lines: tuple[str, ...] = ()
+    audience: Audience | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.l1_lines, tuple) or not all(isinstance(line, str) for line in self.l1_lines):
-            raise ValueError("l1_lines is a tuple of text")
+        if self.audience is not None and not isinstance(self.audience, Audience):
+            raise ValueError("audience is an Audience")

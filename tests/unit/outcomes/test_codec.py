@@ -1,4 +1,4 @@
-"""The typed JSON codec of the repositories: every event of every aggregate, and the snapshot's tables, round-trip to an equal value; the child's words are
+"""The typed JSON codec of the repositories: every event of every aggregate, and the snapshot's tables, round-trip to an equal value; the learner's words are
 revealed only here; a decoder is total (specs/008-outcomes plan.md). Synthetic data only."""
 
 from __future__ import annotations
@@ -20,15 +20,19 @@ from socratic_ai_tutor.outcomes.domain import offer as O
 from socratic_ai_tutor.outcomes.domain import protocol as P
 from socratic_ai_tutor.outcomes.domain import survey as S
 from socratic_ai_tutor.outcomes.domain.canonical import to_jsonable
+from socratic_ai_tutor.outcomes.domain.claims import ItemSets
 from socratic_ai_tutor.outcomes.domain.rows import SnapshotTables
 from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import TermSpec
 from tests.property.outcomes.strategies import (
     assessment_sessions,
     at,
+    claim_pin,
     contents,
     enrollment_lists,
+    inquiry_pin,
     snapshot_tables,
-    synthetic_content,
+    synthetic_sets,
 )
 from tests.unit.outcomes.test_decision import issue
 
@@ -47,7 +51,7 @@ def session_events(session: A.AssessmentSession) -> list[object]:
         if isinstance(move, A.Prompted):
             continue
     events += [A.ResponseRecorded(response, at()) for response in responses]
-    events.append(A.Withdrawn("child_stopped", at()))
+    events.append(A.Withdrawn("learner_stopped", at()))
     return events
 
 
@@ -59,7 +63,7 @@ def test_a_protocols_events_round_trip_with_the_whole_content(content: P.Protoco
 
 
 @given(assessment_sessions())
-def test_an_assessments_events_round_trip_with_items_responses_and_the_childs_words(session: A.AssessmentSession) -> None:
+def test_an_assessments_events_round_trip_with_items_responses_and_the_learners_words(session: A.AssessmentSession) -> None:
     for event in session_events(session):
         assert round_trip(event) == event
 
@@ -69,7 +73,7 @@ def test_a_registers_events_round_trip(data: st.DataObject) -> None:
     arms = tuple("ABBABAAB")
     for e in data.draw(enrollment_lists(arms)):
         events = [E.Enrolled(e.seq, e.child_id, e.participant_key, e.arm, e.stratum, e.consent_epoch, e.assent_at, "owner-msg-1", e.enrolled_at),
-                  E.Withdrawn(e.child_id, "guardian", at(3)), E.DelayWindowOpened(e.child_id, at(21)), E.EnrollmentCompleted(e.child_id, at(30))]
+                  E.Withdrawn(e.child_id, "learner_stopped", at(3)), E.DelayWindowOpened(e.child_id, at(15)), E.EnrollmentCompleted(e.child_id, at(30))]
         for event in [E.RegisterOpened("register-synthetic", "a" * 64), *events]:
             assert round_trip(event) == event
 
@@ -80,7 +84,7 @@ def test_a_decision_a_survey_and_an_offer_round_trip() -> None:
     assert round_trip(issued).decision.outcome.result is D.Result.GO and round_trip(issued).decision.seed == issued.decision.seed
     submitted = S.SurveySubmitted("end", (("satisfaction", 5), ("would_continue", True), ("open_feedback", "text")), at())
     assert round_trip(submitted) == submitted and round_trip(submitted).answers[1][1] is True  # a boolean stays a boolean
-    for event in (O.OfferRecorded("child-synthetic-1", "terms-1", at(), at(7), "owner-msg-5"), O.AcceptanceImported("billing-1", at(2)), O.DeclineImported(at()),
+    for event in (O.OfferRecorded("learner-synthetic-1", "terms-1", at(), at(7), "owner-msg-5"), O.AcceptanceImported("billing-1", at(2)), O.DeclineImported(at()),
                   O.OfferExpired(at(9))):
         assert round_trip(event) == event
 
@@ -107,7 +111,7 @@ def test_a_snapshots_tables_round_trip_and_keep_their_name(tables: SnapshotTable
     assert again == built and again.verify()  # decoded from storage, it is still what its name says
 
 
-def test_the_childs_words_are_revealed_only_by_the_codec_and_the_domain_still_refuses_them() -> None:
+def test_the_learners_words_are_revealed_only_by_the_codec_and_the_domain_still_refuses_them() -> None:
     response = A.Response(1, A.Outcome.ANSWERED, transcript=RedactedText("synthetic words"), grade=A.Grade.DOUBTFUL)
     event = A.ResponseRecorded(response, at())
     tag, data = codec.encode_event(event)
@@ -122,7 +126,7 @@ def test_the_childs_words_are_revealed_only_by_the_codec_and_the_domain_still_re
 @pytest.mark.parametrize("annotation, data", [
     (int, True), (int, "1"), (int, 1.5), (str, 5), (bool, 1), (bool, "yes"), (F, 7), (F, "seven"), (datetime, 5), (datetime, "yesterday"), (date, "2027-13-45"),
     (date, 5), (RedactedText, 5), (tuple[int, ...], "12"), (tuple[int, str], [1]), (tuple[int, str], [1, "a", 2]), (frozenset[int], {"1": 1}),
-    (A.Outcome, "shrugged"), (A.Item, "text"), (A.Item, {"word": {}}), (type(None), 1), (int | None, "x"), (P.Endpoint, {"endpoint_id": "x"}),
+    (A.Outcome, "shrugged"), (A.Item, "text"), (A.Item, {"claim": {}}), (type(None), 1), (int | None, "x"), (P.Endpoint, {"endpoint_id": "x"}),
     (typing.Literal["a"], "a"), (bytes, "a"),  # a type that the codec has no reading of is refused, however well the data looks
 ])
 def test_a_decoder_is_total_and_its_error_never_quotes_the_data(annotation, data) -> None:
@@ -146,5 +150,13 @@ def test_plain_values_decode_to_themselves_and_optional_values_to_none() -> None
     assert codec.decode(tuple[tuple[str, object], ...], [["a", 1], ["b", True], ["c", "x"]]) == (("a", 1), ("b", True), ("c", "x"))
     assert codec.decode(datetime, "2027-01-11T01:00:00+00:00") == datetime(2027, 1, 11, 1, 0, tzinfo=UTC)
     assert codec.decode(frozenset[str], ["b", "a"]) == frozenset({"a", "b"}) and codec.decode(A.Outcome, "refused") is A.Outcome.REFUSED
-    assert codec.encode(F(7, 10)) == "7/10" and codec.encode((1, (2, 3))) == [1, [2, 3]] and codec.encode(synthetic_content().word_sets)["a"][0] == {
-        "item_id": "w-00", "version": 1}
+    assert codec.encode(F(7, 10)) == "7/10" and codec.encode((1, (2, 3))) == [1, [2, 3]]
+
+
+def test_the_item_sets_are_stored_with_the_pins_the_protocol_froze_and_read_back_as_the_same_pins() -> None:
+    sets = synthetic_sets(3)
+    stored = codec.encode(sets)
+    assert stored["a"][0]["ref"] == {"inquiry": {"inquiry_id": "inq-a1", "version": 1, "content_hash": inquiry_pin("inq-a1").content_hash}, "claim_id": "c1"}
+    assert stored["a"][0]["concealed"] == [{"forms": ["validity"], "allow_patterns": []}] and stored["c"][0]["inquiry_id"] == "inq-c1"
+    decoded = codec.decode(ItemSets, json.loads(json.dumps(stored)))
+    assert decoded == sets and decoded.a[0].ref == claim_pin("inq-a1", "c1") and decoded.a[0].concealed == (TermSpec(("validity",)),)

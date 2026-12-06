@@ -24,6 +24,8 @@ from socratic_ai_tutor.platform.domain.telemetry import (
 )
 from socratic_ai_tutor.shared.childdata import ChildDataError, Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.clock import ManualClock
+from tests.property.platform.oracles import leaked
+from tests.property.platform.strategies import SHAPES, canary
 from tests.unit.platform.doubles import FailingExporter
 
 CANARY = "xylophone canary 93"
@@ -61,12 +63,27 @@ def test_a_span_measures_its_block_with_the_clock_and_says_it_went_well() -> Non
 
 def test_a_span_that_raises_records_the_type_and_the_node_and_lets_the_exception_go() -> None:
     telemetry, exporter, _ = make()
-    with pytest.raises(ValueError, match="child"), telemetry.span("graph.node", node="realize"):
-        raise ValueError(f"the child said {CANARY}")
+    with pytest.raises(ValueError, match="learner"), telemetry.span("graph.node", node="realize"):
+        raise ValueError(f"the learner said {CANARY}")
     (record,) = exporter.records
     assert isinstance(record, SpanRecord) and not record.ok
     assert record.error is not None and record.error.type_name == "ValueError" and record.error.node == "realize"
     assert CANARY not in exporter.text()
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_what_a_person_said_or_an_essay_says_in_an_exception_is_exported_by_neither_a_span_nor_a_log(shape: str) -> None:
+    said = canary(1, shape)  # English, accented Latin, Greek, logic and mathematics, other scripts, an email address, a phone number, an address, a passage
+    telemetry, exporter, _ = make()
+    with pytest.raises(ValueError, match="learner"), telemetry.span("graph.node", node="realize"):
+        raise ValueError(f"the learner said {said}")
+    try:
+        raise KeyError(said)
+    except KeyError as error:
+        telemetry.log(Level.ERROR, "unhandled.error", error=error, node="guard_out")
+    assert [type(record) for record in exporter.records] == [SpanRecord, LogRecord]
+    assert leaked(exporter.text() + json.dumps(exporter.forms(), ensure_ascii=False), [said]) == []
 
 
 def test_a_span_with_an_unknown_name_emits_nothing_and_counts_the_drop() -> None:
@@ -248,12 +265,29 @@ def bridged() -> tuple[logging.Logger, Telemetry, InMemoryExporter]:
 @pytest.mark.invariant("PLT-P1", "unit")
 def test_a_library_log_line_is_carried_without_its_body(bridged: tuple[logging.Logger, Telemetry, InMemoryExporter]) -> None:
     logger, _, exporter = bridged
-    logger.warning("HTTP request for %s failed: %s", "the request", CANARY)  # a body that prints the child's words
-    logger.error("the child said %s", CANARY)
+    logger.warning("HTTP request for %s failed: %s", "the request", CANARY)  # a body that prints the learner's words
+    logger.error("the learner said %s", CANARY)
     (warning, error) = exporter.records
     assert isinstance(warning, LogRecord) and warning.event == "stdlib.log" and warning.level is Level.WARNING
     assert warning.attributes.as_dict() == {"component": "httpx.client"} and error.level is Level.ERROR  # type: ignore[union-attr]
     assert CANARY not in exporter.text()
+
+
+@pytest.mark.invariant("PLT-P1", "unit")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_library_log_line_with_any_text_in_its_arguments_or_its_exception_is_carried_without_it(
+    bridged: tuple[logging.Logger, Telemetry, InMemoryExporter], shape: str
+) -> None:
+    logger, _, exporter = bridged
+    said = canary(2, shape)
+    logger.warning("could not send %s to %s", said, "the processor")
+    logger.error("the pupil wrote %r", said)
+    try:
+        raise ConnectionError(f"could not send {said!r}")
+    except ConnectionError:
+        logger.exception("send failed: %s", said)
+    assert len(exporter.records) == 3
+    assert leaked(exporter.text() + json.dumps(exporter.forms(), ensure_ascii=False), [said]) == []
 
 
 @pytest.mark.invariant("PLT-P1", "unit")
@@ -287,7 +321,7 @@ def test_a_logger_with_a_single_word_name_has_no_component_and_the_handler_filte
 
 
 @pytest.mark.invariant("PLT-P1", "unit")
-def test_child_data_cannot_be_formatted_into_a_log_message_and_its_repr_shows_no_words() -> None:
+def test_learner_data_cannot_be_formatted_into_a_log_message_and_its_repr_shows_no_words() -> None:
     values = (Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), Frame(CANARY.encode()))
     for value in values:
         for template in ("said %s", "said {}", "said %5s"):

@@ -8,7 +8,14 @@ from datetime import timedelta
 import pytest
 
 from socratic_ai_tutor.evaluation.adapters.memory import InMemoryEventStore, InMemoryVerdictStore
-from socratic_ai_tutor.evaluation.application.runs import attach_scores, draft_artifact, freeze_artifact, issue_verdict, load_run, sign_safety
+from socratic_ai_tutor.evaluation.application.runs import (
+    attach_scores,
+    draft_artifact,
+    freeze_artifact,
+    issue_verdict,
+    load_run,
+    sign_safety,
+)
 from socratic_ai_tutor.evaluation.application.verdicts import (
     MissingKey,
     current_versions,
@@ -42,7 +49,7 @@ def scheme(key: str = KEY) -> HmacSha256Scheme:
 def played() -> InMemoryEventStore:
     """A run whose 20 T2 attempts have transcripts that the educators scored at level 4 on every criterion."""
     store = judged_store([])
-    educators = [Score(f"s-{n:02d}", f"rubric.{c}", 4.0, "educator", None, "educators:week-1") for n in range(20) for c in range(1, 6)]
+    educators = [Score(f"s-{n:02d}", f"rubric.{c}", 4.0, "educator", None, "educators:week-1") for n in range(20) for c in range(1, 7)]
     assert not isinstance(run_(attach_scores(store, "run-1", educators, NOW)), Rejection)
     return store
 

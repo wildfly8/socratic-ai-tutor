@@ -20,7 +20,7 @@ the names in code, in snake_case. The shape of the published language follows wh
 | `Hash` | `sha256:` and the hex SHA-256 of canonical JSON (A2 of invariants.md): keys sorted, no insignificant space, NFC text |
 | `TermSpec` | `shared.lexicon.TermSpec(forms, allow_patterns)`: `forms` is a non-empty list of words or phrases, the principal term first and then its inflections and aliases; `allow_patterns` are phrases in which a match does not count; `spelled` is the principal form spelled out letter by letter (CUR-D16). `states(text, spec)` is the pure matcher (§5) |
 | `Authorship` | `ai-drafted` (proposed by the drafting step) or `person` (written or changed by a person) (CUR-D31) |
-| `DraftRef` | `{route, config_hash, request_hash}` of the model call that proposed a unit: the platform's route name, the configuration hash of the reply and `platform.contracts.model.request_hash` of the request |
+| `DraftRef` | `{route, config_hash, request_hash}` of the model call that proposed a unit: the platform's route name, the configuration hash of the reply and `platform.contracts.model.request_hash` of the request; three non-empty strings. A draft written in an AI assistant's session outside the model port is `{assistant-session, none, none}`: it names no recorded call, and `none` is accepted for that route only (CUR-D39) |
 | `Usage` | Of a retrievable asset: `scaffold`, `explanation` or `assessment` (CUR-D35); of a question: `teaching` or `assessment` |
 | `Format` | Of an assessment question: `explain` (answered in the learner's own words, scored against the claim's rubric) or `choice` (a stem and options, exactly one of which holds) (CUR-D6) |
 | `Phase` | `pre` (before the question is resolved) or `explain` (from its resolution on) |

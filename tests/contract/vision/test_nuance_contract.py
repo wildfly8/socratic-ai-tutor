@@ -1,7 +1,7 @@
 """The anti-corruption layer to Nuance Lab against recorded response shapes (010-vision VIS-D2; constitution, Testing
 Requirements: contract tests against recorded fixtures). The partner's real API is unknown until VIS-Q1, so the fixtures are
 synthetic shapes in the neutral payload and the transport is injected; there is no live smoke test yet, and none could run with a
-child's data in any case.
+learner's data in any case.
 
 Since the swap to `004-family`'s contracts (VIS-2026-11-29, T043) the client is built for one processor entry through a
 `ProcessorGuard` (FAM-P2 S5), takes the gate token with every frame (S3) and asks it for the purpose `vision`: a consent that
@@ -25,7 +25,7 @@ FIXTURES = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "visio
 PIXELS = b"SYNTHETIC-PIXELS-CONTRACT"
 REFUSED = "^the consent in force does not permit this processor for this purpose$"
 
-PERMIT = GateToken(True, frozenset({"core", "vision"}), 1, frozenset({ENTRY.hash}))  # the guardian accepted the partner and `vision`
+PERMIT = GateToken(True, frozenset({"core", "vision"}), 1, frozenset({ENTRY.hash}))  # the account holder accepted the partner and `vision`
 OTHER = ProcessorEntry("Another vision partner", "Another Ltd", "Seoul", ("https://example.invalid",), "benchmark", ("camera frame",))
 
 
@@ -155,7 +155,7 @@ def test_a_call_that_is_cancelled_is_cancelled_and_not_swallowed_as_a_failure() 
     GateToken(False, frozenset(), 0, frozenset(), consent_status="none"),  # never consented
     GateToken(True, frozenset({"core"}), 1, frozenset({ENTRY.hash})),  # `core` and the partner's disclosure, no `vision` scope
     GateToken(True, frozenset({"core", "audio", "research"}), 1, frozenset({ENTRY.hash})),  # every scope of the pilot but `vision`
-    GateToken(True, frozenset({"core", "vision"}), 1, frozenset()),  # the guardian was shown no processor
+    GateToken(True, frozenset({"core", "vision"}), 1, frozenset()),  # the account holder was shown no processor
     GateToken(True, frozenset({"core", "vision"}), 1, frozenset({OTHER.hash})),  # another partner's entry
     GateToken(True, frozenset({"core", "vision"}), 1, frozenset({ENTRY.hash}), "child-synthetic-1", Ended(), "granted"),  # it ended
 ], ids=["revoked", "never-consented", "core-only", "pilot-scopes-without-vision", "nothing-disclosed", "other-entry",

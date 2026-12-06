@@ -52,9 +52,19 @@ def test_only_staging_and_the_pilot_are_production() -> None:
 def test_the_switches_credentials_and_levels_that_stop_a_production_process_are_exactly_these() -> None:
     """The lists are written out here, not read from the module, because a parametrised test over the module's own list cannot see an entry
     that was taken out of it (PLT-P1/mu-4 removes one and the tests that iterate over what is left all pass)."""
-    switches = ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGFUSE_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT")
-    credentials = ("LANGSMITH_API_KEY", "LANGCHAIN_API_KEY", "LANGFUSE_SECRET_KEY", "HELICONE_API_KEY", "TRACELOOP_API_KEY", "LOGFIRE_TOKEN")
-    levels = {"ANTHROPIC_LOG": {"info", "debug"}, "HTTPX_LOG_LEVEL": {"debug", "trace"}}
+    switches = (
+        "LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2", "LANGCHAIN_TRACING", "LANGFUSE_ENABLED", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+        "LANGSMITH_TRACING_V2", "LANGSMITH_OTEL_ENABLED", "LANGCHAIN_OTEL_ENABLED", "LANGSMITH_OTEL_ONLY", "LANGCHAIN_OTEL_ONLY",  # T129
+    )
+    credentials = (
+        "LANGSMITH_API_KEY", "LANGCHAIN_API_KEY", "LANGFUSE_SECRET_KEY", "HELICONE_API_KEY", "TRACELOOP_API_KEY", "LOGFIRE_TOKEN",
+        "LANGGRAPH_API_KEY", "LANGSMITH_ENDPOINT", "LANGCHAIN_ENDPOINT", "LANGSMITH_RUNS_ENDPOINTS", "LANGCHAIN_RUNS_ENDPOINTS",
+        "LANGCHAIN_BASE_URL", "LANGCHAIN_HANDLER", "LANGSMITH_PROFILE", "LANGSMITH_CONFIG_FILE",  # T129
+    )
+    levels = {
+        "ANTHROPIC_LOG": {"info", "debug"}, "HTTPX_LOG_LEVEL": {"debug", "trace"},
+        "LANGCHAIN_LOG": {"info", "debug"}, "LANGSMITH_TRACING_MODE": {"otel", "hybrid"}, "LANGCHAIN_TRACING_MODE": {"otel", "hybrid"},  # T129
+    }
     assert switches == FORBIDDEN_TRUTHY and credentials == FORBIDDEN_PRESENT
     assert {name: set(found) for name, found in FORBIDDEN_LEVELS.items()} == levels
     for name in switches:

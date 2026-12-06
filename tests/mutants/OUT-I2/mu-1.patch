@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/outcomes/domain/assessment.py
 +++ b/src/socratic_ai_tutor/outcomes/domain/assessment.py
-@@ -361,7 +361,7 @@
+@@ -416,7 +416,7 @@
      if isinstance(command, Acknowledge):
          if state.phase is not Phase.ACK_DUE or command.index != state.cursor - 1:
              return Rejection("no_ack_due", "the acknowledgement follows the response")
 -        return (Acknowledged(command.index, ack_text(command.index), command.at),)
-+        return (Acknowledged(command.index, ACKS[0] if score(command.index, state.items[command.index], state.responses[command.index]).correct else ACKS[1], command.at),)
++        return (Acknowledged(command.index, ACKS[0] if state.responses[command.index].score == 1 else ACKS[1], command.at),)
      if state.cursor < len(state.items):  # End
          return Rejection("items_remaining", "every item needs a response before the session ends")
      if state.phase is Phase.ACK_DUE:

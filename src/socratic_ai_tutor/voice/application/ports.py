@@ -1,12 +1,13 @@
-"""Ports of the voice context to speech vendors, and their typed failures (006-voice VOX-D3, VOX-D13, VOX-D20; 009 PLT-D15).
+"""Ports of the voice context to speech vendors and to the client, and their typed failures (006-voice VOX-D3, VOX-D20, VOX-D22;
+009 PLT-D15).
 
 The processor and gate types are `004-family`'s (`family.contracts`; INTEGRATION 1, 2026-11-29): `ProcessorEntry` is what a guardian is
-shown and accepts, `GateToken` is the child gate's token, bound to the transaction that read it, `ProcessorPermit` is what an outbound
-adapter asks before it sends (the token satisfies it as it is) and `AudioGate` is the gate of one child that opens a transaction of its
-own. The stand-ins that this module carried until then are gone; the names stay importable from here. Every adapter is built for one
-entry and asks its permit through a `ProcessorGuard` before any byte leaves the service (004 FAM-P2); voice keeps its own typed
-failures, which the gateway handles as one family: a refusal is `ProcessorNotPermitted`, a gate that cannot be read is
-`GateUnavailable`, and in both nothing was sent.
+shown and accepts, `GateToken` is the learner gate's token (`ChildGate` in code until the rename), bound to the transaction that read it,
+`ProcessorPermit` is what an outbound adapter asks before it sends (the token satisfies it as it is) and `AudioGate` is the gate of one
+learner that opens a transaction of its own. The stand-ins that this module carried until then are gone; the names stay importable from
+here. Every adapter is built for one entry and asks its permit through a `ProcessorGuard` before any byte leaves the service (004
+FAM-P2); voice keeps its own typed failures, which the gateway handles as one family: a refusal is `ProcessorNotPermitted`, a gate that
+cannot be read is `GateUnavailable`, and in both nothing was sent.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ class ProcessorNotPermitted(SpeechError):
 
 
 class GateUnavailable(SpeechError):
-    """The child gate could not be read, so no permit could be given. Nothing was sent: no token, no call (VOX-D20)."""
+    """The learner gate could not be read, so no permit could be given. Nothing was sent: no token, no call (VOX-D20)."""
 
 
 class SpeechRequestRejected(SpeechError):
@@ -60,10 +61,13 @@ class SpeechUnavailable(SpeechError):
 
 
 class Recognizer(Protocol):
+    """Recognition of English speech (FR-VOX-3): an adapter is built for English, and the call names no language."""
+
     async def recognize(
-        self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit, keyterms: Sequence[str] = ()
+        self, pcm16: bytes, *, sample_rate: int, permit: ProcessorPermit, keyterms: Sequence[str] = ()
     ) -> Recognition:
-        """`keyterms` bias the vendor where it can; `Recognition.biased` says whether it did."""
+        """`keyterms` (the open question's concept names and rubric terms) bias the vendor where it can; `Recognition.biased` says
+        whether it did."""
 
 
 class Synthesizer(Protocol):
@@ -75,9 +79,13 @@ class Synthesizer(Protocol):
 
 
 class TabletPort(Protocol):
-    """The child's tablet over the WebSocket (voice-protocol.md): what the gateway sends it."""
+    """The learner's screen as the runner sees it (voice-protocol.md): what the gateway sends it."""
 
     async def send_state(self, state: str) -> None: ...
+
+    async def send_caption(self, speaker: str, caption_id: str, text: str, modality: str | None) -> None:
+        """The text of a tutor utterance (`speaker` tutor, `modality` None) or of a learner's contribution (`speaker` learner, `modality`
+        voice or typed): for this learner's own screen and no other (VOX-D24)."""
 
     async def send_audio(self, chunk: bytes) -> None: ...
 
@@ -93,10 +101,10 @@ class TutoringChannel(Protocol):
 
 
 class PermitSource(Protocol):
-    """Where a call to a speech vendor gets its permit: the child's gate token, for the length of that call (VOX-D20).
+    """Where a call to a speech vendor gets its permit: the learner's gate token, for the length of that call (VOX-D20).
 
     A `GateToken` is bound to the transaction that read it and permits nothing once that has ended (004 FAM-P1 S2), so a permit is
-    given for a block: the transaction stays open, and holds the child's gate row shared, until the block ends, and a revocation,
+    given for a block: the transaction stays open, and holds the learner's gate row shared, until the block ends, and a revocation,
     which takes the row exclusively, waits for the call (the hold is bounded). One block is one call, never a connection."""
 
     def permit(self) -> AbstractAsyncContextManager[ProcessorPermit]:
@@ -114,7 +122,7 @@ class ObjectDeleter(Protocol):
 
 
 class AudioNotPermitted(Exception):
-    """The child's `audio` scope is not granted at this moment: nothing was written (VOX-I3)."""
+    """The learner's `audio` scope is not granted at this moment: nothing was written (VOX-I3)."""
 
 
 class AudioSink(Protocol):
@@ -122,7 +130,7 @@ class AudioSink(Protocol):
 
 
 class AuthFailed(Exception):
-    """The tablet's session token is not valid (expired, forged or for another service)."""
+    """The client's session token is not valid (expired, forged or for another service)."""
 
 
 class SessionVerifier(Protocol):
@@ -137,8 +145,15 @@ class Vad(Protocol):
         """Whether this chunk (a whole number of 10 ms of 16 kHz 16-bit mono audio) holds speech."""
 
 
-class TabletTransport(Protocol):
-    """The tablet's WebSocket as the gateway sees it."""
+class ClientTransport(Protocol):
+    """The learner's connection to the gateway as the gateway sees it (VOX-D22): the outbound half of a transport. The WebSocket of
+    `adapters/fastapi_gateway.py` is the first adapter and the platform's room (`adapters/transport_platform.py`) the second; the inbound
+    half is the adapter calling `TabletConnection.on_text`, `on_binary` and `on_close` with what the learner's participant sent.
+
+    Every adapter keeps what the invariants stand on (assumption A4 of invariants.md, checked of each one by
+    `tests/contract/voice/test_client_transport.py`): one learner per connection, bound to the session of the product's token and
+    to nothing else; the `hello` first; the epoch from `001`'s `opened`; `text`, `stop`, `talk_button` and audio only from the learner's
+    own participant; and a fence that closes the connection and lets nothing more through."""
 
     async def send_text(self, text: str) -> None: ...
 

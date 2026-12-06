@@ -1,90 +1,510 @@
 {
-  "note": "synthetic row written from specs/001-tutoring contracts/session-events.md (the lifecycle topic); replace with a row recorded from the tutoring service when it emits one",
+  "expect": {
+    "started": {
+      "claims": [
+        "inq-a1/c1",
+        "inq-a1/c2"
+      ],
+      "concealed": [
+        "inq-b1/c1",
+        "inq-b1/c2",
+        "inq-b2/c1"
+      ]
+    }
+  },
+  "note": "synthetic row recorded with the real encoder of socratic_ai_tutor.tutoring.contracts (001) on 2026-12-03; synthetic learner and claims only; the whole frozen plan, fallbacks included",
   "row": {
-    "topic": "tutoring.lifecycle",
+    "at": "2027-01-14T01:00:00+00:00",
     "event_id": "evt-synthetic-1",
-    "learner_id": "child-synthetic-1",
-    "session_id": "session-synthetic-1",
-    "schema": "SessionStarted@v1",
-    "at": "2027-01-19T01:00:00+00:00",
+    "learner_id": "learner-synthetic-1",
     "payload": {
-      "learner_id": "child-synthetic-1",
-      "plan_ref": {
-        "plan_id": "plan-1",
-        "version": 1,
-        "content_hash": "0000000000000000000000000000000000000000000000000000000000000000"
-      },
-      "plan": {
-        "steps": [
-          {
-            "kind": "narrate"
-          },
-          {
-            "kind": "elicit",
-            "item_ref": {
-              "item_id": "w-00",
-              "version": 1
-            }
-          },
-          {
-            "kind": "check",
-            "item_ref": {
-              "item_id": "w-01",
-              "version": 1
-            }
-          },
-          {
-            "kind": "recap"
-          }
-        ],
-        "params": {
-          "hint_levels": 3
-        },
-        "objectives": [
-          {
-            "item_ref": {
-              "item_id": "w-00",
-              "version": 1
-            },
-            "kind": "new"
-          },
-          {
-            "item_ref": {
-              "item_id": "w-01",
-              "version": 1
-            },
-            "kind": "new"
-          }
-        ]
-      },
+      "audience": "adult",
+      "consent_epoch_at_start": 3,
+      "epoch": 1,
       "held_out_refs": [
         {
-          "item_id": "w-03",
+          "claim_id": "c1",
+          "inquiry_id": "inq-b1",
           "version": 1
         },
         {
-          "item_id": "w-04",
+          "claim_id": "c2",
+          "inquiry_id": "inq-b1",
           "version": 1
         },
         {
-          "item_id": "w-05",
+          "claim_id": "c1",
+          "inquiry_id": "inq-b2",
           "version": 1
         }
       ],
-      "epoch": 1
-    }
-  },
-  "expect": {
-    "started": {
-      "words": [
-        "w-00",
-        "w-01"
-      ],
-      "concealed": [
-        "w-03",
-        "w-04",
-        "w-05"
+      "jurisdiction": null,
+      "learner_id": "learner-synthetic-1",
+      "plan": {
+        "claims": [
+          {
+            "claim_id": "c1",
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "validity"
+                ]
+              }
+            ],
+            "concepts": [
+              "k-c1"
+            ],
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "misconceptions": [],
+            "rubric": [
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "first element"
+                    ]
+                  }
+                ],
+                "id": "e1"
+              },
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "second element"
+                    ]
+                  }
+                ],
+                "id": "e2"
+              }
+            ]
+          },
+          {
+            "claim_id": "c2",
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "soundness"
+                ]
+              }
+            ],
+            "concepts": [
+              "k-c2"
+            ],
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "misconceptions": [],
+            "rubric": [
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "first element"
+                    ]
+                  }
+                ],
+                "id": "e1"
+              },
+              {
+                "accepts": [
+                  {
+                    "allow_patterns": [],
+                    "forms": [
+                      "second element"
+                    ]
+                  }
+                ],
+                "id": "e2"
+              }
+            ]
+          }
+        ],
+        "fallbacks": [
+          {
+            "move": "Frame",
+            "step": 0,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-0",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Ask",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-1",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": 1,
+            "verdict": {
+              "id": "fallback-2",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": 2,
+            "verdict": {
+              "id": "fallback-3",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": 3,
+            "verdict": {
+              "id": "fallback-4",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": 4,
+            "verdict": {
+              "id": "fallback-5",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Explain",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-6",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Acknowledge",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-7",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Probe",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-8",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Redirect",
+            "step": 1,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-9",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Ask",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-10",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": 1,
+            "verdict": {
+              "id": "fallback-11",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": 2,
+            "verdict": {
+              "id": "fallback-12",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": 3,
+            "verdict": {
+              "id": "fallback-13",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Scaffold",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": 4,
+            "verdict": {
+              "id": "fallback-14",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Explain",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-15",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Acknowledge",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-16",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Probe",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-17",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Redirect",
+            "step": 2,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-18",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "Summarise",
+            "step": 3,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-19",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "WrapUp",
+            "step": null,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-20",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          },
+          {
+            "move": "ReEngage",
+            "step": null,
+            "text": "Thank you, let us think about that together.",
+            "variant": null,
+            "verdict": {
+              "id": "fallback-21",
+              "kind": "Preapproved",
+              "policy_version": "policy-synthetic-1",
+              "text_hash": "5d0b5080f7059762a5150d0285b628c4c53303bffb653a6d29d9cac612698762"
+            }
+          }
+        ],
+        "held_out": [
+          {
+            "claim_ref": {
+              "claim_id": "c1",
+              "inquiry_id": "inq-b1",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "premise"
+                ]
+              }
+            ]
+          },
+          {
+            "claim_ref": {
+              "claim_id": "c2",
+              "inquiry_id": "inq-b1",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "syllogism"
+                ]
+              }
+            ]
+          },
+          {
+            "claim_ref": {
+              "claim_id": "c1",
+              "inquiry_id": "inq-b2",
+              "version": 1
+            },
+            "concealed": [
+              {
+                "allow_patterns": [],
+                "forms": [
+                  "fallacy"
+                ]
+              }
+            ]
+          }
+        ],
+        "params": {
+          "budget_s": 1800,
+          "discard_gap_s": 30,
+          "follow_ups": 2,
+          "frustration_threshold": 3,
+          "ladder_levels": 4,
+          "redirects": 2,
+          "wrap_up_reserve_s": 60
+        },
+        "steps": [
+          {
+            "claim": null,
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "kind": "Frame",
+            "question": null,
+            "review": false
+          },
+          {
+            "claim": "c1",
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "kind": "Guide",
+            "question": "q-c1",
+            "review": false
+          },
+          {
+            "claim": "c2",
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "kind": "Guide",
+            "question": "q-c2",
+            "review": false
+          },
+          {
+            "claim": null,
+            "inquiry": {
+              "inquiry_id": "inq-a1",
+              "version": 1
+            },
+            "kind": "Summarise",
+            "question": null,
+            "review": false
+          }
+        ]
+      },
+      "session_id": "session-synthetic-1",
+      "sources": [
+        {
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "inquiry_id": "inq-a1",
+          "version": 1
+        }
       ]
-    }
+    },
+    "schema": "SessionStarted@v2",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
   }
 }

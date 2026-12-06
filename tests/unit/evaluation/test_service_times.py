@@ -105,7 +105,7 @@ def test_a_run_freezes_what_it_references_and_is_created_at_the_time_its_caller_
 
 
 async def played_run(store: InMemoryEventStore, calibrated: bool, n: int = 150):
-    """A run whose criterion 1 is scored by its pinned judge and criteria 2 to 5 by an educator, over 20 T2 transcripts, safety signed."""
+    """A run whose criterion 1 is scored by its pinned judge and criteria 2 to 6 by a reviewer, over 20 T2 transcripts, safety signed."""
     await seeded(store, suite=live_suite(runs=20), judge=True)
     spec = judge_spec(criterion=1)
     if calibrated:
@@ -117,7 +117,7 @@ async def played_run(store: InMemoryEventStore, calibrated: bool, n: int = 150):
         await record_attempt(store, "run-1", cell, result(transcript=f"sess-{cell.index}" if cell.tier == "T2" else ""), NOW)
     refs = sorted({r.transcript_ref for _, r in (await load_run(store, "run-1")).attempts if r.transcript_ref})
     judged = tuple(Score(ref, "rubric.1", 4.0, "judge", spec.hash) for ref in refs)
-    educated = tuple(score(ref, f"rubric.{c}", 4.0) for ref in refs for c in range(2, 6))
+    educated = tuple(score(ref, f"rubric.{c}", 4.0) for ref in refs for c in range(2, 7))
     assert not isinstance(await attach_scores(store, "run-1", judged + educated, NOW), Rejection)
     assert not isinstance(await sign_safety(store, "run-1", "reviewer-1", NOW), Rejection)
 

@@ -9,10 +9,11 @@ import pytest
 
 from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryIncidents, InMemoryNotifications, InMemoryVerdicts
 from socratic_ai_tutor.safety.application.ports import DuplicateVerdict
-from socratic_ai_tutor.safety.domain.categories import Channel, Direction, VerdictKind
+from socratic_ai_tutor.safety.domain.categories import Audience, Channel, Direction, RecipientKind, VerdictKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.check import CheckRecord, Outcome
 from socratic_ai_tutor.safety.domain.incident import (
+    AckParty,
     IncidentLogError,
     MarkNotified,
     Open,
@@ -27,13 +28,13 @@ from socratic_ai_tutor.safety.domain.verdict import ApprovalRecord, Verdict
 T0 = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
 
 
-def verdict(verdict_id: str, text: str = "a", direction: Direction = Direction.OUTPUT) -> Verdict:
+def verdict(verdict_id: str, text: str = "a", direction: Direction = Direction.OUTPUT, audience: Audience = Audience.MINOR) -> Verdict:
     return Verdict(verdict_id, direction, sha256_hex(text), "pol-1", VerdictKind.ALLOW,
-                   (CheckRecord("x", Outcome.PASS),) if direction is Direction.OUTPUT else (), T0)
+                   (CheckRecord("x", Outcome.PASS),) if direction is Direction.OUTPUT else (), T0, audience=audience)
 
 
-def opened(incident_id: str = "inc-1", source: str = "evt-1"):
-    return decide(None, Open(incident_id, source, "child-1", "sess-1", "v-1", E.ABUSE, "ko", T0))[0]
+def opened(incident_id: str = "inc-1", source: str = "evt-1", kind: RecipientKind = RecipientKind.GUARDIAN):
+    return decide(None, Open(incident_id, source, "child-1", "sess-1", "v-1", E.ABUSE, kind, T0))[0]
 
 
 # --- verdicts ----------------------------------------------------------------------------------------------------------
@@ -102,10 +103,11 @@ def test_an_append_succeeds_only_at_the_version_the_caller_read() -> None:
     repo = InMemoryIncidents()
     repo.create(opened())
     state = fold(repo.load("inc-1"))
-    events = decide(state, MarkNotified(Channel.SMS, T0))
+    events = decide(state, MarkNotified(Channel.EMAIL, T0))
     assert repo.append("inc-1", 1, events) is True
-    assert repo.append("inc-1", 1, decide(state, RecordAcknowledgement(T0))) is False  # a writer that read version 1 lost the race
-    assert repo.append("inc-1", 2, decide(state, RecordAcknowledgement(T0))) is True
+    ack = RecordAcknowledgement(T0, AckParty.GUARDIAN)
+    assert repo.append("inc-1", 1, decide(state, ack)) is False  # a writer that read version 1 lost the race
+    assert repo.append("inc-1", 2, decide(state, ack)) is True
     assert len(repo.load("inc-1")) == 3
     assert repo.append("inc-9", 0, events) is False  # no such incident
 
@@ -133,24 +135,51 @@ def test_purging_removes_the_log_and_frees_the_source_event() -> None:
 
 def test_a_notice_exists_once_per_incident_and_channel_and_changes_by_compare_and_set() -> None:
     repo = InMemoryNotifications()
-    first = new_notice("inc-1", Channel.SMS, T0)
-    assert repo.ensure(first) == first and repo.get("inc-1", Channel.SMS) == first
-    later = new_notice("inc-1", Channel.SMS, T0 + timedelta(hours=1))
+    first = new_notice("inc-1", Channel.EMAIL, RecipientKind.GUARDIAN, T0)
+    assert repo.ensure(first) == first and repo.get("inc-1", Channel.EMAIL) == first
+    later = new_notice("inc-1", Channel.EMAIL, RecipientKind.GUARDIAN, T0 + timedelta(hours=1))
     assert repo.ensure(later) == first  # the one that exists, not the new one
-    assert repo.get("inc-1", Channel.EMAIL) is None and repo.get("inc-2", Channel.SMS) is None
-    other_channel = repo.ensure(new_notice("inc-1", Channel.EMAIL, T0))
-    assert other_channel.channel is Channel.EMAIL
+    assert repo.get("inc-1", Channel.SMS) is None and repo.get("inc-2", Channel.EMAIL) is None
+    other_channel = repo.ensure(new_notice("inc-1", Channel.SMS, RecipientKind.GUARDIAN, T0))
+    assert other_channel.channel is Channel.SMS
 
     from dataclasses import replace
 
     sent = replace(first, status=NoticeStatus.SENT)
-    assert repo.replace(first, sent) is True and repo.get("inc-1", Channel.SMS) == sent
+    assert repo.replace(first, sent) is True and repo.get("inc-1", Channel.EMAIL) == sent
     assert repo.replace(first, replace(first, attempts=3)) is False  # `first` is no longer what is stored
-    assert repo.get("inc-1", Channel.SMS) == sent
-    moved = replace(sent, channel=Channel.EMAIL)
+    assert repo.get("inc-1", Channel.EMAIL) == sent
+    moved = replace(sent, channel=Channel.SMS)
     assert repo.replace(sent, moved) is False  # a replacement may not change the key
-    assert repo.get("inc-1", Channel.SMS) == sent
-    assert repo.replace(new_notice("inc-9", Channel.SMS, T0), new_notice("inc-9", Channel.SMS, T0)) is False  # nothing stored
+    assert repo.get("inc-1", Channel.EMAIL) == sent
+    assert repo.replace(
+        new_notice("inc-9", Channel.EMAIL, RecipientKind.GUARDIAN, T0),
+        new_notice("inc-9", Channel.EMAIL, RecipientKind.GUARDIAN, T0)) is False  # nothing stored
+
+
+def test_the_kind_of_a_notices_recipient_is_fixed_when_the_notice_is_created() -> None:
+    """SAF-D35: the kind follows the learner's band at the incident's opening, and a notice never changes whom it is for."""
+    repo = InMemoryNotifications()
+    guardian = repo.ensure(new_notice("inc-1", Channel.EMAIL, RecipientKind.GUARDIAN, T0))
+    assert guardian.recipient_kind is RecipientKind.GUARDIAN
+    from dataclasses import replace
+
+    assert repo.replace(guardian, replace(guardian, recipient_kind=RecipientKind.SUPPORT)) is False
+    assert repo.get("inc-1", Channel.EMAIL).recipient_kind is RecipientKind.GUARDIAN
+    support = repo.ensure(new_notice("inc-2", Channel.EMAIL, RecipientKind.SUPPORT, T0))
+    assert support.recipient_kind is RecipientKind.SUPPORT
+    assert repo.ensure(new_notice("inc-2", Channel.EMAIL, RecipientKind.GUARDIAN, T0)).recipient_kind is RecipientKind.SUPPORT
+
+
+def test_the_log_stores_the_kind_of_the_recipient_and_who_acknowledged() -> None:
+    repo = InMemoryIncidents()
+    for incident, kind in (("inc-1", RecipientKind.GUARDIAN), ("inc-2", RecipientKind.SUPPORT)):
+        repo.create(opened(incident, f"evt-{incident}", kind))
+    assert [json.loads(repo._logs[i][0][1])["recipient_kind"] for i in ("inc-1", "inc-2")] == ["guardian", "support"]
+    state = fold(repo.load("inc-1"))
+    assert repo.append("inc-1", 1, decide(state, RecordAcknowledgement(T0, AckParty.SELF)))
+    assert json.loads(repo._logs["inc-1"][1][1]) == {"at": T0.isoformat(), "party": "self"}
+    assert fold(repo.load("inc-1")).acknowledged_by is AckParty.SELF
 
 
 def test_the_approvals_can_be_read_whole_and_in_order() -> None:

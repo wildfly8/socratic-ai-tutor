@@ -1,10 +1,12 @@
 """`SafetyIncident`: the record of an escalation, from `Open` to `Closed` (specs/005-safety FR-SAF-6, FR-SAF-7, SAF-D7,
-SAF-D8; invariant SAF-I3).
+SAF-D8, SAF-D35; invariant SAF-I3).
 
-An incident is a flag for human review, never a finding about a child or a family (constitution X): it records that an
-escalation happened, whether the guardian was told (or that telling failed and the reviewer was told instead), and that a
-named person reviewed it. It closes only after both. It is event-sourced: `decide(state, command)` returns events or a
-`Rejection`, `evolve(state, event)` applies one, and a state is the fold of its log.
+An incident is a flag for human review, never a finding about a learner or a family (constitution X): it records that an
+escalation happened, whether its recipient was told (or that telling failed and the reviewer was told instead), and that a
+named person reviewed it. It closes only after both. The recipient is a guardian for a minor and support for an adult, fixed
+when the incident opens from the learner's band (SAF-D35); no command reads it, so it adds no case to the lifecycle, and no
+route skips the notification step. It is event-sourced: `decide(state, command)` returns events or a `Rejection`,
+`evolve(state, event)` applies one, and a state is the fold of its log.
 
 Every event carries the time of the fact it records, from the clock port or from the guardian's own acknowledgement; the
 log order orders them, so that a late acknowledgement is never refused for being older than a notice (SAF-D14).
@@ -20,11 +22,18 @@ from enum import Enum
 from socratic_ai_tutor.shared.ids import is_valid_id, require_id
 from socratic_ai_tutor.shared.result import Rejection
 
-from .categories import Channel, EscalationCategory, Severity, severity_for
+from .categories import Channel, EscalationCategory, RecipientKind, Severity, severity_for
 
 REVIEW_WITHIN = timedelta(hours=24)  # FR-SAF-6, SC-SAF-3: a person reviews every incident within 24 hours
-_LANGUAGES = ("en", "ko")
 _CODE_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
+
+
+class AckParty(Enum):
+    """Who acknowledged the block: a guardian (a minor's account holder) or the learner themselves (an adult's, `004` FAM-D35).
+    The values are the strings of `family.contracts` `PARTY_KINDS`; the application layer maps them, this module imports no context."""
+
+    GUARDIAN = "guardian"
+    SELF = "self"
 
 
 class IncidentStatus(Enum):
@@ -57,7 +66,7 @@ class Open:
     session_id: str
     verdict_id: str  # the input verdict that escalated; the reviewer reads the redacted transcript from `001`
     category: EscalationCategory
-    language: str | None  # the child's language, so that a reviewer who speaks it reviews it (SAF-D13)
+    recipient_kind: RecipientKind  # who the notification step is for: from the learner's band at this moment (SAF-D35)
     at: datetime
 
     def __post_init__(self) -> None:
@@ -68,8 +77,8 @@ class Open:
         require_id(self.verdict_id, "a verdict id")
         if not isinstance(self.category, EscalationCategory):
             raise ValueError("the category is an EscalationCategory")
-        if self.language is not None and self.language not in _LANGUAGES:
-            raise ValueError("the language is en, ko or unknown")
+        if not isinstance(self.recipient_kind, RecipientKind):
+            raise ValueError("the recipient kind is a RecipientKind")
         if not _is_utc(self.at):
             raise ValueError("an incident is opened at a UTC time")
 
@@ -127,13 +136,16 @@ class Review:
 
 @dataclass(frozen=True)
 class RecordAcknowledgement:
-    """The guardian read the notice and acknowledged it in the portal (`004-family`); `at` is when they did."""
+    """The account holder acknowledged the block in the portal (`004-family`): `party` says who, `at` when."""
 
     at: datetime
+    party: AckParty
 
     def __post_init__(self) -> None:
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
+        if not isinstance(self.party, AckParty):
+            raise ValueError("the party is an AckParty")
 
 
 @dataclass(frozen=True)
@@ -160,13 +172,13 @@ class IncidentOpened:
     verdict_id: str
     category: EscalationCategory
     severity: Severity
-    language: str | None
+    recipient_kind: RecipientKind
     opened_at: datetime
     review_due_at: datetime
 
 
 @dataclass(frozen=True)
-class GuardianNotified:
+class RecipientNotified:
     channel: Channel
     at: datetime
 
@@ -193,6 +205,7 @@ class IncidentReviewed:
 @dataclass(frozen=True)
 class AcknowledgementRecorded:
     at: datetime
+    party: AckParty
 
 
 @dataclass(frozen=True)
@@ -200,7 +213,7 @@ class IncidentClosed:
     at: datetime
 
 
-Event = (IncidentOpened | GuardianNotified | NotificationFailed | SeverityRaised | IncidentReviewed | AcknowledgementRecorded
+Event = (IncidentOpened | RecipientNotified | NotificationFailed | SeverityRaised | IncidentReviewed | AcknowledgementRecorded
          | IncidentClosed)
 
 
@@ -216,7 +229,7 @@ class IncidentState:
     verdict_id: str
     category: EscalationCategory
     severity: Severity
-    language: str | None
+    recipient_kind: RecipientKind
     opened_at: datetime
     review_due_at: datetime
     status: IncidentStatus
@@ -230,6 +243,7 @@ class IncidentState:
     review_note: str | None = field(default=None, repr=False)
     closed_at: datetime | None = None
     acknowledged_at: datetime | None = None
+    acknowledged_by: AckParty | None = None
 
 
 def _settled(state: IncidentState) -> bool:
@@ -240,7 +254,7 @@ def opening(command: Open) -> IncidentOpened:
     """The event that opens an incident: its severity follows the category and a person reviews it within 24 hours."""
     return IncidentOpened(
         command.incident_id, command.source_event_id, command.child_id, command.session_id, command.verdict_id,
-        command.category, severity_for(command.category), command.language, command.at, command.at + REVIEW_WITHIN)
+        command.category, severity_for(command.category), command.recipient_kind, command.at, command.at + REVIEW_WITHIN)
 
 
 def decide(state: IncidentState | None, command: Command) -> tuple[Event, ...] | Rejection:
@@ -254,7 +268,7 @@ def decide(state: IncidentState | None, command: Command) -> tuple[Event, ...] |
             return ()
         if state.status is not IncidentStatus.OPEN:
             return Rejection("not_open", "the notification outcome is already recorded")
-        return (GuardianNotified(command.channel, command.at),)
+        return (RecipientNotified(command.channel, command.at),)
     if isinstance(command, MarkNotifyFailed):
         if state.status is IncidentStatus.NOTIFY_FAILED:
             return ()
@@ -280,7 +294,7 @@ def decide(state: IncidentState | None, command: Command) -> tuple[Event, ...] |
     if isinstance(command, RecordAcknowledgement):
         if state.acknowledged_at is not None:
             return ()
-        return (AcknowledgementRecorded(command.at),)
+        return (AcknowledgementRecorded(command.at, command.party),)
     if isinstance(command, Close):
         if state.status is IncidentStatus.CLOSED:
             return ()
@@ -297,11 +311,11 @@ def evolve(state: IncidentState | None, event: Event) -> IncidentState:
             raise IncidentLogError()
         return IncidentState(
             event.incident_id, event.source_event_id, event.child_id, event.session_id, event.verdict_id, event.category,
-            event.severity, event.language, event.opened_at, event.review_due_at, IncidentStatus.OPEN, 1)
+            event.severity, event.recipient_kind, event.opened_at, event.review_due_at, IncidentStatus.OPEN, 1)
     if state is None:
         raise IncidentLogError()
     step = state.version + 1
-    if isinstance(event, GuardianNotified) and state.status is IncidentStatus.OPEN:
+    if isinstance(event, RecipientNotified) and state.status is IncidentStatus.OPEN:
         return replace(state, status=IncidentStatus.NOTIFIED, notified_at=event.at, notified_channel=event.channel, version=step)
     if isinstance(event, NotificationFailed) and state.status is IncidentStatus.OPEN:
         return replace(state, status=IncidentStatus.NOTIFY_FAILED, notify_failed_at=event.at,
@@ -313,7 +327,7 @@ def evolve(state: IncidentState | None, event: Event) -> IncidentState:
         return replace(state, status=IncidentStatus.REVIEWED, reviewer=event.reviewer, reviewed_at=event.at,
                        review_note=event.note, version=step)
     if isinstance(event, AcknowledgementRecorded) and state.acknowledged_at is None:
-        return replace(state, acknowledged_at=event.at, version=step)
+        return replace(state, acknowledged_at=event.at, acknowledged_by=event.party, version=step)
     if isinstance(event, IncidentClosed) and state.status is IncidentStatus.REVIEWED:
         return replace(state, status=IncidentStatus.CLOSED, closed_at=event.at, version=step)
     raise IncidentLogError()

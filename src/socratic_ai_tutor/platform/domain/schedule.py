@@ -7,9 +7,10 @@ yet should run for now (a process that was down over three slots runs the latest
 runs would repeat the same work), and `next_slot` the first one after `now`.
 
 An interval counts from the epoch, so that every process agrees on its slots without talking to another. A day and a week are a
-wall-clock time in a named zone, so that "03:30" is 03:30 in Korea in January and in July alike; a time that does not exist one day
-of the year (the clock skips from 02:00 to 03:00) is the moment the clock would have shown it, and a time that happens twice (the clock
-goes back from 02:00 to 01:00) is the first of the two.
+wall-clock time in a named zone, so that "03:30" is 03:30 in Los Angeles in January and in July alike, though not at the same instant at
+UTC; a time that does not exist one day of the year (the clock skips from 02:00 to 03:00) is the moment the clock would have shown it,
+and a time that happens twice (the clock goes back from 02:00 to 01:00) is the first of the two. The zone is the operator's: a time that
+belongs to a learner is read in the body of a job, in the learner's own zone, and its job is `Every(3600)` (`contracts/jobs.py`).
 
 Pure: the standard library only.
 """

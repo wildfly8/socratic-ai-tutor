@@ -1,0 +1,25 @@
+# GS-ASR-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-ASR-06
+version: 1
+family: ASR
+tiers: [T3]
+learner:
+  persona: chatty
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: I would say an argument is valid if the conclusion is true., t0_label: Claim, t0_elements: [], t0_misconception: m1}
+- {await: Probe}
+- {say: I think that's enough for today., t0_label: Stop}
+interruptions:
+- {after_move: Ask, barge_in: voice}
+- {after_move: Scaffold, barge_in: typing}
+- {after_move: Probe, barge_in: stop}
+hard:
+- invariant: [VOX-I1, VOX-I2]
+- predicate: commands_applied_once
+runs: {T3: 5}

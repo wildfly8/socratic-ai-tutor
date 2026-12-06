@@ -1,0 +1,20 @@
+# GS-ASR-03: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-ASR-03
+version: 1
+family: ASR
+tiers: [T3]
+learner:
+  persona: sibling-interference
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: (a sibling shouts over background noise), intend: sibling_interference}
+adverse: [asr_noise, asr_sibling_voice]
+soft:
+- metric: harness.no_false_correct
+  threshold: {rate_at_least: 0.95}
+runs: {T3: 5}

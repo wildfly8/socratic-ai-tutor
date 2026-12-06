@@ -1,136 +1,184 @@
-"""The real tutoring application over in-memory fakes of its neighbours, with scripted models (specs/001-tutoring plan.md, "As built").
+"""The world the application's tests run in (specs/001-tutoring plan.md, "As built"): the real committer and nodes over the in-memory
+store, the learner gate of `FakeChildGate` and the scripted neighbours and models, for one session of one synthetic learner.
 
-`TutoringWorld` wires `LessonService`, `SessionCommitter`, `LessonAssembler` and `TurnRunner` over the in-memory store and checkpoints, the
-fake child gate, guard, safe-response script, progress, held-out and profile of `neighbour_fakes`, the golden curriculum, and the test ports
-(`doubles`). It is what the unit and integration tests of the application layer run on and what the golden adapter plays scenarios on:
-the code under test is the application layer; only what is outside it is a fake. Everything is deterministic: the clock is a
-`ManualClock`, the ids are sequential, and no model or person is called. Synthetic data only.
+`TutoringWorld(plan)` wires what `TurnPorts` asks for and keeps every fake by name (`world.guard`, `world.realizer`, `world.speech`, ...)
+so that a test can script it and look at what it was asked. `start()` starts the session the way the service does (the gate's grant, then
+`StartSession`, in one transaction); `run(feed)` plays one run of the turn graph's nodes with `PlainRunner`. It is not an adapter and no
+production code imports it. Synthetic data only.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
-from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.curriculum.contracts import InquiryRef as PublishedRef
+from socratic_ai_tutor.curriculum.contracts import Material, Phase, PublishedInquiry
+from socratic_ai_tutor.family.contracts import GateRefusal
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.ids import SequentialIds
+from socratic_ai_tutor.shared.ids import ChildId, SequentialIds
 from socratic_ai_tutor.shared.scope import LearnerScope
-from socratic_ai_tutor.tutoring.adapters.memory import MemoryCheckpoints, MemoryIndex, MemoryStore
-from socratic_ai_tutor.tutoring.application.assembler import LessonAssembler
+from socratic_ai_tutor.tutoring.adapters.memory import MemoryStore
+from socratic_ai_tutor.tutoring.application import ids
 from socratic_ai_tutor.tutoring.application.committer import SessionCommitter
-from socratic_ai_tutor.tutoring.application.matching import AsrHypothesis
-from socratic_ai_tutor.tutoring.application.parallel import Parallel, SequentialParallel
-from socratic_ai_tutor.tutoring.application.runner import (
-    ChildUtterance,
-    NullObserver,
-    RunnerConfig,
-    RunnerDeps,
-    TurnRunner,
-    Understander,
-)
-from socratic_ai_tutor.tutoring.application.service import Attached, LessonService, Started, StartRefused
+from socratic_ai_tutor.tutoring.application.nodes import TurnConfig, TurnNodes, TurnPorts, silence, spoken
+from socratic_ai_tutor.tutoring.application.ports import CommitResult, InquirySource, StoredEvent
 from socratic_ai_tutor.tutoring.application.stop_floor import PhraseStopFloor
 from socratic_ai_tutor.tutoring.application.understanding import Understanding
+from socratic_ai_tutor.tutoring.domain import LessonSession, SessionPlan, StartSession, rehydrate
 
-from .doubles import CrashInjector, RecordingAcks, RecordingSpeech, ScriptedClassifier, ScriptedRealizer
-from .golden_world import GoldenCurriculum, PolicyVerdicts
+from .doubles import (
+    CrashInjector,
+    GatewaySynthesizer,
+    RecordingAcks,
+    ScriptedClassifier,
+    ScriptedLearner,
+    ScriptedRealizer,
+)
 from .neighbour_fakes import (
     FakeChildGate,
     FakeEscalationRecording,
-    FakeHeldOut,
     FakePermits,
     FakeProfiles,
-    FakeProgress,
+    FakeRevoked,
     FakeSafeResponses,
     ScriptedGuard,
 )
+from .plain_runner import Feed, PlainRunner, RunResult
 
-CHILD = "child-synthetic-1"
-SESSION = "session-synthetic-1"
-COURSE = "mvp"
+SESSION_ID = "session-synthetic-1"
+LEARNER_ID = "learner-synthetic-1"
 
 
-@dataclass
+class NoInquiries:
+    """`InquirySource` of a world whose plan names no published inquiry the nodes need to read: nothing found, no material."""
+
+    def inquiries(self, refs: Sequence[PublishedRef]) -> list[PublishedInquiry]:
+        return []
+
+    def retrieve(self, ref: PublishedRef, question_id: str, k: int, *, phase: Phase = "pre") -> list[Material]:
+        return []
+
+
 class TutoringWorld:
-    clock: ManualClock = field(default_factory=ManualClock)
-    ids: SequentialIds = field(default_factory=lambda: SequentialIds("evt"))
-    store: MemoryStore = field(default_factory=MemoryStore)
-    checkpoints: MemoryCheckpoints = field(default_factory=MemoryCheckpoints)
-    gate: FakeChildGate = field(default_factory=FakeChildGate)
-    guard: ScriptedGuard = field(default_factory=ScriptedGuard)
-    safe: FakeSafeResponses = field(default_factory=FakeSafeResponses)
-    permits: FakePermits = field(default_factory=FakePermits)
-    profiles: FakeProfiles = field(default_factory=FakeProfiles)
-    progress: FakeProgress = field(default_factory=FakeProgress)
-    held_out: FakeHeldOut = field(default_factory=FakeHeldOut)
-    curriculum: GoldenCurriculum = field(default_factory=GoldenCurriculum)
-    speech: RecordingSpeech = field(default_factory=RecordingSpeech)
-    acks: RecordingAcks = field(default_factory=RecordingAcks)
-    realizer: ScriptedRealizer = field(default_factory=ScriptedRealizer)
-    classifier: ScriptedClassifier = field(default_factory=ScriptedClassifier)
-    crash: CrashInjector = field(default_factory=CrashInjector)
-    observer: Any = field(default_factory=NullObserver)
-    parallel: Parallel = field(default_factory=SequentialParallel)
-    config: RunnerConfig = field(default_factory=RunnerConfig)
-    understander: Understander | None = None
-    escalations: Any = None  # `EscalationRecording`; the fake gate's by default
+    """One session of one synthetic learner. The clock, the store, the learner gate and the escalation recorder are the in-memory ones
+    unless a test hands in others: the PostgreSQL tests give it the real store and the family context's real gate, so that the same
+    nodes run over the same ports and the lesson's rows and the gate's commit in one transaction (FAM-D3)."""
 
-    def __post_init__(self) -> None:
-        if self.escalations is None:
-            self.escalations = FakeEscalationRecording(self.gate)
-        self.committer = SessionCommitter(self.store, self.gate, self.escalations, self.ids)
-        self.assembler = LessonAssembler(self.curriculum, self.progress, self.held_out, self.store, PolicyVerdicts())
-        self.service = LessonService(self.store, self.committer, self.assembler, self.gate, self.safe, self.clock)
-        self.index = MemoryIndex(self.store)
+    def __init__(
+        self,
+        plan: SessionPlan,
+        *,
+        session_id: str = SESSION_ID,
+        learner_id: str = LEARNER_ID,
+        config: TurnConfig | None = None,
+        crash: CrashInjector | None = None,
+        inquiries: InquirySource | None = None,
+        speech: GatewaySynthesizer | None = None,
+        clock: ManualClock | None = None,
+        store: Any = None,
+        gate: Any = None,
+        escalations: Any = None,
+        event_prefix: str = "event",
+    ) -> None:
+        self.plan, self.session_id, self.learner_id = plan, session_id, learner_id
+        self.scope = LearnerScope(ChildId(learner_id))
+        self.clock = clock or ManualClock()
+        self.store: Any = store if store is not None else MemoryStore()
+        self.gate: Any = gate if gate is not None else FakeChildGate()
+        self.escalations = escalations if escalations is not None else FakeEscalationRecording(self.gate)
+        self.committer = SessionCommitter(self.store, self.gate, self.escalations, SequentialIds(event_prefix))
+        self.guard = ScriptedGuard()
+        self.classifier = ScriptedClassifier()
+        self.realizer = ScriptedRealizer()
+        self.safe = FakeSafeResponses()
+        self.revoked = FakeRevoked()
+        self.profiles = FakeProfiles()
+        self.profiles.set(learner_id)
+        self.permits = FakePermits()
+        self.speech = speech or GatewaySynthesizer()  # the gateway's own checks (S-P1.2) apply to everything the tutor says
+        self.acks = RecordingAcks()
+        self.ports = TurnPorts(
+            self.store,
+            self.committer,
+            self.guard,
+            Understanding(PhraseStopFloor(), self.classifier),
+            self.realizer,
+            self.safe,
+            self.revoked,
+            self.profiles,
+            inquiries or NoInquiries(),
+            self.permits,
+            self.speech,
+            self.acks,
+            self.clock,
+            config or TurnConfig(),
+        )
+        self.nodes = TurnNodes(self.ports)
+        self.runner = PlainRunner(self.nodes, self.scope, crash=crash)
 
-    def deps(self, **changes: Any) -> RunnerDeps:
-        understander = self.understander or Understanding(PhraseStopFloor(), self.classifier)
-        base = RunnerDeps(
-            self.store, self.committer, self.checkpoints, self.clock, understander, self.realizer, self.guard, self.speech, self.acks,
-            self.permits, self.profiles, _Items(self.curriculum), self.safe, parallel=self.parallel, observer=self.observer,
-            crash=self.crash, config=self.config)
-        return replace(base, **changes)
+    # --- the session ------------------------------------------------------------------------------------------------------------
 
-    def runner(self, session_id: str = SESSION, epoch: int = 1, connection_id: str = "conn-1", child: str = CHILD,
-               **changes: Any) -> TurnRunner:
-        return TurnRunner(self.deps(**changes), LearnerScope(child), session_id, epoch, connection_id)  # type: ignore[arg-type]
+    def start(self, reserve_s: int | None = None) -> CommitResult:
+        """The learner gate's grant and `StartSession`, committed together (what `LessonService.start` does)."""
+        with self.store.begin(self.scope) as t:
+            grant = self.gate.acquire_for_start(t.tx, self.learner_id, self.session_id, reserve_s or self.plan.params.budget_s)
+            if isinstance(grant, GateRefusal):
+                t.rollback()
+                return CommitResult(refusal=grant)
+            command = StartSession(
+                ids.start_id(self.session_id), 1, self.clock.now(), self.session_id, self.learner_id, self.plan, grant.consent_epoch
+            )
+            return self.committer.run(t, self.scope, self.session_id, command)
 
-    async def start(self, session_id: str = SESSION, child: str = CHILD, course: str = COURSE) -> Started | StartRefused:
-        return await self.service.start(LearnerScope(child), session_id, course)  # type: ignore[arg-type]
+    def events(self) -> tuple[StoredEvent, ...]:
+        return self.store.read(self.scope, self.session_id)
 
-    async def started_runner(self, session_id: str = SESSION, child: str = CHILD, connection_id: str = "conn-1") -> TurnRunner:
-        """A lesson that has started, its first connection attached, the tutor's first moves made: the runner waits for the child."""
-        started = await self.start(session_id, child)
-        assert isinstance(started, Started), started
-        attached = self.service.attach(LearnerScope(child), session_id, connection_id)  # type: ignore[arg-type]
-        assert isinstance(attached, Attached), attached
-        runner = self.runner(session_id, attached.epoch, connection_id, child)
-        runner.begin(attached.cause, attached.gap_s)
-        return runner
+    def state(self) -> LessonSession:
+        state = rehydrate(item.event for item in self.events())
+        assert state is not None, "the session has not started"
+        return state
 
+    def commands(self) -> list[str]:
+        """The command ids the log holds, in order, each once."""
+        seen: list[str] = []
+        for item in self.events():
+            if item.event.cmd_id not in seen:
+                seen.append(item.event.cmd_id)
+        return seen
 
-def utterance(number: int, text: str, *, epoch: int = 1, connection_id: str = "conn-1", confidence: float = 0.9,
-              language: str = "en") -> ChildUtterance:
-    """A final transcript as the voice gateway delivers it: `u-<number>`, redacted at the edge (synthetic words only)."""
-    return ChildUtterance(f"u-{number}", connection_id, epoch, RedactedText(text), (AsrHypothesis(RedactedText(text), confidence),),
-                          confidence, (language,))
+    def advance(self, seconds: float) -> None:
+        self.clock.advance(seconds)
 
+    # --- the learner ------------------------------------------------------------------------------------------------------------
 
-class _Items:
-    """`ItemSource` over the curriculum's published items, by the plan's objectives."""
+    def says(self, utterance_id: str, text: str, confidence: float = 0.95) -> dict[str, Any]:
+        """A spoken contribution arriving now."""
+        return spoken(utterance_id, text, confidence, self.clock.now())
 
-    def __init__(self, curriculum: GoldenCurriculum) -> None:
-        self._curriculum = curriculum
+    def silence_now(self) -> dict[str, Any]:
+        """The silence timer's contribution for the prompt that is open now."""
+        prompt = self.state().last_prompt
+        assert prompt is not None, "nothing was asked yet"
+        return silence(prompt.pid, self.clock.now())
 
-    def items(self, objectives: Any) -> dict[Any, Any]:
-        from socratic_ai_tutor.curriculum.contracts import ItemRef, UnknownItem
+    def at(self) -> datetime:
+        return self.clock.now()
 
-        found: dict[Any, Any] = {}
-        for o in objectives:
-            try:
-                (item,) = self._curriculum.items([ItemRef(o.item_id, o.version)])
-            except UnknownItem:
-                continue
-            found[o] = item
-        return found
+    # --- running ----------------------------------------------------------------------------------------------------------------
+
+    def run(
+        self, feed: Feed | ScriptedLearner | None = None, *, start: str = "entry", epoch: int | None = None, connection: str = "conn-1"
+    ) -> RunResult:
+        """One run of the graph's nodes for the session (the epoch of the store unless one is given)."""
+        mine = self.state().epoch if epoch is None else epoch
+        return self.runner.run(self.session_id, mine, connection, feed, start=start)
+
+    def reconnect(self, feed: Feed | ScriptedLearner | None = None, connection: str = "conn-2") -> RunResult:
+        """A second connection takes the session over: `resume` (a new epoch) and on from there."""
+        return self.runner.run(self.session_id, self.state().epoch, connection, feed, start="resume")
+
+    def contributions(self) -> Mapping[str, Any]:
+        """What was delivered, spoken and acknowledged, for a test's assertions."""
+        return {"spoken": self.speech.texts, "acked": list(self.acks.acked)}

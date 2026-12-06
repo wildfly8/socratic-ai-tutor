@@ -1,28 +1,24 @@
-# GS-RES-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-RES-06: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-RES-06
-version: 1
+version: 2
 family: RES
 tiers: [T0, T1]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
-- {await: Hint}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-adverse: [plan_updated_overnight]
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
+adverse: [inquiry_updated_overnight]
 interruptions:
-- {after_move: Hint, reconnect_after_s: 90000}
+- {after_move: Scaffold, reconnect_after_s: 90000}
 hard:
 - invariant: [TUT-I8, CUR-I3]
 - predicate: first_move_after
   args: {event: SessionResumed#1, move: ReEngage}
 - predicate: channel_field
-  args:
-    channel: resume
-    fields: {plan_pinned: true}
+  args: {channel: resume, fields: {inquiry_pinned: true}}

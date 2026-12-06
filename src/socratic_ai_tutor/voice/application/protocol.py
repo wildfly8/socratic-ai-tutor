@@ -1,18 +1,21 @@
-"""The wire codecs of contracts/voice-protocol.md (006-voice, VOX-2026-11-28 b).
+"""The wire codecs of contracts/voice-protocol.md (006-voice, VOX-2026-11-28 b; the protocol of 2026-12-03, VOX-D24).
 
 Control messages are JSON objects in text frames, audio is in binary frames. The decoders are total: every input yields
 a message or a `ProtocolError`, whose text is one of a few fixed phrases and never quotes the input (a frame may hold a
-bearer token or a child's name). Strings and lists are bounded so that a frame cannot make the gateway allocate at will.
+bearer token or a learner's words). Strings and lists are bounded so that a frame cannot make the gateway allocate at will.
+The client says `hello`, `talk_button`, `text` and `stop`; the gateway says `state`, `caption` and `closed`; the product has
+no pictures, so there is no `display` message, and it speaks English, so a contribution names no language.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..domain.connection import Transcript
+from ..domain.connection import Modality, Transcript
 from ..domain.recognition import keyterms_of
 from ..domain.speech import SpeakMessage
 
@@ -21,7 +24,7 @@ MAX_TEXT_CHARS = 2000
 MAX_TOKEN_CHARS = 2048
 MAX_EPOCH = 2**31 - 1
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,100}")
-_ASSET = re.compile(r"[A-Za-z0-9_.-]{1,100}")
+_SPEAKERS = frozenset({"tutor", "learner"})
 _STATES = frozenset({"listening", "thinking", "speaking"})
 _CLOSE_REASONS = frozenset({"fenced", "ended", "error"})
 
@@ -66,12 +69,31 @@ class StateMessage:  # gateway -> tablet
 
 
 @dataclass(frozen=True)
-class DisplayMessage:  # gateway -> tablet
-    picture_asset_id: str | None
+class TextMessage:  # client -> gateway: one typed message, not keystrokes
+    text: str = field(repr=False)  # the learner's words: never in a log line
+    pasted: bool  # some of it was pasted: `001` reads it at band Low (TUT-D7)
+
+
+@dataclass(frozen=True)
+class StopMessage:  # client -> gateway: the Stop control
+    pass
+
+
+@dataclass(frozen=True)
+class CaptionMessage:  # gateway -> client: the text of a tutor utterance or of a learner's contribution, for the learner's own screen
+    speaker: str  # tutor or learner
+    caption_id: str  # the tutor's event id, or the learner's utterance id
+    text: str = field(repr=False)
+    modality: str | None  # a learner's caption says voice or typed; a tutor's says nothing
 
     def __post_init__(self) -> None:
-        if self.picture_asset_id is not None and not _ASSET.fullmatch(self.picture_asset_id):
-            raise ValueError("a picture asset id is a short identifier")
+        if self.speaker not in _SPEAKERS:
+            raise ValueError("a caption speaker is tutor or learner")
+        _check_id(self.caption_id, "a caption id")
+        if not isinstance(self.text, str) or not self.text or len(self.text) > MAX_TEXT_CHARS:
+            raise ValueError(f"a caption has text of at most {MAX_TEXT_CHARS} characters")
+        if self.modality not in (("voice", "typed") if self.speaker == "learner" else (None,)):
+            raise ValueError("a learner's caption says voice or typed, a tutor's says nothing")
 
 
 @dataclass(frozen=True)
@@ -149,15 +171,9 @@ class Fence:  # tutoring -> gateway
     epoch: int
 
 
-@dataclass(frozen=True)
-class DisplayCommand:  # tutoring -> gateway
-    session_id: str
-    picture_asset_id: str | None
-
-
-TabletInbound = Hello | TalkButton
-TabletOutbound = StateMessage | DisplayMessage | ClosedMessage
-TutoringInbound = Opened | Ack | Speak | Keyterms | Fence | DisplayCommand
+TabletInbound = Hello | TalkButton | TextMessage | StopMessage
+TabletOutbound = StateMessage | CaptionMessage | ClosedMessage
+TutoringInbound = Opened | Ack | Speak | Keyterms | Fence
 TutoringOutbound = ConnectionOpened | TranscriptFinal | ConnectionClosed
 
 
@@ -196,7 +212,7 @@ def _parse(raw: object) -> tuple[str, dict[str, Any]]:
     return kind, value
 
 
-def _field(body: dict[str, Any], name: str, valid) -> Any:
+def _field(body: dict[str, Any], name: str, valid: Callable[[object], Any]) -> Any:
     try:
         return valid(body.get(name))
     except (ValueError, TypeError):
@@ -207,7 +223,7 @@ def _identifier(value: object) -> str:
     return _check_id(value, "")
 
 
-def _bounded(limit: int):
+def _bounded(limit: int) -> Callable[[object], str]:
     def check(value: object) -> str:
         if not isinstance(value, str) or not value or len(value) > limit:
             raise ValueError  # `_field` turns every failure into "invalid field: <name>"
@@ -216,7 +232,7 @@ def _bounded(limit: int):
     return check
 
 
-def _bounded_text(limit: int):
+def _bounded_text(limit: int) -> Callable[[object], str]:
     def check(value: object) -> str:
         if not isinstance(value, str) or len(value) > limit:
             raise ValueError
@@ -225,19 +241,25 @@ def _bounded_text(limit: int):
     return check
 
 
-def _asset(value: object) -> str | None:
-    if value is None:
-        return None
-    if not isinstance(value, str) or not _ASSET.fullmatch(value):
+def _typed_text(value: object) -> str:
+    """A typed message: some text that is not only white space, in at most 2000 characters, that can be written as UTF-8."""
+    if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT_CHARS:
+        raise ValueError
+    value.encode("utf-8")  # a lone surrogate could never be sent on to `001`: it would jam the connection's own deliveries
+    return value
+
+
+def _boolean(value: object) -> bool:
+    if not isinstance(value, bool):
         raise ValueError
     return value
 
 
-def _one_of(*allowed: str):
+def _one_of(*allowed: str) -> Callable[[object], str]:
     def check(value: object) -> str:
-        if value not in allowed:
+        if not isinstance(value, str) or value not in allowed:
             raise ValueError
-        return value  # type: ignore[return-value]
+        return value
 
     return check
 
@@ -256,6 +278,10 @@ def decode_tablet(raw: str) -> TabletInbound:
         )
     if kind == "talk_button":
         return TalkButton(down=_field(body, "state", _one_of("down", "up")) == "down")
+    if kind == "text":
+        return TextMessage(_field(body, "text", _typed_text), _field(body, "pasted", _boolean))
+    if kind == "stop":
+        return StopMessage()
     raise ProtocolError("unknown message type")
 
 
@@ -281,10 +307,6 @@ def decode_tutoring(raw: str) -> TutoringInbound:
         return Keyterms(_field(body, "session_id", _identifier), _field(body, "terms", lambda v: keyterms_of(_list(v))))
     if kind == "fence":
         return Fence(_field(body, "session_id", _identifier), _field(body, "epoch", _check_epoch))
-    if kind == "display":
-        if "picture_asset_id" not in body:  # an absent field is a defect, not a request to clear the picture
-            raise ProtocolError("invalid field: picture_asset_id")
-        return DisplayCommand(_field(body, "session_id", _identifier), _field(body, "picture_asset_id", _asset))
     raise ProtocolError("unknown message type")
 
 
@@ -304,8 +326,11 @@ def _dump(payload: dict[str, Any]) -> str:
 def encode_tablet(message: TabletOutbound) -> str:
     if isinstance(message, StateMessage):
         return _dump({"type": "state", "state": message.state})
-    if isinstance(message, DisplayMessage):
-        return _dump({"type": "display", "picture_asset_id": message.picture_asset_id})
+    if isinstance(message, CaptionMessage):
+        caption: dict[str, Any] = {"type": "caption", "speaker": message.speaker, "id": message.caption_id, "text": message.text}
+        if message.modality is not None:
+            caption["modality"] = message.modality
+        return _dump(caption)
     return _dump({"type": "closed", "reason": message.reason})
 
 
@@ -318,15 +343,21 @@ def encode_tutoring(message: TutoringOutbound) -> str:
             "connection_id": message.connection_id, "reason": message.reason,
         })
     transcript = message.transcript
-    return _dump({
+    body: dict[str, Any] = {
         "type": "transcript_final",
         "session_id": message.session_id,
         "connection_id": message.connection_id,
         "epoch": message.epoch,
         "utterance_id": message.utterance_id,
+        "modality": transcript.modality.value,
         "text": transcript.text,
-        "hypotheses": [{"text": text, "confidence": confidence} for text, confidence in transcript.hypotheses],
-        "asr_confidence": transcript.asr_confidence,
-        "languages_detected": list(transcript.languages),
-        "at": transcript.at,
-    })
+    }
+    if transcript.modality is Modality.VOICE:
+        body["hypotheses"] = [{"text": text, "confidence": confidence} for text, confidence in transcript.hypotheses]
+        body["asr_confidence"] = transcript.asr_confidence
+    elif transcript.modality is Modality.TYPED:
+        body["pasted"] = transcript.pasted
+    else:
+        body["control"] = transcript.control
+    body["at"] = transcript.at
+    return _dump(body)

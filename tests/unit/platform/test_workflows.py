@@ -117,6 +117,13 @@ def test_a_lock_file_that_does_not_match_pyproject_stops_the_job_before_it_insta
     assert install.index("uv lock --check") < install.index("uv sync --frozen --extra dev")
 
 
+def test_the_change_gate_header_names_the_one_golden_variable_and_no_adapter_that_does_not_exist() -> None:
+    """009 T116: the header once named two variables and an adapter of a context (011) that the redefinition withdrew."""
+    header = text_of("change-gate").split("name: change-gate")[0]
+    assert "SOCRATIC_AI_TUTOR_GOLDEN_HARNESS" in header and "SOCRATIC_AI_TUTOR_GOLDEN_*" not in header and "011" not in header
+    assert "not wired" not in header.lower()
+
+
 def test_the_nightly_says_in_its_header_that_its_schedule_is_the_owners_decision() -> None:
     header = text_of("nightly").split("name: nightly")[0]
     assert "OWNER'S DECISION BEFORE THIS FILE IS COMMITTED" in header and "GitHub Actions minutes" in header
@@ -160,9 +167,9 @@ def test_only_the_repositorys_owner_can_run_the_release_check_with_an_unsigned_v
 
 @pytest.mark.parametrize(("name", "job"), [("change-gate", "gate"), ("nightly", "deep")])
 def test_the_gate_jobs_install_chromium_for_the_browser_tests_and_play_the_golden_scenarios_on_the_real_adapters(name: str, job: str) -> None:
-    """009 T091 and 007 T091: without Chromium about 140 browser tests skip; without the two variables the golden runner plays the reference only."""
+    """009 T091 and 007 T091: without Chromium about 140 browser tests skip; without the one variable the golden runner plays the reference only."""
     spec = load(name)["jobs"][job]
-    assert spec["env"] == dict(gate.GOLDEN_ENV)
+    assert spec["env"] == dict(gate.GOLDEN_ENV) and set(spec["env"]) == {"SOCRATIC_AI_TUTOR_GOLDEN_HARNESS"}
     commands = [str(step.get("run", "")) for step in spec["steps"]]
     chromium = next(i for i, c in enumerate(commands) if "playwright install" in c and "chromium" in c)
     assert next(i for i, c in enumerate(commands) if "npm ci --prefix web" in c) < chromium < next(i for i, c in enumerate(commands) if "tools/gate.py" in c)

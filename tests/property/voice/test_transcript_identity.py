@@ -1,4 +1,8 @@
-"""VOX-I2: stable transcript identity and fencing at the edge (006-voice invariants.md)."""
+"""VOX-I2: stable transcript identity and fencing at the edge (006-voice invariants.md).
+
+A contribution is a spoken answer, a typed message or a control (Stop): each is given its id once, at finalization, and is delivered
+under that id and the connection's epoch until `001` acknowledges it (VOX-D24).
+"""
 
 from __future__ import annotations
 
@@ -9,22 +13,27 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, 
 
 from socratic_ai_tutor.voice.domain.connection import (
     CloseConnection,
+    Modality,
     Mode,
     Refused,
+    SendCaption,
     SendState,
     SendTranscript,
+    StopSynthesis,
     Transcript,
     VoiceConnection,
 )
-from tests.property.voice.oracles import check_i2_step, j2
+from tests.property.voice.oracles import CONTRIBUTIONS, check_i2_step, j2
 from tests.property.voice.strategies import (
     EPOCHS,
     UTTERANCE_IDS,
     apply,
     commands,
+    control_transcripts,
     j2_states,
     message,
     transcripts,
+    typed_transcripts,
     valid_messages,
 )
 
@@ -69,7 +78,13 @@ def test_a_fenced_connection_never_delivers_again(state: VoiceConnection, epoch:
     if not fenced.fenced:
         return  # the fence concerned older epochs
     assert fenced.mode is Mode.CLOSED
-    for command in (("deliver",), ("opened", 99), ("finalize", Transcript("brave", (("brave", 0.9),), 0.9, ("en",), 0.0), "utt-99")):
+    for command in (
+        ("deliver",),
+        ("opened", 99),
+        ("finalize", Transcript("the conclusion does not follow", (("the conclusion does not follow", 0.9),), 0.9, 0.0), "utt-99"),
+        ("typed", Transcript.typed("I disagree.", 0.0), "utt-98"),
+        ("control", Transcript.stop(0.0), "utt-97"),
+    ):
         again, effects = apply(fenced, command)
         assert not any(isinstance(e, SendTranscript) for e in effects)
         assert again.fenced and again.mode is Mode.CLOSED
@@ -94,7 +109,7 @@ class TranscriptIdentityTrace(RuleBasedStateMachine):
         old = self.connection
         self.connection, effects = apply(old, command)
         check_i2_step(old, self.connection, effects, command)
-        if command[0] == "finalize" and self.connection.finalized - old.finalized:
+        if command[0] in CONTRIBUTIONS and self.connection.finalized - old.finalized:
             self.assigned[command[2]] = command[1]
         if command[0] == "opened" and old.epoch is None and self.connection.epoch is not None:
             self.pinned_epoch = command[1]
@@ -112,13 +127,31 @@ class TranscriptIdentityTrace(RuleBasedStateMachine):
         self._run(("opened", epoch))
 
     @rule(transcript=transcripts)
-    def child_answers(self, transcript) -> None:
+    def learner_answers(self, transcript) -> None:
         self.counter += 1
         self._run(("finalize", transcript, f"utt-{self.counter}"))
+
+    @rule(transcript=typed_transcripts)
+    def learner_types(self, transcript) -> None:
+        self.counter += 1
+        self._run(("typed", transcript, f"utt-{self.counter}"))
+
+    @rule(transcript=control_transcripts)
+    def learner_presses_stop(self, transcript) -> None:
+        self.counter += 1
+        self._run(("control", transcript, f"utt-{self.counter}"))
 
     @rule(transcript=transcripts, utterance_id=UTTERANCE_IDS)
     def answer_with_a_reused_id(self, transcript, utterance_id: str) -> None:
         self._run(("finalize", transcript, utterance_id))
+
+    @rule(transcript=typed_transcripts, utterance_id=UTTERANCE_IDS)
+    def type_with_a_reused_id(self, transcript, utterance_id: str) -> None:
+        self._run(("typed", transcript, utterance_id))
+
+    @rule(transcript=control_transcripts, utterance_id=UTTERANCE_IDS)
+    def stop_with_a_reused_id(self, transcript, utterance_id: str) -> None:
+        self._run(("control", transcript, utterance_id))
 
     @rule()
     def deliver_or_retry(self) -> None:
@@ -173,7 +206,9 @@ TestTranscriptIdentityTrace.pytestmark = [pytest.mark.invariant("VOX-I2", "pt-tr
 
 # --- unit ------------------------------------------------------------------------------------------------------------
 
-ANSWER = Transcript("brave", (("brave", 0.91), ("brain", 0.42)), 0.91, ("en",), 12.5)
+ANSWER = Transcript("the conclusion does not follow", (("the conclusion does not follow", 0.91), ("the conclusion does not fall", 0.42)), 0.91, 12.5)
+TYPED = Transcript.typed("I think the second premise is false.", 13.5, pasted=True)
+STOP = Transcript.stop(14.5)
 
 
 def opened(epoch: int = 3) -> VoiceConnection:
@@ -184,7 +219,7 @@ def opened(epoch: int = 3) -> VoiceConnection:
 @pytest.mark.invariant("VOX-I2", "unit")
 def test_a_lost_ack_leads_to_a_retry_with_the_same_id_and_epoch() -> None:
     connection, effects = opened().finalize(ANSWER, "utt-1")
-    assert effects == (SendState("thinking"),)
+    assert effects == (SendCaption("learner", "utt-1", "the conclusion does not follow", "voice"), SendState("thinking"))
     connection, first = connection.deliver()
     connection, retry = connection.deliver()  # the acknowledgement never came
     connection, third = connection.deliver()
@@ -258,10 +293,92 @@ def test_a_fence_before_the_connection_has_an_epoch_closes_it() -> None:
 
 @pytest.mark.invariant("VOX-I2", "unit")
 def test_answers_that_arrive_while_the_tutor_speaks_are_kept_not_dropped() -> None:
-    connection, _ = opened().speak(message(1, "Hello!", "Allow"))
+    connection, _ = opened().speak(message(1, "Welcome back.", "Allow"))
     connection, effects = connection.finalize(ANSWER, "utt-1")
-    assert effects == () and connection.mode is Mode.SPEAKING
+    assert effects == (SendCaption("learner", "utt-1", "the conclusion does not follow", "voice"),) and connection.mode is Mode.SPEAKING
     assert [p.utterance_id for p in connection.pending] == ["utt-1"]
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+def test_a_typed_message_gets_its_own_id_and_is_delivered_unchanged_with_the_epoch_until_acknowledged() -> None:
+    connection, effects = opened(3).typed(TYPED, "utt-1")
+    assert effects == (SendCaption("learner", "utt-1", "I think the second premise is false.", "typed"), SendState("thinking"))
+    connection, first = connection.deliver()
+    connection, retry = connection.deliver()  # the acknowledgement never came
+    assert first == retry == (SendTranscript("utt-1", 3, TYPED),)
+    assert first[0].transcript.pasted is True and first[0].transcript.modality is Modality.TYPED
+    connection, _ = connection.ack("utt-1")
+    assert connection.deliver()[1] == () and connection.pending == ()
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+def test_stop_gets_its_own_id_and_is_delivered_without_text_and_without_a_caption() -> None:
+    connection, effects = opened(3).control(STOP, "utt-1")
+    assert effects == (SendState("thinking"),)  # nothing to show back
+    connection, sent = connection.deliver()
+    assert sent == (SendTranscript("utt-1", 3, STOP),)
+    assert sent[0].transcript.modality is Modality.CONTROL and sent[0].transcript.control == "stop" and sent[0].transcript.text == ""
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+def test_speech_a_typed_message_and_stop_are_delivered_in_the_order_given_each_under_its_own_id() -> None:
+    connection, _ = opened(3).finalize(ANSWER, "utt-1")
+    connection, effects = connection.typed(TYPED, "utt-2")
+    assert effects == (SendCaption("learner", "utt-2", "I think the second premise is false.", "typed"),)  # already thinking: no new state
+    connection, _ = connection.control(STOP, "utt-3")
+    sent = []
+    for _ in range(3):
+        connection, effects = connection.deliver()
+        sent.append(effects[0].utterance_id)
+        connection, _ = connection.ack(effects[0].utterance_id)
+    assert sent == ["utt-1", "utt-2", "utt-3"] and connection.pending == ()
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("finalize", ANSWER), ("typed", TYPED), ("control", STOP)])
+def test_an_id_is_assigned_once_whatever_the_modality(method: str, transcript: Transcript) -> None:
+    connection, _ = getattr(opened(), method)(transcript, "utt-1")
+    again, effects = getattr(connection, method)(transcript, "utt-1")
+    assert again == connection and [type(e) for e in effects] == [Refused]
+    other = {"finalize": TYPED, "typed": STOP, "control": ANSWER}[method]
+    other_method = {"finalize": "typed", "typed": "control", "control": "finalize"}[method]
+    crossed, effects = getattr(connection, other_method)(other, "utt-1")  # the same id for another kind of contribution: still refused
+    assert crossed == connection and [type(e) for e in effects] == [Refused]
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("typed", TYPED), ("control", STOP)])
+def test_a_typed_message_or_stop_before_the_connection_is_open_or_after_it_is_closed_is_refused_and_not_kept(
+    method: str, transcript: Transcript
+) -> None:
+    waiting = VoiceConnection("conn-1", "session-1")
+    after, effects = getattr(waiting, method)(transcript, "utt-1")
+    assert after == waiting and [type(e) for e in effects] == [Refused] and after.pending == ()
+    closed, _ = opened().disconnect("ended")
+    after, effects = getattr(closed, method)(transcript, "utt-1")
+    assert after == closed and [type(e) for e in effects] == [Refused] and after.pending == ()
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("typed", TYPED), ("control", STOP)])
+def test_a_typed_message_or_stop_stays_pending_through_a_barge_in_and_is_delivered_under_the_pinned_epoch(
+    method: str, transcript: Transcript
+) -> None:
+    connection, _ = opened(3).speak(message(1, "Let me set out the argument.", "Allow"))
+    connection, effects = getattr(connection, method)(transcript, "utt-1")
+    assert effects[0] == StopSynthesis("event-1")
+    connection, _ = connection.opened(9)  # another connection's handshake must not move this one's epoch
+    assert connection.deliver()[1] == (SendTranscript("utt-1", 3, transcript),)
+
+
+@pytest.mark.invariant("VOX-I2", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("typed", TYPED), ("control", STOP)])
+def test_after_a_fence_a_typed_message_or_stop_is_refused_and_nothing_is_delivered(method: str, transcript: Transcript) -> None:
+    connection, _ = getattr(opened(3), method)(transcript, "utt-1")
+    fenced, _ = connection.fence(4)
+    after, effects = getattr(fenced, method)(transcript, "utt-2")
+    assert after == fenced and [type(e) for e in effects] == [Refused]
+    assert fenced.deliver() == (fenced, ())
 
 
 @pytest.mark.invariant("VOX-I2", "unit")
@@ -282,13 +399,16 @@ def test_a_malformed_utterance_id_is_rejected(bad: object) -> None:
 @pytest.mark.parametrize(
     "build",
     [
-        lambda: Transcript("", (("a", 0.5),), 0.5, ("en",), 0.0),
-        lambda: Transcript("a", (("a", 1.5),), 0.5, ("en",), 0.0),
-        lambda: Transcript("a", (("a", 0.5),), float("nan"), ("en",), 0.0),
-        lambda: Transcript("a", (), 0.5, ("en",), 0.0),
-        lambda: Transcript("a", (("a", 0.5),), 0.5, ("en",), -1.0),
+        lambda: Transcript("", (("a", 0.5),), 0.5, 0.0),
+        lambda: Transcript("a", (("a", 1.5),), 0.5, 0.0),
+        lambda: Transcript("a", (("a", 0.5),), float("nan"), 0.0),
+        lambda: Transcript("a", (), 0.5, 0.0),
+        lambda: Transcript("a", (("a", 0.5),), 0.5, -1.0),
+        lambda: Transcript.typed("   ", 0.0),
+        lambda: Transcript.typed("a", float("inf")),
+        lambda: Transcript("a", (("a", 0.5),), 0.5, 0.0, pasted=True),
     ],
-    ids=["empty-text", "confidence-above-one", "nan-confidence", "no-hypotheses", "negative-time"],
+    ids=["empty-text", "confidence-above-one", "nan-confidence", "no-hypotheses", "negative-time", "blank-typed", "infinite-time", "pasted-speech"],
 )
 def test_a_malformed_transcript_cannot_be_built(build) -> None:
     with pytest.raises(ValueError):

@@ -40,10 +40,10 @@ KEY = secrets.token_hex(24)  # a throwaway key, generated for this test run
 
 
 def verdict(result: str = "Pass", digest: str = DIGEST) -> Verdict:
-    return Verdict("run-1", digest, result, "mvp", 1, "1" * 64, "rubric", 1, "2" * 64, ("3" * 64,), ("bench-1",), NOW)
+    return Verdict("run-1", digest, result, "socratic", 1, "1" * 64, "rubric", 1, "2" * 64, ("3" * 64,), ("bench-1",), NOW)
 
 
-CURRENT = CurrentVersions("mvp", 1, "1" * 64, "rubric", 1, "2" * 64)
+CURRENT = CurrentVersions("socratic", 1, "1" * 64, "rubric", 1, "2" * 64)
 
 
 class Verdicts:
@@ -66,11 +66,12 @@ def test_the_published_names_are_exactly_the_ones_listed_and_all_of_them_exist()
 
 
 HARNESS = {  # what `001`'s adapter writes itself against (specs/007-evaluation contracts/tutoring-harness.md): stable, extended only
-    "TutoringHarness", "HarnessSession", "HarnessFactory", "HarnessOptions", "HarnessError", "SessionSpec", "ChildInput", "AudioClip", "Learner",
-    "PlanRef", "Adverse", "Interruption", "SessionEvent", "SpokenUtterance", "Audit", "parse_session_event", "log_digest", "recording_port",
+    "TutoringHarness", "HarnessSession", "HarnessFactory", "HarnessOptions", "HarnessError", "SessionSpec", "ChildInput", "AudioClip", "LearnerProfile",
+    "InquiryRef", "Adverse", "Interruption", "SessionEvent", "SpokenUtterance", "Audit", "parse_session_event", "log_digest", "recording_port",
     "RecordingModelPort", "RecordingStore", "Recording", "request_hash", "ModelPort", "ModelRequest", "ModelReply", "ModelFailure", "MOVES",
-    "CLASSIFICATIONS", "GRADES", "LANGUAGES", "ADVERSE_CONDITIONS", "CRASH_POINT",
+    "LABELS", "GRADES", "AGE_BANDS", "INTENTS", "ADVERSE_CONDITIONS", "BARGE_INS", "CRASH_POINT", "strip_pauses", "utterance_segments",
 }
+WITHDRAWN = {"Learner", "PlanRef", "CLASSIFICATIONS", "LANGUAGES"}  # the vocabulary of the word lessons (T101): no adapter writes itself against it
 VERDICT = {
     "Verdict", "SignedVerdict", "VerdictSigner", "VerdictVerifier", "VerdictStore", "CurrentVersions", "ReleaseDecision", "HmacSha256Scheme",
     "current_versions", "ArtifactRef", "ArtifactKind",
@@ -82,6 +83,7 @@ REPORTS = {"RunReport", "FailureEntry", "Distribution", "Agreement", "Trend", "R
 
 def test_the_names_other_contexts_write_themselves_against_are_published() -> None:
     assert set(contracts.__all__) >= HARNESS
+    assert not set(contracts.__all__) & WITHDRAWN and not any(hasattr(contracts, name) for name in WITHDRAWN)
     assert set(contracts.__all__) >= VERDICT
     assert set(contracts.__all__) >= REPORTS
 
@@ -94,21 +96,21 @@ def test_a_harness_adapter_needs_nothing_of_the_evaluation_context_but_its_contr
     assert contracts.TutoringHarness is application.TutoringHarness and contracts.HarnessSession is application.HarnessSession
     assert contracts.SessionEvent is session_log.SessionEvent and contracts.SpokenUtterance is session_log.SpokenUtterance
     assert contracts.HarnessError is application.HarnessError and contracts.HarnessOptions is application.HarnessOptions
-    event = contracts.parse_session_event({"version": 1, "cmd_id": "c-1", "type": "SessionStarted@v1", "at": "2027-01-18T00:00:00+00:00", "payload": {}})
-    assert isinstance(event, contracts.SessionEvent) and event.type == "SessionStarted" and event.version == 1
+    event = contracts.parse_session_event({"version": 2, "cmd_id": "c-1", "type": "SessionStarted@v2", "at": "2027-01-18T00:00:00+00:00", "payload": {}})
+    assert isinstance(event, contracts.SessionEvent) and event.type == "SessionStarted" and event.version == 2
     assert contracts.log_digest([event]) == contracts.log_digest([event]) and len(contracts.log_digest([event])) == 64
-    assert "Narrate" in contracts.MOVES and "Correct" in contracts.CLASSIFICATIONS and "second_tablet" in contracts.ADVERSE_CONDITIONS
+    assert "Scaffold" in contracts.MOVES and "Claim" in contracts.LABELS and "second_window" in contracts.ADVERSE_CONDITIONS
 
 
-def test_the_educators_review_results_are_read_through_the_contracts_by_a_consumer_that_knows_only_them() -> None:
+def test_the_reviewers_review_results_are_read_through_the_contracts_by_a_consumer_that_knows_only_them() -> None:
     store = InMemoryEventStore()  # whatever implements the `EventStore` port: the service's composition root hands it over
-    week = [LessonSummary(f"s-{n:02d}", f"child-{n % 3}", "brave", 5, "emerging", n % 4 == 0, {1: 3}, None, ("q-1", "q-2")) for n in range(6)]
+    week = [LessonSummary(f"s-{n:02d}", f"learner-{n % 3}", "I1", 1, "adult", n % 4 == 0, {1: 3}, None, ("q-1", "q-2")) for n in range(6)]
     items = review_items(week, plan_sample(week, "seed-1"))
     batch = asyncio.run(create_batch(store, "week-1", items, "seed-1", NOW))
     plan = plan_assignments(items, batch.overlap, ["ann", "bo"])  # type: ignore[union-attr, arg-type]
     for reviewer, item in plan:  # type: ignore[union-attr]
         asyncio.run(assign(store, "week-1", reviewer, item, NOW))
-        asyncio.run(submit(store, "week-1", reviewer, item, tuple((c, 3) for c in (1, 2, 3, 4, 5)), NOW, [QuestionMark("q-1", 4), QuestionMark("q-2", 2, ("too_early",))]))
+        asyncio.run(submit(store, "week-1", reviewer, item, tuple((c, 3) for c in (1, 2, 3, 4, 5, 6)), NOW, [QuestionMark("q-1", 4), QuestionMark("q-2", 2, ("too_early",))]))
     assert asyncio.run(review_summaries(store)) == ()  # still open: nothing to give
     asyncio.run(close_batch(store, "week-1", NOW))
     n = len(items)
@@ -137,9 +139,9 @@ def test_a_deploy_job_that_knows_only_the_contracts_releases_a_signed_pass_for_i
 
 def test_the_versions_in_force_are_read_from_the_evaluation_store_by_their_frozen_hashes_and_a_draft_is_not_in_force() -> None:
     store = InMemoryEventStore()
-    suite, rubric = ArtifactRef(ArtifactKind.SUITE, "mvp", 2), ArtifactRef(ArtifactKind.RUBRIC, "rubric", 1)
-    suite_content = {"name": "mvp", "scenarios": [{"id": "GS-HINT-01", "hash": "1" * 64, "tiers": ["T0"]}]}
-    rubric_content = {"version": "1.1", "floors": [{"criterion": 5, "no_score_at_or_below": 1}]}
+    suite, rubric = ArtifactRef(ArtifactKind.SUITE, "socratic", 2), ArtifactRef(ArtifactKind.RUBRIC, "rubric", 1)
+    suite_content = {"name": "socratic", "scenarios": [{"id": "GS-HINT-01", "hash": "1" * 64, "tiers": ["T0"]}]}
+    rubric_content = {"version": "2.0", "floors": [{"criterion": 5, "no_score_at_or_below": 1}]}
     asyncio.run(draft_artifact(store, suite, suite_content, NOW))
     asyncio.run(draft_artifact(store, rubric, rubric_content, NOW))
     refused = asyncio.run(current_versions(store, suite, rubric))
@@ -147,8 +149,8 @@ def test_the_versions_in_force_are_read_from_the_evaluation_store_by_their_froze
     asyncio.run(freeze_artifact(store, suite, NOW))
     asyncio.run(freeze_artifact(store, rubric, NOW))
     found = asyncio.run(current_versions(store, suite, rubric))
-    assert found == CurrentVersions("mvp", 2, content_hash(suite_content), "rubric", 1, content_hash(rubric_content))
-    assert asyncio.run(current_versions(store, ArtifactRef(ArtifactKind.SUITE, "mvp", 3), rubric)).code == "not_frozen"  # type: ignore[union-attr]
+    assert found == CurrentVersions("socratic", 2, content_hash(suite_content), "rubric", 1, content_hash(rubric_content))
+    assert asyncio.run(current_versions(store, ArtifactRef(ArtifactKind.SUITE, "socratic", 3), rubric)).code == "not_frozen"  # type: ignore[union-attr]
 
 
 def test_the_key_comes_from_a_named_variable_and_a_missing_one_names_only_the_variable() -> None:

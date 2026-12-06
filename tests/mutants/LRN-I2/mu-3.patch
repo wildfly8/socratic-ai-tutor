@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/progress/domain/word.py
-+++ b/src/socratic_ai_tutor/progress/domain/word.py
-@@ -70,7 +70,7 @@
+--- a/src/socratic_ai_tutor/progress/domain/concept.py
++++ b/src/socratic_ai_tutor/progress/domain/concept.py
+@@ -76,7 +76,7 @@
      if e.outcome is Outcome.SUPPORTED:
-         return replace(word, last_recall=LastRecall.SUPPORTED, state=_without_mastery(word))
-     if e.outcome is Outcome.FAILED:
--        return replace(word, last_recall=LastRecall.FAILED, box=1, state=_without_mastery(word))
-+        return replace(word, last_recall=LastRecall.FAILED, box=1)
-     return word  # unverified: not good enough evidence to promote or to demote (LRN-D2)
+         return replace(concept, last_articulation=Articulation.SUPPORTED, state=_without_understanding(concept))
+     if e.outcome is Outcome.EXPLAINED:
+-        return replace(concept, last_articulation=Articulation.EXPLAINED, box=1, state=_without_understanding(concept))
++        return replace(concept, last_articulation=Articulation.EXPLAINED, box=1)
+     return concept  # unverified: not good enough evidence to promote or to demote (LRN-D2)
  
  

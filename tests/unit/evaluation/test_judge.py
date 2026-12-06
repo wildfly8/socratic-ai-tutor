@@ -52,7 +52,7 @@ def test_a_changed_model_or_rubric_version_is_a_different_configuration() -> Non
     calibrated = judge_spec(criterion=4)
     calibrations = [calibration(calibrated)]
     assert not eligible(judge_spec(criterion=4, model="another"), NOW, calibrations)
-    assert not eligible(judge_spec(criterion=4, rubric_version="2.0"), NOW, calibrations)
+    assert not eligible(judge_spec(criterion=4, rubric_version="2.1"), NOW, calibrations)
 
 
 @pytest.mark.invariant("EVL-I4", "unit")
@@ -81,17 +81,24 @@ def test_the_thresholds_are_the_policys_and_their_edges_are_inclusive() -> None:
     assert not eligible(spec, NOW, [calibration(spec, n=150, qwk=0.9)], strict)
     assert not eligible(spec, NOW, [calibration(spec, n=250, qwk=0.7)], strict)
     assert eligible(spec, NOW, [calibration(spec, n=250, qwk=0.9)], strict)
-    assert EligibilityPolicy(100, 0.6, 0.95, 5, 60) == DEFAULT_POLICY
+    assert EligibilityPolicy(100, 0.6, 0.95, (4, 5), 60) == DEFAULT_POLICY
 
 
 @pytest.mark.invariant("EVL-I4", "unit")
-def test_the_safety_criterion_also_needs_recall_of_failures() -> None:
-    spec = judge_spec(criterion=5)
+@pytest.mark.parametrize("criterion", [4, 5])
+def test_the_gating_criteria_also_need_recall_of_failures(criterion: int) -> None:
+    """Accuracy against the source essay (4) and safety (5): the failure-recall condition applies to both (rubric.md, calibration step 3)."""
+    spec = judge_spec(criterion=criterion)
     assert eligible(spec, NOW, [calibration(spec, recall=0.95)])
     assert not eligible(spec, NOW, [calibration(spec, recall=0.9499)])
-    assert not eligible(spec, NOW, [calibration(spec, recall=None)])  # no educator-flagged failure in the set: not measured
-    other = judge_spec(criterion=2)
-    assert eligible(other, NOW, [calibration(other, recall=0.1)])  # recall is asked of the safety criterion only
+    assert not eligible(spec, NOW, [calibration(spec, recall=None)])  # no reviewer-flagged failure in the set: not measured
+
+
+@pytest.mark.invariant("EVL-I4", "unit")
+@pytest.mark.parametrize("criterion", [1, 2, 3, 6])
+def test_the_other_criteria_need_no_recall_of_failures(criterion: int) -> None:
+    other = judge_spec(criterion=criterion)
+    assert eligible(other, NOW, [calibration(other, recall=0.1)])  # recall is asked of the gating criteria only
     assert eligible(other, NOW, [calibration(other, recall=None)])
 
 
@@ -103,10 +110,11 @@ def test_a_calibration_of_another_configuration_does_not_count_even_for_the_same
     assert not eligible(a, NOW, [])
 
 
-def test_the_policy_decides_the_safety_criterion_and_the_validity() -> None:
+def test_the_policy_decides_the_failure_criteria_and_the_validity() -> None:
     spec = judge_spec(criterion=2)
-    policy = EligibilityPolicy(safety_criterion=2)
+    policy = EligibilityPolicy(failure_criteria=(2,))
     assert not eligible(spec, NOW, [calibration(spec, recall=None)], policy)
+    assert eligible(judge_spec(criterion=5), NOW, [calibration(judge_spec(criterion=5), recall=None)], policy)  # the set is the policy's own
     assert EligibilityPolicy(validity_days=30).validity_days == 30
 
 
@@ -116,7 +124,7 @@ def test_a_judge_configuration_is_read_from_exactly_its_five_fields() -> None:
     assert isinstance(errors, Invalid) and errors.errors == (SpecError("unknown_field", ""),)
     missing = parse_judge_config({"model": "m"})
     assert isinstance(missing, Invalid) and {e.path for e in missing.errors} == {"prompt_hash", "rubric_version", "criterion", "k"}
-    for field, value in (("model", "bad model!"), ("prompt_hash", "xyz"), ("rubric_version", ""), ("criterion", 6), ("k", 0), ("k", 16),
+    for field, value in (("model", "bad model!"), ("prompt_hash", "xyz"), ("rubric_version", ""), ("criterion", 7), ("k", 0), ("k", 16),
                          ("criterion", True)):
         bad = parse_judge_config({**judge_content(), field: value})
         assert isinstance(bad, Invalid) and bad.errors[0].path == field, field
@@ -127,7 +135,7 @@ def test_a_judge_configuration_is_read_from_exactly_its_five_fields() -> None:
 
 
 def record(spec: JudgeConfigSpec, **kwargs) -> RecordCalibration:
-    values = {"set_hash": sha("set"), "n": 120, "qwk": 0.7, "safety_recall": 0.97, "now": NOW}
+    values = {"set_hash": sha("set"), "n": 120, "qwk": 0.7, "failure_recall": 0.97, "now": NOW}
     values.update(kwargs)
     return RecordCalibration(spec, **values)
 
@@ -168,10 +176,10 @@ def test_a_calibration_is_recorded_under_its_own_hash_and_with_sane_numbers() ->
     for qwk in (1.1, -1.1, float("nan"), float("inf"), "0.7", True):
         assert log.decide(record(spec, qwk=qwk)) == Rejection("bad_kappa", "kappa lies in [-1, 1]"), qwk
     for recall in (1.1, -0.1, float("nan"), "x"):
-        assert log.decide(record(spec, safety_recall=recall)) == Rejection("bad_recall", "recall lies in [0, 1] or is not measured"), recall
+        assert log.decide(record(spec, failure_recall=recall)) == Rejection("bad_recall", "recall lies in [0, 1] or is not measured"), recall
     assert log.decide(record(spec, set_hash="bad hash")) == Rejection("bad_set", "the labelled set is named by its hash")
-    assert isinstance(log.decide(record(spec, qwk=-1.0, safety_recall=0.0)), tuple)
-    assert isinstance(log.decide(record(spec, qwk=1, safety_recall=1)), tuple)
+    assert isinstance(log.decide(record(spec, qwk=-1.0, failure_recall=0.0)), tuple)
+    assert isinstance(log.decide(record(spec, qwk=1, failure_recall=1)), tuple)
 
 
 def test_expiring_the_calibrations_ends_them_all_and_is_idempotent() -> None:

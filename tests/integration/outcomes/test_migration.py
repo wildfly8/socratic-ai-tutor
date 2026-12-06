@@ -1,7 +1,8 @@
 """T002: the migration `0001_outcomes.sql` against a real PostgreSQL 16 (the throwaway server of `tests/pg.py`; skipped where it is not installed). It
 checks what the proofs assume of the database: the log is append-only (OUT-I1), a sequence number is used once and an assignment never changes
 (OUT-I3), a snapshot is stored under the hash of its own content and never changed (OUT-I5), the exposure ledger's constraints (OUT-I4), the deletion
-function, and row-level security, forced, for a transaction scoped to one child (PLT-P2)."""
+function, and row-level security, forced, for a transaction scoped to one learner (PLT-P2). The column and the setting that name a learner still
+say `child_id` and `app.child_id` (the coordinator's rename), and the scope value of a learner's stream is `child`."""
 
 from __future__ import annotations
 
@@ -73,19 +74,19 @@ def test_the_log_is_append_only_so_a_locked_protocols_events_cannot_be_rewritten
 
 
 @pytest.mark.invariant("OUT-I1", "integration")
-def test_a_stream_belongs_to_one_scope_and_a_child_stream_names_its_child(pg_database) -> None:
+def test_a_stream_belongs_to_one_scope_and_a_learner_stream_names_its_learner(pg_database) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
             await connection.execute(LOG, *log_args("protocol:p", 1))
             await connection.execute(LOG, *log_args("register:r", 1, "enrollment.RegisterOpened"))
-            await connection.execute(LOG, *log_args("assessment:child-1:s-1", 1, "assessment.Begun", child="child-1"))
+            await connection.execute(LOG, *log_args("assessment:learner-1:s-1", 1, "assessment.Begun", child="learner-1"))
             assert await refused(connection, LOG, "protocol:p2", 1, "ops", None, "protocol.Something", "{}") == "CheckViolationError"  # the wrong scope
-            assert await refused(connection, LOG, "assessment:c:s", 1, "child", None, "assessment.Begun", "{}") == "CheckViolationError"  # no child named
-            assert await refused(connection, LOG, "protocol:p3", 1, "cohort", "child-1", "protocol.Something", "{}") == "CheckViolationError"  # a cohort row names none
+            assert await refused(connection, LOG, "assessment:c:s", 1, "child", None, "assessment.Begun", "{}") == "CheckViolationError"  # no learner named
+            assert await refused(connection, LOG, "protocol:p3", 1, "cohort", "learner-1", "protocol.Something", "{}") == "CheckViolationError"  # a cohort row names none
             assert await refused(connection, LOG, "protocol:p4", 1, "cohort", None, "not a type", "{}") == "CheckViolationError"
             assert await refused(connection, LOG, "protocol:p5", 0, "cohort", None, "protocol.Something", "{}") == "CheckViolationError"
-            assert await refused(connection, LOG, "bad stream", 1, "child", "child-1", "protocol.Something", "{}") == "CheckViolationError"
+            assert await refused(connection, LOG, "bad stream", 1, "child", "learner-1", "protocol.Something", "{}") == "CheckViolationError"
         finally:
             await connection.close()
 
@@ -93,17 +94,21 @@ def test_a_stream_belongs_to_one_scope_and_a_child_stream_names_its_child(pg_dat
 
 
 @pytest.mark.invariant("OUT-I3", "integration")
-def test_a_sequence_number_is_used_once_a_participant_key_names_one_child_and_the_arm_is_a_or_b(pg_database) -> None:
+def test_a_sequence_number_is_used_once_a_participant_key_names_one_learner_and_the_arm_is_a_or_b(pg_database) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            await connection.execute(ENROLL, "child-1", 1, "part-1", "A", T0)
-            await connection.execute(ENROLL, "child-2", 2, "part-2", "B", T0)
-            assert await refused(connection, ENROLL, "child-3", 2, "part-3", "A", T0) == "UniqueViolationError"  # a number twice
-            assert await refused(connection, ENROLL, "child-3", 3, "part-1", "A", T0) == "UniqueViolationError"  # a key twice
-            assert await refused(connection, ENROLL, "child-1", 3, "part-3", "A", T0) == "UniqueViolationError"  # a child twice
-            assert await refused(connection, ENROLL, "child-3", 3, "part-3", "C", T0) == "CheckViolationError"  # an arm that is neither
-            assert await refused(connection, ENROLL, "child-3", 0, "part-3", "A", T0) == "CheckViolationError"
+            await connection.execute(ENROLL, "learner-1", 1, "part-1", "A", T0)
+            await connection.execute(ENROLL, "learner-2", 2, "part-2", "B", T0)
+            adult = ("INSERT INTO outcomes.enrollment_state (child_id, seq, participant_key, arm, stratum, consent_epoch, assent_at, enrolled_at, status) "
+                     "VALUES ($1, $2, $3, $4, 'typical', 1, NULL, $5, 'Active')")
+            await connection.execute(adult, "learner-7", 7, "part-7", "A", T0)  # an adult learner gives their own consent and has no assent
+            assert await connection.fetchval("SELECT assent_at FROM outcomes.enrollment_state WHERE child_id = 'learner-7'") is None
+            assert await refused(connection, ENROLL, "learner-3", 2, "part-3", "A", T0) == "UniqueViolationError"  # a number twice
+            assert await refused(connection, ENROLL, "learner-3", 3, "part-1", "A", T0) == "UniqueViolationError"  # a key twice
+            assert await refused(connection, ENROLL, "learner-1", 3, "part-3", "A", T0) == "UniqueViolationError"  # a learner twice
+            assert await refused(connection, ENROLL, "learner-3", 3, "part-3", "C", T0) == "CheckViolationError"  # an arm that is neither
+            assert await refused(connection, ENROLL, "learner-3", 0, "part-3", "A", T0) == "CheckViolationError"
         finally:
             await connection.close()
 
@@ -115,8 +120,8 @@ def test_an_assignment_never_changes_and_an_enrollment_is_never_deleted(pg_datab
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            await connection.execute(ENROLL, "child-1", 1, "part-1", "A", T0)
-            for column, value in (("seq", "9"), ("arm", "'B'"), ("participant_key", "'part-9'"), ("child_id", "'child-9'"), ("enrolled_at", "now()")):
+            await connection.execute(ENROLL, "learner-1", 1, "part-1", "A", T0)
+            for column, value in (("seq", "9"), ("arm", "'B'"), ("participant_key", "'part-9'"), ("child_id", "'learner-9'"), ("enrolled_at", "now()")):
                 assert await refused(connection, f"UPDATE outcomes.enrollment_state SET {column} = {value}") == "IntegrityConstraintViolationError", column
             assert await refused(connection, "DELETE FROM outcomes.enrollment_state") == "IntegrityConstraintViolationError"  # the number is not freed
             await connection.execute("UPDATE outcomes.enrollment_state SET window_opened_at = $1", T0)  # a window opens once
@@ -135,11 +140,11 @@ def test_the_status_of_an_enrollment_agrees_with_its_milestones(pg_database) -> 
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            await connection.execute(ENROLL, "child-1", 1, "part-1", "A", T0)
+            await connection.execute(ENROLL, "learner-1", 1, "part-1", "A", T0)
             assert await refused(connection, "UPDATE outcomes.enrollment_state SET status = 'Completed', ended_at = now()") == "CheckViolationError"  # no window
             assert await refused(connection, "UPDATE outcomes.enrollment_state SET status = 'Withdrawn', ended_at = now()") == "CheckViolationError"  # no reason
             assert await refused(connection, "UPDATE outcomes.enrollment_state SET status = 'Gone'") == "CheckViolationError"
-            await connection.execute("UPDATE outcomes.enrollment_state SET status = 'Withdrawn', ended_at = $1, withdrawn_reason = 'guardian'", T0)
+            await connection.execute("UPDATE outcomes.enrollment_state SET status = 'Withdrawn', ended_at = $1, withdrawn_reason = 'learner_stopped'", T0)
         finally:
             await connection.close()
 
@@ -194,12 +199,14 @@ def test_the_ledger_is_one_row_per_lesson_and_a_lesson_does_not_close_before_it_
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
-            row = "INSERT INTO outcomes.ledger_session (child_id, session_id, words, concealed, started_at, closed_at) VALUES ($1, $2, $3, $4, $5, $6)"
-            await connection.execute(row, "child-1", "lesson-1", ["w-00"], ["w-03"], T0, None)
-            await connection.execute(row, "child-2", "lesson-1", ["w-00"], [], T0, T0)  # another child's own
-            assert await refused(connection, row, "child-1", "lesson-1", [], [], None, None) == "UniqueViolationError"
-            assert await refused(connection, row, "child-1", "lesson-2", [], [], T0, datetime(2027, 1, 10, tzinfo=UTC)) == "CheckViolationError"
-            await connection.execute(row, "child-1", "lesson-3", [], [], None, T0)  # a close seen before its start
+            row = "INSERT INTO outcomes.ledger_session (child_id, session_id, claims, concealed, started_at, closed_at) VALUES ($1, $2, $3, $4, $5, $6)"
+            await connection.execute(row, "learner-1", "lesson-1", ["inq-a1/c1"], ["inq-b1/c1"], T0, None)  # claims are `<inquiry id>/<claim id>`
+            await connection.execute(row, "learner-2", "lesson-1", ["inq-a1/c1"], [], T0, T0)  # another learner's own
+            stored = await connection.fetchrow("SELECT claims, concealed FROM outcomes.ledger_session WHERE child_id = 'learner-1'")
+            assert (stored["claims"], stored["concealed"]) == (["inq-a1/c1"], ["inq-b1/c1"])
+            assert await refused(connection, row, "learner-1", "lesson-1", [], [], None, None) == "UniqueViolationError"
+            assert await refused(connection, row, "learner-1", "lesson-2", [], [], T0, datetime(2027, 1, 10, tzinfo=UTC)) == "CheckViolationError"
+            await connection.execute(row, "learner-1", "lesson-3", [], [], None, T0)  # a close seen before its start
         finally:
             await connection.close()
 
@@ -211,17 +218,17 @@ def test_the_locks_are_rows_that_a_transaction_holds_until_it_ends(pg_database) 
     async def scenario() -> None:
         owner = await migrated(pg_database)
         try:
-            await owner.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ('child-1')")
+            await owner.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ('learner-1')")
             first, second = await pg_database.connect(), await pg_database.connect()
             try:
                 async with first.transaction():
-                    await first.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'child-1' FOR SHARE")
+                    await first.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'learner-1' FOR SHARE")
                     async with second.transaction():  # a second lesson start shares the lock
-                        assert await second.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'child-1' FOR SHARE") == "child-1"
+                        assert await second.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'learner-1' FOR SHARE") == "learner-1"
                         with pytest.raises(Exception, match="could not obtain lock"):  # the delay-window job's exclusive lock waits for both
                             await second.execute("SET LOCAL lock_timeout = '100ms'")
-                            await second.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'child-1' FOR UPDATE NOWAIT")
-                assert await first.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'child-1' FOR UPDATE") == "child-1"
+                            await second.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'learner-1' FOR UPDATE NOWAIT")
+                assert await first.fetchval("SELECT child_id FROM outcomes.child_lock WHERE child_id = 'learner-1' FOR UPDATE") == "learner-1"
             finally:
                 await first.close()
                 await second.close()
@@ -232,29 +239,29 @@ def test_the_locks_are_rows_that_a_transaction_holds_until_it_ends(pg_database) 
 
 
 @pytest.mark.invariant("OUT-I3", "integration")
-def test_a_deletion_purges_the_childs_rows_and_leaves_the_enrollment_under_a_tombstone(pg_database) -> None:
+def test_a_deletion_purges_the_learners_rows_and_leaves_the_enrollment_under_a_tombstone(pg_database) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
         try:
             await connection.execute(LOG, *log_args("register:r", 1, "enrollment.RegisterOpened"))
-            await connection.execute(LOG, *log_args("register:r", 2, "enrollment.Enrolled", {"child_id": "child-1", "participant_key": "part-1", "seq": 1}))
-            await connection.execute(LOG, *log_args("register:r", 3, "enrollment.Withdrawn", {"child_id": "child-1", "reason": "guardian"}))
-            await connection.execute(LOG, *log_args("register:r", 4, "enrollment.Enrolled", {"child_id": "child-2", "participant_key": "part-2", "seq": 2}))
-            await connection.execute(LOG, *log_args("assessment:child-1:s-1", 1, "assessment.Begun", child="child-1"))
-            await connection.execute(LOG, *log_args("assessment:child-2:s-9", 1, "assessment.Begun", child="child-2"))
-            await connection.execute(ENROLL, "child-1", 1, "part-1", "A", T0)
-            await connection.execute(ENROLL, "child-2", 2, "part-2", "B", T0)
-            await connection.execute("INSERT INTO outcomes.ledger_session (child_id, session_id, started_at) VALUES ('child-1', 'l-1', $1)", T0)
-            await connection.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ('child-1')")
-            tombstone = await connection.fetchval("SELECT outcomes.purge_child('child-1')")
-            assert tombstone.startswith("deleted-") and "child-1" not in tombstone
-            assert await connection.fetchval("SELECT count(*) FROM outcomes.event_log WHERE stream LIKE 'assessment:child-1:%'") == 0
-            assert await connection.fetchval("SELECT count(*) FROM outcomes.event_log WHERE stream LIKE 'assessment:child-2:%'") == 1  # nobody else's
-            assert await connection.fetchval("SELECT count(*) FROM outcomes.ledger_session WHERE child_id = 'child-1'") == 0
+            await connection.execute(LOG, *log_args("register:r", 2, "enrollment.Enrolled", {"child_id": "learner-1", "participant_key": "part-1", "seq": 1}))
+            await connection.execute(LOG, *log_args("register:r", 3, "enrollment.Withdrawn", {"child_id": "learner-1", "reason": "learner_stopped"}))
+            await connection.execute(LOG, *log_args("register:r", 4, "enrollment.Enrolled", {"child_id": "learner-2", "participant_key": "part-2", "seq": 2}))
+            await connection.execute(LOG, *log_args("assessment:learner-1:s-1", 1, "assessment.Begun", child="learner-1"))
+            await connection.execute(LOG, *log_args("assessment:learner-2:s-9", 1, "assessment.Begun", child="learner-2"))
+            await connection.execute(ENROLL, "learner-1", 1, "part-1", "A", T0)
+            await connection.execute(ENROLL, "learner-2", 2, "part-2", "B", T0)
+            await connection.execute("INSERT INTO outcomes.ledger_session (child_id, session_id, started_at) VALUES ('learner-1', 'l-1', $1)", T0)
+            await connection.execute("INSERT INTO outcomes.child_lock (child_id) VALUES ('learner-1')")
+            tombstone = await connection.fetchval("SELECT outcomes.purge_child('learner-1')")
+            assert tombstone.startswith("deleted-") and "learner-1" not in tombstone
+            assert await connection.fetchval("SELECT count(*) FROM outcomes.event_log WHERE stream LIKE 'assessment:learner-1:%'") == 0
+            assert await connection.fetchval("SELECT count(*) FROM outcomes.event_log WHERE stream LIKE 'assessment:learner-2:%'") == 1  # nobody else's
+            assert await connection.fetchval("SELECT count(*) FROM outcomes.ledger_session WHERE child_id = 'learner-1'") == 0
             assert await connection.fetchval("SELECT count(*) FROM outcomes.child_lock") == 0
             assert [r["payload"] for r in await connection.fetch("SELECT payload->>'child_id' AS payload FROM outcomes.event_log WHERE scope = 'ops' "
                                                                   "AND type IN ('enrollment.Enrolled', 'enrollment.Withdrawn') ORDER BY seq")] == [
-                tombstone, tombstone, "child-2"]
+                tombstone, tombstone, "learner-2"]
             kept = await connection.fetchrow("SELECT child_id, seq, arm, participant_key FROM outcomes.enrollment_state WHERE seq = 1")
             assert (kept["child_id"], kept["seq"], kept["arm"], kept["participant_key"]) == (tombstone, 1, "A", "part-1")  # number and arm are kept
             assert await refused(connection, "UPDATE outcomes.event_log SET payload = '{}'::jsonb WHERE stream = 'register:r'") == "IntegrityConstraintViolationError"
@@ -266,7 +273,7 @@ def test_a_deletion_purges_the_childs_rows_and_leaves_the_enrollment_under_a_tom
 
 
 @pytest.mark.invariant("OUT-P1", "integration")
-def test_row_level_security_shows_a_transaction_only_the_child_it_is_scoped_to_and_the_cohort_rows(pg_database) -> None:
+def test_row_level_security_shows_a_transaction_only_the_learner_it_is_scoped_to_and_the_cohort_rows(pg_database) -> None:
     async def scenario() -> None:
         import asyncpg
 
@@ -276,24 +283,24 @@ def test_row_level_security_shows_a_transaction_only_the_child_it_is_scoped_to_a
             await owner.execute(f"CREATE ROLE {role} LOGIN; GRANT USAGE ON SCHEMA outcomes TO {role}; GRANT ALL ON ALL TABLES IN SCHEMA outcomes TO {role}")
             await owner.execute(LOG, *log_args("protocol:p", 1))
             await owner.execute(LOG, *log_args("register:r", 1, "enrollment.RegisterOpened"))
-            await owner.execute(LOG, *log_args("assessment:child-1:s-1", 1, "assessment.Begun", child="child-1"))
-            await owner.execute(LOG, *log_args("assessment:child-2:s-2", 1, "assessment.Begun", child="child-2"))
-            await owner.execute(ENROLL, "child-1", 1, "part-1", "A", T0)
-            await owner.execute(ENROLL, "child-2", 2, "part-2", "B", T0)
-            await owner.execute("INSERT INTO outcomes.ledger_session (child_id, session_id) VALUES ('child-1', 'l-1'), ('child-2', 'l-2')")
+            await owner.execute(LOG, *log_args("assessment:learner-1:s-1", 1, "assessment.Begun", child="learner-1"))
+            await owner.execute(LOG, *log_args("assessment:learner-2:s-2", 1, "assessment.Begun", child="learner-2"))
+            await owner.execute(ENROLL, "learner-1", 1, "part-1", "A", T0)
+            await owner.execute(ENROLL, "learner-2", 2, "part-2", "B", T0)
+            await owner.execute("INSERT INTO outcomes.ledger_session (child_id, session_id) VALUES ('learner-1', 'l-1'), ('learner-2', 'l-2')")
             app = await asyncpg.connect(host=pg_database.socket_dir, user=role, database=pg_database.name)
             try:
                 async with app.transaction():
-                    await app.execute("SELECT set_config('app.child_id', 'child-1', true)")
-                    assert sorted(r["stream"] for r in await app.fetch("SELECT stream FROM outcomes.event_log")) == ["assessment:child-1:s-1", "protocol:p"]
-                    assert [r["child_id"] for r in await app.fetch("SELECT child_id FROM outcomes.enrollment_state")] == ["child-1"]
+                    await app.execute("SELECT set_config('app.child_id', 'learner-1', true)")
+                    assert sorted(r["stream"] for r in await app.fetch("SELECT stream FROM outcomes.event_log")) == ["assessment:learner-1:s-1", "protocol:p"]
+                    assert [r["child_id"] for r in await app.fetch("SELECT child_id FROM outcomes.enrollment_state")] == ["learner-1"]
                     assert [r["session_id"] for r in await app.fetch("SELECT session_id FROM outcomes.ledger_session")] == ["l-1"]
                     with pytest.raises(asyncpg.PostgresError):
                         async with app.transaction():
-                            await app.execute(LOG, *log_args("assessment:child-2:s-2", 2, "assessment.Ended", child="child-2"))
+                            await app.execute(LOG, *log_args("assessment:learner-2:s-2", 2, "assessment.Ended", child="learner-2"))
                     with pytest.raises(asyncpg.PostgresError):
                         async with app.transaction():
-                            await app.execute(LOG, *log_args("register:r", 2, "enrollment.Enrolled", {"child_id": "child-1"}))
+                            await app.execute(LOG, *log_args("register:r", 2, "enrollment.Enrolled", {"child_id": "learner-1"}))
                 async with app.transaction():
                     await app.execute("SELECT set_config('app.role', 'ops', true)")
                     assert len(await app.fetch("SELECT stream FROM outcomes.event_log")) == 4 and len(await app.fetch("SELECT * FROM outcomes.enrollment_state")) == 2

@@ -1,11 +1,18 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
 id: shy
-description: A five-year-old who answers in a whisper, in one or two words, and waits a long time before speaking.
-l1: en
-english: fluent
-behaviours: [short answers of one or two words, long pauses before answering, answers only when asked directly, does not volunteer remarks]
+description: 'An adult learner who answers briefly and quietly, hedges, and waits to be asked before saying more.'
+behaviours:
+- 'answers in a few words, rarely a full sentence'
+- 'hedges with maybe, I guess, I think'
+- 'does not volunteer an idea until asked directly'
+- 'needs room: a long pause before answering is normal'
 lines:
-- {text: 'Um... big?', lang: en}
-- {text: Brave., lang: en}
-- {text: I don't know., lang: en}
-- {text: (quiet), lang: en}
+- {text: 'Um, maybe? I think so.', intend: uncertain}
+- {text: 'I guess it depends.', intend: uncertain}
+- {text: 'I am not sure how to say it.', intend: uncertain}
+- {text: 'Yes... that one, I think.'}
+voice:
+  profile: adult-shy
+  rate_wpm: 110
+  accent: neutral
+  pauses: long

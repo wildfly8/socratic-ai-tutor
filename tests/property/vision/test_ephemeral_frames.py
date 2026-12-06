@@ -28,7 +28,7 @@ from tests.property.vision.oracles import check_i2_step, j_i2
 from tests.property.vision.strategies import (
     COMMANDS,
     DT,
-    WORDS,
+    LABELS,
     apply,
     commands,
     j_i2_states,
@@ -38,14 +38,14 @@ from tests.property.vision.strategies import (
 
 
 def armed_with_camera(epoch: int = 0, now: float = 0.0) -> VisionSession:
-    session, _ = VisionSession(epoch, WORDS).batch(passing_view(epoch), now)
+    session, _ = VisionSession(epoch, LABELS).batch(passing_view(epoch), now)
     session, _ = session.camera_on()
     return session
 
 
 @pytest.mark.invariant("VIS-I2", "pt-init")
 def test_no_frame_is_held_at_the_start() -> None:
-    session = VisionSession(0, WORDS)
+    session = VisionSession(0, LABELS)
     assert j_i2(session) and session.buffer == ()
 
 
@@ -192,7 +192,7 @@ def test_a_processed_frame_leaves_the_buffer_and_cannot_be_sent_again() -> None:
 
 @pytest.mark.invariant("VIS-I2", "unit")
 def test_a_frame_that_arrives_when_the_camera_is_not_allowed_is_refused_and_never_held() -> None:
-    session, effects = VisionSession(0, WORDS).capture("f0", 1.0)
+    session, effects = VisionSession(0, LABELS).capture("f0", 1.0)
     assert session.buffer == () and effects == (Refused("capture", "the camera is not allowed"),)
     armed = armed_with_camera().capture("f0", 1.0)[0]
     assert armed.capture("f0", 1.1)[1] == (Refused("capture", "a frame with this id is held"),)
@@ -234,7 +234,7 @@ def test_a_batch_that_fails_drops_every_frame_once_the_stale_ones_first() -> Non
 def test_expire_with_nothing_stale_changes_only_the_clock() -> None:
     session, _ = armed_with_camera().capture("f0", 10.0)
     after, effects = session.expire(11.0)
-    assert effects == () and after == VisionSession(0, WORDS, armed=True, camera=True, buffer=session.buffer, now=11.0)
+    assert effects == () and after == VisionSession(0, LABELS, armed=True, camera=True, buffer=session.buffer, now=11.0)
 
 
 @pytest.mark.invariant("VIS-I2", "unit")
@@ -243,9 +243,9 @@ def test_a_frame_holds_an_id_and_a_time_and_an_observation_holds_no_pixels() -> 
     assert {f.name for f in fields(BufferedFrame)} == {"frame_id", "captured_at"}
     assert {f.name for f in fields(Observation)} == {"kind", "confidence", "provenance", "label"}
     assert {f.name for f in fields(Provenance)} == {"partner", "model_version", "frame_time"}
-    session = VisionSession(0, WORDS)
+    session = VisionSession(0, LABELS)
     assert {f.name for f in fields(session)} == {
-        "conn_epoch", "word_list", "armed", "camera", "buffer", "published", "closed", "now",
+        "conn_epoch", "labels", "armed", "camera", "buffer", "published", "closed", "now",
     }
 
 

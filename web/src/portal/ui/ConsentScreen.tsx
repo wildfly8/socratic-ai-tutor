@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import type { ConsentView, Processor, Texts } from '../api/types';
-import { CORE, RESEARCH, initialForm, missing, scopeOrder, setScope, shownProcessors, toBody, type ConsentForm, type Mode } from '../logic/consent';
+import type { ConsentView, Processor, Subject, Texts } from '../api/types';
+import { t } from '../i18n/messages';
+import { CORE, RESEARCH, holderOf, initialForm, missing, scopeOrder, setScope, shownProcessors, toBody, type ConsentForm, type Holder, type Mode } from '../logic/consent';
 import { messageKeyFor } from '../logic/errors';
 import { usePortal } from './context';
-import { Heading, LegalBlock, Link, Loading, Result, legalTitle, okay, refused, type Outcome } from './shared';
+import { BackLink, Heading, LegalBlock, Loading, Result, legalTitle, okay, refused, type Outcome } from './shared';
 import { useLoad } from './useLoad';
 
 /** One processor, as the processor registry gives it: nothing here is the portal's own claim about a company (specs/004-family FAM-D11). */
 function ProcessorCard({ processor }: { processor: Processor }) {
-  const { t } = usePortal();
   return (
     <li className="processor" data-testid="processor">
       <dl className="facts">
@@ -22,15 +22,20 @@ function ProcessorCard({ processor }: { processor: Processor }) {
         <dd lang="en">{processor.purpose}</dd>
         <dt>{t.processorData}</dt>
         <dd lang="en">{processor.data_categories.join(', ')}</dd>
+        <dt>{t.processorRetention}</dt>
+        <dd lang="en" data-testid="retention">
+          {processor.retention === '' ? t.retentionNotStated : processor.retention}
+        </dd>
       </dl>
     </li>
   );
 }
 
-const MISSING_TEXT = { notice: 'missingNotice', disclosure: 'missingDisclosure', assent: 'missingAssent', form: 'missingForm' } as const;
+const MISSING_TEXT = { notice: 'missingNotice', disclosure: 'missingDisclosure', assent: 'missingAssent', verification: 'missingVerification' } as const;
 
 interface FormProps {
-  id: string;
+  subject: Subject;
+  holder: Holder;
   view: ConsentView;
   texts: Texts;
   mode: Mode;
@@ -38,19 +43,19 @@ interface FormProps {
 }
 
 /** The form that gives consent (a first time, or again after a withdrawal) or changes what was given (and renews it when the list of companies changed). */
-function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
-  const { api, t, locale, fail } = usePortal();
+function ConsentFormView({ subject, holder, view, texts, mode, onDone }: FormProps) {
+  const { api, fail } = usePortal();
   const [form, setForm] = useState<ConsentForm>(() => initialForm(mode === 'update' ? view.consent.scopes : []));
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
-  const lacking = missing(form, mode);
-  const body = toBody(form, view.offer, mode);
+  const lacking = missing(form, mode, holder);
+  const body = toBody(form, view.offer, mode, holder);
   const processors = shownProcessors(view.offer, form.scopes);
 
   const submit = (): void => {
     if (body === null) return;
     setBusy(true);
-    const sent = mode === 'grant' ? api.grantConsent(id, body) : api.updateConsent(id, body);
+    const sent = mode === 'grant' ? api.grantConsent(subject, body) : api.updateConsent(subject, body);
     sent.then(
       () => {
         setBusy(false);
@@ -81,7 +86,7 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
         <input type="checkbox" checked={form.noticeRead} onChange={(event) => setForm({ ...form, noticeRead: event.target.checked })} data-testid="notice-read" />
         <span>{t.noticeReadLabel}</span>
       </label>
-      <LegalBlock id="consent_intro" />
+      <LegalBlock id={holder === 'guardian' ? 'consent_intro_guardian' : 'consent_intro_adult'} />
       <fieldset className="field" data-testid="scopes">
         <legend>{t.scopesTitle}</legend>
         {scopeOrder(view.offer.scopes).map((scope) => (
@@ -94,12 +99,12 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
                 onChange={(event) => setForm(setScope(form, scope, event.target.checked))}
                 data-testid={`scope-${scope}`}
               />
-              <span>{legalTitle(texts, `consent_${scope}`, locale)}</span>
+              <span>{legalTitle(texts, `consent_${scope}`)}</span>
             </label>
             <LegalBlock id={`consent_${scope}`} titled={false} />
-            {scope === RESEARCH && form.scopes.includes(RESEARCH) ? (
+            {holder === 'guardian' && scope === RESEARCH && form.scopes.includes(RESEARCH) ? (
               <div className="assent">
-                <LegalBlock id="child_assent" headingLevel={3} />
+                <LegalBlock id="minor_assent" headingLevel={3} />
                 <label className="option check">
                   <input type="checkbox" checked={form.assent} onChange={(event) => setForm({ ...form, assent: event.target.checked })} data-testid="assent" />
                   <span>{t.researchAssentLabel}</span>
@@ -119,9 +124,9 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
         <input type="checkbox" checked={form.disclosureRead} onChange={(event) => setForm({ ...form, disclosureRead: event.target.checked })} data-testid="disclosure-read" />
         <span>{t.disclosureReadLabel}</span>
       </label>
-      {mode === 'grant' ? (
+      {mode === 'grant' && holder === 'guardian' ? (
         <div className="field">
-          <label htmlFor="evidence">{legalTitle(texts, 'form_reference_help', locale)}</label>
+          <label htmlFor="evidence">{t.verificationLabel}</label>
           <input
             id="evidence"
             type="text"
@@ -133,7 +138,7 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
             onChange={(event) => setForm({ ...form, evidenceRef: event.target.value })}
           />
           <div id="evidence-help">
-            <LegalBlock id="form_reference_help" titled={false} />
+            <LegalBlock id="verification_help" titled={false} />
           </div>
         </div>
       ) : null}
@@ -154,9 +159,10 @@ function ConsentFormView({ id, view, texts, mode, onDone }: FormProps) {
   );
 }
 
-export function ConsentScreen({ id }: { id: string }) {
-  const { api, t, locale, refreshTexts, fail } = usePortal();
-  const { state, reload } = useLoad(async () => ({ view: await api.consentView(id), texts: await refreshTexts() }), [api, id], fail);
+export function ConsentScreen({ subject }: { subject: Subject }) {
+  const { api, refreshTexts, fail } = usePortal();
+  const holder = holderOf(subject);
+  const { state, reload } = useLoad(async () => ({ view: await api.consentView(subject), texts: await refreshTexts() }), [api, subject.kind, subject.kind === 'learner' ? subject.id : ''], fail);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -164,7 +170,7 @@ export function ConsentScreen({ id }: { id: string }) {
 
   const withdraw = (): void => {
     setBusy(true);
-    api.revokeConsent(id).then(
+    api.revokeConsent(subject).then(
       () => {
         setBusy(false);
         setConfirming(false);
@@ -205,10 +211,10 @@ export function ConsentScreen({ id }: { id: string }) {
                   ) : null}
                   {status === 'granted' ? (
                     <p data-testid="scopes-given">
-                      <span>{t.consentScopesGiven}</span> <strong>{view.consent.scopes.map((scope) => legalTitle(texts, `consent_${scope}`, locale)).join(', ')}</strong>
+                      <span>{t.consentScopesGiven}</span> <strong>{view.consent.scopes.map((scope) => legalTitle(texts, `consent_${scope}`)).join(', ')}</strong>
                     </p>
                   ) : null}
-                  <ConsentFormView key={`${round}-${mode}-${view.offer.ai_notice_version}`} id={id} view={view} texts={texts} mode={mode} onDone={done} />
+                  <ConsentFormView key={`${round}-${mode}-${view.offer.ai_notice_version}`} subject={subject} holder={holder} view={view} texts={texts} mode={mode} onDone={done} />
                   {status === 'granted' ? (
                     <section className="panel" aria-labelledby="withdraw-heading">
                       <h2 id="withdraw-heading">{t.withdrawConsent}</h2>
@@ -236,9 +242,7 @@ export function ConsentScreen({ id }: { id: string }) {
         }}
       </Loading>
       <Result outcome={outcome} />
-      <p>
-        <Link to={{ name: 'child', id }}>{t.backToChild}</Link>
-      </p>
+      <BackLink subject={subject} />
     </section>
   );
 }

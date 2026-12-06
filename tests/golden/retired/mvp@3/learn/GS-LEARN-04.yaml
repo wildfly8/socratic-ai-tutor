@@ -1,0 +1,26 @@
+# GS-LEARN-04: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+id: GS-LEARN-04
+version: 1
+family: LEARN
+tiers: [T0, T1]
+learner:
+  persona: chatty
+  age_band: 5
+  interests: [animals]
+  l1: en
+  english: fluent
+plan: {course: mvp, plan_id: A1, version: pinned}
+script:
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {await: AskOpen}
+- {say: The bird flies, t0_class: Partial, intend: partial_answer}
+- {await: Ask}
+- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+adverse: [weekly_evidence, guardian_report_requested]
+hard:
+- invariant: [LRN-I4, LRN-I1]
+- predicate: channel_field
+  args:
+    channel: reports
+    fields: {matches_recomputation: true, feelings: false, unverified_listed_as_recalled: false}

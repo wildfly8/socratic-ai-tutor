@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/progress/domain/word.py
-+++ b/src/socratic_ai_tutor/progress/domain/word.py
-@@ -63,7 +63,7 @@
- def _recall(word: WordSnapshot, e: Evidence) -> WordSnapshot:
+--- a/src/socratic_ai_tutor/progress/domain/concept.py
++++ b/src/socratic_ai_tutor/progress/domain/concept.py
+@@ -69,7 +69,7 @@
+ def _outcome(concept: ConceptSnapshot, e: Evidence) -> ConceptSnapshot:
      if e.outcome is Outcome.INDEPENDENT:
-         sessions, days = word.indep_sessions | {e.session_id}, word.indep_days | {e.local_day}
--        mastered = len(sessions) >= 2 and len(days) >= 2  # LRN-D2: two sessions on two days
-+        mastered = len(sessions) >= 2  # LRN-D2: two sessions on two days
-         return replace(word, indep_sessions=sessions, indep_days=days, box=min(word.box + 1, MAX_BOX),
-                        last_recall=LastRecall.INDEPENDENT,
-                        state=WordState.MASTERED if mastered else WordState.PRACTICING)
+         sessions, days = concept.indep_sessions | {e.session_id}, concept.indep_days | {e.local_day}
+-        understood = len(sessions) >= 2 and len(days) >= 2  # LRN-D2: two sessions on two days
++        understood = len(sessions) >= 2  # LRN-D2: two sessions on two days
+         return replace(concept, indep_sessions=sessions, indep_days=days, box=min(_box(concept) + 1, MAX_BOX),
+                        last_articulation=Articulation.INDEPENDENT,
+                        state=ConceptState.UNDERSTOOD if understood else ConceptState.PRACTICING)

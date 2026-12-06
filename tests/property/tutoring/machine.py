@@ -1,10 +1,10 @@
-"""The stateful machine over `decide` and `evolve` (specs/001-tutoring T013) and the step check every `pt-step` shares.
+"""The stateful machine over `decide` and `evolve` (specs/001-tutoring T110) and the step check every `pt-step` shares.
 
 `check_step(invariant, j_state, command)` is the inductiveness check: from a state that satisfies J of the invariant, the command
-(valid or not) is decided as the spec says (`decision_ref`), produces the events the spec lists (`events_ref`), takes the state
-where the reference fold takes it, and leaves J true and the invariant's step properties intact. `LessonMachine` is the
-`pt-trace`: random commands from Init with the log kept as a ghost record outside the aggregate, every J checked after every
-step as an `@invariant()`; a subclass restricts it to one invariant's J so that each invariant has its own trace test.
+(valid or not) is decided as the spec says (`decision_ref`), produces the events the spec lists (`events_ref`, compared exactly),
+takes the state where the reference fold takes it, and leaves J true and the invariant's step properties intact. `LessonMachine` is
+the `pt-trace`: random commands from Init with the log kept as a ghost record outside the aggregate, every J checked after every step
+as an `@invariant()`; a subclass restricts it to one invariant's J so that each invariant has its own trace test.
 """
 
 from __future__ import annotations
@@ -19,17 +19,19 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, pr
 from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.tutoring.domain import (
-    Classification,
+    Band,
     CommitMove,
     EndReason,
     EndSession,
     Event,
-    Grade,
+    Label,
+    LessonSession,
     MoveType,
     PauseReason,
     PauseSession,
     RecordResponse,
     ResumeSession,
+    Status,
     decide,
     evolve,
     next_step,
@@ -39,7 +41,17 @@ from socratic_ai_tutor.tutoring.domain import (
 )
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.factories import HEARD, NEUTRAL, SPOKEN, start_command, verdict
-from tests.property.tutoring.strategies import OPEN_CLASSES, JState, commands, plans
+from tests.property.tutoring.strategies import (
+    GAPS,
+    LABEL_WEIGHTS,
+    WORD_KINDS,
+    JState,
+    commands,
+    open_claim,
+    plans,
+    texts_for,
+    words_for,
+)
 
 INVARIANTS = tuple(f"TUT-I{n}" for n in range(1, 11))
 
@@ -80,12 +92,13 @@ def init_state(plan) -> JState:
 
 
 def explain(step: Stepped) -> str:
-    return f"{type(step.command).__name__} on a state at cursor {step.before.state.cursor}, {step.before.state.phase.kind.value}"
+    s = step.before.state
+    return f"{type(step.command).__name__} {getattr(step.command, 'move', '')} on a state at cursor {s.cursor}, {s.phase.kind.value}, rule {o.rule_ref(s)}"
 
 
 def check_decision(step: Stepped) -> None:
-    """The command is accepted, rejected or taken as a duplicate as §4 and §5 say, with the events §4 lists, and the new state is
-    where the reference fold takes the old one."""
+    """The command is accepted, rejected or taken as a duplicate as §4 and §5 say, with exactly the events §4 lists, and the new state
+    is where the reference fold takes the old one."""
     s, command = step.before.state, step.command
     expected = o.decision_ref(s, command)
     if isinstance(step.outcome, Rejection):
@@ -97,33 +110,40 @@ def check_decision(step: Stepped) -> None:
         assert step.after == step.before
         return
     assert expected == "accept", (explain(step), [type(e).__name__ for e in step.outcome])
-    wanted = o.events_ref(s, command)
-    assert [type(e) for e in step.outcome] == [kind for kind, _ in wanted], explain(step)
-    for event, (_, fields) in zip(step.outcome, wanted, strict=True):
-        assert {name: getattr(event, name) for name in fields} == fields, (explain(step), type(event).__name__)
+    assert step.outcome == o.events_ref(s, command), explain(step)
     fold = o.RefFold.from_state(s)
     for event in step.outcome:
         fold.feed(event)
     assert step.after.state == fold.state(), explain(step)
 
 
+def contribution_commands(s: LessonSession, now, prompt: str) -> list:
+    """Every label, both bands, and the words of each kind against the open question's claim, all answering the awaited prompt."""
+    claim = open_claim(s)
+    found: list = []
+    for n, label in enumerate(Label):
+        for k, kind in enumerate(dict.fromkeys(WORD_KINDS)):
+            for b, band in enumerate(Band):
+                text = None if label is Label.SILENCE else RedactedText(words_for(claim, kind))
+                found.append(RecordResponse(f"r{n}-{k}-{b}", s.epoch, now, prompt, text, label, band, HEARD))
+    return found
+
+
 def battery(js: JState) -> list:
-    """Every move (with a neutral text and a valid verdict), every classification answering the awaited prompt, the other
-    commands, and the words of the plan said by each move the envelope allows: a state is probed with all of them, so that the
-    boundaries of the guards are met whatever a random command would have been."""
+    """Every move (with a neutral text and a valid verdict), every label in both bands with every kind of words answering the awaited
+    prompt, the other commands, and the plan's terms (and the open claim's) said by each move the envelope allows: a state is probed
+    with all of them, so that the boundaries of the guards are met whatever a random command would have been."""
     s, now = js.state, js.state.last_now + timedelta(seconds=1)
     prompt = s.last_prompt.pid if s.last_prompt is not None else "none"
     found: list = [CommitMove(f"k{n}", s.epoch, now, move, NEUTRAL, verdict(NEUTRAL), meta=SPOKEN) for n, move in enumerate(MoveType)]
-    for n, c in enumerate(Classification):
-        found.append(RecordResponse(f"r{n}", s.epoch, now, prompt, None if c is Classification.SILENCE else RedactedText("an answer"),
-                                    c, Grade.CONFIDENT if c is Classification.CORRECT else None, HEARD))
+    found += contribution_commands(s, now, prompt)
     found += [PauseSession("p0", s.epoch, now, PauseReason.NO_RESPONSE), ResumeSession("u0", s.epoch + 1, now, "conn-a", 100),
               ResumeSession("u1", s.epoch + 1, now, "conn-b", 0), EndSession("e0", s.epoch, now, EndReason.ABANDONED),
               EndSession("e1", s.epoch, now, EndReason.SAFETY)]
-    lexemes = [w.leak.lexeme for w in (*s.plan.words, *s.plan.held_out)]
+    specs = [t for c in s.plan.claims for t in c.terms] + [t for h in s.plan.held_out for t in h.terms]
     for n, move in enumerate(sorted(o.allowed_ref(s), key=lambda m: m.value)):
-        for k, lexeme in enumerate(lexemes):
-            text = f"It is {lexeme} today."
+        for k, spec in enumerate(specs):
+            text = f"It is {spec.forms[0]} today."
             found.append(CommitMove(f"w{n}-{k}", s.epoch, now, move, text, verdict(text), meta=SPOKEN))
     return found
 
@@ -135,24 +155,34 @@ def check_all(invariant_id: str, js: JState) -> None:
         check_step(invariant_id, js, command, precondition=False)
 
 
+def consistent(js: JState) -> bool:
+    """Every J holds: a state the reference is faithful to (the code and the reference are compared only there: a state that breaks
+    one invariant, such as an open question at a step other than the cursor, is one the spec says nothing about)."""
+    return all(J[i](js.state, js.log) for i in INVARIANTS)
+
+
 def check_step(invariant_id: str, js: JState, command, precondition: bool = True) -> JState:
-    """One step from a state that satisfies J of `invariant_id`: the common checks, J of the new state, the step properties."""
+    """One step from a state that satisfies J of `invariant_id`: the decision is the reference's when every J holds, J of the new
+    state, the step properties."""
     assert not precondition or J[invariant_id](js.state, js.log), "the generator drew a state that is not a J-state"
     step = run(js, command)
-    check_decision(step)
+    if consistent(js):
+        check_decision(step)
     s0, s1, events = js.state, step.after.state, step.events
     assert J[invariant_id](s1, step.after.log), (invariant_id, explain(step))
     if invariant_id == "TUT-I2":
         assert o.i2_step(s0, command, events, s1), explain(step)
     elif invariant_id == "TUT-I5":
         assert o.i5_step(s0, events), explain(step)
+    elif invariant_id == "TUT-I8":
+        assert o.i8_context(s1, resume(s1)), explain(step)
     elif invariant_id == "TUT-I9":
         assert o.i9_step(s0, events, s1, js.log), explain(step)
     return step.after
 
 
 class LessonMachine(RuleBasedStateMachine):
-    """Random commands from Init (a lesson that has started); `only` names the invariants whose J is checked (None: all)."""
+    """Random commands from Init (a session that has started); `only` names the invariants whose J is checked (None: all)."""
 
     only: frozenset[str] | None = None
 
@@ -185,38 +215,34 @@ class LessonMachine(RuleBasedStateMachine):
                 assert check(), (invariant_id, explain(step))
         self.js = step.after
 
-    @precondition(lambda self: self.js.state.phase.awaiting and not self.js.state.reengage)
-    @rule(c=st.sampled_from([Classification.CORRECT] * 4 + list(OPEN_CLASSES)), rare=st.sampled_from([False] * 40 + [True]),
-          seconds=st.sampled_from([0, 1, 2, 5, 30]), strong=st.booleans())
-    def the_child_answers_the_prompt(self, c: Classification, rare: bool, seconds: int, strong: bool) -> None:
-        """A response to the prompt the lesson awaits (the lesson is played, not only probed); now and then a request to stop or an
-        unsafe answer."""
-        if rare:
-            c = Classification.STOP_REQUEST if seconds % 2 else Classification.UNSAFE
+    @precondition(lambda self: self.js.state.status is Status.ACTIVE and self.js.state.phase.awaiting and not self.js.state.reengage)
+    @rule(label=st.sampled_from([lab for lab, weight in LABEL_WEIGHTS.items() for _ in range(weight)]), kind=st.sampled_from(WORD_KINDS),
+          band=st.sampled_from(list(Band)), seconds=st.sampled_from([0, 1, 2, 5, 30]))
+    def the_learner_contributes(self, label: Label, kind: str, band: Band, seconds: int) -> None:
+        """A contribution to the prompt the session awaits (the session is played, not only probed)."""
         s = self.js.state
-        prompt = s.last_prompt.pid if s.last_prompt is not None else "none"
-        grade = (Grade.CONFIDENT if strong else Grade.DOUBTFUL) if c is Classification.CORRECT else None
-        text = None if c is Classification.SILENCE else RedactedText("a synthetic answer")
-        self._step(RecordResponse(f"p{self.count}", s.epoch, s.last_now + timedelta(seconds=seconds), prompt, text, c, grade))
+        text = None if label is Label.SILENCE else RedactedText(words_for(open_claim(s), kind))
+        self._step(RecordResponse(f"p{self.count}", s.epoch, s.last_now + timedelta(seconds=seconds), s.last_prompt.pid, text, label, band, HEARD))
 
     @precondition(lambda self: bool(o.allowed_ref(self.js.state)))
-    @rule(seconds=st.sampled_from([0, 1, 2, 5, 30]))
-    def the_tutor_follows_the_policy(self, seconds: int) -> None:
-        """The policy's move, in words that say no concealed word (a move that resolves a question says its word)."""
+    @rule(seconds=st.sampled_from([0, 1, 2, 5, 30]), pick=st.integers(0, 3))
+    def the_tutor_follows_the_policy(self, seconds: int, pick: int) -> None:
+        """The policy's move, in words that state no concealed term (a move that resolves a question may state its term)."""
         s = self.js.state
         move = o.policy_ref(s)
         if move is None:
             return
-        text = f"Yes, it is {s.plan.leak(s.q.o).lexeme}!" if move in (MoveType.CONFIRM, MoveType.REVEAL) and s.q is not None else NEUTRAL
-        self._step(CommitMove(f"q{self.count}", s.epoch, s.last_now + timedelta(seconds=seconds), move, text, verdict(text)))
+        options = texts_for(s, move)
+        text = options[pick % len(options)]
+        self._step(CommitMove(f"q{self.count}", s.epoch, s.last_now + timedelta(seconds=seconds), move, text, verdict(text), frozenset(), SPOKEN))
 
-    @rule(gap=st.sampled_from([0, 5, 29, 31, 100, 90_000]), pause=st.booleans(), rare=st.sampled_from([False] * 12 + [True]))
+    @rule(gap=st.sampled_from(GAPS), pause=st.booleans(), rare=st.sampled_from([False] * 12 + [True]))
     def the_connection_changes(self, gap: int, pause: bool, rare: bool) -> None:
         """A device switch or a reconnection (rarely): a pause, then a resume that raises the epoch by one."""
         if not rare:
             return
         s = self.js.state
-        if pause and s.status.value == "Active":
+        if pause and s.status is Status.ACTIVE:
             self._step(PauseSession(f"s{self.count}", s.epoch, s.last_now + timedelta(seconds=1), PauseReason.DISCONNECTED))
         s = self.js.state
         self._step(ResumeSession(f"u{self.count}", s.epoch + 1, s.last_now + timedelta(seconds=1), f"conn-{self.count}", gap))
@@ -256,8 +282,9 @@ class LessonMachine(RuleBasedStateMachine):
     @invariant()
     def j8(self) -> None:
         self.check_j("TUT-I8")
-        if self.js is not None and self.on("TUT-I8"):  # (f): the five items are functions of the log alone
+        if self.js is not None and self.on("TUT-I8"):  # (f): the five items are functions of the log alone, and are §8's
             assert resume(rehydrate(self.js.log)) == resume(self.js.state)  # type: ignore[arg-type]
+            assert o.i8_context(self.js.state, resume(self.js.state))
 
     @invariant()
     def j9(self) -> None:

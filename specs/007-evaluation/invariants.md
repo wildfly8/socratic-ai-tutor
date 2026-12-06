@@ -166,7 +166,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-I4 · Judge eligibility is tied to the exact configuration
 
 - **Kind**: aggregate (`JudgeConfig`, `Calibration`)
-- **Re-read (2026-12-03)**: the statement is unchanged. The thresholds of a calibration are those of the `EligibilityPolicy`, and the failure-recall condition applies to the two gating criteria, accuracy against the source essay (4) and safety (5), where it applied to the single safety criterion; the judge configurations of the earlier rubric are not carried over (a new rubric is a new prompt hash, so every configuration is calibrated again). `EVL-I4/mu-3` is to be re-made with the code (2026-12-03).
+- **Re-read (2026-12-03)**: the statement is unchanged. The thresholds of a calibration are those of the `EligibilityPolicy`, and the failure-recall condition applies to the two gating criteria, accuracy against the source essay (4) and safety (5), where it applied to the single safety criterion; the judge configurations of the earlier rubric are not carried over (a new rubric is a new prompt hash, so every configuration is calibrated again). `EVL-I4/mu-3` was re-made with the code (2026-12-05) and is killed.
 - **Enforced by**: `eligible(h, now)` keyed by the configuration hash
 - **P**: a judge score counts toward a gating floor only if its configuration hash `h` (model, prompt hash, rubric version,
   criterion, `k`) has a current calibration meeting the thresholds.
@@ -187,7 +187,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Property*: `EVL-I4/pt-init`; `EVL-I4/pt-step` (configurations and calibrations with random hashes, thresholds and
     expiries; scores from each); `EVL-I4/pt-trace`
   - *Mutants*: `EVL-I4/mu-1` eligibility by criterion only; `EVL-I4/mu-2` expiry ignored; `EVL-I4/mu-3` the failure-recall
-    threshold not checked for the gating criteria (accuracy and safety; to be re-made with the code (2026-12-03))
+    threshold not checked for the gating criteria (accuracy and safety; re-made 2026-12-05 against `failure_criteria`, killed)
   - *Unit*: changing `k` makes a configuration ineligible
   - *Integration*: the calibration job against PostgreSQL with recorded judge outputs computes QWK and recall
   - *Golden*: n/a
@@ -315,7 +315,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
 ### EVL-P2 · Replay determinism of the deterministic tiers
 
 - **Kind**: process (scenario runner, `001`'s turn graph, recorded outputs)
-- **Re-read (2026-12-03)**: the statement is unchanged: a T0 or T1 scenario run twice gives byte-identical logs. The reference harness that the three curated mutants patch (`tests/golden/reference_tutor.py`) is re-made with the moves of the Socratic tutor (`Scaffold`, `Explain`, ...), so the three patches are to be re-made with the code (2026-12-03, T103).
+- **Re-read (2026-12-03)**: the statement is unchanged: a T0 or T1 scenario run twice gives byte-identical logs. The reference harness that the three curated mutants patch (`tests/golden/reference_tutor.py`) is re-made with the moves of the Socratic tutor (`Scaffold`, `Explain`, ...), so the three patches were re-made with the code (2026-12-05, T103) and are killed.
 - **Enforced by**: injected clock and id generator; recorded model and recognition outputs; disjoint state keys for the
   turn graph's parallel nodes
 - **P**: running a T0 or T1 scenario twice with the same scenario version, build and recordings yields byte-identical event
@@ -338,7 +338,7 @@ commands, giving a J-state by O1 and O2; frozen content is never upcast in place
   - *Property*: `EVL-P2/pt-init`; `EVL-P2/pt-step` (random scenario steps with shuffled completion orders of the parallel
     nodes); `EVL-P2/pt-trace` (every T0 and T1 scenario run twice with different thread scheduling; logs compared)
   - *Mutants*: `EVL-P2/mu-1` a shared state key for the parallel nodes; `EVL-P2/mu-2` the real clock used in one node;
-    `EVL-P2/mu-3` a set serialized without sorting *(to be re-made with the code (2026-12-03), T103; as built: the three patch the reference harness `tests/golden/reference_tutor.py`,
+    `EVL-P2/mu-3` a set serialized without sorting *(re-made 2026-12-05, T103; as built: the three patch the reference harness `tests/golden/reference_tutor.py`,
     a transcription of `001`'s data model at the level of the session events whose parallel nodes finish in a seed-dependent order,
     because `001`'s turn graph is not wired yet; the same evidence runs against `001`'s adapter through `SOCRATIC_AI_TUTOR_GOLDEN_HARNESS`)*
   - *Unit*: the recording store returns the same output for the same request hash

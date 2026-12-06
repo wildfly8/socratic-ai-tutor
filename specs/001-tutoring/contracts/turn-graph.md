@@ -49,7 +49,7 @@ event store) and **speak**. `entry`, `resume` and `route` are control nodes. Eac
 | `speak` | speak | `SpeechOut.speak(SpeakableUtterance.from_committed(committed))` | none (re-speaking is harmless) |
 | `route` | control | awaits an answer → `ingest`; closing move → end; otherwise (a `Frame`, a `Summarise`, an `Acknowledge` that goes on to the next step) → `decide_move` with the cause this move | checkpoint |
 
-Edges: `start → entry`; `resume → entry`; `entry → ingest | decide_move | end`; `ingest → guard_in, understand → commit_response → decide_move`; `decide_move → count_attempt` (a move that needs words) `| commit_move` (a move
+Edges: `start → entry` or `start → resume` (the graph is compiled once for each start place, over the same nodes, saver and thread: a run starts at `resume` on a reconnection and at `entry` otherwise; a run that resumes from a usable checkpoint is delivered with the checkpoint's own cursor, and the input never carries `goto`, which the run input would overwrite) (2026-12-05 W1-001B2); `resume → entry`; `entry → ingest | decide_move | end`; `ingest → guard_in, understand → commit_response → decide_move`; `decide_move → count_attempt` (a move that needs words) `| commit_move` (a move
 with a pre-approved text, or after the last attempt); `count_attempt → call_model → guard_out → count_attempt | commit_move`; `commit_move → speak → route`; `route → ingest | decide_move | end`.
 
 `H` is SHA-256 over the concatenated fields. `PauseSession` and `EndSession` are committed by the application service, not by a node; the thread stays at its `interrupt` or ends.

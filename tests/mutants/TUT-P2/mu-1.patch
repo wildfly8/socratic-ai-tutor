@@ -1,11 +1,11 @@
---- a/src/socratic_ai_tutor/tutoring/application/runner.py
-+++ b/src/socratic_ai_tutor/tutoring/application/runner.py
-@@ -426,7 +426,7 @@
-         state, _ = self._read()
-         assert state is not None
+--- a/src/socratic_ai_tutor/tutoring/application/nodes.py
++++ b/src/socratic_ai_tutor/tutoring/application/nodes.py
+@@ -725,7 +725,7 @@
+             self._ack(pending)
+             return {**_fresh_turn(), "goto": "entry"}
          cmd = RecordResponse(
--            ids.response_id(self._session, pending.utterance_id), self._epoch, self._now(state), pending.prompt_id,
-+            ids.response_id(self._session, str(len(self._read()[1]) + 1)), self._epoch, self._now(state), pending.prompt_id,  # MUTANT: store.seq + 1
-             None if heard.text is None else RedactedText(heard.text), Classification(heard.classification),
-             None if heard.grade is None else Grade(heard.grade),
-             ResponseMeta(pending.asr_confidence, heard.matcher_score, heard.matcher_band, heard.classifier_model, heard.stop_floor,
+-            ids.response_id(session_id, pending["utterance_id"]),
++            ids.response_id(session_id, str(len(self._read(scope, session_id)[0]) + 1)),  # MUTANT: store.seq + 1
+             state["epoch"],
+             self._now(s),
+             prompt,

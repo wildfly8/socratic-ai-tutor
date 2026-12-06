@@ -22,6 +22,7 @@ from socratic_ai_tutor.family.contracts import GateGrant, GateRefusal
 from socratic_ai_tutor.family.domain.child_gate import RequestDeletion
 from socratic_ai_tutor.safety.application.notifier import EscalationCommit
 from socratic_ai_tutor.safety.contracts import TOPIC, BlockRefused, Escalation, decode_escalation
+from socratic_ai_tutor.safety.domain.categories import Audience
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.shared.result import Ok
 from tests.fixtures.family.pg import pg_storage
@@ -99,7 +100,8 @@ def test_the_block_and_the_outbox_row_commit_together_and_a_crash_between_them_l
     assert rig.blocks("child-1") == frozenset({"evt-1"})  # S1: the block, with the unsafe response and not after it
     [(topic, payload)] = rig.outbox_rows()  # S4: the row, with the same commit
     assert topic == TOPIC and decode_escalation(payload) == Ok(UNSAFE)
-    assert set(payload) == {"session_id", "learner_id", "event_id", "input_verdict_ref", "category"}  # ids and a category, no words
+    assert set(payload) == {"session_id", "learner_id", "audience", "event_id", "input_verdict_ref", "category"}  # ids, a category and the band: no words
+    assert payload["audience"] == "minor"
     # a second unsafe response of another child dies between the block and the row: neither is there afterwards
     other = Escalation("sess-2", "child-2", "evt-2", "v-2", E.ABUSE)
     with pytest.raises(Crash), rig.world.begin(30, "child-2") as tx:
@@ -110,6 +112,18 @@ def test_the_block_and_the_outbox_row_commit_together_and_a_crash_between_them_l
         assert rig.world.gates.acquire_for_start(tx, "child-1", "sess-start-1", 720) == GateRefusal("safety-block")
     with rig.world.begin(30, "child-2") as tx:
         assert isinstance(rig.world.gates.acquire_for_start(tx, "child-2", "sess-start-2", 720), GateGrant)
+
+
+@skip_in_mutation_runs
+@pytest.mark.invariant("SAF-P1", "integration")
+def test_an_adults_unsafe_response_is_blocked_and_published_in_the_same_way_with_the_audience_of_the_adult(rig: Rig) -> None:
+    """The band changes who is told (SAF-D35), not the co-transaction: the block and the row commit together for an adult as for a minor."""
+    adult = Escalation("sess-2", "child-2", "evt-2", "v-2", E.ABUSE, Audience.ADULT)
+    with rig.world.begin(30, "child-2") as tx:
+        rig.commit.record(tx, adult)
+    assert rig.blocks("child-2") == frozenset({"evt-2"})
+    [(topic, payload)] = rig.outbox_rows()
+    assert topic == TOPIC and payload["audience"] == "adult" and decode_escalation(payload) == Ok(adult)
 
 
 @skip_in_mutation_runs

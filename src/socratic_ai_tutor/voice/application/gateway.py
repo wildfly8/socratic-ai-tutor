@@ -1,13 +1,15 @@
-"""The voice gateway's core: the hub of tablet connections and what each one does (006-voice VOX-D15, T039).
+"""The voice gateway's core: the hub of client connections and what each one does (006-voice VOX-D15, T039).
 
-`GatewayHub` owns the connections of one gateway process and routes the tutoring service's messages to them. The internal channel is one authenticated WebSocket per session (VOX-D8), so
-the hub asks `tutoring_for(session_id)` for the link to use; the messages carry their session, so routing needs no more.
-`TabletConnection` is one tablet: it authenticates the `hello`, waits for the epoch `001` assigns, cuts the child's audio
-into utterances with the voice activity detector and the `Endpointer` (keeping a short pre-roll so that the first
-syllable is not lost), drives a `ConnectionRunner`, and answers retries until `001` acknowledges. Nothing here knows
-a web framework, a speech vendor or a socket: they arrive through ports (Pipecat, FastAPI and Silero are adapters).
+`GatewayHub` owns the connections of one gateway process and routes the tutoring service's messages to them. The internal channel is one
+authenticated WebSocket per session (VOX-D8), so the hub asks `tutoring_for(session_id)` for the link to use; the messages carry their
+session, so routing needs no more.
+`TabletConnection` is one learner's connection (the name stays until the mechanical rename): it authenticates the `hello`, waits for the
+epoch `001` assigns, cuts the learner's audio into utterances with the voice activity detector and the `Endpointer` (keeping a short
+pre-roll so that the first syllable is not lost), passes a typed message and Stop to the runner, drives a `ConnectionRunner`, and answers
+retries until `001` acknowledges. Nothing here knows a web framework, a speech vendor, an audio platform or a socket: they arrive through
+ports (`ClientTransport`: FastAPI's WebSocket or a platform's room; Pipecat and Silero are adapters too).
 Counters hold counts only, never a token, a transcript or audio (constitution VIII). The composition root gives the hub, for each
-session, the `PermitSource` of the child's gate (`permit_for(session_id)`, VOX-D20) and the audio sink of its connection.
+session, the `PermitSource` of the learner's gate (`permit_for(session_id)`, VOX-D20) and the audio sink of its connection.
 """
 
 from __future__ import annotations
@@ -16,31 +18,32 @@ import asyncio
 import contextlib
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
+from typing import cast
 
 from ..domain.audio import SAMPLE_RATE
-from ..domain.connection import VoiceConnection
+from ..domain.connection import Transcript, VoiceConnection
 from ..domain.endpointer import Endpointer, EndpointerConfig, SpeechEnded, SpeechStarted
-from ..domain.speech import ENGLISH
+from ..domain.endpointer import Event as EndpointerEvent
 from .ports import (
     AudioSink,
     AuthFailed,
+    ClientTransport,
     PermitSource,
     Recognizer,
     SessionVerifier,
     Synthesizer,
-    TabletTransport,
     TutoringLink,
     Vad,
 )
 from .protocol import (
+    MAX_TEXT_CHARS,
     Ack,
+    CaptionMessage,
     ClosedMessage,
     ConnectionClosed,
     ConnectionOpened,
-    DisplayCommand,
-    DisplayMessage,
     Fence,
     Hello,
     Keyterms,
@@ -49,6 +52,7 @@ from .protocol import (
     Speak,
     StateMessage,
     TalkButton,
+    TextMessage,
     TranscriptFinal,
     decode_tablet,
     decode_tutoring,
@@ -58,17 +62,21 @@ from .protocol import (
 from .runner import ConnectionRunner
 
 BYTES_PER_MS = SAMPLE_RATE * 2 // 1000  # 32
-FRAME_BYTES = 10 * BYTES_PER_MS  # the unit of the tablet's audio frames: 10 ms
+FRAME_BYTES = 10 * BYTES_PER_MS  # the unit of the client's audio frames: 10 ms
 MAX_AUDIO_FRAME_BYTES = 100 * FRAME_BYTES  # one second
 
 
 @dataclass(frozen=True)
 class GatewayConfig:
-    endpointer: EndpointerConfig = EndpointerConfig()
+    endpointer: EndpointerConfig = field(default_factory=EndpointerConfig)
     preroll_ms: int = 300  # audio kept from before the detector fired, so that the first syllable is not lost
     open_timeout_s: float = 5.0  # how long to wait for `001` to answer `connection_opened`
     retry_interval_s: float = 1.0  # between deliveries of an unacknowledged transcript
-    language: str = ENGLISH
+
+    @property
+    def end_silence_ms(self) -> int:
+        """The silence window that ends an utterance (VOX-D23): what `001`'s configuration check reads against its silence timer."""
+        return self.endpointer.end_silence_ms
 
     def __post_init__(self) -> None:
         if isinstance(self.preroll_ms, bool) or not isinstance(self.preroll_ms, int) or self.preroll_ms < 0:
@@ -90,7 +98,9 @@ class _HubChannel:
     def __init__(self, hub: GatewayHub) -> None:
         self._hub = hub
 
-    async def send_transcript(self, *, session_id, connection_id, epoch, utterance_id, transcript) -> None:
+    async def send_transcript(
+        self, *, session_id: str, connection_id: str, epoch: int, utterance_id: str, transcript: Transcript
+    ) -> None:
         self._hub._owners[utterance_id] = connection_id
         message = TranscriptFinal(session_id, connection_id, epoch, utterance_id, transcript)
         await self._hub._tutoring_for(session_id).send(encode_tutoring(message))
@@ -126,9 +136,13 @@ class GatewayHub:
         self.open_timeouts = 0
         self.unroutable = 0
 
-    def connect(self, transport: TabletTransport) -> TabletConnection:
-        """A tablet's WebSocket opened; its first frame must be `hello`."""
-        return TabletConnection(self, transport)
+    def connect(self, transport: ClientTransport, *, bound_session_id: str | None = None) -> TabletConnection:
+        """A learner's connection opened (a WebSocket, or a participant of a platform's room); its first message must be `hello`.
+
+        A transport that already knows the session the connection is for (a platform's room is made for one session by the product's
+        backend) says so with `bound_session_id`: a `hello` whose token is for any other session is refused before anything is registered
+        (A4)."""
+        return TabletConnection(self, transport, bound_session_id=bound_session_id)
 
     # --- registry ----------------------------------------------------------------------------------------------
 
@@ -145,12 +159,11 @@ class GatewayHub:
             del self._owners[utterance_id]
 
     def _current(self, session_id: str) -> TabletConnection | None:
-        """The session's open connection with the highest epoch: the one the child is using now."""
+        """The session's open connection with the highest epoch: the one the learner is using now."""
         best: TabletConnection | None = None
         for connection in self._connections.values():
-            if connection.session_id == session_id and connection.phase is Phase.OPEN:
-                if best is None or connection.epoch > best.epoch:
-                    best = connection
+            if connection.session_id == session_id and connection.phase is Phase.OPEN and (best is None or connection.epoch > best.epoch):
+                best = connection
         return best
 
     # --- the tutoring service ------------------------------------------------------------------------------------
@@ -175,27 +188,26 @@ class GatewayHub:
         elif isinstance(message, Fence):
             for connection in [c for c in self._connections.values() if c.session_id == message.session_id]:
                 await connection._fence(message.epoch)
-        elif isinstance(message, (Speak, Keyterms, DisplayCommand)):
+        elif isinstance(message, (Speak, Keyterms)):
             await self._to_current(message)
 
-    async def _to_current(self, message: Speak | Keyterms | DisplayCommand) -> None:
+    async def _to_current(self, message: Speak | Keyterms) -> None:
         session_id = message.message.session_id if isinstance(message, Speak) else message.session_id
         connection = self._current(session_id)
         if connection is None:
             self.unroutable += 1
         elif isinstance(message, Speak):
-            await connection.runner.on_speak(message.message)
-        elif isinstance(message, Keyterms):
-            await connection.runner.on_keyterms(message.terms)
+            await connection._live.on_speak(message.message)
         else:
-            await connection._send_text(encode_tablet(DisplayMessage(message.picture_asset_id)))
+            await connection._live.on_keyterms(message.terms)
 
 
 class TabletConnection:
-    """One tablet's WebSocket. Also the runner's `TabletPort`: it speaks the tablet's protocol."""
+    """One learner's connection. Also the runner's `TabletPort`: it speaks the client's protocol (contracts/voice-protocol.md)."""
 
-    def __init__(self, hub: GatewayHub, transport: TabletTransport) -> None:
+    def __init__(self, hub: GatewayHub, transport: ClientTransport, *, bound_session_id: str | None = None) -> None:
         self._hub, self._transport = hub, transport
+        self._bound_session_id = bound_session_id
         self.phase = Phase.AWAITING_HELLO
         self.connection_id = ""
         self.session_id = ""
@@ -213,7 +225,21 @@ class TabletConnection:
     def epoch(self) -> int:
         return self.runner.connection.epoch if self.runner and self.runner.connection.epoch is not None else -1
 
-    # --- from the tablet -----------------------------------------------------------------------------------------
+    @property
+    def closed(self) -> bool:
+        return self.phase is Phase.CLOSED
+
+    @property
+    def _live(self) -> ConnectionRunner:
+        """The runner, in the phases that act on it: `hello` makes it before the phase leaves AWAITING_HELLO."""
+        return cast("ConnectionRunner", self.runner)
+
+    def set_end_silence_ms(self, ms: int) -> None:
+        """Choose this learner's silence window (VOX-D23, VOX-Q18); it applies from the next utterance. `ValueError` outside 800 to
+        6000 ms."""
+        self._endpointer = self._endpointer.set_window(ms)
+
+    # --- from the client -----------------------------------------------------------------------------------------
 
     async def on_text(self, raw: str) -> None:
         if self.phase is Phase.CLOSED:
@@ -221,35 +247,47 @@ class TabletConnection:
         try:
             message = decode_tablet(raw)
         except ProtocolError:
-            self._hub.protocol_errors += 1
-            await self._abort()
+            await self.on_malformed()
             return
         if isinstance(message, Hello):
             await self._hello(message)
-        elif self.phase is Phase.OPEN:
-            await self._button(message)
+        elif self.phase is Phase.OPEN:  # before the epoch is known nothing is accepted: a typed message waits for no one
+            if isinstance(message, TalkButton):
+                await self._button(message)
+            elif isinstance(message, TextMessage):
+                await self._live.on_typed(message.text, pasted=message.pasted)
+            else:
+                await self._live.on_stop()
+
+    async def on_malformed(self) -> None:
+        """The transport received something from the learner that is not a message at all (bytes that are not UTF-8, a data message
+        beyond any frame the protocol allows): the client is broken, and the connection ends with reason `error` like any other protocol
+        failure."""
+        if self.phase is Phase.CLOSED:
+            return
+        self._hub.protocol_errors += 1
+        await self._abort()
 
     async def on_binary(self, data: bytes) -> None:
-        """A frame of the child's audio. Before the connection is open it is dropped."""
+        """A frame of the learner's audio. Before the connection is open it is dropped."""
         if self.phase is not Phase.OPEN:
             return
         if not data or len(data) % FRAME_BYTES or len(data) > MAX_AUDIO_FRAME_BYTES:
-            self._hub.protocol_errors += 1
-            await self._abort()
+            await self.on_malformed()
             return
         ms = len(data) // BYTES_PER_MS
-        speech = self._vad.is_speech(data)
-        tutor_speaking = self.runner.connection.tts is not None
+        speech = cast("Vad", self._vad).is_speech(data)
+        tutor_speaking = self._live.connection.tts is not None
         self._endpointer, events = self._endpointer.feed(ms, speech, tutor_speaking=tutor_speaking)
         await self._utterance_events(events, data, ms)
 
     async def on_close(self) -> None:
-        """The tablet's socket closed."""
+        """The learner's connection closed."""
         if self.phase is Phase.CLOSED:
             return
         if self.runner is not None:
             await self.runner.on_disconnect("ended")
-        if self.phase is not Phase.CLOSED:
+        if not self.closed:
             await self._finish("ended")
 
     # --- opening ---------------------------------------------------------------------------------------------------
@@ -257,12 +295,15 @@ class TabletConnection:
     async def _hello(self, hello: Hello) -> None:
         hub = self._hub
         if self.phase is not Phase.AWAITING_HELLO:
-            hub.protocol_errors += 1
-            await self._abort()
+            await self.on_malformed()
             return
         try:
             session_id = hub._verifier.verify(hello.session_token)
         except AuthFailed:
+            hub.auth_failures += 1
+            await self._abort()
+            return
+        if self._bound_session_id is not None and session_id != self._bound_session_id:  # a token for another session than the room's
             hub.auth_failures += 1
             await self._abort()
             return
@@ -285,7 +326,6 @@ class TabletConnection:
             new_utterance_id=hub._new_utterance_id,
             redact=hub._redact,
             clock=hub._clock,
-            language=hub.config.language,
         )
         self._opened = asyncio.get_running_loop().create_future()
         try:
@@ -295,7 +335,7 @@ class TabletConnection:
             hub.open_timeouts += 1
             await self._abort()
             return
-        except Exception:  # the internal channel is down
+        except Exception:  # noqa: BLE001  (the internal channel is down, in whatever way its link fails)
             await self._abort()
             return
         if self.phase is not Phase.OPENING:
@@ -304,7 +344,7 @@ class TabletConnection:
         self.phase = Phase.OPEN
         self._retry = asyncio.create_task(self._retry_loop())
         if self._pending_fence is not None:  # a fence that arrived before the epoch is judged by it now
-            await self.runner.on_fence(self._pending_fence)
+            await self._live.on_fence(self._pending_fence)
 
     def _resolve_opened(self, epoch: int) -> bool:
         if self._opened is None or self._opened.done():
@@ -316,9 +356,9 @@ class TabletConnection:
         if self.phase is Phase.OPENING:
             self._pending_fence = max(epoch, self._pending_fence or 0)
         elif self.phase is Phase.OPEN:
-            await self.runner.on_fence(epoch)
+            await self._live.on_fence(epoch)
 
-    # --- the child's audio -----------------------------------------------------------------------------------------
+    # --- the learner's audio -----------------------------------------------------------------------------------------
 
     async def _button(self, message: TalkButton) -> None:
         if message.down:
@@ -327,22 +367,22 @@ class TabletConnection:
             self._endpointer, events = self._endpointer.button_up()
         await self._utterance_events(events, b"", 0)
 
-    async def _utterance_events(self, events: tuple, chunk: bytes, ms: int) -> None:
+    async def _utterance_events(self, events: tuple[EndpointerEvent, ...], chunk: bytes, ms: int) -> None:
         if any(isinstance(event, SpeechStarted) for event in events):
-            await self.runner.on_vad_start()  # a barge-in when the tutor is speaking
+            await self._live.on_vad_start()  # a barge-in when the tutor is speaking
             for _, earlier in self._preroll:
-                await self.runner.on_audio_frame(earlier)
+                await self._live.on_audio_frame(earlier)
             self._preroll.clear()
             self._preroll_ms = 0
             self._capturing = True
         if chunk:
             if self._capturing:
-                await self.runner.on_audio_frame(chunk)
+                await self._live.on_audio_frame(chunk)
             else:
                 self._remember(ms, chunk)
         if any(isinstance(event, SpeechEnded) for event in events):
             self._capturing = False
-            await self.runner.on_end_of_speech()
+            await self._live.on_end_of_speech()
 
     def _remember(self, ms: int, chunk: bytes) -> None:
         self._preroll.append((ms, chunk))
@@ -355,15 +395,20 @@ class TabletConnection:
         while self.phase is Phase.OPEN:
             await asyncio.sleep(self._hub.config.retry_interval_s)
             if self.phase is Phase.OPEN:
-                await self.runner.retry_deliveries()
+                await self._live.retry_deliveries()
 
     # --- the runner's `TabletPort` -----------------------------------------------------------------------------------
 
     async def send_state(self, state: str) -> None:
         await self._send_text(encode_tablet(StateMessage(state)))
 
+    async def send_caption(self, speaker: str, caption_id: str, text: str, modality: str | None) -> None:
+        """What the learner reads: cut at the protocol's bound (an edge redaction can lengthen an answer); the contribution itself is
+        not cut."""
+        await self._send_text(encode_tablet(CaptionMessage(speaker, caption_id, text[:MAX_TEXT_CHARS], modality)))
+
     async def send_audio(self, chunk: bytes) -> None:
-        with contextlib.suppress(Exception):  # a socket that has gone is the tablet's disconnect, not a fault here
+        with contextlib.suppress(Exception):  # a socket that has gone is the learner's disconnect, not a fault here
             await self._transport.send_bytes(chunk)
 
     async def close(self, reason: str) -> None:

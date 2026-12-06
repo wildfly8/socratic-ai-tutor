@@ -1,6 +1,6 @@
 # Invariants: Vision
 
-**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 b (VIS-2026-12-03 b: re-read for adult learners; ids, strengthenings and curated mutants kept; before: 2026-11-29, VIS-2026-11-29: the swap to `004`'s contracts)
+**Spec**: [spec.md](./spec.md) · **Schema**: [invariant-template.md](../../.specify/templates/invariant-template.md) · **Last amended**: 2026-12-03 c (VIS-2026-12-03 c: the evidence of the re-read written, T061, T062 and T064, and T063 for what T061 moved; before: 2026-12-03 b, VIS-2026-12-03 b: re-read for adult learners; ids, strengthenings and curated mutants kept; 2026-11-29, VIS-2026-11-29: the swap to `004`'s contracts)
 
 These invariants bind the PoC harness now (when it processes consented recordings) and the product later (if the gate
 opens). No code that touches a learner's camera is merged before their evidence exists (SC-VIS-3). **Re-read on 2026-12-03 b** for the
@@ -100,14 +100,16 @@ until the mechanical rename (`child_*` to `learner_*`), and this file says "lear
     (clarified 2026-11-28: `ObservationKind` is a closed enumeration and cannot hold `emotion:<label>`, so as built `mu-1`
     adds an interpretive member `CONFUSED` to the enumeration and maps the partner's `confused` to it, which is the same
     defect, an interpretation published as a kind; and as built `mu-3` is the adapters package's initializer importing the
-    partner client, a second importer)
+    partner client, a second importer; `mu-1` was re-made on 2026-12-03 c, T063, with `tools/make_mutant.py`: the comment on
+    `OBJECT_SHOWN` that its patch carries as context was reworded with the label set, and the defect is the same)
   - *Unit*: "confused 0.81" is dropped and counted; "gaze_off_screen 0.7" is published with its provenance; a confidence of
     1.3 is rejected; a number too large for a float (a JSON integer of four hundred digits) is dropped and never an
     `OverflowError` (S1.2, found 2026-11-28: `math.isfinite` of such an integer raised); an `object_shown` whose label is not in the closed list the
-    session was given is dropped, and with the list empty, as it is until VIS-Q5 is answered, every object detection is dropped (the test of
-    the lesson's words in `tests/unit/vision/test_observation.py`, renamed with T061)
+    session was given is dropped, and with the list empty, as it is until VIS-Q5 is answered, every object detection is dropped (the tests of the
+    closed list and of the empty list in `tests/unit/vision/test_observation.py` and, through the cue function, in `test_cues.py`, T061)
   - *Integration*: the route and the Nuance adapter against a fixture set of recorded partner response shapes (synthetic, in
-    `tests/fixtures/vision/partner_payloads.json`, no image of a person; the real shape waits for VIS-Q1); the import contract as a
+    `tests/fixtures/vision/partner_payloads.json`, no image of a person; the real shape waits for VIS-Q1), and the same shapes through a session with the empty list, as the product builds it:
+    no object is published and no object cue exists (T061); the import contract as a
     scan of every module of the context (an `.importlinter` contract for it is proposed in tasks T050)
   - *Golden*: GS-VIS-01
   - *Formal*: n/a
@@ -222,8 +224,9 @@ until the mechanical rename (`child_*` to `learner_*`), and this file says "lear
   - *Unit*: `CameraOn` refused without the scope; a fence turns the camera off; a closed gate refuses every batch; a token that
     holds `core` and the partner's disclosure but not `vision` is refused by the client before any byte leaves, whatever else it
     holds (`tests/contract/vision/test_nuance_contract.py`, 2026-11-29); a learner's own `vision` consent with the gate closed captures nothing, so
-    that an adult's consent never opens the camera, and consent withdrawn by the learner or by a minor's guardian stops the next batch (to be
-    written, T062)
+    that an adult's consent never opens the camera, and consent withdrawn by the learner or by a minor's guardian stops the next batch
+    (`tests/unit/vision/test_capture_guard.py`, T062, 2026-12-03 c: for both holders of the consent, through the real `FamilyGateReader` over
+    tokens that carry the learner's band, with the whole truth table of the guard)
   - *Integration*: the route with a gate that is read afresh at every batch, a fake client camera and a fake partner: a
     revocation, a scope removal, a gate closure or a fence racing frames processes no frame after the next batch, and a
     frame captured in the window is dropped by that batch before any partner call; events act at once; a token in flight
@@ -232,7 +235,13 @@ until the mechanical rename (`child_*` to `learner_*`), and this file says "lear
     With PostgreSQL and `004`'s real gate (T022b, done 2026-11-29: `test_capture_guard_real_gate.py` and
     `test_family_gate_reader.py`, in memory and on PostgreSQL): a revocation, a scope removal and a deletion stop the camera at the
     next batch and no frame leaves after it; a call made before the batch is refused by the permit; a revocation that arrives during
-    a call waits for it; a gate locked by a change in flight closes the camera. A client test that the camera opens only after
+    a call waits for it; a gate locked by a change in flight closes the camera. Since T062 (2026-12-03 c) every scenario of
+    `test_capture_guard_real_gate.py` runs for both holders of the consent, a guardian for a minor and the learner themselves for an adult
+    (`world.adult()`, the adult's own authenticated session as the evidence), and the two cases of the re-read are named there: *a learner's
+    own `vision` consent with the gate closed captures nothing* (the consent is on record, the camera is never turned on and no frame leaves;
+    the control is that the owner's opening lets the very same consent open it; and in the default build, where `004`'s own switch is closed
+    too, an adult's request for `vision` is refused and what is recorded is `core`) and *consent withdrawn by the learner or by a minor's
+    guardian stops the next batch* (a revocation, a scope removal and a deletion). A client test that the camera opens only after
     `CameraOn` (tasks T041) is still open
   - *Golden*: GS-VIS-02
   - *Formal*: n/a (SHOULD: a TLA+ model if a real-time stream mode is adopted)

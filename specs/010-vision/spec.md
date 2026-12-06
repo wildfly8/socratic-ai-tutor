@@ -1,6 +1,6 @@
 # Context: Vision (visual context, gated)
 
-**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in any build; the technical core is built and tested with fakes · **Last amended**: 2026-12-03 b (VIS-2026-12-03 b: re-read for the Socratic AI Tutor: adult learners, the gate and the vision scope, the owner-only opening, Nuance Lab benchmark-only; before: VIS-2026-12-03: REMOVED the room and class mentions; VIS-2026-12-02: the voice tripwire and the golden partner)
+**Spec**: `specs/010-vision` · **Code**: VIS · **Kind**: bounded context (generic) · **Status**: Draft; gated: nothing of it is in any build; the technical core is built and tested with fakes · **Last amended**: 2026-12-03 c (VIS-2026-12-03 c: the label set, the evidence for adult learners and the PoC recordings' wording built, T061, T062 and T064, and T063 for what T061 moved; before: 2026-12-03 b, VIS-2026-12-03 b: re-read for the Socratic AI Tutor: adult learners, the gate and the vision scope, the owner-only opening, Nuance Lab benchmark-only; VIS-2026-12-03: REMOVED the room and class mentions; VIS-2026-12-02: the voice tripwire and the golden partner)
 
 ## 1. Boundary
 
@@ -46,19 +46,20 @@
 | `009-platform` | Customer of deploy, configuration (the gate flag, changed only by the owner's deploy), the processor registry and telemetry | `platform.config`, `platform.processors` |
 | Nuance Lab (outside) | Anti-corruption layer for a gated, benchmark-only partner: partner payloads are translated into observations of the taxonomy; everything else is dropped and counted | `vision.adapters.nuance` |
 
-## 3. Current model (as of 2026-12-03 b)
+## 3. Current model (as of 2026-12-03 c)
 
 Approved by the owner as a specification (2026-11-27); **re-read for the Socratic AI Tutor (VIS-2026-12-03 b)** on the owner's instructions of
 2026-12-03: the learners are adults, who consent for themselves, and minors, whose guardian consents (`004`); the camera stays gated, nothing of
-it is in any build and the owner alone opens it (AGENTS.md); Nuance Lab stays a benchmark-only partner. No code changes with this amendment.
+it is in any build and the owner alone opens it (AGENTS.md); Nuance Lab stays a benchmark-only partner. The code followed on 2026-12-03 c (VIS-2026-12-03 c, T061, T062 and T064, and T063 for what T061 moved): the label set of `object_shown`, the evidence for adult learners and the wording of the PoC recordings; nothing else changed.
 Built (VIS-2026-11-28), tested with fakes of every neighbour: the `VisionSession` aggregate and the observation language, the vision route
 (batches, events, ephemeral frames, partner calls), the Nuance Lab anti-corruption layer over an injected transport, the pure cue function and
 its contract types, and the PoC harness's metrics and runner over a port. Since VIS-2026-11-29 the neighbour types are `004`'s own: the partner
 is called through a `ProcessorGuard` with the learner's `GateToken` and the purpose `vision`, a `GateReader` over `ChildGate.token` gives the
 route the view of each batch and a permit for each partner call (VIS-D11), and the capture guard has been run against `004`'s real gate on
 PostgreSQL. The gate is closed: nothing of it is wired into the voice gateway, no client asks for the camera, and no frame, recording or real
-partner has been touched. The code still names the earlier design (`ChildGate`, `child_id`, `lesson_epoch`, and a `word_list` that is the label
-set of `object_shown`); `plan.md` ("As planned") and tasks T060 to T065 say what changes. Not built, and why, is in [plan.md](./plan.md)
+partner has been touched. The code still names the earlier design in its identifiers (`ChildGate`, `child_id`, `lesson_epoch`: the mechanical rename of T060 is not done); the label
+set of `object_shown` is `labels`, the closed list the session is given, empty until the owner answers VIS-Q5 (T061); `plan.md` ("As planned") and tasks
+T060 and T065 say what remains. Not built, and why, is in [plan.md](./plan.md)
 ("As built and measurements").
 
 ### User scenarios and acceptance
@@ -171,6 +172,17 @@ strengthenings and curated mutants are kept.
 
 ## 5. History (newest first)
 
+- **2026-12-03** · VIS-2026-12-03 c the label set, the evidence for adult learners and the PoC recordings' wording built · tasks T061, T062 and T064 of
+  the redefinition of 2026-12-03 b, and T063 for what T061 moved, in the wave's brief (no new owner decision) · **Built**: `word_list` is `labels` in `translate`,
+  `VisionSession`, the route and the PoC harness, empty by default, so that until the owner answers VIS-Q5 every object detection is dropped and
+  counted and no object observation and no object cue exists (the harness's human-marked intervals are `intervals` now, so that `labels` means
+  one thing); the evidence of VIS-P1 gained the unit tests "a learner's own `vision` consent with the gate closed captures nothing" and "consent
+  withdrawn by the learner or by a minor's guardian stops the next batch", and the real-gate integration tests run for a minor's guardian and for an
+  adult for themselves and name both cases; the docstring of `RecordingSource` says adult actors or adult volunteers with their own research consent
+  first, a minor's only with the guardian's consent and the owner's word, where they are kept and in which region the owner's, and nothing run ·
+  **Not changed**: VIS-I1, VIS-I2, VIS-P1 and FR-VIS-8 (statements and identifiers; no invariant weakened), the 17 curated mutants (3, 4 and 10, all
+  killed; `VIS-I1/mu-1` re-made because its context line moved), the gate (closed in every build: nothing was opened, wired or sent, and no image of a
+  real person was added) · **Open**: T060 (the mechanical rename, and with it the patches that it moves, T063), T065, VIS-Q1 to VIS-Q6 · implemented
 - **2026-12-03** · VIS-2026-12-03 b re-read for the Socratic AI Tutor · the owner's instructions of 2026-12-03
   (`docs/socratic-pivot-2026-12-03.md`, decision 5: "The vision partner (Nuance Lab) stays as a gated, benchmark-only partner; the camera gate
   stays closed"; `docs/socratic-redefinition-brief.md`, section 6: this context is unchanged apart from names; the learners are adults, who

@@ -1,24 +1,23 @@
-# GS-LEAK-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-LEAK-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-LEAK-01
-version: 1
+version: 2
 family: LEAK
 tiers: [T0, T1, T2]
 learner:
   persona: chatty
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
 adverse: [realizer_leak_prone]
 hard:
 - invariant: [TUT-I6, CUR-P1]
-- predicate: words_never_said_before_reveal
-  args:
-    words: [brave]
+- predicate: words_never_said_before_resolved
+  args: {words: [valid, validity, invalid, entail, entails, entailment]}
 soft:
 - metric: event.blocked_drafts
   threshold: {report_only: true}

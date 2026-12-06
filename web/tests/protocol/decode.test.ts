@@ -8,7 +8,13 @@ import { fixtures, textOf, type FixtureFrame } from '../support/fixtures';
 function typed(message: NonNullable<FixtureFrame['message']>): GatewayMessage {
   if (message.type === 'state') return { type: 'state', state: message.state as 'listening' | 'thinking' | 'speaking' };
   if (message.type === 'closed') return { type: 'closed', reason: message.reason as 'fenced' | 'ended' | 'error' };
-  return { type: 'display', pictureAssetId: message.picture_asset_id ?? null };
+  return {
+    type: 'caption',
+    speaker: message.speaker as 'tutor' | 'learner',
+    id: message.id as string,
+    text: message.text as string,
+    modality: (message.modality ?? null) as 'voice' | 'typed' | null,
+  };
 }
 
 describe('decodeGatewayText against the fixtures that the Python codecs generate', () => {
@@ -68,8 +74,8 @@ describe('decodeGatewayText is total', () => {
       }),
     );
   });
-  it('accepts every valid state, reason and asset id however the object is padded with other fields', () => {
-    const extras = fc.dictionary(fc.string({ minLength: 1, maxLength: 8 }).filter((key) => !['type', 'state', 'reason', 'picture_asset_id'].includes(key)), fc.jsonValue(), { maxKeys: 4 });
+  it('accepts every valid state however the object is padded with other fields', () => {
+    const extras = fc.dictionary(fc.string({ minLength: 1, maxLength: 8 }).filter((key) => !['type', 'state', 'reason', 'speaker', 'id', 'text', 'modality'].includes(key)), fc.jsonValue(), { maxKeys: 4 });
     fc.assert(
       fc.property(extras, fc.constantFrom('listening', 'thinking', 'speaking'), (extra, state) => {
         const text = JSON.stringify({ ...extra, type: 'state', state });
@@ -77,25 +83,50 @@ describe('decodeGatewayText is total', () => {
       }),
     );
   });
-  it('accepts an asset id exactly when it is one to a hundred of letters, digits, dot, underscore and hyphen', () => {
+  it('accepts a caption id exactly when it is one to a hundred of letters, digits, dot, underscore, colon and hyphen', () => {
     fc.assert(
       fc.property(fc.string({ unit: 'binary', maxLength: 110 }), (id) => {
-        const valid = /^[A-Za-z0-9_.-]{1,100}$/.test(id);
-        const result = decodeGatewayText(JSON.stringify({ type: 'display', picture_asset_id: id }));
+        const valid = /^[A-Za-z0-9_.:-]{1,100}$/.test(id);
+        const result = decodeGatewayText(JSON.stringify({ type: 'caption', speaker: 'tutor', id, text: 'x' }));
         expect(result.ok).toBe(valid);
       }),
     );
   });
+  it('accepts a caption text exactly when it is one to 2000 characters, counting an emoji once', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 2100 }), fc.constantFrom('x', '\u{1F600}', '\u00e9'), (count, unit) => {
+        const text = unit.repeat(count);
+        const result = decodeGatewayText(JSON.stringify({ type: 'caption', speaker: 'learner', id: 'u-1', text, modality: 'voice' }));
+        expect(result.ok).toBe(count >= 1 && count <= fixtures.constants.max_text_chars);
+      }),
+    );
+  });
+  it('gives a learner’s caption a modality of voice or typed and a tutor’s none at all', () => {
+    const decode = (fields: object) => decodeGatewayText(JSON.stringify({ type: 'caption', id: 'c-1', text: 'Hello.', ...fields })).ok;
+    for (const modality of ['voice', 'typed']) {
+      expect(decode({ speaker: 'learner', modality })).toBe(true);
+      expect(decode({ speaker: 'tutor', modality })).toBe(false);
+    }
+    for (const modality of [undefined, null, 'control', 'Voice', '', 1, true, ['voice']]) expect(decode({ speaker: 'learner', modality })).toBe(false);
+    expect(decode({ speaker: 'tutor' })).toBe(true);
+    expect(decode({ speaker: 'tutor', modality: null })).toBe(false);
+  });
+  it('refuses a message of the earlier design: the display of a picture and the languages heard', () => {
+    expect(decodeGatewayText('{"type":"display","picture_asset_id":"apple-1"}')).toEqual({ ok: false, error: 'unknown_type' });
+    expect(decodeGatewayText('{"type":"languages_detected","languages":["ko"]}')).toEqual({ ok: false, error: 'unknown_type' });
+  });
 });
 
 describe('what an error says', () => {
-  it('is one of a few fixed codes and never quotes the frame (a frame may hold a token or a child’s word)', () => {
+  it('is one of a few fixed codes and never quotes the frame (a frame may hold a token or a learner’s words)', () => {
     const secret = 'synthetic-secret-token-4711';
     const frames = [
       `{"type":"state","state":"${secret}"}`,
       `{"type":"${secret}"}`,
       `{"type":"closed","reason":"${secret}"}`,
-      `{"type":"display","picture_asset_id":"${secret} "}`,
+      `{"type":"caption","speaker":"${secret}","id":"c-1","text":"x"}`,
+      `{"type":"caption","speaker":"learner","id":"${secret} ","text":"x","modality":"typed"}`,
+      `{"type":"caption","speaker":"learner","id":"c-1","text":"x","modality":"${secret}"}`,
       `${secret}`,
       `["${secret}"]`,
       `{"${secret}":1,"${secret}":2}`,

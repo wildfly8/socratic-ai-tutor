@@ -1,4 +1,4 @@
-"""The evidence package for the fundraising review: three labelled parts that stand in for none of the others, the channel's caveat, and what is not
+"""The evidence package for the owner's review: three labelled parts that stand in for none of the others, the channel's caveat, and what is not
 evidence (specs/008-outcomes FR-OUT-14, OUT-D14, OUT-D12; constitution VI and X). Synthetic data only."""
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from fractions import Fraction as F
 from socratic_ai_tutor.outcomes.application import evidence_package as EP
 from socratic_ai_tutor.outcomes.application.ports import CapabilityEntry, CapabilityReport, ReleaseVerdict
 from socratic_ai_tutor.outcomes.domain import decision as D
+from socratic_ai_tutor.outcomes.domain.owner import OwnerAction
 from socratic_ai_tutor.outcomes.domain.rows import EnrollmentRow, SnapshotTables
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from socratic_ai_tutor.shared.result import Rejection
@@ -24,13 +25,13 @@ def decision(**changes) -> D.Decision:
     snapshot = Snapshot.build(PROTOCOL.locked_hash, at(days=30), SnapshotTables(enrollments=(EnrollmentRow("p-1", "A", "typical", "completed"),)))
     numbers = {**baseline(), **changes}
     command = D.Issue(PROTOCOL, snapshot, lambda request: D.AnalysisOutput("analysis-digest-0123456789", numbers),
-                      owner(__import__("socratic_ai_tutor.outcomes.domain.owner", fromlist=["OwnerAction"]).OwnerAction.ISSUE_DECISION), at(days=31))
+                      owner(OwnerAction.ISSUE_DECISION), at(days=31))
     outcome = D.decide(D.AcceptanceDecisions(), command)
     assert not isinstance(outcome, Rejection)
     return outcome[0].decision
 
 
-CAPABILITY = CapabilityReport((CapabilityEntry("speech-vendor-a", "c" * 64, "word error rate on Korean children's English", "0.21", True),
+CAPABILITY = CapabilityReport((CapabilityEntry("speech-vendor-a", "c" * 64, "word error rate on learners' spoken English", "0.21", True),
                                CapabilityEntry("vision-partner", "d" * 64, "attention-cue precision", "0.55", False)))
 RELEASE = ReleaseVerdict("b" * 64, True, True, True, True)
 
@@ -39,7 +40,7 @@ def test_the_package_has_three_labelled_parts_each_saying_what_it_shows() -> Non
     package = EP.build_evidence_package(decision(), PROTOCOL, CAPABILITY, RELEASE, at(days=32))
     assert [(part.kind, part.available) for part in package.parts] == [("capability", True), ("reliability", True), ("value", True)]
     assert [part.shows for part in package.parts] == [EP.SHOWS["capability"], EP.SHOWS["reliability"], EP.SHOWS["value"]]
-    assert "says nothing about children" in package.parts[0].shows and "measured in the pilot on the AI product itself" in package.parts[2].shows
+    assert "says nothing about learners" in package.parts[0].shows and "measured in the pilot on the AI product itself" in package.parts[2].shows
     assert package.decision == "go" and package.generated_at == at(days=32)
     d = decision()
     assert (package.protocol_hash, package.snapshot_hash, package.analysis_digest) == (d.protocol_hash, d.snapshot_hash, d.analysis_digest)
@@ -47,7 +48,7 @@ def test_the_package_has_three_labelled_parts_each_saying_what_it_shows() -> Non
 
 def test_the_capability_part_is_the_technical_tracks_benchmarks_and_nothing_of_the_pilot() -> None:
     capability = EP.build_evidence_package(decision(), PROTOCOL, CAPABILITY, RELEASE, at()).parts[0]
-    assert capability.lines == ("speech-vendor-a: word error rate on Korean children's English = 0.21 (passed; configuration cccccccccccc)",
+    assert capability.lines == ("speech-vendor-a: word error rate on learners' spoken English = 0.21 (passed; configuration cccccccccccc)",
                                 "vision-partner: attention-cue precision = 0.55 (not passed; configuration dddddddddddd)")
     reliability = EP.build_evidence_package(decision(), PROTOCOL, CAPABILITY, RELEASE, at()).parts[1]
     assert reliability.lines == ("release verdict: pass for build bbbbbbbbbbbb", "every hard assertion passed: True", "rubric floors met: True",
@@ -90,7 +91,7 @@ def test_the_package_is_deterministic_data_with_a_hash_and_a_plain_text_form() -
     assert one == two and one.hash == two.hash and len(one.hash) == 64
     assert EP.build_evidence_package(decision(), PROTOCOL, None, RELEASE, at()).hash != one.hash
     text = EP.render(one)
-    assert text == EP.render(two) and text.startswith("Evidence package for the fundraising review (go)\n")
+    assert text == EP.render(two) and text.startswith("Evidence package for the owner's review (go)\n")
     assert text.index("[capability]") < text.index("[reliability]") < text.index("[value]") < text.index("Caveats") < text.index("Not used as evidence")
     assert "  not provided" not in text and "  not provided" in EP.render(EP.build_evidence_package(decision(), PROTOCOL, None, None, at()))
     assert text.endswith("\n") and "protocol " in text and one.protocol_hash[:12] in text
@@ -107,7 +108,7 @@ def test_the_plain_text_form_is_exactly_the_labelled_parts_the_caveats_and_what_
          EP.Part("value", "what V shows", True, ("line v1",))),
         ("a caveat",), ("not this", "nor this"))
     assert EP.render(package) == (
-        "Evidence package for the fundraising review (go)\n"
+        "Evidence package for the owner's review (go)\n"
         "protocol pppppppppppp, snapshot ssssssssssss, analysis aaaaaaaaaaaa\n"
         "\n"
         "[capability] shows what C shows\n"

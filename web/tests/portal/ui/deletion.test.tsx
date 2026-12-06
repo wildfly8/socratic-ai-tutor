@@ -2,15 +2,15 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiError } from '../../../src/portal/api/client';
-import { en, format, ko } from '../../../src/portal/i18n/messages';
-import { challenge, child, grantedChild } from '../support/data';
+import { format, t } from '../../../src/portal/i18n/messages';
+import { challenge, learner } from '../support/data';
 import { FakeApi } from '../support/fakes';
 import { mountApp } from '../support/render';
 
 afterEach(cleanup);
 
-const open = async (api = new FakeApi(), locale: 'ko' | 'en' = 'ko') => {
-  const mounted = mountApp({ api, hash: '#/children/c1/deletion', locale });
+const open = async (api = new FakeApi()) => {
+  const mounted = mountApp({ api, hash: '#/learners/c1/deletion' });
   await screen.findByRole('heading', { level: 1 });
   await waitFor(() => expect(screen.queryByTestId('loading')).toBeNull());
   return mounted;
@@ -25,7 +25,7 @@ describe('deleting a childs information', () => {
     await open();
     expect(screen.getByTestId('legal-deletion_info')).toBeTruthy();
     expect(screen.getByTestId('legal-deletion_info').getAttribute('data-draft')).toBe('true');
-    expect(screen.getByText(ko.deletionNoUndo)).toBeTruthy();
+    expect(screen.getByText(t.deletionNoUndo)).toBeTruthy();
     expect(screen.getByTestId('request-deletion')).toBeTruthy();
     expect(screen.queryByTestId('deletion-form')).toBeNull();
   });
@@ -35,9 +35,9 @@ describe('deleting a childs information', () => {
     fireEvent.click(screen.getByTestId('request-deletion'));
     await screen.findByTestId('deletion-form');
     expect(api.calls).toContain('requestDeletion c1');
-    expect(screen.getByText(format(ko.deletionTypePrompt, { name: 'Bori' }))).toBeTruthy();
+    expect(screen.getByText(format(t.deletionTypePrompt, { name: 'Bori' }))).toBeTruthy();
     expect(confirmButton().disabled).toBe(true);
-    expect(screen.getByLabelText(ko.typedLabel)).toBe(screen.getByTestId('typed'));
+    expect(screen.getByLabelText(t.typedLabel)).toBe(screen.getByTestId('typed'));
     expect(api.calls).not.toContain('confirmDeletion c1'); // nothing is deleted by asking
   });
   it('turns the confirmation on only when the nickname is typed, in any case and with any margins', async () => {
@@ -61,10 +61,10 @@ describe('deleting a childs information', () => {
     fireEvent.click(confirmButton());
     await screen.findByTestId('deletion-pending');
     expect(api.bodies).toEqual([{ challenge: 'challenge-from-the-server-0f3a', typed: 'bori' }]);
-    expect(screen.getByTestId('result').textContent).toBe(format(ko.deletionRequested, { days: 7 }));
-    expect(screen.getByTestId('deletion-pending').textContent).toBe(format(ko.deletionPending, { days: 7 }));
+    expect(screen.getByTestId('result').textContent).toBe(format(t.deletionRequested, { days: 7 }));
+    expect(screen.getByTestId('deletion-pending').textContent).toBe(format(t.deletionPending, { days: 7 }));
     expect(screen.queryByTestId('deletion-form')).toBeNull();
-    expect(screen.getByText(ko.backToHome).getAttribute('href')).toBe('#/');
+    expect(screen.getByText(t.backToHome).getAttribute('href')).toBe('#/');
   });
   it('does not confirm by pressing enter before the nickname is typed', async () => {
     const api = new FakeApi();
@@ -83,7 +83,7 @@ describe('deleting a childs information', () => {
     await screen.findByTestId('deletion-form');
     type('bori');
     fireEvent.click(confirmButton());
-    expect((await screen.findByRole('alert')).textContent).toBe(ko.state_confirmation_mismatch);
+    expect((await screen.findByRole('alert')).textContent).toBe(t.state_confirmation_mismatch);
     expect(screen.getByTestId('deletion-form')).toBeTruthy();
   });
   it('starts the step again when the confirmation ran out of time', async () => {
@@ -94,7 +94,7 @@ describe('deleting a childs information', () => {
     await screen.findByTestId('deletion-form');
     type('bori');
     fireEvent.click(confirmButton());
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(ko.state_confirmation_expired));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(t.state_confirmation_expired));
     expect(screen.queryByTestId('deletion-form')).toBeNull();
     expect(screen.getByTestId('request-deletion')).toBeTruthy();
   });
@@ -103,7 +103,7 @@ describe('deleting a childs information', () => {
     await open(api);
     fireEvent.click(screen.getByTestId('request-deletion'));
     await screen.findByTestId('deletion-form');
-    fireEvent.click(screen.getByText(ko.cancel));
+    fireEvent.click(screen.getByText(t.cancel));
     expect(screen.queryByTestId('deletion-form')).toBeNull();
     expect(api.calls).not.toContain('confirmDeletion c1');
   });
@@ -112,22 +112,14 @@ describe('deleting a childs information', () => {
     api.failWith.set('requestDeletion c1', new ApiError(409, 'refused', 'consent_deleted'));
     await open(api);
     fireEvent.click(screen.getByTestId('request-deletion'));
-    expect((await screen.findByRole('alert')).textContent).toBe(ko.state_consent_deleted);
+    expect((await screen.findByRole('alert')).textContent).toBe(t.state_consent_deleted);
   });
-  it('shows a child whose deletion was asked for only the date, with no way to ask again', async () => {
+  it('shows a learner whose deletion was asked for only the date, with no way to ask again', async () => {
     const api = new FakeApi();
-    api.kids = [child('c1', { profile: null, consent: { status: 'deleted', scopes: [], reconsent_needed: false } })];
+    api.kids = [learner('c1', { profile: null, consent: { status: 'deleted', scopes: [], reconsent_needed: false } })];
     await open(api);
-    expect(screen.getByTestId('deletion-pending').textContent).toBe(format(ko.deletionPending, { days: 7 }));
+    expect(screen.getByTestId('deletion-pending').textContent).toBe(format(t.deletionPending, { days: 7 }));
     expect(screen.queryByTestId('request-deletion')).toBeNull();
-  });
-  it('is in English when the page is, and names the nickname exactly', async () => {
-    const api = new FakeApi();
-    api.kids = [grantedChild('c1', { profile: { nickname: 'Dalbit', age_band: 4, interests: [] } })];
-    await open(api, 'en');
-    fireEvent.click(screen.getByTestId('request-deletion'));
-    await screen.findByTestId('deletion-form');
-    expect(screen.getByText(format(en.deletionTypePrompt, { name: 'Dalbit' }))).toBeTruthy();
   });
   it('does not ask twice for two taps on the first step', async () => {
     const api = new FakeApi();

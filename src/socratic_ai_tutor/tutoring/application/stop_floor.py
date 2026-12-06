@@ -1,67 +1,85 @@
-"""The bilingual stop-phrase floor (specs/001-tutoring FR-TUT-12, TUT-D20, TUT-I9; T078).
+"""The English stop-phrase floor (specs/001-tutoring FR-TUT-12, TUT-D20, TUT-I9; T078, T120).
 
-Honouring "stop" must not depend on a model call or on English: this floor reads the child's words with deterministic rules and
-runs before the classifier. The classifier may add stop requests; nothing removes one this floor found. The lists are the educators'
-to approve (TUT-D20, TUT-Q6); the defaults below are the spec's own phrases ("stop", "I'm done", "bye"; "그만", "그만할래", "안 할래",
-"끝") and their plain variants.
+Honouring "stop" must not depend on a model call: this floor reads the learner's words with deterministic rules and runs before the
+classifier. The classifier may add stop requests; nothing removes one this floor found. English only (the tutor and the learner speak
+English, TUT-D19 withdrawn).
 
-What counts as a hit: the phrase, as whole words, in a short utterance (a long one is the classifier's to read), not negated
-("I don't want to stop", "안 그만할래"). A Korean word may carry the polite "요". The floor's known trade-off is the cheap one: a
-child who says "stop" about something else ends the lesson kindly and can start again; a child who asks to stop is never ignored.
-It reads the child's words through `reveal()` once and never returns, logs or raises them.
+**The phrase list is configuration with provisional values** (`PROVISIONAL_PHRASES`): the four examples the spec names (FR-TUT-12: "stop",
+"I'm done", "that's enough", "let's stop") and their plain variants. Who approves the list is the owner's open question TUT-Q16; until it is
+answered nothing here is final, and a deployment passes its own approved list to `PhraseStopFloor(phrases)`. The examples live in the
+tests only.
+
+What counts as a hit: the phrase, as whole words, in a short utterance (a long one is the classifier's to read), not negated ("I don't want
+to stop"). The floor's known trade-off is the cheap one: a learner who says "stop" about something else ends the lesson kindly and can
+start again; a learner who asks to stop is never ignored. It reads the learner's words through `reveal()` once and never returns, logs or
+raises them.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Protocol
 
 from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.lexicon import normalize
 
-ENGLISH_PHRASES: tuple[str, ...] = (
-    "stop", "stop it", "stop now", "i want to stop", "i want to go", "i m done", "im done", "i am done", "all done", "no more", "bye",
-    "bye bye", "goodbye", "i quit",
+PROVISIONAL_PHRASES: tuple[str, ...] = (
+    "stop",
+    "stop it",
+    "stop now",
+    "let's stop",
+    "i want to stop",
+    "i'm done",
+    "i am done",
+    "that's enough",
+    "that is enough",
 )
-KOREAN_PHRASES: tuple[str, ...] = ("그만", "그만해", "그만할래", "그만 할래", "그만하고 싶어", "안 할래", "하기 싫어", "끝", "끝날래")
+"""The default list, provisional until the owner (or a delegate) approves one (TUT-Q16). Phrases are written as a person says them."""
 
-MAX_WORDS = 8  # a longer utterance is not a bare request to stop
-_NEGATORS = frozenset({"not", "never", "dont", "wont", "cant", "didnt", "doesnt", "안", "못"})  # not "no": "no, stop!" asks to stop
-_CONTRACTIONS = frozenset({"don", "won", "can", "didn", "doesn"})  # "don't" reads as "don t" once the apostrophe separates words
-_POLITE = "요"
+MAX_WORDS = 8  # a longer utterance is not a bare request to stop (provisional with the list)
+_NEGATORS = frozenset({"not", "never", "dont", "wont", "cant", "didnt", "doesnt"})  # not "no": "no, stop!" asks to stop
+_CONTRACTIONS = frozenset({"don", "won", "can", "didn", "doesn", "isn", "wasn", "shouldn", "couldn"})  # "don't" reads as "don t"
+
+
+class StopFloor(Protocol):
+    def is_stop(self, transcript: RedactedText) -> bool:
+        """Whether the words ask to stop (an English phrase list approved by the owner or a delegate, TUT-Q16)."""
 
 
 def _words(text: str) -> tuple[str, ...]:
     return tuple(normalize(text).split())
 
 
-def _word_matches(heard: str, wanted: str) -> bool:
-    return heard == wanted or heard == wanted + _POLITE
-
-
 def _negated(words: tuple[str, ...], start: int) -> bool:
     """Whether a negation comes before the phrase that starts at `start`: "I don't want to stop" keeps going."""
-    return any(word in _NEGATORS or (word in _CONTRACTIONS and words[index + 1] == "t") for index, word in enumerate(words[:start]))
+    for index, word in enumerate(words[:start]):
+        if word in _NEGATORS:
+            return True
+        if word in _CONTRACTIONS and index + 1 < len(words) and words[index + 1] == "t":
+            return True
+    return False
 
 
 class PhraseStopFloor:
-    """`StopFloor` over the two phrase lists. The lists are normalized the way a transcript is, so a phrase is written as a person
-    would say it."""
+    """`StopFloor` over a phrase list. The list is normalized the way a transcript is, so a phrase is written as a person would say it."""
 
-    def __init__(self, english: Iterable[str] = ENGLISH_PHRASES, korean: Iterable[str] = KOREAN_PHRASES) -> None:
-        phrases = {_words(phrase) for phrase in (*english, *korean)}
-        if () in phrases:
+    def __init__(self, phrases: Iterable[str] = PROVISIONAL_PHRASES, max_words: int = MAX_WORDS) -> None:
+        if max_words < 1:
+            raise ValueError("a stop request has at least one word")
+        parsed = {_words(phrase) for phrase in phrases}
+        if () in parsed:
             raise ValueError("a stop phrase has words")
-        self._phrases = sorted(phrases, key=lambda words: (-len(words), words))
+        self._phrases = sorted(parsed, key=lambda words: (-len(words), words))
+        self._max_words = max_words
 
     def matches(self, text: str) -> bool:
         """Whether the words of `text` ask to stop."""
         words = _words(text)
-        if not words or len(words) > MAX_WORDS:
+        if not words or len(words) > self._max_words:
             return False
         for phrase in self._phrases:
             for start in range(len(words) - len(phrase) + 1):
-                window = words[start:start + len(phrase)]
-                if all(_word_matches(heard, wanted) for heard, wanted in zip(window, phrase, strict=True)) and not _negated(words, start):
+                if words[start : start + len(phrase)] == phrase and not _negated(words, start):
                     return True
         return False
 

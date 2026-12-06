@@ -10,7 +10,14 @@ import pytest
 from socratic_ai_tutor.family.application.entitlement import EntitlementService
 from socratic_ai_tutor.family.application.gate_service import BoundGate, GateService
 from socratic_ai_tutor.family.application.household_service import HouseholdService
-from socratic_ai_tutor.family.contracts import AudioGate, ChildGate, EntitlementQuery, GuardianContacts, ScopeIssuer
+from socratic_ai_tutor.family.contracts import (
+    AudioGate,
+    ChildGate,
+    EntitlementQuery,
+    LearnerProfiles,
+    NoticeContacts,
+    ScopeIssuer,
+)
 
 
 def parameters(function) -> list[str]:
@@ -19,7 +26,8 @@ def parameters(function) -> list[str]:
 
 @pytest.mark.parametrize(
     ("protocol", "implementation"),
-    [(ChildGate, GateService), (AudioGate, BoundGate), (ScopeIssuer, HouseholdService), (GuardianContacts, HouseholdService),
+    [(ChildGate, GateService), (AudioGate, BoundGate), (ScopeIssuer, HouseholdService), (NoticeContacts, HouseholdService),
+     (LearnerProfiles, HouseholdService),
      (EntitlementQuery, EntitlementService)],
 )
 def test_the_implementation_has_every_member_of_the_protocol_with_the_same_parameters(protocol, implementation) -> None:

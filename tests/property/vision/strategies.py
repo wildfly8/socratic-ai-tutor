@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
 from socratic_ai_tutor.vision.domain.session import BufferedFrame, GateView, VisionSession
 
-WORDS = frozenset({"ball", "apple", "brave"})
+LABELS = frozenset({"ball", "apple", "cup"})  # a closed list the tests give the session; the product has none until VIS-Q5
 FRAME_IDS = st.integers(0, 12).map(lambda n: f"f{n}")
 SCOPES = st.frozensets(st.sampled_from(["core", "audio", "research", "vision"]))
 EPOCHS = st.integers(0, 3)
@@ -19,7 +19,7 @@ provenances = st.builds(Provenance, st.sampled_from(["nuance", "other"]), st.sam
 plain_kinds = st.sampled_from([k for k in ObservationKind if k is not ObservationKind.OBJECT_SHOWN])
 valid_observations = st.one_of(
     st.builds(Observation, plain_kinds, st.floats(0, 1), provenances),
-    st.builds(Observation, st.just(ObservationKind.OBJECT_SHOWN), st.floats(0, 1), provenances, st.sampled_from(sorted(WORDS))),
+    st.builds(Observation, st.just(ObservationKind.OBJECT_SHOWN), st.floats(0, 1), provenances, st.sampled_from(sorted(LABELS))),
 )
 
 
@@ -36,7 +36,7 @@ invalid_candidates = st.one_of(
     st.just(_corrupt(ObservationKind.FACE_PRESENT, 1.5, Provenance("nuance", "m", 1.0))),
     st.just(_corrupt(ObservationKind.FACE_PRESENT, None, Provenance("nuance", "m", 1.0))),
     st.just(_corrupt(ObservationKind.FACE_PRESENT, 0.5, None)),
-    st.just(_corrupt(ObservationKind.OBJECT_SHOWN, 0.5, Provenance("nuance", "m", 1.0), "cat")),  # not in the lesson's words
+    st.just(_corrupt(ObservationKind.OBJECT_SHOWN, 0.5, Provenance("nuance", "m", 1.0), "cat")),  # not in the closed list
     st.just(_corrupt(ObservationKind.FACE_PRESENT, 0.5, Provenance("nuance", "m", 1.0), "ball")),
     st.sampled_from(["confused", {"kind": "face_present"}, None, 5]),
 )
@@ -78,7 +78,7 @@ def j_p1_states(draw) -> VisionSession:
     armed = False if closed else draw(st.booleans())
     camera = armed and draw(st.booleans())
     buffer = draw(buffers(now, fresh_only=False)) if camera else ()
-    return VisionSession(conn_epoch=draw(EPOCHS), word_list=WORDS, armed=armed, camera=camera, buffer=buffer,
+    return VisionSession(conn_epoch=draw(EPOCHS), labels=LABELS, armed=armed, camera=camera, buffer=buffer,
                          published=tuple(draw(st.lists(valid_observations, max_size=2))), closed=closed, now=now)
 
 
@@ -86,7 +86,7 @@ def j_p1_states(draw) -> VisionSession:
 def j_i2_states(draw) -> VisionSession:
     """J of VIS-I2: at most four frames, none older than two seconds at the state's own time. The rest is arbitrary."""
     now = draw(st.floats(0, 50))
-    return VisionSession(conn_epoch=draw(EPOCHS), word_list=WORDS, armed=draw(st.booleans()), camera=draw(st.booleans()),
+    return VisionSession(conn_epoch=draw(EPOCHS), labels=LABELS, armed=draw(st.booleans()), camera=draw(st.booleans()),
                          buffer=draw(buffers(now, fresh_only=True)), closed=draw(st.booleans()), now=now)
 
 
@@ -94,7 +94,7 @@ def j_i2_states(draw) -> VisionSession:
 def j_i1_states(draw) -> VisionSession:
     """J of VIS-I1: everything published is valid. The rest is arbitrary."""
     now = draw(st.floats(0, 50))
-    return VisionSession(conn_epoch=draw(EPOCHS), word_list=WORDS, armed=draw(st.booleans()), camera=draw(st.booleans()),
+    return VisionSession(conn_epoch=draw(EPOCHS), labels=LABELS, armed=draw(st.booleans()), camera=draw(st.booleans()),
                          buffer=draw(buffers(now, fresh_only=False)),
                          published=tuple(draw(st.lists(valid_observations, max_size=3))), closed=draw(st.booleans()), now=now)
 

@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -270,7 +270,7 @@
+@@ -336,7 +336,7 @@
      if e.cmd_id in s.applied:
          return replace(s, version=s.version + 1)
-     # a resume adds no time (the gap across it is not the lesson's); any other command adds the time since the last one
+     # a resume adds no time (the gap across it is not the session's); any other command adds the time since the last one
 -    active = s.active if isinstance(e, SessionResumed) else s.active + _elapsed(s, e.at)
-+    active = s.active if isinstance(e, SessionResumed | MoveCommitted) else s.active + _elapsed(s, e.at)
++    active = s.active if isinstance(e, (SessionResumed, MoveCommitted)) else s.active + _elapsed(s, e.at)
      return replace(s, version=s.version + 1, applied=s.applied | {e.cmd_id}, seq=s.seq + 1, last_now=e.at, active=active)
  
  

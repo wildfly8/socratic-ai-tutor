@@ -1,8 +1,8 @@
-"""Parent surveys: the guardian's responses, kept with the child's pilot record (specs/008-outcomes FR-OUT-6; T034).
+"""Learner surveys: the learner's responses, kept with their pilot record (specs/008-outcomes FR-OUT-6; T034, T105).
 
-A response is accepted only from a child who is in the pilot (active or completed) and whose consent still covers research (read under the
-child gate's share lock, FAM-P1), validated against the instrument, and kept once per instrument. The open answers stay with the response
-and never reach a snapshot (`survey.to_row`).
+A response is accepted only from a learner who is in the pilot (active or completed) and whose consent still covers research (read under
+the gate's share lock, FAM-P1), validated against the instrument, and kept once per instrument. The open answers stay with the response
+and never reach a snapshot (`survey.to_row`). No instrument asks about a price (OUT-D12).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ class SurveyService:
                 return INVALID
             enrollment = await tx.enrollment_of(child_id)
             if enrollment is None or enrollment.status is E.EnrollmentStatus.WITHDRAWN:
-                return Rejection("not_enrolled", "only a family of the pilot answers its surveys")
+                return Rejection("not_enrolled", "only a learner of the pilot answers its surveys")
             if not consent_from_token(await self._gate.token(child_id)).covers_research():
                 return Rejection("research_consent_missing", "consent with the core and research scopes is required")
             log = tuple(cast(list[S.SurveySubmitted], await tx.read(survey_stream(child_id))))

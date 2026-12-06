@@ -54,7 +54,7 @@ CREATE TABLE outcomes.enrollment_state (
     arm              text        NOT NULL CHECK (arm IN ('A', 'B')),
     stratum          text        NOT NULL CHECK (stratum IN ('typical', 'speech_language_difference')),
     consent_epoch    integer     NOT NULL CHECK (consent_epoch >= 0),
-    assent_at        timestamptz NOT NULL,
+    assent_at        timestamptz,  -- a minor's assent; an adult learner gives their own consent and has none
     enrolled_at      timestamptz NOT NULL,
     status           text        NOT NULL CHECK (status IN ('Active', 'Withdrawn', 'Completed')),
     window_opened_at timestamptz,
@@ -84,11 +84,12 @@ BEGIN
 END $$;
 CREATE TRIGGER enrollment_assignment_is_fixed BEFORE UPDATE OR DELETE ON outcomes.enrollment_state FOR EACH ROW EXECUTE FUNCTION outcomes.assignment_is_fixed();
 
--- The exposure index (OUT-I4 A3): which lessons showed a child which words; a cache of `001`'s lifecycle, never the authority for a delayed item.
+-- The exposure index (OUT-I4 A3): which sessions showed a learner which claims (`<inquiry id>/<claim id>`); a cache of `001`'s lifecycle,
+-- never the authority for a delayed item.
 CREATE TABLE outcomes.ledger_session (
     child_id   text        NOT NULL CHECK (child_id ~ '^[A-Za-z0-9_.:-]{1,100}$'),
     session_id text        NOT NULL CHECK (session_id ~ '^[A-Za-z0-9_.:-]{1,100}$'),
-    words      text[]      NOT NULL DEFAULT '{}',
+    claims     text[]      NOT NULL DEFAULT '{}',
     concealed  text[]      NOT NULL DEFAULT '{}',
     started_at timestamptz,
     closed_at  timestamptz,

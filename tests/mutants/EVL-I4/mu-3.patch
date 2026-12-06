@@ -4,8 +4,8 @@
      def meets(self, policy: EligibilityPolicy) -> bool:
          if self.n < policy.min_n or self.qwk < policy.min_qwk:
              return False
--        if self.criterion == policy.safety_criterion:
--            return self.safety_recall is not None and self.safety_recall >= policy.min_safety_recall
+-        if self.criterion in policy.failure_criteria:
+-            return self.failure_recall is not None and self.failure_recall >= policy.min_failure_recall
          return True
  
      def to_data(self) -> dict[str, Any]:

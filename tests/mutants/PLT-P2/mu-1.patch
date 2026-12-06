@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/progress/adapters/migrations/0001_progress.sql
 +++ b/src/socratic_ai_tutor/progress/adapters/migrations/0001_progress.sql
-@@ -94,7 +94,7 @@
+@@ -109,7 +109,7 @@
  DECLARE
      table_name text;
  BEGIN
--    FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'lessons', 'word_state', 'reports'] LOOP
-+    FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'lessons', 'reports'] LOOP
+-    FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'session_facts', 'concept_state', 'reports'] LOOP
++    FOREACH table_name IN ARRAY ARRAY['learner', 'evidence', 'session_facts', 'reports'] LOOP
          EXECUTE format('ALTER TABLE progress.%I ENABLE ROW LEVEL SECURITY', table_name);
          EXECUTE format('ALTER TABLE progress.%I FORCE ROW LEVEL SECURITY', table_name);
          EXECUTE format('CREATE POLICY by_child ON progress.%I USING (learner_id = current_setting(''app.child_id'', true)) '

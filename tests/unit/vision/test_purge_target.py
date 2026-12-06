@@ -1,5 +1,5 @@
 """T056 (specs/010-vision VIS-I2; specs/004-family T110, FR-FAM-7, FAM-D10): the vision entry of the deletion manifest. The context stores
-nothing, so the target proves it: it closes the child's live routes, finds no held frame, and refuses to say "done" if anything is held.
+nothing, so the target proves it: it closes the learner's live routes, finds no held frame, and refuses to say "done" if anything is held.
 Synthetic frames only."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 
 from socratic_ai_tutor.family.contracts import CHILD_DATA_SCHEMAS, PurgeRefused
 from socratic_ai_tutor.vision.adapters.purge import StillHeld, VisionPurgeTarget
-from tests.integration.vision.rig import WORDS, FakeCamera, FakeClock, synthetic_frame
+from tests.integration.vision.rig import LABELS, FakeCamera, FakeClock, synthetic_frame
 
 ROOT = Path(__file__).resolve().parents[3]
 CHILD = "child-synthetic-1"
@@ -96,7 +96,7 @@ def test_it_closes_a_real_route_with_frames_in_memory_and_runs_inside_a_running_
 
     async def scenario() -> None:
         clock = FakeClock()
-        route = VisionRoute(VisionSession(1, WORDS), gate=Reader(), partner=Partner(), camera=FakeCamera(), clock=clock,  # type: ignore[arg-type]
+        route = VisionRoute(VisionSession(1, LABELS), gate=Reader(), partner=Partner(), camera=FakeCamera(), clock=clock,  # type: ignore[arg-type]
                             new_frame_id=iter(f"f-{n}" for n in range(1, 99)).__next__)
         await route.open_camera()
         await route.on_frame(synthetic_frame(1))

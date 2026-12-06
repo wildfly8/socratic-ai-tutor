@@ -1,23 +1,27 @@
 {
-  "description": "A lesson the child stopped.",
+  "description": "A session the learner stopped: ended; the reason is not kept.",
   "row": {
     "topic": "tutoring.lifecycle",
     "event_id": "evt-0102",
-    "learner_id": "child-synthetic-1",
+    "learner_id": "learner-synthetic-1",
     "session_id": "sess-synthetic-1",
-    "schema": "SessionClosed@v1",
+    "schema": "SessionClosed@v2",
     "at": "2027-01-18T05:40:00+00:00",
     "payload": {
       "status": "Ended",
-      "reason": "ChildStopped",
+      "reason": "LearnerStopped",
       "active_s": 125
     }
   },
   "expect": {
-    "lesson": {
+    "session": {
       "completed": false,
-      "active_seconds": 125,
-      "local_day": "2027-01-18"
+      "active_seconds": 125
+    },
+    "local_day": {
+      "UTC": "2027-01-18",
+      "America/Los_Angeles": "2027-01-17",
+      "Pacific/Auckland": "2027-01-18"
     }
   }
 }

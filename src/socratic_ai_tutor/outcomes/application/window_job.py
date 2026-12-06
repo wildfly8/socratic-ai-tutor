@@ -1,12 +1,12 @@
-"""The delay-window job, as a function (specs/008-outcomes OUT-P1 S3, FR-OUT-5; T033).
+"""The delay-window job, as a function (specs/008-outcomes OUT-P1 S3, FR-OUT-5; T033, T103).
 
-From the day the protocol's delay window starts, a child is taught nothing that they will be tested on: set C only, the assessed words
-concealed. The window opens for a child only after every open lesson of theirs that does not conceal all the taught words has been ended
-(`EndSession(ProtocolWindow)`), so that no lesson carries a taught word into the window (OUT-D22: not only the lessons whose plan
-has one). `run_for` does that for one child in one transaction: it takes the register lock and then the child's lock exclusively (a
-lesson's start, which holds the lock shared, finishes first or waits), asks `001` to end those lessons, reads `001`'s session index
-again, and opens the window only if none remains; a lesson that could not be ended (a typed failure) keeps the window shut and is
-reported. It is idempotent, so a crash between ending and opening is repaired by running it again.
+From the day of the learner's schedule on which the delay window starts, a learner is taught nothing that they will be tested on: set C
+only, the assessed claims concealed. The window opens for a learner only after every open session of theirs that does not conceal all
+the taught claims has been ended (`EndSession(ProtocolWindow)`), so that no session carries a taught claim into the window (OUT-D22: not
+only the sessions whose plan has one). `run_for` does that for one learner in one transaction: it takes the register lock and then the
+learner's lock exclusively (a session's start, which holds the lock shared, finishes first or waits), asks `001` to end those sessions,
+reads `001`'s session index again, and opens the window only if none remains; a session that could not be ended (a typed failure) keeps
+the window shut and is reported. It is idempotent, so a crash between ending and opening is repaired by running it again.
 
 It is a function to be called, not a scheduled task: nothing here runs on its own (AGENTS.md; the platform's scheduler, when it exists,
 calls it).
@@ -40,15 +40,15 @@ class WindowStatus(Enum):
     OPENED = "opened"
     ALREADY_OPEN = "already_open"
     SKIPPED = "skipped"  # not enrolled, not active, or the window's day has not come
-    BLOCKED = "blocked"  # a lesson with a taught word could not be ended: the window stays shut
+    BLOCKED = "blocked"  # a session that could state a taught claim could not be ended: the window stays shut
 
 
 @dataclass(frozen=True)
 class WindowResult:
     child_id: str
     status: WindowStatus
-    ended: tuple[str, ...] = ()  # the lessons this run ended
-    blocked_by: tuple[str, ...] = ()  # the lessons still open with a taught word
+    ended: tuple[str, ...] = ()  # the sessions this run ended
+    blocked_by: tuple[str, ...] = ()  # the sessions still open that could state a taught claim
 
 
 class DelayWindowJob:
@@ -71,16 +71,16 @@ class DelayWindowJob:
             if enrollment.window_opened_at is not None:
                 return WindowResult(child_id, WindowStatus.ALREADY_OPEN)
             now = self._clock.now()
-            if protocol.content.schedule.local_day(now) < protocol.content.schedule.delay_window_start:
+            if protocol.content.schedule.day_of(enrollment.enrolled_at, now) < protocol.content.schedule.delay_window_start:
                 return WindowResult(child_id, WindowStatus.SKIPPED)
-            taught = protocol.content.word_sets.taught(enrollment.arm)
+            taught = [claim.ref for claim in protocol.content.item_sets.taught(enrollment.arm)]
             ended = []
-            # `since` is now: the lessons that are open, and none that closed before now
+            # `since` is now: the sessions that are open, and none that closed before now
             for session_id in lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught):
                 if await self._control.end_session(session_id) is EndResult.ENDED:
                     ended.append(session_id)
             remaining = lessons_to_end(await self._lessons.sessions(tx, child_id, now), taught)
-            # the time is read again: the lessons were ended after `now` was read
+            # the time is read again: the sessions were ended after `now` was read
             outcome = E.decide(register, E.OpenDelayWindow(child_id, remaining, self._clock.now()), protocol)
             if isinstance(outcome, Rejection):
                 return WindowResult(child_id, WindowStatus.BLOCKED, tuple(ended), remaining)
@@ -88,7 +88,7 @@ class DelayWindowJob:
             return WindowResult(child_id, WindowStatus.OPENED, tuple(ended))
 
     async def run_all(self) -> tuple[WindowResult, ...]:
-        """Every active child of the register, one transaction each."""
+        """Every active learner of the register, one transaction each."""
         async with self._uow.begin() as tx:
             register = E.fold(await tx.read(register_stream(self._register_id)))
         if register is None:

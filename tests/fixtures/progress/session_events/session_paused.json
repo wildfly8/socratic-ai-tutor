@@ -1,0 +1,17 @@
+{
+  "description": "A session that paused: ignored.",
+  "row": {
+    "topic": "tutoring.lifecycle",
+    "event_id": "evt-0202",
+    "learner_id": "learner-synthetic-1",
+    "session_id": "sess-synthetic-1",
+    "schema": "SessionPaused@v2",
+    "at": "2027-01-18T05:10:00+00:00",
+    "payload": {
+      "reason": "Disconnected"
+    }
+  },
+  "expect": {
+    "ignored": true
+  }
+}

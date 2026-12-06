@@ -19,12 +19,12 @@ from tests.support import run
 def test_the_recognizer_never_receives_frames_captured_while_a_stream_plays() -> None:
     async def scenario() -> None:
         rig = await make_rig(stop_delay_s=0.03)  # stopping the vendor's stream takes 30 ms
-        await rig.runner.on_speak(message(1, "Brave! Can you say brave?", "Allow"))
+        await rig.runner.on_speak(message(1, "What follows from that premise, and why?", "Allow"))
         microphone = Microphone(rig)
         pusher = asyncio.create_task(microphone.push(40))  # frames keep coming: before, during and after the barge-in
         await asyncio.sleep(0.012)
         started = time.monotonic()
-        await rig.runner.on_vad_start()  # the child interrupts
+        await rig.runner.on_vad_start()  # the learner interrupts
         latency_s = rig.synth.stopped_at["event-1"] - started
         await pusher
         await rig.runner.on_end_of_speech()
@@ -44,9 +44,9 @@ def test_the_recognizer_never_receives_frames_captured_while_a_stream_plays() ->
 def test_streams_play_one_at_a_time_in_order_and_listening_resumes_after_the_last() -> None:
     async def scenario() -> None:
         rig = await make_rig()
-        await rig.runner.on_speak(message(1, "Brave!", "Allow"))
-        await rig.runner.on_speak(message(2, "Can you say brave?", "Allow"))  # queued behind the first
-        await rig.runner.on_speak(message(3, "잘했어요!", "Preapproved"))
+        await rig.runner.on_speak(message(1, "First, consider the premises.", "Allow"))
+        await rig.runner.on_speak(message(2, "What do they support?", "Allow"))  # queued behind the first
+        await rig.runner.on_speak(message(3, "Take your time.", "Preapproved"))
         microphone = Microphone(rig)
         await microphone.push(30)  # all of it during playback
         await eventually(lambda: rig.runner.connection.mode is Mode.LISTENING)
@@ -66,7 +66,7 @@ def test_streams_play_one_at_a_time_in_order_and_listening_resumes_after_the_las
 def test_a_forged_speak_message_plays_nothing() -> None:
     async def scenario() -> None:
         rig = await make_rig()
-        await rig.runner.on_speak(message(1, "Brave!", "Allow", forged=True))
+        await rig.runner.on_speak(message(1, "What do they support?", "Allow", forged=True))
         assert rig.synth.started == [] and rig.runner.refused == 1
         assert rig.runner.connection.mode is Mode.LISTENING
 
@@ -77,7 +77,7 @@ def test_a_forged_speak_message_plays_nothing() -> None:
 def test_a_vendor_failure_mid_stream_returns_the_connection_to_listening() -> None:
     async def scenario() -> None:
         rig = await make_rig(fail_after=2)
-        await rig.runner.on_speak(message(1, "Brave!", "Allow"))
+        await rig.runner.on_speak(message(1, "What do they support?", "Allow"))
         await eventually(lambda: rig.runner.connection.mode is Mode.LISTENING)
         assert rig.runner.speech_failures == 1 and rig.synth.playing == []
 

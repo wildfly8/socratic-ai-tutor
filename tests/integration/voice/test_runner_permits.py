@@ -48,11 +48,11 @@ class LoggingRecognizer(FakeRecognizer):
         self.log = log
         self.refuse = False
 
-    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: object, keyterms: Sequence[str] = ()) -> Recognition:
+    async def recognize(self, pcm16: bytes, *, sample_rate: int, permit: object, keyterms: Sequence[str] = ()) -> Recognition:
         self.log.append("recognize")
         if self.refuse:
             raise ProcessorNotPermitted("simulated refusal")
-        return await super().recognize(pcm16, sample_rate=sample_rate, language=language, permit=permit, keyterms=keyterms)  # type: ignore[arg-type]
+        return await super().recognize(pcm16, sample_rate=sample_rate, permit=permit, keyterms=keyterms)  # type: ignore[arg-type]
 
 
 class LoggingSynthesizer(FakeSynthesizer):

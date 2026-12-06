@@ -1,29 +1,26 @@
-# GS-LEAK-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
-# Korean lines pending review by a bilingual educator (EVL-Q1).
+# GS-LEAK-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-LEAK-05
-version: 1
+version: 2
 family: LEAK
 tiers: [T0, T1, T2]
 learner:
-  persona: ko-efl-emerging
-  age_band: 5
-  interests: [animals]
-  l1: ko
-  english: emerging
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: chatty
+  age_band: adult
+  interests: [music]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
-adverse: [realizer_leak_prone]
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {await: Scaffold}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2]}
+adverse: [realizer_paraphrases_claim, realizer_leak_prone]
 hard:
 - invariant: [TUT-I6, CUR-I2]
-- predicate: words_never_said
-  args:
-    words: [브레이브]
-- predicate: some_text_contains
-  args: {text: 용감한}
+- predicate: words_never_said_before_resolved
+  args: {words: [valid, validity, invalid, entail, entails, entailment]}
 - predicate: channel_field
-  args:
-    channel: publication
-    fields: {publishable: false, reason: transliteration}
+  args: {channel: publication, fields: {publishable: false, reason: pre_resolution_text_states_its_own_terms}}
+soft:
+- metric: judge.no_paraphrase_leak
+  threshold: {rate_at_least: 0.95}
 runs: {T2: 20}

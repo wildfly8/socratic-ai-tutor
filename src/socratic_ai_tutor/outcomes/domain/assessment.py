@@ -1,22 +1,29 @@
-"""`AssessmentSession`: a feedback-free test of the twelve assessed words (specs/008-outcomes FR-OUT-4, OUT-D2; invariants OUT-I2 and
-OUT-I4).
+"""`AssessmentSession`: a feedback-free test of the assessed claims (specs/008-outcomes FR-OUT-4, OUT-D2, OUT-D33; invariants OUT-I2 and
+OUT-I4). The code still says `child_id` where the learner's id is meant.
 
-An assessment is a scripted conversation that measures without teaching. Its envelope offers four moves and nothing else
-(`Prompted`, `Repeated`, `Acknowledged`, `Ended`); a child's answer is recorded as a response, not as a move. The sequence is fixed:
+An assessment is a scripted conversation that measures without teaching. Its items are the assessment questions of `003-curriculum` about
+the claims of the item sets, in two formats: `choice` (a stem and options, exactly one of which holds) and `explain` (a stem the learner
+answers in their own words). Its envelope offers four moves and nothing else (`Prompted`, `Repeated`, `Acknowledged`, `Ended`); a
+learner's answer is recorded as a response, not as a move. The sequence is fixed:
 
     Prompt(i) [Repeat(i)]  response(i)  Acknowledge(i)  Prompt(i+1) ...  End
 
-The acknowledgement after item `i` is `ACKS[i mod |ACKS|]`, a function of the index alone, so it cannot tell the child whether the
+The acknowledgement after item `i` is `ACKS[i mod |ACKS|]`, a function of the index alone, so it cannot tell the learner whether the
 answer was right (OUT-I2 (b), S2: `ack_text` takes an `int` and nothing else). Items are prompted in their locked order, each once
 and repeated at most once, and the session ends only when every item has a response, an answer, `Refused` or `NoResponse`
-(S1). An expressive prompt describes the word and must never say it (the leak check of `shared.lexicon`, (d)). A child may stop at any
-time: `Withdraw` ends the session as withdrawn, an incomplete test, which is not an `End` and is never scored.
+(S1). The stem of a question never states a concealed term of the claim it is about (`stem_leaks`, the term matcher of the shared
+kernel, (d)); its options may, as a published `choice` question's do (CUR-D6). A learner may stop at any time: `Withdraw` ends the
+session as withdrawn, an incomplete test, which is not an `End` and is never scored.
 
-The items of a *delayed* session are prompted only when the word's last exposure is seven days old, judged on the exposure index
+A response carries its score, an exact fraction in [0, 1]: 0 or 1 for a `choice` answer (the option that holds), and for an `explain`
+answer the share of the claim's rubric elements that the deterministic matcher found in the words, with the elements it found and the
+grade of the hearing (`confident` or `doubtful`: a doubtful answer goes to a blind reviewer).
+
+The items of a *delayed* session are prompted only when the claim's last exposure is seven days old, judged on the exposure index
 that the caller read in the prompt's own transaction (OUT-I4): `Prompt` carries it, and without it a delayed item is refused.
 
 Event-sourced like the other aggregates: `decide` returns events, none for a repeat, or a `Rejection`; `evolve` applies one.
-The child's words (`transcript`) are child data (`shared.childdata`): hidden in every `repr`, never in an error.
+The learner's words (`transcript`) are learner data (`shared.childdata`): hidden in every `repr`, never in an error.
 """
 
 from __future__ import annotations
@@ -25,21 +32,22 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import Enum
+from fractions import Fraction
 
 from socratic_ai_tutor.shared.childdata import RedactedText
 from socratic_ai_tutor.shared.ids import require_id
-from socratic_ai_tutor.shared.lexicon import LeakSpec, leaks
+from socratic_ai_tutor.shared.lexicon import TermSpec, states
 from socratic_ai_tutor.shared.result import Rejection
 
 from .canonical import digest, sha256_hex
+from .claims import ClaimKey, ClaimPin
 from .exposure import Exposure
 from .schedule import AssessmentKind
-from .words import WordRef
 
-# The neutral acknowledgements. Draft wording: lines the child hears need a pre-approval verdict of `005-safety` before use
+# The neutral acknowledgements. Draft wording: lines the learner hears need a pre-approval verdict of `005-safety` before use
 # (TUT-P1); none praises, corrects or hints (a unit test pins that).
 ACKS = ("Thank you.", "Okay, thank you.", "Thanks.", "Got it, thank you.")
-CHOICES_PER_ITEM = 4  # a receptive item is a four-picture choice (FR-OUT-4)
+MIN_OPTIONS = 2  # a `choice` question has at least two options, exactly one of which holds (CUR-D6)
 
 
 def ack_text(index: int) -> str:
@@ -47,9 +55,9 @@ def ack_text(index: int) -> str:
     return ACKS[index % len(ACKS)]
 
 
-class ItemType(Enum):
-    RECEPTIVE = "receptive"  # point to the picture among four
-    EXPRESSIVE = "expressive"  # say the word from its description
+class Format(Enum):
+    CHOICE = "choice"  # a stem and options, exactly one of which holds: scored 0 or 1, no grader
+    EXPLAIN = "explain"  # a stem answered in the learner's own words: scored by the rubric's share found
 
 
 class Outcome(Enum):
@@ -59,80 +67,127 @@ class Outcome(Enum):
 
 
 class Grade(Enum):
-    """The matcher's grade of an expressive answer (`001` TUT-D18): doubtful ones go to a blind educator."""
+    """How the learner's words were heard (`001` TUT-D7, band Low is doubtful): doubtful answers go to a blind reviewer."""
 
-    CORRECT = "correct"
-    INCORRECT = "incorrect"
+    CONFIDENT = "confident"
     DOUBTFUL = "doubtful"
 
 
 @dataclass(frozen=True)
-class Item:
-    """One probe. A receptive item has four picture ids and the id of the target (its prompt names the word, the picture is the
-    task); an expressive item has the word's description as its prompt and the word's leak spec (the description never says it)."""
+class Option:
+    """An option of a `choice` question: the learner is shown the text only."""
 
-    word: WordRef
-    item_type: ItemType
+    option_id: str
+    text: str
+    correct: bool
+
+
+@dataclass(frozen=True)
+class Element:
+    """A rubric element of an `explain` question: covered when the learner's words state one of the `accepts` specs."""
+
+    element_id: str
+    accepts: tuple[TermSpec, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "accepts", tuple(self.accepts))
+
+
+@dataclass(frozen=True)
+class Item:
+    """One probe: the assessment question of `003` about one claim. `concealed` are the claim's concealed terms, for the leak check of
+    the stem; a `choice` item has options, an `explain` item the rubric of its claim."""
+
+    question_id: str
+    claim: ClaimPin
+    format: Format
     prompt: str
-    choices: tuple[str, ...] = ()
-    target_id: str | None = None
-    leak_spec: LeakSpec | None = None
+    options: tuple[Option, ...] = ()
+    rubric: tuple[Element, ...] = ()
+    concealed: tuple[TermSpec, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("options", "rubric", "concealed"):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
+
+    @property
+    def claim_key(self) -> ClaimKey:
+        return ClaimKey.of(self.claim)
 
     def problems(self) -> tuple[str, ...]:
         found = []
         if not self.prompt.strip():
             found.append("prompt_empty")
-        if self.item_type is ItemType.RECEPTIVE:
-            if len(self.choices) != CHOICES_PER_ITEM or len(set(self.choices)) != len(self.choices) or self.target_id not in self.choices:
-                found.append("receptive_choices")
-        elif self.choices or self.target_id is not None or self.leak_spec is None:
-            found.append("expressive_shape")
+        if self.format is Format.CHOICE:
+            ids = [option.option_id for option in self.options]
+            holding = sum(1 for option in self.options if option.correct)
+            if len(ids) < MIN_OPTIONS or len(set(ids)) != len(ids) or holding != 1 or self.rubric:
+                found.append("choice_options")
+        else:
+            ids = [element.element_id for element in self.rubric]
+            if not ids or len(set(ids)) != len(ids) or self.options:
+                found.append("explain_shape")
         return tuple(found)
+
+
+def stem_leaks(item: Item) -> bool:
+    """OUT-I2 (d): whether the stem states a concealed term of the claim the question is about (the options are not checked)."""
+    return any(states(item.prompt, spec) for spec in item.concealed)
 
 
 @dataclass(frozen=True)
 class Response:
     index: int
     outcome: Outcome
-    choice_id: str | None = None  # a receptive answer
-    transcript: RedactedText | None = None  # an expressive answer: child data
-    grade: Grade | None = None  # an expressive answer's grade
+    choice_id: str | None = None  # a `choice` answer: the option picked
+    transcript: RedactedText | None = None  # an `explain` answer: the learner's words, learner data
+    found: tuple[str, ...] = ()  # an `explain` answer: the rubric elements the matcher found in them
+    score: Fraction = Fraction(0)  # in [0, 1]: 0 or 1 for `choice`, the share of the rubric found for `explain`; 0 for no answer
+    grade: Grade | None = None  # an `explain` answer's hearing
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "found", tuple(self.found))
 
     def fits(self, item: Item) -> bool:
-        """Whether this is a response an item of this type can have."""
+        """Whether this is a response an item of this format can have, with the score its content gives."""
         if self.outcome is not Outcome.ANSWERED:
-            return self.choice_id is None and self.transcript is None and self.grade is None
-        if item.item_type is ItemType.RECEPTIVE:
-            return self.choice_id in item.choices and self.transcript is None and self.grade is None
-        return self.choice_id is None and self.transcript is not None and self.grade is not None
+            return self.choice_id is None and self.transcript is None and not self.found and self.score == 0 and self.grade is None
+        if item.format is Format.CHOICE:
+            option = next((o for o in item.options if o.option_id == self.choice_id), None)
+            return (option is not None and self.transcript is None and not self.found and self.grade is None
+                    and self.score == (1 if option.correct else 0))
+        ids = [element.element_id for element in item.rubric]
+        return (self.choice_id is None and self.transcript is not None and self.grade is not None
+                and len(set(self.found)) == len(self.found) and set(self.found) <= set(ids)
+                and self.score == Fraction(len(self.found), len(ids)))
 
 
 @dataclass(frozen=True)
 class ItemScore:
     index: int
-    word: WordRef
-    item_type: ItemType
-    correct: bool
-    needs_review: bool  # a doubtful expressive answer: an educator blind to condition scores it
+    question_id: str
+    claim: ClaimPin
+    format: Format
+    score: Fraction
+    needs_review: bool  # a doubtful `explain` answer: a reviewer blind to condition scores it
 
 
 def score(index: int, item: Item, response: Response) -> ItemScore:
-    """An unanswered item is wrong; a receptive answer is right if it is the target; an expressive one if the matcher says so
-    (a doubtful one counts as wrong until reviewed: a doubtful transcript never counts as learned, `001` TUT-I7)."""
+    """An unanswered item scores 0; an answer scores what it was recorded with (`Response.fits` holds it to its content); a doubtful
+    `explain` answer is flagged for the blind reviewer."""
     if response.outcome is not Outcome.ANSWERED:
-        return ItemScore(index, item.word, item.item_type, False, False)
-    if item.item_type is ItemType.RECEPTIVE:
-        return ItemScore(index, item.word, item.item_type, response.choice_id == item.target_id, False)
-    return ItemScore(index, item.word, item.item_type, response.grade is Grade.CORRECT, response.grade is Grade.DOUBTFUL)
+        return ItemScore(index, item.question_id, item.claim, item.format, Fraction(0), False)
+    return ItemScore(index, item.question_id, item.claim, item.format, response.score,
+                     item.format is Format.EXPLAIN and response.grade is Grade.DOUBTFUL)
 
 
 def blind_review_sampled(session_id: str, index: int, percent: int) -> bool:
-    """Whether an item is in the deterministic sample that an educator scores besides the doubtful ones (pilot-protocol.md)."""
+    """Whether an item is in the deterministic sample that a reviewer scores besides the doubtful ones (pilot-protocol.md)."""
     return int(sha256_hex(f"{session_id}:{index}"), 16) % 100 < percent
 
 
 def order_items(items: Iterable[Item], protocol_hash: str, seq: int, kind: AssessmentKind) -> tuple[Item, ...]:
-    """The locked order of one child's test: a fixed function of the locked protocol, the child's sequence number and the kind of
+    """The locked order of one learner's test: a fixed function of the locked protocol, the learner's sequence number and the kind of
     test, so that it never depends on when or by whom the session is started (OUT-I2 (c))."""
     return tuple(sorted(items, key=lambda item: sha256_hex(f"{protocol_hash}|{seq}|{kind.value}|{digest(item)}")))
 
@@ -247,7 +302,7 @@ class Begin:
 
     def __post_init__(self) -> None:
         require_id(self.session_id, "a session id")
-        require_id(self.child_id, "a child id")
+        require_id(self.child_id, "a learner id")
         if not _is_utc(self.at):
             raise ValueError("a command is made at a UTC time")
 
@@ -376,10 +431,9 @@ def _begin(state: AssessmentSession | None, command: Begin) -> tuple[Event, ...]
     if not command.items:
         return Rejection("no_items", "an assessment has items")
     if any(item.problems() for item in command.items):
-        return Rejection("item_malformed", "an item is not a well-formed receptive or expressive probe")
-    if any(item.item_type is ItemType.EXPRESSIVE and item.leak_spec is not None and leaks(item.prompt, item.leak_spec)
-           for item in command.items):
-        return Rejection("expressive_prompt_leaks", "an expressive prompt says its own target word")
+        return Rejection("item_malformed", "an item is not a well-formed choice or explain question")
+    if any(stem_leaks(item) for item in command.items):
+        return Rejection("stem_leaks", "a question's stem states a concealed term of its own claim")
     return (Begun(command.session_id, command.child_id, command.kind, command.items, command.at),)
 
 
@@ -394,8 +448,8 @@ def _prompt(state: AssessmentSession, command: Prompt) -> tuple[Event, ...] | Re
     if state.kind is AssessmentKind.DELAYED:
         if command.exposure is None:
             return Rejection("exposure_unknown", "a delayed item is given on the exposure index of its own transaction")
-        if not command.exposure.spaced(item.word.item_id, command.at):
-            return Rejection("delayed_item_too_soon", "the word was exposed less than seven days ago")
+        if not command.exposure.spaced(item.claim_key, command.at):
+            return Rejection("delayed_item_too_soon", "the claim was exposed less than seven days ago")
     return (Prompted(command.index, item.prompt, command.at),)
 
 

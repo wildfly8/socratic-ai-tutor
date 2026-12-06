@@ -15,9 +15,10 @@ from socratic_ai_tutor.family.application.audit import (
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.application.safety_ack import Acknowledged
 from socratic_ai_tutor.family.contracts import TOPIC_SAFETY_ACK, Entitlement, RegistryRow, SafetyAcknowledgement
-from socratic_ai_tutor.family.domain.child_gate import AcquireLease, ChildGate, Consent, RequestDeletion, SetSafetyBlock
-from socratic_ai_tutor.shared.scope import GuardianScope
-from tests.fixtures.family.world import CHILD, CLAUDE, SPEECH, SPEECH_MOVED, VISION, World
+from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
+from socratic_ai_tutor.family.domain.child_gate import AcquireLease, ChildGate, Consent, GrantConsent, RequestDeletion, SetSafetyBlock
+from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
+from tests.fixtures.family.world import CHILD, MODEL, SHOWN, SPEECH, SPEECH_MOVED, VISION, World
 
 OWN = GuardianScope("guardian-synthetic-1", frozenset({CHILD}))
 
@@ -42,7 +43,7 @@ def test_the_acknowledgement_is_announced_to_safety_with_the_guardians_id() -> N
     world.command(CHILD, SetSafetyBlock("event-synthetic-1"))
     world.safety_ack.acknowledge(OWN, CHILD, "event-synthetic-1")
     assert [(r.topic, r.payload) for r in world.outbox.pending()][-1] == (
-        TOPIC_SAFETY_ACK, SafetyAcknowledgement(CHILD, "guardian-synthetic-1", "event-synthetic-1"))
+        TOPIC_SAFETY_ACK, SafetyAcknowledgement(CHILD, "guardian-synthetic-1", "event-synthetic-1", "guardian"))
 
 
 def test_an_acknowledgement_is_refused_for_a_stranger_an_unknown_cause_and_an_unknown_child() -> None:
@@ -55,6 +56,32 @@ def test_an_acknowledgement_is_refused_for_a_stranger_an_unknown_cause_and_an_un
     nobody = GuardianScope("guardian-synthetic-1", frozenset({"child-synthetic-9"}))
     assert world.safety_ack.acknowledge(nobody, "child-synthetic-9", "e") == Refused("unknown-child")
     assert world.gate().blocks == frozenset({"event-synthetic-1"})
+
+
+def test_an_adult_acknowledges_their_own_block_and_the_announcement_names_them_as_the_party() -> None:
+    world = World()
+    me = world.adult()
+    world.command(me.child_id, GrantConsent(frozenset({"core"}), "vpc-self-synthetic-1", SHOWN, frozenset()))
+    world.command(me.child_id, SetSafetyBlock("event-synthetic-1"))
+    assert world.safety_ack.acknowledge(me, me.child_id, "event-synthetic-1") == Acknowledged(me.child_id, "event-synthetic-1", 0)
+    assert [(r.topic, r.payload) for r in world.outbox.pending()][-1] == (
+        TOPIC_SAFETY_ACK, SafetyAcknowledgement(me.child_id, me.child_id, "event-synthetic-1", "self"))
+    assert world.command(me.child_id, AcquireLease("session-synthetic-1", 720, date(2027, 1, 18))).lease is not None
+
+
+def test_a_minors_own_acknowledgement_and_a_guardians_acknowledgement_for_an_adult_are_refused() -> None:
+    world = World()
+    world.granted_child()
+    world.command(CHILD, SetSafetyBlock("event-synthetic-1"))
+    assert world.safety_ack.acknowledge(LearnerScope(CHILD), CHILD, "event-synthetic-1") == Refused("party-not-allowed")
+    assert world.gate().blocks == frozenset({"event-synthetic-1"})
+    me = world.adult()
+    world.command(me.child_id, SetSafetyBlock("event-synthetic-2"))
+    guardian = GuardianScope("guardian-synthetic-1", frozenset({me.child_id}))  # no household has one; the rule is the gate's
+    assert world.safety_ack.acknowledge(guardian, me.child_id, "event-synthetic-2") == Refused("party-not-allowed")
+    assert world.safety_ack.acknowledge(LearnerScope(CHILD), me.child_id, "event-synthetic-2") == Refused("not-your-child")
+    assert world.gate(me.child_id).blocks == frozenset({"event-synthetic-2"})
+    assert not [r for r in world.outbox.pending() if r.topic == TOPIC_SAFETY_ACK]  # nothing is announced for a refusal
 
 
 # --- entitlement -------------------------------------------------------------------------------------------------------
@@ -136,27 +163,28 @@ def test_the_closing_of_an_open_lesson_and_the_purge_are_exempt_and_each_child_i
 
 
 CORE = frozenset({"core"})
-ROWS = (RegistryRow(SPEECH, CORE), RegistryRow(CLAUDE, CORE), RegistryRow(VISION, frozenset({"vision"})))
+ROWS = (RegistryRow(SPEECH, CORE), RegistryRow(MODEL, CORE), RegistryRow(VISION, frozenset({"vision"})))
 
 
 def consented(child: str, disclosure: set, scopes=CORE) -> ChildGate:
-    return ChildGate(child, Consent.GRANTED, frozenset(scopes), "vpc-synthetic-1", frozenset(disclosure), 1)
+    return ChildGate(child, AgeBand.MINOR, Consent.GRANTED, frozenset(scopes), "vpc-synthetic-1", frozenset(disclosure), 1,
+                     basis=PartyKind.GUARDIAN)
 
 
 def test_a_registry_whose_disclosures_cover_it_has_no_findings() -> None:
-    gates = [consented("child-synthetic-1", {SPEECH.hash, CLAUDE.hash}),
-             consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash, VISION.hash}, {"core", "vision"})]
+    gates = [consented("child-synthetic-1", {SPEECH.hash, MODEL.hash}),
+             consented("child-synthetic-2", {SPEECH.hash, MODEL.hash, VISION.hash}, {"core", "vision"})]
     assert audit_registry(ROWS, gates) == ()
 
 
 def test_a_vendor_that_moved_leaves_the_guardians_uncovered_until_they_re_consent() -> None:
-    rows = (RegistryRow(SPEECH, CORE, active=False), RegistryRow(CLAUDE, CORE), RegistryRow(SPEECH_MOVED, CORE))
-    gates = [consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash}), consented("child-synthetic-1", {SPEECH_MOVED.hash, CLAUDE.hash})]
+    rows = (RegistryRow(SPEECH, CORE, active=False), RegistryRow(MODEL, CORE), RegistryRow(SPEECH_MOVED, CORE))
+    gates = [consented("child-synthetic-2", {SPEECH.hash, MODEL.hash}), consented("child-synthetic-1", {SPEECH_MOVED.hash, MODEL.hash})]
     assert audit_registry(rows, gates) == (RegistryFinding("uncovered", "child-synthetic-2", SPEECH_MOVED.hash),)
 
 
 def test_a_disclosure_that_names_an_entry_the_registry_does_not_have_is_found() -> None:
-    gates = [consented("child-synthetic-1", {SPEECH.hash, CLAUDE.hash, "0" * 64})]
+    gates = [consented("child-synthetic-1", {SPEECH.hash, MODEL.hash, "0" * 64})]
     assert audit_registry(ROWS, gates) == (RegistryFinding("unknown-entry", "child-synthetic-1", "0" * 64),)
 
 
@@ -176,26 +204,26 @@ def test_a_registry_in_which_two_contents_share_a_hash_is_found() -> None:
 
 
 def test_only_consented_children_are_audited_and_a_scope_nobody_has_asks_for_nothing() -> None:
-    revoked = ChildGate("child-synthetic-1", Consent.REVOKED, CORE, None, frozenset(), 2)
-    audio_only = consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash}, {"core", "audio"})  # no entry needs `audio`
+    revoked = ChildGate("child-synthetic-1", AgeBand.MINOR, Consent.REVOKED, CORE, None, frozenset(), 2)
+    audio_only = consented("child-synthetic-2", {SPEECH.hash, MODEL.hash}, {"core", "audio"})  # no entry needs `audio`
     assert audit_registry(ROWS, [revoked, audio_only]) == ()
     assert audit_registry([], [consented("child-synthetic-3", set())]) == ()
 
 
 def test_a_child_without_consent_does_not_hide_the_findings_of_the_children_after_it_or_before_it() -> None:
-    revoked = ChildGate("child-synthetic-1", Consent.REVOKED, CORE, None, frozenset(), 2)
-    behind = consented("child-synthetic-2", {SPEECH.hash, CLAUDE.hash, "0" * 64})  # an entry the registry lacks
-    uncovered = consented("child-synthetic-3", {SPEECH.hash})  # leaves `CLAUDE` out
+    revoked = ChildGate("child-synthetic-1", AgeBand.MINOR, Consent.REVOKED, CORE, None, frozenset(), 2)
+    behind = consented("child-synthetic-2", {SPEECH.hash, MODEL.hash, "0" * 64})  # an entry the registry lacks
+    uncovered = consented("child-synthetic-3", {SPEECH.hash})  # leaves `MODEL` out
     assert audit_registry(ROWS, [revoked, behind, uncovered]) == (
         RegistryFinding("unknown-entry", "child-synthetic-2", "0" * 64),
-        RegistryFinding("uncovered", "child-synthetic-3", CLAUDE.hash))
+        RegistryFinding("uncovered", "child-synthetic-3", MODEL.hash))
 
 
 def test_the_findings_of_every_kind_and_every_child_are_all_reported_in_child_order() -> None:
     first = consented("child-synthetic-1", {SPEECH.hash, "1" * 64})
-    second = consented("child-synthetic-2", {CLAUDE.hash, "2" * 64})
+    second = consented("child-synthetic-2", {MODEL.hash, "2" * 64})
     assert audit_registry(ROWS, [second, first]) == (
         RegistryFinding("unknown-entry", "child-synthetic-1", "1" * 64),
-        RegistryFinding("uncovered", "child-synthetic-1", CLAUDE.hash),
+        RegistryFinding("uncovered", "child-synthetic-1", MODEL.hash),
         RegistryFinding("unknown-entry", "child-synthetic-2", "2" * 64),
         RegistryFinding("uncovered", "child-synthetic-2", SPEECH.hash))

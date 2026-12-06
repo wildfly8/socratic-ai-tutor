@@ -1,0 +1,46 @@
+{
+  "expect": {
+    "dropped": "malformed"
+  },
+  "note": "derived from `session_started_with_held_out`: the `plan` removed",
+  "row": {
+    "at": "2027-01-14T01:00:00+00:00",
+    "event_id": "evt-synthetic-1",
+    "learner_id": "learner-synthetic-1",
+    "payload": {
+      "audience": "adult",
+      "consent_epoch_at_start": 3,
+      "epoch": 1,
+      "held_out_refs": [
+        {
+          "claim_id": "c1",
+          "inquiry_id": "inq-b1",
+          "version": 1
+        },
+        {
+          "claim_id": "c2",
+          "inquiry_id": "inq-b1",
+          "version": 1
+        },
+        {
+          "claim_id": "c1",
+          "inquiry_id": "inq-b2",
+          "version": 1
+        }
+      ],
+      "jurisdiction": null,
+      "learner_id": "learner-synthetic-1",
+      "session_id": "session-synthetic-1",
+      "sources": [
+        {
+          "content_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "inquiry_id": "inq-a1",
+          "version": 1
+        }
+      ]
+    },
+    "schema": "SessionStarted@v2",
+    "session_id": "session-synthetic-1",
+    "topic": "tutoring.lifecycle"
+  }
+}

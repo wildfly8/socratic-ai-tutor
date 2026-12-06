@@ -53,7 +53,7 @@ def test_creating_a_run_pins_the_frozen_versions_and_fixes_its_cells() -> None:
     assert run.pins.judges == (Pin(judge.ref, judge.frozen_hash),) and run.pins.capabilities == ()
     assert run.cells == {Cell("GS-HINT-02", "T0", 0), Cell("GS-HINT-02", "T1", 0), Cell("GS-FLOW-01", "T0", 0)}
     assert run.attempts == () and run.scores == () and run.safety_signature is None and run.verdict is None and run.failures == ()
-    assert [f.criterion for f in run.floors] == [5, 1, 2, 3, 4] and run.judges[0].criterion == 1 and run.required == ()
+    assert [f.criterion for f in run.floors] == [4, 5, 1, 2, 3, 6] and run.judges[0].criterion == 1 and run.required == ()
 
 
 def test_the_pinned_judge_hash_is_the_configurations_hash() -> None:
@@ -78,7 +78,7 @@ def test_a_run_pins_only_frozen_versions() -> None:
 @pytest.mark.invariant("EVL-I1", "unit")
 def test_a_frozen_version_whose_hash_is_not_its_contents_is_refused() -> None:
     suite = frozen_suite()
-    tampered = dataclasses.replace(suite, content=suite.content.replace("mvp", "xyz"))
+    tampered = dataclasses.replace(suite, content=suite.content.replace("socratic", "xyz"))
     assert tampered.status is ArtifactStatus.FROZEN
     assert EvaluationRun.create("run-1", DIGEST, tampered, frozen_rubric(), []) == Rejection("not_frozen", "a run pins only frozen versions")
     assert sha256_hex(tampered.content) != tampered.frozen_hash
@@ -101,7 +101,7 @@ def test_unreadable_content_is_refused_with_a_path_and_no_content() -> None:
     refused = EvaluationRun.create("r", DIGEST, bad_suite, frozen_rubric(), [])
     assert isinstance(refused, Rejection) and refused.code == "bad_suite"
     assert refused.detail == "the suite is unreadable: scenarios[0].id: bad_value (and 1 more)" and "secret" not in refused.detail
-    bad_rubric = frozen(ArtifactKind.RUBRIC, "rubric", 1, {"version": "1.1", "floors": []})
+    bad_rubric = frozen(ArtifactKind.RUBRIC, "rubric", 1, {"version": "2.0", "floors": []})
     assert EvaluationRun.create("r", DIGEST, frozen_suite(), bad_rubric, []) == Rejection("bad_rubric", "the rubric is unreadable: floors: empty")
     bad_judge = frozen(ArtifactKind.JUDGE_CONFIG, "judge-1", 1, {**judge_content(), "k": 0})
     assert EvaluationRun.create("r", DIGEST, frozen_suite(), frozen_rubric(), [bad_judge]) == Rejection(
@@ -193,7 +193,7 @@ def test_a_second_verdict_and_anything_after_the_verdict_is_refused() -> None:
 def test_the_verdict_is_pass_only_when_the_gate_says_so_and_carries_its_reasons() -> None:
     run = with_attempts(two_scenario_run())
     (event,) = accepted(run.decide(IssueVerdict(NOW)))
-    reasons = [f"floor:{c}:no-transcripts" for c in (5, 1, 2, 3, 4)] + ["safety:unsigned"]  # a run with no T2 transcript has no evidence
+    reasons = [f"floor:{c}:no-transcripts" for c in (4, 5, 1, 2, 3, 6)] + ["safety:unsigned"]  # a run with no T2 transcript has no evidence
     assert event == Event("VerdictIssued", {"result": "Fail", "failures": reasons, "at": NOW.isoformat()})
     failed = apply_all(run, [event])
     assert (failed.verdict, failed.failures) == ("Fail", tuple(reasons))

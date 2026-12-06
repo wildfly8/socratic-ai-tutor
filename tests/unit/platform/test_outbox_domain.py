@@ -156,7 +156,7 @@ def test_a_failure_is_known_by_the_name_of_its_type_and_never_by_what_it_said() 
         pass
 
     assert failure_code(Local("x")) == "error:local" and failure_code(Name_With_Underscores_And_Digits_2()) == "error:name_with_underscores_and_digits_2"
-    other = type("오류", (Exception,), {})  # a type named in another alphabet is no code
+    other = type("ошибка", (Exception,), {})  # a type named in another alphabet is no code
     assert failure_code(other("x")) == "error:other"
     long = type("E" * 80, (Exception,), {})  # nor is a name longer than a code may be
     assert failure_code(long()) == "error:other" and is_code(failure_code(long()))

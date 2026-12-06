@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -66,7 +66,7 @@
-     ladder = MoveType.HINT if q.hint < params.hint_levels else MoveType.REVEAL
-     if classification in (Classification.SILENCE, Classification.OFF_TOPIC) and q.redirects < params.redirects:
-         return frozenset({MoveType.REDIRECT, ladder}), "8c"
--    return frozenset({ladder}), "8d"
-+    return frozenset({ladder, MoveType.REVEAL}), "8d"
+@@ -86,7 +86,7 @@
+     ladder = MoveType.SCAFFOLD if q.ladder < LADDER else MoveType.EXPLAIN
+     if c in (Label.SILENCE, Label.OFF_TOPIC) and q.redirects < params.redirects:
+         return frozenset({MoveType.RE_ENGAGE if c is Label.SILENCE else MoveType.REDIRECT, ladder}), "8c"
+-    return frozenset({ladder}) | followups(s), "8d"
++    return frozenset({ladder, MoveType.EXPLAIN}) | followups(s), "8d"
  
  
  def allowed(s: LessonSession) -> frozenset[MoveType]:

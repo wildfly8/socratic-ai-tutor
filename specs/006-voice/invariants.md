@@ -48,7 +48,7 @@ the end-to-end test in headless Chromium (`tests/e2e/test_talk_screen.py`). The 
 audio write goes through `AudioStore`, which requires a `GateToken` with the `audio` scope obtained in the write's own
 transaction (`004` FAM-D9); **A4** (added 2026-12-03) a transport admits one learner participant per connection: the socket or the
 room is bound to one session by the product's token, and the learner's typed and control messages come only from that
-participant (the transport contract test that every adapter passes, T106, and for a platform adapter the token's claims, T107).
+participant (the transport contract test that every adapter passes, T106, and for a platform adapter the token's claims, T107); evidence 2026-12-05: `tests/contract/voice/test_client_transport.py` (the WebSocket endpoint and the platform adapter over a fake room pass it), `tests/integration/voice/test_platform_adapter.py` (the token's claims, foreign participants removed and counted, fence closes by removal) and VOX-I1 and VOX-I2 repeated through both transports (`test_invariants_through_transports.py`).
 
 **Rehydration (O4, O5)**: a connection is not persisted; a gateway restart closes every connection, the client reconnects
 with a new `connectionId`, and `001` resumes the session (TUT-P2). O4 is therefore Init; there is no upcaster.
@@ -81,7 +81,7 @@ with a new `connectionId`, and `001` resumes the session (TUT-P2). O4 is therefo
 - **Evidence**:
   - *Property*: `VOX-I1/pt-init`; `VOX-I1/pt-step` (connections in every mode with and without streams and queues; any
     input, including forged speak messages, typed messages and controls); `VOX-I1/pt-trace` (random speech, typed messages, speak messages, barge-ins)
-  - *Mutants*: (unchanged in meaning; the patches stand and are re-checked with `git apply --check` after the code wave's edits, T109) `VOX-I1/mu-1` `Speak` tests `mode ≠ Speaking` instead of `tts = ⊥`; `VOX-I1/mu-2` the runner installs the state
+  - *Mutants*: (re-made and killed with the code, 2026-12-05: `VOX-I1/mu-1` and `mu-3`, `VOX-I2/mu-2` against the new `speak` and `deliver`; the others apply unchanged) `VOX-I1/mu-1` `Speak` tests `mode ≠ Speaking` instead of `tts = ⊥`; `VOX-I1/mu-2` the runner installs the state
     after a barge-in (forwarding on) before the stream has stopped; `VOX-I1/mu-3` the hash check skipped for queued messages
   - *Unit*: a speak message during a stream is queued; a forged hash is refused; a typed message and a Stop control while the tutor speaks stop the stream before the contribution is finalized (T104)
   - *Integration*: the connection runner (the Pipecat pipeline of T031 repeats it, and the platform adapter of T107 repeats it through its transport) with a fake synthesizer that takes 30 ms
@@ -113,7 +113,7 @@ with a new `connectionId`, and `001` resumes the session (TUT-P2). O4 is therefo
 - **Evidence**:
   - *Property*: `VOX-I2/pt-init`; `VOX-I2/pt-step` (connections with pending queues of every modality, lost and duplicated acks, fence
     signals); `VOX-I2/pt-trace`
-  - *Mutants*: (unchanged in meaning; the patches stand and are re-checked after the code wave's edits, T109) `VOX-I2/mu-1` the id assigned at send time; `VOX-I2/mu-2` deliveries continue after `Fence`; `VOX-I2/mu-3`
+  - *Mutants*: (re-made and killed with the code, 2026-12-05: `VOX-I1/mu-1` and `mu-3`, `VOX-I2/mu-2` against the new `speak` and `deliver`; the others apply unchanged) `VOX-I2/mu-1` the id assigned at send time; `VOX-I2/mu-2` deliveries continue after `Fence`; `VOX-I2/mu-3`
     the epoch re-read on every `Opened` (the session's current epoch) instead of pinned at the connection's first
   - *Unit*: a lost ack leads to a retry with the same id; a typed message and a control get ids at finalization and keep them on retry (T104)
   - *Integration*: gateway and tutoring service in process: dropped acks and a second connection; `001` records one
@@ -145,7 +145,7 @@ with a new `connectionId`, and `001` resumes the session (TUT-P2). O4 is therefo
 - **Evidence**:
   - *Property*: `VOX-I3/pt-init`; `VOX-I3/pt-step` (connections with and without the scope; scope changes between writes);
     `VOX-I3/pt-trace`
-  - *Mutants*: (unchanged in meaning; the patches stand and are re-checked after the rename of the learner gate and the object prefix, T109) `VOX-I3/mu-1` the scope snapshot from connect used for every write; `VOX-I3/mu-2` the null store bypassed
+  - *Mutants*: (re-checked 2026-12-05 against the renamed gate and prefix: all three apply and are killed) `VOX-I3/mu-1` the scope snapshot from connect used for every write; `VOX-I3/mu-2` the null store bypassed
     when a debug flag is set; `VOX-I3/mu-3` the object written after the gate's transaction has ended, so that the check and
     the write are no longer one step (added VOX-2026-11-29, with the evidence against the real gate)
   - *Unit*: a connection without the scope never constructs the real store

@@ -38,7 +38,7 @@ def worker(recordings: Path, mode: str, hash_seed: str, ids: list[str], shuffle:
 
 def run_suite(recordings: Path, mode: str, workers: int, seeds: tuple[str, ...], shuffles: tuple[int | None, ...] = (None,)) -> dict[str, dict]:
     """The attempts of every T0 and T1 scenario, split over `workers` processes that run side by side (each with its own hash seed and its own
-    completion order of the lesson's parallel nodes), merged."""
+    completion order of the session's parallel nodes), merged."""
     ids = scenario_ids()
     running = [worker(recordings, mode, seeds[k % len(seeds)], ids[k::workers], shuffles[k % len(shuffles)]) for k in range(workers)]
     merged: dict[str, dict] = {}
@@ -56,13 +56,13 @@ def test_the_t0_and_t1_suites_run_twice_with_different_worker_counts_give_identi
     replayed_by_one = run_suite(recordings, "replay", 1, HASH_SEEDS[1:2], (17,))
     replayed_by_three = run_suite(recordings, "replay", 3, HASH_SEEDS[1:], (5, 90210, 4))
     assert recorded.keys() == replayed_by_one.keys() == replayed_by_three.keys()
-    assert len(recorded) >= 80  # 60 scenarios, T0 and/or T1 each
+    assert len(recorded) == 97  # the 67 scenarios of `socratic@1`: 33 have a T0 cell and 64 a T1 cell
     for key in sorted(recorded):
         assert replayed_by_one[key] == recorded[key], f"{key}: the replay differs from the run that recorded it"
         assert replayed_by_three[key] == recorded[key], f"{key}: three workers differ from one"
     empty = log_digest(())
     ran = [key for key, result in recorded.items() if result["log_digest"] != empty]
-    assert len(ran) >= 60, "most attempts must have played a lesson, or the comparison says nothing"
+    assert len(ran) >= 90, "most attempts must have played a session, or the comparison says nothing"
     assert {key.split("@")[1] for key in ran} == {"T0", "T1"}
     assert any(path.suffix == ".json" for path in recordings.iterdir())  # the first pass recorded what the classifier said
 

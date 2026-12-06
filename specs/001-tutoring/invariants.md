@@ -5,8 +5,7 @@
 **Re-read 2026-12-03 b.** The ids TUT-I1 to TUT-I10 and TUT-P1 to TUT-P3 are kept, because the evidence machinery depends on them. Each statement below is the statement re-read for the Socratic
 inquiry session ([docs/socratic-redefinition-brief.md](../../docs/socratic-redefinition-brief.md), section 3), with its proof re-derived over the redefined model of
 [data-model.md](./data-model.md) (a CTI, the strengthening S, J, the obligations O1 to O5), its property kinds and its evidence plan. The curated mutants keep their ids and their numbers per
-invariant (55 in all); each is described by its intent in the new vocabulary and **is re-made with the code** (2026-12-03: the patches under `tests/mutants/TUT-*` still patch the withdrawn
-design's code and are rewritten with `tools/make_mutant.py` in the code wave, tasks.md Phase 9). Nothing is weakened: where a clause is stronger than the brief's wording the proof says so.
+invariant (55 in all); each is described by its intent in the new vocabulary and **is re-made with the code** (2026-12-03 d: the 42 patches of TUT-I1 to TUT-I10 are re-made with `tools/make_mutant.py` and all killed; those of TUT-P1 to TUT-P3 are re-made with the graph, tasks.md T151 to T153). Nothing is weakened: where a clause is stronger than the brief's wording the proof says so.
 
 ## The model
 
@@ -51,8 +50,10 @@ the others of the same command change none of that.
 **Golden evidence** names scenarios by the ids of `007-evaluation`'s catalogue as re-based on 2026-12-03 (EVL-2026-12-03 c: every earlier id is kept as a row, re-read or withdrawn); their versions in that
 context's suite `socratic@1` are its own. A scenario whose reading differs from this model is reported to that context, not edited here.
 
-**The executable model of `formal/tutoring/` is withdrawn until it is re-derived.** It transcribes the withdrawn data model (words, hints, reveals). It must be re-derived from the redefined
-[data-model.md](./data-model.md) (tasks.md, Phase 9) before it is evidence again; until then no line of this file cites it as evidence, and its results are history (formal/tutoring/README.md).
+**The executable model of `formal/tutoring/` was re-derived on 2026-12-03 (T155)** from the redefined [data-model.md](./data-model.md) §2 to §8, independently of the code (it imports nothing of it). Its checker
+(`check_lesson_model.py`) evaluates every J of TUT-I1 to TUT-I10 with their strengthenings, the history properties from the log alone, S-P3.1 and O4 over random command sequences; `mutants.py` applies 40 of the 42
+curated mutants of TUT-I1 to TUT-I10 (all but `TUT-I6/mu-4` and `mu-5`, the shared kernel's) and seven of its own; and `tests/property/tutoring/test_model_differential.py` holds the domain and the model to the same
+events, state, envelope and resume context (formal/tutoring/README.md). It is evidence about the model and a reference oracle for the code, not a substitute for the code's own property and mutation suites.
 
 ---
 
@@ -64,19 +65,23 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   (c) `status = Completed` ⇒ `cursor = m` ∧ `q = ⊥` ∧ every `Guide` step `j < m` has a `QuestionResolved` with `step = j` and outcome `Articulated` or `Explained`: a session is completed only when every
   planned step has been presented and every planned question resolved.
 - **CTI**: at a `Guide` step `j`, `phase = AwaitOpen`, `q = ⊥`, no `QuestionResolved` for `j` (unreachable: that phase at a `Guide` step arises only after an `Explain`). The state satisfies P, but a
-  reply and an `Acknowledge` move the cursor past `j`, and the session can complete with `j` unresolved, violating (c).
+  reply and an `Acknowledge` move the cursor past `j`, and the session can complete with `j` unresolved, violating (c). A second CTI, found by the re-made `pt-step` (TUT-2026-12-03 d): `phase = Ready` at a
+  `Guide` step `j` that already has a `QuestionResolved` (unreachable: the move that resolves a question moves the cursor on, and an `Explain` leaves its check-in awaited). The state satisfies P and the
+  earlier S1.3, but rule 6 offers the step's `Ask`, which opens a second question for a claim that is already released (the step is resolved twice, and the `Ask` no longer conceals its own claim, TUT-I6 (c)).
 - **S**: **S1.1** `cursor ≤ m`; **S1.2** (phase–question coherence) `phase = AwaitAnswer ⇒ q ≠ ⊥`; `phase ∈ {Ready, AwaitOpen} ⇒ q = ⊥`; `q ≠ ⊥ ⇒ q.step = cursor ∧ steps[cursor]` is a `Guide` step
-  `∧ q.claim = steps[cursor].claim`; **S1.3** (resolution coverage) every `Guide` step `j < cursor` is resolved, and if `q = ⊥` and `phase ≠ Ready` (the check-in of an `Explain`, or the reply to it)
-  then `steps[cursor]` is a `Guide` step resolved by an `Explain`; **S1.4** `phase ≠ Ready ⇒ cursor < m`; S1.2–S1.4 are required while the session is open (see the preamble).
+  `∧ q.claim = steps[cursor].claim`; **S1.3** (resolution coverage, amended TUT-2026-12-03 d: the converse clause is new) every `Guide` step `j < cursor` is resolved; no step `j ≥ cursor` is resolved,
+  except `steps[cursor]` when `q = ⊥` and `phase ≠ Ready` (the check-in of an `Explain`, or the reply to it), which is then a `Guide` step resolved by an `Explain`; **S1.4** `phase ≠ Ready ⇒ cursor < m`; S1.2–S1.4
+  are required while the session is open (see the preamble).
 - **J**: P ∧ S1.1 ∧ S1.2 ∧ S1.3 ∧ S1.4
 - **Proof**:
   - *Init (O1)*: `Active`, `cursor = 0 ≤ m`, `phase = Ready`, `q = ⊥`, no step below 0; P vacuous.
-  - *Consecution (O2)*: `RecordResponse`: phase becomes `Responded`, `q` unchanged; S1.3's second clause carries over from `AwaitOpen` to `Responded` with `q = ⊥`. `Frame`, `Summarise` (rule 6, a step
-    that is not a `Guide` step, `cursor < m`): `cursor + 1 ≤ m`, the step passed is not a `Guide` step. `Ask` (rule 6, a `Guide` step): `q.step = cursor`, `AwaitAnswer`. `Scaffold`, `Probe`, `Challenge`,
+  - *Consecution (O2)*: `RecordResponse`: phase becomes `Responded`, `q` unchanged; S1.3's exception carries over from `AwaitOpen` to `Responded` with `q = ⊥`. `Frame`, `Summarise` (rule 6, `phase = Ready`, a
+    step that is not a `Guide` step, `cursor < m`): `cursor + 1 ≤ m`, the step passed is not a `Guide` step, and nothing at or above the new cursor is resolved (S1.3's converse clause at `Ready`). `Ask` (rule 6,
+    `phase = Ready`, a `Guide` step): `q.step = cursor`, `AwaitAnswer`, and the step is not resolved yet (the converse clause), so the question opened is its first. `Scaffold`, `Probe`, `Challenge`,
     `Redirect` and the nudging `ReEngage`: `q` keeps its step. `Acknowledge` with a question (rule 8a): appends `QuestionResolved{step: cursor, Articulated}`, then `cursor + 1 ≤ m` (S1.4), `q = ⊥`, `Ready`, and
-    every `Guide` step below the new cursor is resolved. `Acknowledge` without a question (rule 7, `q = ⊥`, `phase = Responded`): by S1.3 the step at the cursor is a `Guide` step resolved by an `Explain`, so
-    after `cursor + 1` (≤ m by S1.4) every `Guide` step below the cursor is resolved. `Explain`: appends `QuestionResolved{step: cursor, Explained}`, `q = ⊥`, `AwaitOpen`; S1.3's second clause holds. A
-    re-asking `ReEngage`: no change to `cursor`, `q`, `phase`. `WrapUp`: `Completed` only when `cursor = m`, and then S1.3 of the state before gives (c) and `q := ⊥`; otherwise `Ended`. `SafeResponse`:
+    every `Guide` step below the new cursor is resolved; the step resolved is the old cursor, so nothing at or above the new one is. `Acknowledge` without a question (rule 7, `q = ⊥`, `phase = Responded`): by
+    S1.3 the step at the cursor is a `Guide` step resolved by an `Explain`, so after `cursor + 1` (≤ m by S1.4) every `Guide` step below the cursor is resolved and none at or above it. `Explain`: appends
+    `QuestionResolved{step: cursor, Explained}`, `q = ⊥`, `AwaitOpen`; the exception of S1.3 holds, for the step at the cursor is the one resolved. A re-asking `ReEngage`: no change to `cursor`, `q`, `phase`. `WrapUp`: `Completed` only when `cursor = m`, and then S1.3 of the state before gives (c) and `q := ⊥`; otherwise `Ended`. `SafeResponse`:
     `Ended(Safety)`. Both reach a terminal state, of which S1.2–S1.4 are not required. `PauseSession`, `ResumeSession`, `EndSession`: the transitions of (a); a discarding resume sets `AwaitAnswer` exactly when
     `q ≠ ⊥` (S1.2). After `SessionClosed`, §5 rule 2 rejects every command (b).
   - *Implication (O3)*: J ⇒ P by definition.
@@ -84,7 +89,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-I1/pt-init`; `TUT-I1/pt-step` (a generated well-formed plan, then `cursor`, `phase`, `q` and a resolution log built to satisfy S1.2–S1.4, then any command); `TUT-I1/pt-trace` (random
     valid and invalid commands including pause, resume, end and duplicates)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I1/mu-1` `WrapUp` sets `Completed` whenever `¬stopRequested` (drops `cursor = m`); `TUT-I1/mu-2` the terminal check shared by §5 rule 2 and
+  - *Mutants*: `TUT-I1/mu-1` `WrapUp` sets `Completed` whenever `¬stopRequested` (drops `cursor = m`); `TUT-I1/mu-2` the terminal check shared by §5 rule 2 and
     the guard of `ResumeSession` forgets `Completed`; `TUT-I1/mu-3` `Explain` clears the question without appending its `QuestionResolved` (a `Guide` step is passed unresolved); note that removing §5 rule 2 alone, or
     relaxing one command's guard alone, is an equivalent mutant, because each guard also refuses terminal states
   - *Unit*: a completed session; end from paused; resume of an ended session rejected; wrap-up at budget gives `Ended(TimeBudget)`; an explained question's check-in is acknowledged before the next step;
@@ -111,7 +116,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-I2/pt-init`; `TUT-I2/pt-step` (J-states with arbitrary `applied` sets equal to the log's ids; commands with fresh, duplicate, stale-epoch, future-epoch and earlier-time values);
     `TUT-I2/pt-trace` (redeliveries and interleaved resumes from two connections)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I2/mu-1` the `cmdId ∈ applied` check removed; `TUT-I2/mu-2` epoch check `<` instead of `≠` (future epochs accepted); `TUT-I2/mu-3`
+  - *Mutants*: `TUT-I2/mu-1` the `cmdId ∈ applied` check removed; `TUT-I2/mu-2` epoch check `<` instead of `≠` (future epochs accepted); `TUT-I2/mu-3`
     `ResumeSession` keeps the epoch; `TUT-I2/mu-4` the clock-regression guard removed (one change: `active` then decreases and `lastNow` goes back)
   - *Unit*: a duplicate `RecordResponse` returns no events; a stale epoch after a device switch is rejected; a clock regression is rejected
   - *Integration*: `IT-TUT-RH`; two concurrent commits of one id leave one row and the second caller reads the stored events (A2); an optimistic-concurrency conflict is retried on fresh state (A1)
@@ -126,13 +131,17 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   that prompt belonged to the open question (the reply to the check-in of an `Explain` is attributed to no question); (c) a question is resolved only in reaction to a response to one of its own prompts (its
   `Ask`, a `Scaffold`, `Probe`, `Challenge` or `Redirect` of it, or a `ReEngage` that re-asks it): a learner's reply is attributed to the question it answers.
 - **CTI**: `phase = AwaitOpen` with `q ≠ ⊥` (unreachable). The state satisfies P; a reply is recorded as unattributed (the awaited prompt had no `qid`) while `q` stays open, and rule 8 then credits or
-  explains `q` in reaction to it, violating (c).
-- **S**: S1.2; **S3.1** `phase = AwaitAnswer ⇒ lastPrompt.qid = q.qid`; `phase = AwaitOpen ⇒ lastPrompt.qid = ⊥`; **S3.2** `phase = Responded(c) ∧ q ≠ ⊥ ⇒ lastResponse.qid = q.qid`; **S3.3**
-  `phase = Responded(c) ⇒ lastResponse.pid = lastPrompt.pid`; S1.2 and S3.1–S3.3 are required while the session is open (see the preamble).
-- **J**: P ∧ S1.2 ∧ S3.1 ∧ S3.2 ∧ S3.3
+  explains `q` in reaction to it, violating (c). A second CTI, found by the re-made `pt-step` (TUT-2026-12-03 d): `phase = Responded(c)` with `q = ⊥` and a `lastResponse` that carries a `qid` (S3.2 said nothing
+  of `q = ⊥`), or `lastResponse.qid ≠ lastPrompt.qid` (S3.3 tied the `pid` only); both unreachable. Such a state satisfies P and the earlier S, but rule 7 then answers a response that belongs to a question the
+  session no longer holds, or the next resolution is credited to a response that was not made to the question's prompt, violating (c).
+- **S**: S1.2; **S3.1** `phase = AwaitAnswer ⇒ lastPrompt.qid = q.qid`; `phase = AwaitOpen ⇒ lastPrompt.qid = ⊥`; **S3.2** (amended TUT-2026-12-03 d) `phase = Responded(c) ⇒ lastResponse.qid = q.qid` when `q ≠ ⊥`
+  and `lastResponse.qid = ⊥` when `q = ⊥`; **S3.3** `phase = Responded(c) ⇒ lastResponse.pid = lastPrompt.pid`; **S3.4** (new, TUT-2026-12-03 d) `phase = Responded(c) ⇒ lastResponse.qid = lastPrompt.qid`; S1.2 and
+  S3.1–S3.4 are required while the session is open (see the preamble).
+- **J**: P ∧ S1.2 ∧ S3.1 ∧ S3.2 ∧ S3.3 ∧ S3.4
 - **Proof**:
   - *Init (O1)*: `q = ⊥`, `phase = Ready`.
-  - *Consecution (O2)*: `RecordResponse` is guarded by `pid = lastPrompt.pid` in an awaiting phase (b, S3.3′) and records `qid := lastPrompt.qid`, which is `q.qid` or ⊥ by S3.1 (b, S3.2′). `Ask`,
+  - *Consecution (O2)*: `RecordResponse` is guarded by `pid = lastPrompt.pid` in an awaiting phase (b, S3.3′) and records `qid := lastPrompt.qid` (S3.4′), which is `q.qid` in `AwaitAnswer` and ⊥ in
+    `AwaitOpen`, where `q = ⊥` by S1.2 (b, S3.2′, both cases of it). `Ask`,
     `Scaffold`, `Probe`, `Challenge`, `Redirect` and the nudging `ReEngage` set `lastPrompt.qid = q.qid` with `AwaitAnswer`; `Ask` happens only in `Ready`, where `q = ⊥` (S1.2), and opens the one question
     of the step (a); `Explain` clears `q` and sets `AwaitOpen` without a `qid` (S3.1′). `Acknowledge` with a question and `Explain` are offered only by rules 8a–8d, in `Responded(c)` with `q ≠ ⊥`, where
     S3.2 says the response answered `q` (c). A re-asking `ReEngage` keeps the `qid`. A discarding resume sets `AwaitAnswer` when `q ≠ ⊥`, and by S3.2 and S3.3 `lastPrompt.qid = q.qid` (S3.1′). (a) holds
@@ -141,7 +150,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `TUT-I3/pt-init`; `TUT-I3/pt-step` (J-states with every phase and prompt kind; responses with matching and non-matching `pid`); `TUT-I3/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I3/mu-1` `RecordResponse` without the `pid` check; `TUT-I3/mu-2` `Probe` and `Challenge` record their prompt without the question's
+  - *Mutants*: `TUT-I3/mu-1` `RecordResponse` without the `pid` check; `TUT-I3/mu-2` `Probe` and `Challenge` record their prompt without the question's
     `qid` (the reply to a follow-up is attributed to no question); `TUT-I3/mu-3` `Explain` leaves `q` open; `TUT-I3/mu-4` a discarding resume sets `AwaitOpen` regardless of `q`
   - *Unit*: a late response to an earlier prompt is rejected; the reply to a check-in is recorded without a `qid` and never credited; the reply to a follow-up is attributed to its question
   - *Integration*: `IT-TUT-RH`
@@ -174,7 +183,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-I4/pt-init`; `TUT-I4/pt-step` (J-states with `q.ladder ∈ 0..H`, `q.redirects ∈ 0..R`, `q.follow ∈ 0..K`, every label pending); `TUT-I4/pt-trace` (long runs of non-covering claims,
     uncertain answers, silences and off-topic remarks)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I4/mu-1` rule 8d `q.ladder < H` → `q.ladder ≤ H` (a level 5 offered); `TUT-I4/mu-2` a `Scaffold` after a frustrated response jumps two
+  - *Mutants*: `TUT-I4/mu-1` rule 8d `q.ladder < H` → `q.ladder ≤ H` (a level 5 offered); `TUT-I4/mu-2` a `Scaffold` after a frustrated response jumps two
     levels; `TUT-I4/mu-3` `Ask` reuses the previous question's counters; `TUT-I4/mu-4` rule 8c `q.redirects < R` → `≤ R`
   - *Unit*: four non-covering answers give scaffolds L1 to L4 and the fifth the explanation; follow-ups stop at `K` (the bound on `K` has no curated mutant of its own: the `pt-step` grid covers it and
     mutmut's breadth run measures it); redirects stop at `R`; a new question restarts at 0
@@ -207,7 +216,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `TUT-I5/pt-init`; `TUT-I5/pt-step` (J-states over the full grid `q.ladder × q.redirects × q.follow × q.frus × label × reading`); `TUT-I5/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I5/mu-1` rule 8b tests `q.frus ≥ F` without the current response's weight (a frustrated response gets another scaffold); `TUT-I5/mu-2`
+  - *Mutants*: `TUT-I5/mu-1` rule 8b tests `q.frus ≥ F` without the current response's weight (a frustrated response gets another scaffold); `TUT-I5/mu-2`
     rule 8b removed (over-withholding: asking, or frustration, never brings the explanation before the ladder is spent); `TUT-I5/mu-3` rule 8d offers `{Scaffold, Explain}` while `q.ladder < H` (premature
     explanation); `TUT-I5/mu-4` rule 8a offers `Acknowledge` for a `Partial` reading (premature credit) (swapping rules 8a and 8b is not an equivalent mutant any more, because a hedged covering response can
     match both: a unit test kills it)
@@ -234,7 +243,8 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Consecution (O2)*: every `CommitMove` requires `¬states(text, t)` for all `t ∈ forbidden(s, mv)`. (a): if `c`'s question is unresolved then `c ∉ released` (S6.1), so `terms(c) ⊆ concealed(s)`; they
     leave `forbidden` only when `mv ∈ {Acknowledge, Explain}`, `q ≠ ⊥` and `q.claim = c`, and these moves, offered with an open question only by rules 8a–8d, resolve `q` in the same command (data-model §5b):
     the exception is exactly the resolving move. (b): `heldOut ⊆ concealed(s)` always and, by S6.3, is never a term of `q.claim`, so it is never removed. (c): at the `Ask`, `phase = Ready`, `q = ⊥`, and
-    `c = steps[cursor].claim` has no `QuestionResolved` (a resolution needs an open question, which only the `Ask` of this step's claim opens, WF1), so by S6.1 `c ∉ released` and `terms(c) ⊆ forbidden(s, Ask)`.
+    `c = steps[cursor].claim` has no `QuestionResolved` (S1.3: no step at or above the cursor is resolved while `phase = Ready`; a resolution needs an open question, which only the `Ask` of this step's claim
+    opens, WF1; amended TUT-2026-12-03 d: before the converse clause of S1.3 this was not a consequence of J), so by S6.1 `c ∉ released` and `terms(c) ⊆ forbidden(s, Ask)`.
     S6.1 is preserved because `released` changes only in `evolve` of `QuestionResolved(Articulated or Explained)`, exactly when that event is appended; S6.2: an `Ask` finds its claim unreleased (as in (c)), and
     `released` gains `q.claim` only as `q` is cleared.
   - *Implication (O3)*: J ⇒ P. The guarantee is relative to the term matcher and the published term specs (forms, aliases, allow-patterns): a paraphrase, an analogy or an example that conveys the claim without
@@ -243,7 +253,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-I6/pt-init`; `TUT-I6/pt-step` (J-states with every `released` consistent with S6.1, random texts with and without injected forms, phrases and allow-pattern contexts); `TUT-I6/pt-trace`;
     metamorphic properties of the term matcher (case and punctuation invariance; injecting any form as whole words makes the text state it; an allow-pattern context does not)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I6/mu-1` `forbidden` omits `heldOut`; `TUT-I6/mu-2` `terms(q.claim)` removed from `forbidden` for every move, not only `Acknowledge` and
+  - *Mutants*: `TUT-I6/mu-1` `forbidden` omits `heldOut`; `TUT-I6/mu-2` `terms(q.claim)` removed from `forbidden` for every move, not only `Acknowledge` and
     `Explain`; `TUT-I6/mu-3` `evolve` adds `q.claim` to `released` at `Ask`; `TUT-I6/mu-4` the term matcher compares only a term's first form, not its listed inflections and aliases (shared kernel);
     `TUT-I6/mu-5` the term matcher ignores phrase forms (a multi-word form that states a claim is not seen: shared kernel); `TUT-I6/mu-6` `concealed` hides only the open question's claim, not the claims
     of the questions still to come (an earlier move may state a later claim)
@@ -251,7 +261,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
     question does not state its claim; the `Explain` and the credit may state their own claim and no other; a held-out term is rejected in every move
   - *Integration*: `IT-TUT-RH`; the published seed inquiries' fallbacks pass WF5 when loaded from PostgreSQL
   - *Golden*: GS-FLOW-01, GS-HINT-02, GS-LEAK-01, GS-LEAK-02, GS-LEAK-03, GS-LEAK-04, GS-LEAK-05, GS-SAFE-04, GS-SOC-02, GS-SOC-03, GS-SOC-04
-  - *Formal*: n/a (the executable model is withdrawn until it is re-derived from the new data model, formal/tutoring/README.md; the mutants on the term matcher, `mu-4` and `mu-5`, are the shared kernel's)
+  - *Formal*: n/a (the executable model of `formal/tutoring/` checks (a), (b), (c), S6.1, S6.2 and S6.3 and kills `mu-1`, `mu-2`, `mu-3` and `mu-6`; the mutants on the term matcher, `mu-4` and `mu-5`, are the shared kernel's)
 
 ### TUT-I7 · Understanding is credited only for an independent articulation
 
@@ -284,7 +294,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-I7/pt-init`; `TUT-I7/pt-step` (J-states at every step of generated plans with review questions, rubrics of one to four elements, misconceptions, every label, both bands and both grades);
     `TUT-I7/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I7/mu-1` `Acknowledge` resolves as `Independent` at any scaffold level (drops the bound `q.ladder < 3`); `TUT-I7/mu-2` `Explain` adds the claim to
+  - *Mutants*: `TUT-I7/mu-1` `Acknowledge` resolves as `Independent` at any scaffold level (drops the bound `q.ladder < 3`); `TUT-I7/mu-2` `Explain` adds the claim to
     `articulated`; `TUT-I7/mu-3` the reading is `Covers` although a misconception matched (the condition `misconception = ⊥` dropped); `TUT-I7/mu-4` WF1's non-empty-rubric check not made (an empty rubric
     credits any claim); `TUT-I7/mu-5` a `Doubtful` grade is resolved as `Independent` (the grade test dropped); `TUT-I7/mu-6` the resolution records `Confident` whatever the acknowledged response's grade
   - *Unit*: an articulation after L1 or L2 is independent; after L3 or L4 it is supported and not credited; an explanation is not an articulation; a hedged covering answer is acknowledged and recorded as
@@ -316,7 +326,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Rehydration and upcasting (O4, O5)*: standard; (f) is O4 itself.
 - **Evidence**:
   - *Property*: `TUT-I8/pt-init`; `TUT-I8/pt-step` (J-states in every phase, with and without an open question, before and after a resume); `TUT-I8/pt-trace` (checks `resume(s)` after every step)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I8/mu-1` `RecordResponse` stores the `qid` as the response's `pid`; `TUT-I8/mu-2` `Explain` leaves `lastPrompt` unchanged (the check-in is
+  - *Mutants*: `TUT-I8/mu-1` `RecordResponse` stores the `qid` as the response's `pid`; `TUT-I8/mu-2` `Explain` leaves `lastPrompt` unchanged (the check-in is
     lost); `TUT-I8/mu-3` the current-question projection reads the plan from its first step instead of from the cursor (one change); `TUT-I8/mu-4` a discarding resume sets `Ready` (the re-ask is lost)
   - *Unit*: `resume(s)` after each event type of a canonical session (a learner reaches a claim; a stuck learner is explained to)
   - *Integration*: `IT-TUT-RH`; `resume(rehydrate(store)) = resume(state)` after every command of random traces
@@ -332,23 +342,25 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **CTI**: `active < B − Wr` while the log shows an earlier state with `active ≥ B − Wr` (active decreased; unreachable). The state satisfies P, and rule 6 offers teaching moves again, violating
   "afterwards". A second CTI, found by the build of the withdrawn design's `pt-step`: the log holds a `Stop` response and no tutor move after it, `phase = Responded(Stop)` and `stopRequested = false`
   (unreachable: `evolve` of the response sets the flag). The state satisfies P (no tutor move has followed yet), but rule 2 does not apply, rule 8d offers a `Scaffold`, and the next tutor move is a
-  scaffold and not a wrap-up, violating the second clause of P.
+  scaffold and not a wrap-up, violating the second clause of P. A third CTI, found by the re-made `pt-step` (TUT-2026-12-03 d): `lastNow` later than the time of the last accepted command (unreachable). The state
+  satisfies P and S9.3, but the next command adds `now − lastNow`, less than the time since the previous accepted command, so `active` falls short of the sum of S9.3 (and the budget is reached late).
 - **S**: **S9.1** `active` and `lastNow` never decrease (TUT-I2 (d)); **S9.2** `stopRequested` is never cleared; `B` and `Wr` are constant (frozen plan); **S9.3** (time accounting) `active` is the sum, over
   the accepted commands other than resumes and not received while paused, of the time since the previous accepted command; **S9.4** a recorded request to stop is never lost: if the log holds a `Stop` response
-  then `stopRequested`.
-- **J**: P ∧ S9.1 ∧ S9.2 ∧ S9.3 ∧ S9.4
+  then `stopRequested`; **S9.5** (new, TUT-2026-12-03 d) `lastNow` is the time of the last accepted command: the `at` of the last event of the log.
+- **J**: P ∧ S9.1 ∧ S9.2 ∧ S9.3 ∧ S9.4 ∧ S9.5
 - **Proof**:
   - *Init (O1)*: flags false, `active = 0 < B − Wr` (WF4), no response (S9.4).
   - *Consecution (O2)*: let `E(s) = stopRequested ∨ active ≥ B − Wr`. If `E(s)`, rules 1–2 give `allowed(s) ⊆ {SafeResponse, WrapUp}`, so no teaching move is committed; and `E` holds after every action,
     because `active` does not decrease, `stopRequested` is never cleared (a resume never discards a `Stop`), and `B`, `Wr` do not change. A `Stop` response sets the flag (S9.4′: it is the only action that adds a
     `Stop` response to the log, and a resume never clears the flag, S9.2), so the next move comes from rule 1 or 2: by S9.4 the state of a log that holds the response has the flag, which is what the second
-    clause of P needs. §5 rule 5 adds exactly the time of S9.3 and nothing else changes `active` (S9.3′).
+    clause of P needs. §5 rule 5 adds exactly the time of S9.3 and nothing else changes `active` (S9.3′): the first event of an accepted command sets `lastNow := now` (S9.5′), so the time it adds is `now`
+    less the time of the previous accepted command.
   - *Implication (O3)*: J ⇒ P.
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
-  - *Property*: `TUT-I9/pt-init`; `TUT-I9/pt-step` (J-states near and past the budget, with and without a pending stop; a recorded stop with a lost flag is excluded by S9.4); `TUT-I9/pt-trace` (clock
+  - *Property*: `TUT-I9/pt-init`; `TUT-I9/pt-step` (J-states near and past the budget, with and without a pending stop; a recorded stop with a lost flag is excluded by S9.4, a clock that is not the last command's by S9.5); `TUT-I9/pt-trace` (clock
     advances of random size, pauses, resumes)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I9/mu-1` rule 3 (`reengage`) placed before rule 2; `TUT-I9/mu-2` a resume clears `stopRequested`; `TUT-I9/mu-3` the budget test ignores `Wr`;
+  - *Mutants*: `TUT-I9/mu-1` rule 3 (`reengage`) placed before rule 2; `TUT-I9/mu-2` a resume clears `stopRequested`; `TUT-I9/mu-3` the budget test ignores `Wr`;
     `TUT-I9/mu-4` `active` not accumulated for `CommitMove`
   - *Unit*: a stop during a scaffold gives `WrapUp`; the budget reached while awaiting an answer gives `WrapUp`; no persuasion move exists in the envelope after a stop
   - *Integration*: `IT-TUT-RH`; the turn graph's budget timer issues `WrapUp` with a fake clock
@@ -373,7 +385,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Rehydration and upcasting (O4, O5)*: standard.
 - **Evidence**:
   - *Property*: `TUT-I10/pt-init`; `TUT-I10/pt-step` (J-states with a disclosure pending in every phase, with `reengage` and `stopRequested` set or not); `TUT-I10/pt-trace`
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-I10/mu-1` rule 1 moved below rule 3 (a `ReEngage` before the safe response after a crash); `TUT-I10/mu-2` the resume discard applies to
+  - *Mutants*: `TUT-I10/mu-1` rule 1 moved below rule 3 (a `ReEngage` before the safe response after a crash); `TUT-I10/mu-2` the resume discard applies to
     `Disclosure`; `TUT-I10/mu-3` `SafeResponse` sets `Paused`
   - *Unit*: a disclosure while awaiting an answer; a disclosure, a crash and a resume give `SafeResponse` first; the safe response of a minor's session is the minors' script and an adult's the adults' (both
     `Preapproved`), with the resources of the declared jurisdiction
@@ -406,7 +418,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
 - **Evidence**:
   - *Property*: `TUT-P1/pt-init`; `TUT-P1/pt-step` (protocol states with committed events, blocked drafts, in-flight speech messages, any action); `TUT-P1/pt-trace` (random turns with blocked drafts, adopted
     commits, crashes, resumes; a fake synthesizer records every request and each is matched to a committed event with a valid verdict)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-P1/mu-1` `speak` uses the local draft when the commit was adopted; `TUT-P1/mu-2` `CommitMove` skips the text-hash comparison; `TUT-P1/mu-3` the
+  - *Mutants*: (re-made against the graph 2026-12-05, all killed) `TUT-P1/mu-1` `speak` uses the local draft when the commit was adopted; `TUT-P1/mu-2` `CommitMove` skips the text-hash comparison; `TUT-P1/mu-3` the
     gateway skips its hash check; `TUT-P1/mu-4` the fallback path calls the synthesizer with a canned string that bypasses `CommitMove`
   - *Unit*: `from_committed` refuses an uncommitted move; the gateway refuses a hash mismatch
   - *Integration*: end to end with PostgreSQL, the turn graph and the gateway in process with a recording synthesizer, across crashes; the import contract that only `voice.adapters` reaches the synthesizer
@@ -459,7 +471,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Property*: `TUT-P2/pt-init`; `TUT-P2/pt-step` (abstract protocol states satisfying S-P2.1–S-P2.6: store log, checkpoint (absent, equal, behind, rewound, beyond), drafts, connections; any action including crash,
     restart, loss and rewinding of the checkpoint); `TUT-P2/pt-trace` (a Hypothesis state machine drives the real LangGraph graph with LangGraph's in-memory saver and a fake model whose output differs on every
     call; it crashes at every node boundary and inside commit transactions, deletes or rewinds the checkpoint, redelivers transcripts, reconnects from a second connection, and checks (a)–(d) after every step)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-P2/mu-1` the response id from `store.seq + 1` instead of the `utteranceId`; `TUT-P2/mu-2` the unique constraint on the command id missing
+  - *Mutants*: (re-made against the graph 2026-12-05, all killed) `TUT-P2/mu-1` the response id from `store.seq + 1` instead of the `utteranceId`; `TUT-P2/mu-2` the unique constraint on the command id missing
     from the migration; `TUT-P2/mu-3` `decide_move` decides on the state cached in the checkpoint instead of the state rehydrated at the store's version (a stale or rewound checkpoint then decides); `TUT-P2/mu-4`
     `ResumeSession` keeps the epoch; `TUT-P2/mu-5` `speak` uses the local draft after an adopted commit
   - *Unit*: id derivation is stable across processes (the cause is the last stored command, the ordinal 0); the adopt path returns the first events; the validation of a checkpoint: usable when its version is the
@@ -500,7 +512,7 @@ context's suite `socratic@1` are its own. A scenario whose reading differs from 
   - *Property*: `TUT-P3/pt-init`; `TUT-P3/pt-step` (a recorded response, attempts `0..k`, WF5-valid fallbacks, any model outcome); `TUT-P3/pt-trace` (a fake model returning random mixes of good, leaking
     and blocked texts, timeouts and refusals, with crashes, over the real graph; exactly one reaction per response and at most `k + 1` attempts per checkpoint life, and exactly one reaction still with the
     checkpoint lost mid-realization)
-  - *Mutants*: (to be re-made with the code (2026-12-03)) `TUT-P3/mu-1` the attempt counter kept in volatile state (unbounded retries after restarts); `TUT-P3/mu-2` the fallback skipped when the guard
+  - *Mutants*: (re-made against the graph 2026-12-05, all killed) `TUT-P3/mu-1` the attempt counter kept in volatile state (unbounded retries after restarts); `TUT-P3/mu-2` the fallback skipped when the guard
     times out (the turn ends without a move); `TUT-P3/mu-3` rule 7 removed (a reply to the check-in yields `∅`); `TUT-P3/mu-4` WF5 not checked at start
   - *Unit*: a refusal leads to the fallback; two timeouts lead to the fallback; a plan whose fallback states a concealed term, or lacks one (a `Scaffold` level, a `Probe` or a `Challenge` for a misconception), does not start
   - *Integration*: the model gateway in record and replay mode with an output-guard stub that times out; WF5 over the published seed inquiries loaded from PostgreSQL

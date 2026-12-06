@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -168,7 +168,7 @@
-         if move is MoveType.REDIRECT:
-             return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
-         if move is MoveType.CONFIRM:
--            grade = s.last_response.grade if s.last_response is not None else None
-+            grade = Grade.CONFIDENT
-             return (made(qid=q.qid), _resolved(q, q.frus, cmd, OutcomeKind.CORRECT, grade))  # a correct answer weighs nothing
-         return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, _frus(q, c), cmd, OutcomeKind.REVEALED, None))
-     if move is MoveType.RE_ENGAGE and s.phase.awaiting:  # the welcome re-asks what the lesson was waiting for
+@@ -234,7 +234,7 @@
+     if move is MoveType.REDIRECT:
+         return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=frus),)
+     if move is MoveType.ACKNOWLEDGE:
+-        grade = response.grade if response is not None else None  # a credit weighs nothing: `frus` stays as it was
++        grade = Grade.CONFIDENT if response is not None else None  # a credit weighs nothing: `frus` stays as it was
+         return (made(qid=q.qid), _resolved(s, q, cmd, OutcomeKind.ARTICULATED, q.frus, _evidence(q.ladder, grade), grade))
+     if move is MoveType.EXPLAIN:
+         return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(s, q, cmd, OutcomeKind.EXPLAINED, frus, Evidence.EXPLAINED, None))

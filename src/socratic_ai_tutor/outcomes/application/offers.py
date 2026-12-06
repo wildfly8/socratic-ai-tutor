@@ -1,8 +1,10 @@
-"""The paid continuation offer's records (specs/008-outcomes FR-OUT-12, OUT-D12, SC-OUT-11; T037).
+"""The paid continuation offer's records (specs/008-outcomes FR-OUT-12, OUT-D12; T037). **Dormant since 2026-12-03 (T105)**: no endpoint
+reads these records (SC-OUT-11 is withdrawn) and nothing in the pilot makes an offer or states a price; the service stays as a record that
+nothing performs.
 
-This service only keeps records. It does not make, send or charge an offer: the product's own billing does that, on the owner's
+This service only keeps records. It does not make, send or charge an offer: the product's own billing would do that, on the owner's
 word, and what it recorded comes back through `import_acceptance` and `import_decline`, each with the owner's word as an argument
-(nothing in this package makes one). An offer is recorded only for a family that completed the pilot. `expire_due` is a function
+(nothing in this package makes one). An offer is recorded only for a learner that completed the pilot. `expire_due` is a function
 that closes the windows nobody accepted in; nothing here runs it on its own.
 """
 
@@ -44,7 +46,7 @@ class OfferService:
                 return INVALID
             enrollment = await tx.enrollment_of(child_id)
             if enrollment is None or enrollment.status is not E.EnrollmentStatus.COMPLETED:
-                return Rejection("not_a_completing_family", "the offer goes to a family that completed the pilot")
+                return Rejection("not_a_completing_learner", "the offer goes to a learner that completed the pilot")
             return await self._run(tx, child_id, command)
 
     async def import_acceptance(self, child_id: str, billing_ref: str, at: datetime, word: OwnerWord | None) -> O.Offer | Rejection:
@@ -66,7 +68,7 @@ class OfferService:
             return await self._run(tx, child_id, command)
 
     async def expire_due(self) -> tuple[str, ...]:
-        """Close every open offer whose seven days are over; returns the children whose offer expired in this call."""
+        """Close every open offer whose seven days are over; returns the learners whose offer expired in this call."""
         expired: list[str] = []
         async with self._uow.begin() as tx:
             now = self._clock.now()

@@ -7,8 +7,9 @@ for you to try with synthetic data only:
     cd web && npm ci && npm run build && cd ..
     python -m tests.e2e.portal_server --static web/dist --port 8098      # then open http://127.0.0.1:8098/
 
-Sign in as `alpha` or `beta` (two households with no child yet), or as `canary` (one child, whom the other two never see). The consent
-screen accepts the signed-form references `form-synthetic-1` and `form-synthetic-2`. Every text is a draft and is marked as one: this is a `test` profile, which the
+Sign in as a guardian as `alpha` or `beta` (two households with no learner yet), or as `canary` (one learner, whom the other two never see);
+or create an account (the deployment admits adults and minors in `US` and `GB`). A guardian's consent screen accepts the signed-form references
+`form-synthetic-1` and `form-synthetic-2`; an adult's own consent needs no reference. Every text is a draft and is marked as one: this is a `test` profile, which the
 portal's production check would refuse. Nothing here contacts anyone, and the clock stands still unless a test moves it.
 
 Test-only routes live under `/_e2e/`, outside the portal application, which stays exactly what the portal serves.
@@ -30,15 +31,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
-from socratic_ai_tutor.family.adapters.http_portal import PortalConfig, create_portal_app
-from socratic_ai_tutor.family.adapters.http_portal_auth import FakeGuardianAuthenticator
-from socratic_ai_tutor.family.adapters.http_portal_services import GuardianGateAccess, PortalServices
-from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
-from socratic_ai_tutor.family.application.consent import ConsentPolicy, ConsentService
+from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 from socratic_ai_tutor.family.domain.child_gate import SetSafetyBlock
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.domain.household import Jurisdiction, TimeZone
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from tests.fixtures.family.world import World
-from tests.unit.family.portal_support import ScriptedLabels, ScriptedProgress, ScriptedTutoring, week_of_progress
+from tests.unit.family.portal_support import OPEN, PortalRig, ScriptedProgress, ScriptedTutoring, make_rig, week_of_progress
 
 CANARY_NICKNAME = "Qxc-synthetic"  # the child of the third household: a canary that the pages of `alpha` and `beta` must never show
 
@@ -46,7 +44,7 @@ CANARY_NICKNAME = "Qxc-synthetic"  # the child of the third household: a canary 
 @dataclass
 class PortalServer:
     world: World
-    auth: FakeGuardianAuthenticator
+    rig: PortalRig
     tutoring: ScriptedTutoring
     progress: ScriptedProgress
     app: Starlette
@@ -108,24 +106,17 @@ class PortalServer:
 
 def build(static_dir: Path | None) -> PortalServer:
     world = World()
-    texts = PortalTextCatalog()
-    consent = ConsentService(world.db, world.gates, world.consents, world.reconsent_rows, world.verifier, world.registry, texts,
-                             world.clock, ConsentPolicy())
-    auth = FakeGuardianAuthenticator(world.household, world.clock)
-    tutoring = ScriptedTutoring(world)
-    progress = ScriptedProgress()
-    gates = GuardianGateAccess(world.db, world.gate_rows, world.gates, world.registry, world.clock)
-    services = PortalServices(world.household, consent, world.safety_ack, gates, gates, tutoring, tutoring, progress, ScriptedLabels())
-    portal = create_portal_app(services, auth, texts, PortalConfig(profile="test"), clock=world.clock, static_dir=static_dir)
-
+    rig = make_rig(world, config=PortalConfig(profile="test", enrolment=OPEN), static_dir=static_dir,
+                   logger=logging.getLogger("socratic_ai_tutor.family.portal"))
     households = {}
     for persona in ("alpha", "beta", "canary"):
         created = world.household.create_household(GuardianContact(f"{persona}@synthetic.example"), "sms")
-        auth.register(persona, created.guardians[0].guardian_id)
+        rig.guardian_auth.register(persona, created.guardians[0].guardian_id)
         households[persona] = created.guardians[0].guardian_id
-    added = world.household.add_child(world.household.guardian_scope(households["canary"]), Nickname(CANARY_NICKNAME), 5,
-                                      Interests(("vehicles",)))
+    added = world.household.add_child(world.household.guardian_scope(households["canary"]), Nickname(CANARY_NICKNAME), Jurisdiction("US"),
+                                      TimeZone("UTC"))
     canary_child = added.child_id  # type: ignore[union-attr]
+    tutoring, progress = rig.tutoring, rig.progress
 
     holder: dict[str, PortalServer] = {}
 
@@ -134,7 +125,7 @@ def build(static_dir: Path | None) -> PortalServer:
 
     async def set_progress(request: Request) -> JSONResponse:
         child_id = (await request.json())["child_id"]
-        progress.set(child_id, **week_of_progress(child_id))
+        progress.set(child_id, **week_of_progress())
         return JSONResponse({"ok": True})
 
     async def block(request: Request) -> JSONResponse:
@@ -146,6 +137,10 @@ def build(static_dir: Path | None) -> PortalServer:
         world.clock.advance(float((await request.json())["seconds"]))  # type: ignore[attr-defined]
         return JSONResponse({"now": world.clock.now().isoformat()})
 
+    async def lesson_start(request: Request) -> JSONResponse:
+        session = tutoring.start((await request.json())["child_id"])
+        return JSONResponse({"session": session if isinstance(session, str) else None})
+
     async def tutoring_outage(request: Request) -> JSONResponse:
         tutoring.fail = bool((await request.json())["fail"])
         return JSONResponse({"fail": tutoring.fail})
@@ -156,9 +151,10 @@ def build(static_dir: Path | None) -> PortalServer:
         Route("/_e2e/safety-block", block, methods=["POST"]),
         Route("/_e2e/advance", advance, methods=["POST"]),
         Route("/_e2e/tutoring", tutoring_outage, methods=["POST"]),
-        Mount("/", app=portal),
+        Route("/_e2e/lesson-start", lesson_start, methods=["POST"]),
+        Mount("/", app=rig.app),
     ])
-    server = PortalServer(world, auth, tutoring, progress, app, canary_child)
+    server = PortalServer(world, rig, tutoring, progress, app, canary_child)
     holder["server"] = server
     return server
 
@@ -171,7 +167,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")  # the portal's own lines are counts only
     server = build(arguments.static)
     config = uvicorn.Config(server.app, host="127.0.0.1", port=arguments.port, log_level="warning", lifespan="off", access_log=False)
-    print(f"parent portal on http://127.0.0.1:{arguments.port}/  (sign in as alpha, beta or canary; signed forms: form-synthetic-1, form-synthetic-2)")
+    print(f"parent portal on http://127.0.0.1:{arguments.port}/  (guardians alpha, beta, canary; signed forms: form-synthetic-1, form-synthetic-2; or create an account)")
     uvicorn.Server(config).run()
 
 

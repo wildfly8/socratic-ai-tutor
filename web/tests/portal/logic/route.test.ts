@@ -1,33 +1,35 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { HOME, SECTIONS, childOf, formatRoute, isId, parseRoute, type Route } from '../../../src/portal/logic/route';
+import { HOME, SECTIONS, formatRoute, isId, pageOf, parseRoute, type Route } from '../../../src/portal/logic/route';
 
 const id = fc.stringMatching(/^[A-Za-z0-9_.:-]{1,100}$/).filter((value) => value !== 'new');
 const route: fc.Arbitrary<Route> = fc.oneof(
   fc.constant<Route>({ name: 'home' }),
   fc.constant<Route>({ name: 'notice' }),
-  fc.constant<Route>({ name: 'newChild' }),
-  id.map<Route>((value) => ({ name: 'child', id: value })),
-  fc.tuple(id, fc.constantFrom(...SECTIONS)).map<Route>(([value, section]) => ({ name: 'section', id: value, section })),
+  fc.constant<Route>({ name: 'me' }),
+  fc.constantFrom(...SECTIONS).map<Route>((section) => ({ name: 'section', subject: { kind: 'self' }, section })),
+  fc.constant<Route>({ name: 'newLearner' }),
+  id.map<Route>((value) => ({ name: 'learner', id: value })),
+  fc.tuple(id, fc.constantFrom(...SECTIONS)).map<Route>(([value, section]) => ({ name: 'section', subject: { kind: 'learner', id: value }, section })),
 );
 
 describe('the address and the screen', () => {
   it('names each screen by one address', () => {
     expect(formatRoute({ name: 'home' })).toBe('#/');
     expect(formatRoute({ name: 'notice' })).toBe('#/notice');
-    expect(formatRoute({ name: 'newChild' })).toBe('#/children/new');
-    expect(formatRoute({ name: 'child', id: 'id-3' })).toBe('#/children/id-3');
-    for (const section of SECTIONS) expect(formatRoute({ name: 'section', id: 'id-3', section })).toBe(`#/children/id-3/${section}`);
+    expect(formatRoute({ name: 'newLearner' })).toBe('#/learners/new');
+    expect(formatRoute({ name: 'learner', id: 'id-3' })).toBe('#/learners/id-3');
+    for (const section of SECTIONS) expect(formatRoute({ name: 'section', subject: { kind: 'learner', id: 'id-3' }, section })).toBe(`#/learners/id-3/${section}`);
   });
   it('reads those addresses back, with or without the hash and a trailing slash', () => {
-    expect(parseRoute('#/children/id-3/consent')).toEqual({ name: 'section', id: 'id-3', section: 'consent' });
-    expect(parseRoute('/children/id-3/consent/')).toEqual({ name: 'section', id: 'id-3', section: 'consent' });
-    expect(parseRoute('#/children/id-3')).toEqual({ name: 'child', id: 'id-3' });
-    expect(parseRoute('#/children/new')).toEqual({ name: 'newChild' });
+    expect(parseRoute('#/learners/id-3/consent')).toEqual({ name: 'section', subject: { kind: 'learner', id: 'id-3' }, section: 'consent' });
+    expect(parseRoute('/learners/id-3/consent/')).toEqual({ name: 'section', subject: { kind: 'learner', id: 'id-3' }, section: 'consent' });
+    expect(parseRoute('#/learners/id-3')).toEqual({ name: 'learner', id: 'id-3' });
+    expect(parseRoute('#/learners/new')).toEqual({ name: 'newLearner' });
     expect(parseRoute('#/notice')).toEqual({ name: 'notice' });
   });
   it('is home for no address, the root and an address that is not one of ours', () => {
-    for (const hash of ['', '#', '#/', '/', '#/nowhere', '#/children', '#/children/', '#/notice/more', '#/children/new/consent', '#/children/id-3/unknown', '#/children/id-3/consent/extra', '#content', '#/Children/id-3', '#/children/a b', '#/children/é', `#/children/${'x'.repeat(101)}`, '#/children/id-3/CONSENT']) {
+    for (const hash of ['', '#', '#/', '/', '#/nowhere', '#/learners', '#/learners/', '#/notice/more', '#/learners/new/consent', '#/learners/id-3/unknown', '#/learners/id-3/consent/extra', '#content', '#/Children/id-3', '#/learners/a b', '#/learners/é', `#/learners/${'x'.repeat(101)}`, '#/learners/id-3/CONSENT']) {
       expect(parseRoute(hash), hash).toEqual(HOME);
     }
   });
@@ -42,7 +44,8 @@ describe('the address and the screen', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 200 }), (text) => {
         const found = parseRoute(text);
-        if (found.name === 'child' || found.name === 'section') expect(isId(found.id)).toBe(true);
+        if (found.name === 'learner') expect(isId(found.id)).toBe(true);
+        if (found.name === 'section' && found.subject.kind === 'learner') expect(isId(found.subject.id)).toBe(true);
         expect(parseRoute(formatRoute(found))).toEqual(found);
       }),
     );
@@ -54,12 +57,17 @@ describe('the address and the screen', () => {
     expect(isId('x'.repeat(100))).toBe(true);
     for (const bad of ['', 'x'.repeat(101), 'a b', 'a/b', 'é', 'a\n', 'a;b', '..%2f', '<script>']) expect(isId(bad), bad).toBe(false);
   });
-  it('says which child a screen is about', () => {
-    expect(childOf({ name: 'home' })).toBeNull();
-    expect(childOf({ name: 'notice' })).toBeNull();
-    expect(childOf({ name: 'newChild' })).toBeNull();
-    expect(childOf({ name: 'child', id: 'a' })).toBe('a');
-    expect(childOf({ name: 'section', id: 'b', section: 'limit' })).toBe('b');
+  it('names the signed-in learners own screens under me', () => {
+    expect(formatRoute({ name: 'me' })).toBe('#/me');
+    expect(formatRoute({ name: 'section', subject: { kind: 'self' }, section: 'progress' })).toBe('#/me/progress');
+    expect(parseRoute('#/me')).toEqual({ name: 'me' });
+    expect(parseRoute('#/me/limit')).toEqual({ name: 'section', subject: { kind: 'self' }, section: 'limit' });
+    expect(parseRoute('#/me/unknown')).toEqual(HOME);
+    expect(parseRoute('#/me/limit/extra')).toEqual(HOME);
+  });
+  it('says the page that a subjects sections hang from', () => {
+    expect(pageOf({ kind: 'self' })).toEqual({ name: 'me' });
+    expect(pageOf({ kind: 'learner', id: 'b' })).toEqual({ name: 'learner', id: 'b' });
   });
   it('has the five sections that the server has screens for', () => {
     expect([...SECTIONS]).toEqual(['consent', 'limit', 'safety', 'progress', 'deletion']);

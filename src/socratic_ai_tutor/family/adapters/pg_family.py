@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextlib
 import json
 import threading
 from collections.abc import Awaitable, Callable
@@ -38,9 +39,17 @@ from socratic_ai_tutor.family.application.ports import (
     ReconsentRequest,
 )
 from socratic_ai_tutor.family.contracts import Entitlement, Tx
+from socratic_ai_tutor.family.domain.band import AgeBand, PartyKind
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, Lease, LedgerDay
-from socratic_ai_tutor.family.domain.household import ChildProfile, Guardian, Household
-from socratic_ai_tutor.shared.childdata import GuardianContact, Interests, Nickname
+from socratic_ai_tutor.family.domain.household import (
+    Contact,
+    Guardian,
+    Household,
+    Jurisdiction,
+    LearnerProfile,
+    TimeZone,
+)
+from socratic_ai_tutor.shared.childdata import GuardianContact, Nickname
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope
 
 from . import codec
@@ -195,10 +204,8 @@ class PgTx:
         finally:
             if self._open:  # the COMMIT itself failed: nothing was committed
                 self._open = False
-                try:
+                with contextlib.suppress(Exception):  # the COMMIT failed: whatever the rollback says, nothing was committed
                     self._db.run(self._transaction.rollback())
-                except Exception:  # noqa: BLE001
-                    pass
             self._release()
 
     def rollback(self) -> None:
@@ -235,15 +242,16 @@ def _pg(tx: Tx) -> PgTx:
 
 # --- the gate ---------------------------------------------------------------------------------------------------------------
 
-_GATE_COLUMNS = ("child_id, consent, scopes, vpc_ref, disclosure, epoch, blocks, lease_session, lease_day, lease_reserved_s, "
-                 "lease_epoch, limit_setting_s")
+_GATE_COLUMNS = ("child_id, band, consent, scopes, vpc_ref, disclosure, epoch, blocks, lease_session, lease_day, "
+                 "lease_reserved_s, lease_epoch, limit_setting_s, basis")
 
 
 def _gate_values(gate: ChildGate) -> list[Any]:
     lease = gate.lease
-    return [gate.child_id, gate.consent.value, sorted(gate.scopes), gate.vpc_ref, sorted(gate.disclosure), gate.epoch,
-            sorted(gate.blocks), None if lease is None else lease.session_id, None if lease is None else lease.day,
-            None if lease is None else lease.reserved_s, None if lease is None else lease.consent_epoch, gate.limit_setting_s]
+    return [gate.child_id, gate.band.value, gate.consent.value, sorted(gate.scopes), gate.vpc_ref, sorted(gate.disclosure),
+            gate.epoch, sorted(gate.blocks), None if lease is None else lease.session_id, None if lease is None else lease.day,
+            None if lease is None else lease.reserved_s, None if lease is None else lease.consent_epoch, gate.limit_setting_s,
+            None if gate.basis is None else gate.basis.value]
 
 
 class PgGateRows:
@@ -260,9 +268,9 @@ class PgGateRows:
         lease = None
         if row["lease_session"] is not None:
             lease = Lease(row["lease_session"], row["lease_day"], row["lease_reserved_s"], row["lease_epoch"])
-        return ChildGate(child_id, Consent(row["consent"]), frozenset(row["scopes"]), row["vpc_ref"],
+        return ChildGate(child_id, AgeBand(row["band"]), Consent(row["consent"]), frozenset(row["scopes"]), row["vpc_ref"],
                          frozenset(row["disclosure"]), row["epoch"], frozenset(row["blocks"]), lease, ledger,
-                         row["limit_setting_s"], log)
+                         row["limit_setting_s"], None if row["basis"] is None else PartyKind(row["basis"]), log)
 
     def _read(self, tx: Tx, child_id: str, mode: str) -> ChildGate | None:
         t = _pg(tx)
@@ -276,7 +284,7 @@ class PgGateRows:
 
     def create(self, tx: Tx, gate: ChildGate) -> bool:
         t = _pg(tx)
-        placeholders = ", ".join(f"${n}" for n in range(1, 13))
+        placeholders = ", ".join(f"${n}" for n in range(1, 15))
         inserted = t.fetchval(f"INSERT INTO family.child_gate ({_GATE_COLUMNS}) VALUES ({placeholders}) "
                               "ON CONFLICT (child_id) DO NOTHING RETURNING child_id", *_gate_values(gate))
         if inserted is None:
@@ -296,9 +304,10 @@ class PgGateRows:
         t = _pg(tx)
         if gate.child_id not in t.exclusive:
             raise LockModeError("a gate row is written under FOR UPDATE")
-        t.execute("UPDATE family.child_gate SET consent = $2, scopes = $3, vpc_ref = $4, disclosure = $5, epoch = $6, "
-                  "blocks = $7, lease_session = $8, lease_day = $9, lease_reserved_s = $10, lease_epoch = $11, "
-                  "limit_setting_s = $12 WHERE child_id = $1", *_gate_values(gate))
+        t.execute("UPDATE family.child_gate SET consent = $3, scopes = $4, vpc_ref = $5, disclosure = $6, epoch = $7, "
+                  "blocks = $8, lease_session = $9, lease_day = $10, lease_reserved_s = $11, lease_epoch = $12, "
+                  "limit_setting_s = $13, basis = $14 WHERE child_id = $1 AND band = $2",  # the band is never written again
+                  *_gate_values(gate))
         self._store_parts(t, gate)
 
     @staticmethod
@@ -347,6 +356,15 @@ class PgOutbox:
             tx.execute("UPDATE family.outbox SET done_at = now() WHERE row_id = $1", row_id)
 
 
+_PROFILE_COLUMNS = "child_id, nickname, age_band, jurisdiction, time_zone, channel, contact"
+
+
+def _profile(row: asyncpg.Record) -> LearnerProfile:
+    contact = None if row["contact"] is None else Contact(row["channel"], GuardianContact(row["contact"]))
+    return LearnerProfile(row["child_id"], Nickname(row["nickname"]), AgeBand(row["age_band"]), Jurisdiction(row["jurisdiction"]),
+                          TimeZone(row["time_zone"]), contact)
+
+
 class PgHouseholds:
     def __init__(self, db: PgDatabase) -> None:
         self._db = db
@@ -357,9 +375,8 @@ class PgHouseholds:
             return None
         guardians = tuple(Guardian(r["guardian_id"], r["channel"], GuardianContact(r["contact"])) for r in t.fetch(
             "SELECT guardian_id, channel, contact FROM family.guardians WHERE household_id = $1 ORDER BY position", household_id))
-        children = tuple(ChildProfile(r["child_id"], Nickname(r["nickname"]), r["age_band"], Interests(tuple(r["interests"])))
-                         for r in t.fetch("SELECT child_id, nickname, age_band, interests FROM family.children "
-                                          "WHERE household_id = $1 ORDER BY position", household_id))
+        children = tuple(_profile(r) for r in t.fetch(f"SELECT {_PROFILE_COLUMNS} FROM family.children "
+                                                      "WHERE household_id = $1 ORDER BY position", household_id))
         return Household(household_id, guardians, children)
 
     def put(self, tx: Tx, household: Household) -> None:
@@ -378,12 +395,15 @@ class PgHouseholds:
         t.execute("DELETE FROM family.guardians WHERE household_id = $1 AND NOT (guardian_id = ANY($2::text[]))",
                   household.household_id, guardian_ids)
         for position, child in enumerate(household.children):
-            t.execute("INSERT INTO family.children (child_id, household_id, position, nickname, age_band, interests) "
-                      "VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (child_id) DO UPDATE SET household_id = EXCLUDED.household_id, "
-                      "position = EXCLUDED.position, nickname = EXCLUDED.nickname, age_band = EXCLUDED.age_band, "
-                      "interests = EXCLUDED.interests",
-                      child.child_id, household.household_id, position, child.nickname.reveal(), child.age_band,
-                      list(child.interests.reveal()))
+            contact = child.contact  # an adult's own; a minor has none
+            t.execute("INSERT INTO family.children (child_id, household_id, position, nickname, age_band, jurisdiction, "
+                      "time_zone, channel, contact) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
+                      "ON CONFLICT (child_id) DO UPDATE SET household_id = EXCLUDED.household_id, "  # the band and the jurisdiction stay
+                      "position = EXCLUDED.position, nickname = EXCLUDED.nickname, time_zone = EXCLUDED.time_zone, "
+                      "channel = EXCLUDED.channel, contact = EXCLUDED.contact",
+                      child.child_id, household.household_id, position, child.nickname.reveal(), child.band.value,
+                      child.jurisdiction.reveal(), child.time_zone.reveal(),
+                      None if contact is None else contact.channel, None if contact is None else contact.address.reveal())
         t.execute("DELETE FROM family.children WHERE household_id = $1 AND NOT (child_id = ANY($2::text[]))",
                   household.household_id, [c.child_id for c in household.children])
 
@@ -398,8 +418,20 @@ class PgHouseholds:
     def has_child(self, tx: Tx, child_id: str) -> bool:
         return _pg(tx).fetchval("SELECT count(*) FROM family.children WHERE child_id = $1", child_id) > 0
 
+    def profile_of(self, tx: Tx, child_id: str) -> LearnerProfile | None:
+        row = _pg(tx).fetchrow(f"SELECT {_PROFILE_COLUMNS} FROM family.children WHERE child_id = $1", child_id)
+        return None if row is None else _profile(row)
+
     def remove_child(self, tx: Tx, child_id: str) -> bool:
-        return _pg(tx).execute("DELETE FROM family.children WHERE child_id = $1", child_id) != "DELETE 0"
+        """Deletes the profile; an adult's account, which holds the adult alone, goes with it (a minor's household keeps its
+        guardians: the statement matches no household that has one)."""
+        t = _pg(tx)
+        household_id = t.fetchval("SELECT household_id FROM family.children WHERE child_id = $1", child_id)
+        if t.execute("DELETE FROM family.children WHERE child_id = $1", child_id) == "DELETE 0":
+            return False
+        t.execute("DELETE FROM family.households WHERE household_id = $1 AND cardinality(guardian_ids) = 0 "
+                  "AND NOT EXISTS (SELECT 1 FROM family.children WHERE household_id = $1)", household_id)
+        return True
 
 
 class PgConsentRecords:
@@ -408,16 +440,17 @@ class PgConsentRecords:
 
     def append(self, tx: Tx, record: ConsentRecord) -> None:
         _pg(tx).execute(
-            "INSERT INTO family.consent_records (child_id, epoch, kind, guardian_id, at, scopes, disclosure, vpc_ref, "
-            "notice_version, research_assent) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-            record.child_id, record.epoch, record.kind, record.guardian_id, record.at, sorted(record.scopes),
+            "INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure, vpc_ref, "
+            "notice_version, research_assent) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            record.child_id, record.epoch, record.kind, record.party_kind, record.party_id, record.at, sorted(record.scopes),
             sorted(record.disclosure), record.vpc_ref, record.notice_version, record.research_assent)
 
     def of_child(self, tx: Tx, child_id: str) -> tuple[ConsentRecord, ...]:
-        rows = _pg(tx).fetch("SELECT child_id, epoch, kind, guardian_id, at, scopes, disclosure, vpc_ref, notice_version, "
+        rows = _pg(tx).fetch("SELECT child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure, vpc_ref, notice_version, "
                              "research_assent FROM family.consent_records WHERE child_id = $1 ORDER BY epoch", child_id)
-        return tuple(ConsentRecord(r["child_id"], r["epoch"], r["kind"], r["guardian_id"], r["at"], frozenset(r["scopes"]),
-                                   frozenset(r["disclosure"]), r["vpc_ref"], r["notice_version"], r["research_assent"])
+        return tuple(ConsentRecord(r["child_id"], r["epoch"], r["kind"], r["party_kind"], r["party_id"], r["at"],
+                                   frozenset(r["scopes"]), frozenset(r["disclosure"]), r["vpc_ref"], r["notice_version"],
+                                   r["research_assent"])
                      for r in rows)
 
 

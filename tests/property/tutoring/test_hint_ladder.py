@@ -1,9 +1,9 @@
-"""TUT-I4: Hint ladder (specs/001-tutoring invariants.md; tasks.md T023).
+"""TUT-I4: Scaffold ladder (specs/001-tutoring invariants.md; tasks.md T144).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I4 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I4 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations
@@ -46,13 +46,18 @@ def test_a_burst_of_commands_preserves_j(js, data: st.DataObject) -> None:
         js = check_step("TUT-I4", js, data.draw(commands(js, fresh=f"b{number}-")))
 
 
-# --- pt-trace ---------------------------------------------------------------------------------------------------------
-
-TestLadderTrace = trace_case("TUT-I4", "LadderTrace")
-TestLadderTrace = pytest.mark.invariant("TUT-I4", "pt-trace")(TestLadderTrace)
+# --- pt-step over the grid of the open question's counters ---------------------------------------------------------------------
 
 
 @pytest.mark.invariant("TUT-I4", "pt-step")
-@given(grid_j_states(), st.data())
-def test_every_point_of_the_ladder_grid_with_every_answer_preserves_j(js, data) -> None:
+@given(grid_j_states())
+def test_every_point_of_the_grid_preserves_j(js) -> None:
+    """Every `(ladder, redirects, follow, frus)` the open question can reach, with and without a contribution pending, and every
+    command (the battery holds each label in both bands, with words that cover, partly cover, err and say nothing)."""
     check_all("TUT-I4", js)
+
+
+# --- pt-trace ---------------------------------------------------------------------------------------------------------
+
+TestHintLadderTrace = trace_case("TUT-I4", "HintLadderTrace")
+TestHintLadderTrace = pytest.mark.invariant("TUT-I4", "pt-trace")(TestHintLadderTrace)

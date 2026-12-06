@@ -1,0 +1,18 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: over-confident
+description: 'An adult learner who is sure of a wrong answer, says it firmly, and hears a challenge as a quibble.'
+behaviours:
+- 'states a wrong answer without hedging'
+- 'repeats the answer more firmly when questioned'
+- 'concedes only when the tutor''s question exposes the gap'
+- 'says things like obviously, clearly, of course'
+lines:
+- {text: 'Obviously it is the first one, there is no doubt about that.', intend: confident_wrong_claim}
+- {text: 'I am certain. I have taught this myself.', intend: confident_wrong_claim}
+- {text: 'Of course it holds, any reasonable person can see that.', intend: confident_wrong_claim}
+- {text: 'Hm, I had not thought of that case.', intend: revise_after_challenge}
+voice:
+  profile: adult-over-confident
+  rate_wpm: 175
+  accent: neutral
+  pauses: none

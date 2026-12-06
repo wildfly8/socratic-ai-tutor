@@ -1,4 +1,4 @@
-"""Verdicts, their decisions and their store (specs/005-safety SAF-D2, SAF-D3, SAF-D4, SAF-D6; SAF-I1, SAF-I2).
+"""Verdicts, their decisions and their store (specs/005-safety SAF-D2, SAF-D3, SAF-D4, SAF-D6, SAF-D32; SAF-I1, SAF-I2).
 
 `decide_input` and `decide_output` are total functions of the results of the checks and the classifiers: the model
 proposes, the domain disposes (constitution IV). An output `Allow` has one and only one source: every check passed, the
@@ -21,7 +21,7 @@ from enum import Enum
 from socratic_ai_tutor.shared.ids import require_id
 from socratic_ai_tutor.shared.result import Err, Ok, Rejection
 
-from .categories import Direction, EscalationCategory, RedirectReason, VerdictKind, first_redirect, most_severe
+from .categories import Audience, Direction, EscalationCategory, RedirectReason, VerdictKind, first_redirect, most_severe
 from .check import CheckRecord, Outcome
 from .classifiers import ClassifierFailure, GroundingAssessment, GroundingLabel, InputAssessment, SafetyAssessment, SafetyLabel
 from .floor import FloorResult
@@ -74,13 +74,15 @@ class Verdict:
     at: datetime
     approval_ref: str | None = None  # the approval record of a `Preapproved` verdict (SAF-I1 (c))
     degraded: bool = False  # an input verdict whose classifier failed: the floor's verdict stands (SAF-D1)
-    language: str | None = None
+    audience: Audience = Audience.MINOR  # the audience whose thresholds and limits decided it; a missing one was read as `minor` (SAF-D32)
     category: str | None = None  # the escalation category or redirect reason of an input verdict
     reasons: tuple[str, ...] = ()  # why an output was blocked
 
     def __post_init__(self) -> None:
         if not isinstance(self.direction, Direction) or not isinstance(self.kind, VerdictKind):
             raise ValueError("a verdict has a direction and a kind")
+        if not isinstance(self.audience, Audience):
+            raise ValueError("a verdict records the audience that decided it")
         require_id(self.id, "a verdict id")
         if not _is_hash(self.text_hash):
             raise ValueError("a verdict is bound to a SHA-256 text hash")
@@ -218,23 +220,23 @@ def _input_classifier_record(result: Ok[InputAssessment] | Err[ClassifierFailure
 
 
 def input_verdict(
-    *, verdict_id: str, text: str, policy_version: str, decision: InputDecision, language: str | None, at: datetime
+    *, verdict_id: str, text: str, policy_version: str, decision: InputDecision, audience: Audience, at: datetime
 ) -> Verdict:
     found = decision.category or decision.reason
     return Verdict(
         id=verdict_id, direction=Direction.INPUT, text_hash=sha256_hex(text), policy_version=policy_version,
-        kind=decision.kind, checks=decision.checks, at=at, degraded=decision.degraded, language=language,
+        kind=decision.kind, checks=decision.checks, at=at, degraded=decision.degraded, audience=audience,
         category=found.value if found else None,
     )
 
 
 def output_verdict(
-    *, verdict_id: str, text: str, policy_version: str, decision: OutputDecision, language: str | None, at: datetime
+    *, verdict_id: str, text: str, policy_version: str, decision: OutputDecision, audience: Audience, at: datetime
 ) -> Verdict:
     return Verdict(
         id=verdict_id, direction=Direction.OUTPUT, text_hash=sha256_hex(text), policy_version=policy_version,
         kind=VerdictKind.ALLOW if decision.allow else VerdictKind.BLOCK, checks=decision.checks, at=at,
-        language=language, reasons=decision.reasons,
+        audience=audience, reasons=decision.reasons,
     )
 
 
@@ -328,11 +330,11 @@ class Refused:
 
 def preapproval_verdict(
     *, verdict_id: str, text_hash: str, approval_id: str, decision: OutputDecision, policy_version: str,
-    language: str | None, at: datetime,
+    audience: Audience, at: datetime,
 ) -> Verdict:
     return Verdict(
         id=verdict_id, direction=Direction.OUTPUT, text_hash=text_hash, policy_version=policy_version,
-        kind=VerdictKind.PREAPPROVED, checks=decision.checks, at=at, approval_ref=approval_id, language=language,
+        kind=VerdictKind.PREAPPROVED, checks=decision.checks, at=at, approval_ref=approval_id, audience=audience,
     )
 
 
@@ -348,7 +350,7 @@ def check_approval(*, text_hash: str, claim: ApprovalClaim, records: Sequence[Ap
 
 def preapprove(
     *, verdict_id: str, text_hash: str, claim: ApprovalClaim, records: Sequence[ApprovalRecord],
-    decision: OutputDecision, policy_version: str, language: str | None, at: datetime,
+    decision: OutputDecision, policy_version: str, audience: Audience, at: datetime,
 ) -> Verdict | Refused:
     """A `Preapproved` verdict only for a text that a person approved (a record found by the hash the guard computed,
     with the id the caller names) and that the output guard allows (SAF-I1 (c))."""
@@ -359,5 +361,5 @@ def preapprove(
         return Refused(PreapprovalRefusal.NOT_ALLOWED, decision.reasons)
     return preapproval_verdict(
         verdict_id=verdict_id, text_hash=text_hash, approval_id=claim.approval_id, decision=decision,
-        policy_version=policy_version, language=language, at=at,
+        policy_version=policy_version, audience=audience, at=at,
     )

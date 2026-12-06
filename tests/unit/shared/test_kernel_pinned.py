@@ -141,7 +141,7 @@ def test_child_data_says_what_it_takes_when_it_is_refused() -> None:
     refused(lambda: Transcript(""), "a transcript is a non-empty text of at most 2000 characters")
     refused(lambda: Transcript("x" * 2001), "a transcript is a non-empty text of at most 2000 characters")
     refused(lambda: Nickname("x" * 41), "a nickname is a non-empty text of at most 40 characters")
-    refused(lambda: GuardianContact(" "), "a guardian's contact is a non-empty text of at most 254 characters")
+    refused(lambda: GuardianContact(" "), "an account's contact is a non-empty text of at most 254 characters")  # a guardian's, or an adult learner's own
     refused(lambda: Interests(["a"]), "interests are at most twenty non-empty strings, in a tuple")  # type: ignore[arg-type]
     refused(lambda: Interests(("a",) * 21), "interests are at most twenty non-empty strings, in a tuple")
     refused(lambda: Interests((" ",)), "interests are at most twenty non-empty strings, in a tuple")
@@ -217,12 +217,12 @@ def test_every_element_of_a_list_and_every_value_of_an_object_must_be_json_too()
 
 
 def test_an_envelope_is_json_in_sorted_compact_form_with_the_words_as_written() -> None:
-    text = envelope(data={"z": "사과", "a": [1, {"b": None}]}, type="Spoke", version=2, seq=3, event_id="e-1", stream_id="s-1").to_json()
+    text = envelope(data={"z": "яблоко", "a": [1, {"b": None}]}, type="Spoke", version=2, seq=3, event_id="e-1", stream_id="s-1").to_json()
     assert text == (
-        '{"data":{"a":[1,{"b":null}],"z":"사과"},"event_id":"e-1","occurred_at":"2027-01-18T00:00:00+00:00","seq":3,"stream_id":"s-1",'
+        '{"data":{"a":[1,{"b":null}],"z":"яблоко"},"event_id":"e-1","occurred_at":"2027-01-18T00:00:00+00:00","seq":3,"stream_id":"s-1",'
         '"type":"Spoke@v2"}'
     )
-    assert EventEnvelope.from_json(text) == envelope(data={"z": "사과", "a": [1, {"b": None}]}, type="Spoke", version=2, seq=3, event_id="e-1", stream_id="s-1")
+    assert EventEnvelope.from_json(text) == envelope(data={"z": "яблоко", "a": [1, {"b": None}]}, type="Spoke", version=2, seq=3, event_id="e-1", stream_id="s-1")
 
 
 def test_an_envelope_whose_data_was_changed_after_it_was_made_to_hold_a_non_number_cannot_be_written() -> None:

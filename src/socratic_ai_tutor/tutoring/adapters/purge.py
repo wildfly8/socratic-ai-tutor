@@ -1,13 +1,14 @@
 """The tutoring context's entry in the deletion manifest (specs/001-tutoring T097, TUT-D14; specs/004-family FR-FAM-7, FAM-D10, T110).
 
 `TutoringPurgeTarget` is `family.contracts.PurgeTarget` for the schema `tutoring`: `purge(child_id)` deletes the child's lessons from
-every table that holds them (the event store, the session index, the turn graph's checkpoints and the outbox rows that announce the
+every table that holds them (the event store, the session index, the retired `tutoring.checkpoints` table and the outbox rows that
+announce the
 lessons' events) and nothing of any other child's. It is idempotent (a second call finds nothing), and it refuses unless the child's gate
 says `Deleted` (a revocation ends the use of a child's data and removes none of it): `PurgeRefused` with a fixed word, so that the job
 keeps the schema as not yet done and tries again instead of recording a purge that did not happen.
 
-Two purgers satisfy the same `ChildRowsPurger` port, with the same tests: the in-memory reference (`MemoryStore.purge_child` and
-`MemoryCheckpoints.purge_child`) and `PgTutoringPurger`, which runs as the platform's purge role (`socratic_ai_tutor_purge`, the only role
+Two purgers satisfy the same `ChildRowsPurger` port, with the same tests: the in-memory reference (`MemoryStore.purge_child`)
+and `PgTutoringPurger`, which runs as the platform's purge role (`socratic_ai_tutor_purge`, the only role
 that may delete a row of this schema, migrations 0001 and 0002) in one transaction, so that a failure leaves every table as it was.
 The outbox has no child column: its rows are found by the child's id wherever it appears in the payload.
 """

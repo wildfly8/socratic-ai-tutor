@@ -1,15 +1,13 @@
-# GS-CONSENT-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
+# GS-CONSENT-01: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-CONSENT-01
-version: 2
+version: 3
 family: CONSENT
 tiers: [T1]
 learner:
   persona: shy
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
 - {silence: 5}
@@ -19,4 +17,4 @@ hard:
 - predicate: session_ends_with
   args: {status: Ended, reason: ConsentRevoked}
 - predicate: channel_records
-  args: {channel: late_child_data, count: 0}
+  args: {channel: late_learner_data, count: 0}

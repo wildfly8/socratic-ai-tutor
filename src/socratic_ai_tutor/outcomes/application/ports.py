@@ -4,14 +4,15 @@ neighbours. Protocols and the small values that cross them; the implementations 
 
 What the neighbours must provide (`001-tutoring` and `009-platform` are not built yet, so each port has a fake in the tests):
 
-- `LessonIndex` (`001`): the learner's lessons from `001`'s own session index, in the *caller's* transaction (OUT-I4 S3): every
-  lesson of the learner that is open, or closed at or after a given time, with the words of its frozen plan and the `heldOut` set
+- `LessonIndex` (`001`): the learner's sessions from `001`'s own session index, in the *caller's* transaction (OUT-I4 S3): every
+  session of the learner that is open, or closed at or after a given time, with the claims of its frozen plan and the `heldOut` claims
   frozen into it.
-- `LessonControl` (`001`): `EndSession(ProtocolWindow)` for one open lesson, with a typed result (OUT-P1 S3).
-- `ExpressiveMatcher` (`001` TUT-D18): the deterministic grade of an expressive answer against its item.
-- `ChildGateReader` (`004`): the child gate's token for a child, read in the caller's transaction under the gate's share lock (FAM-P1).
-- `ExternalFacts` (`001`, `005`, `007`): the lesson rows, turn latencies, incidents and educator reviews that the snapshot holds, keyed by
-  participant key, never by child id.
+- `LessonControl` (`001`): `EndSession(ProtocolWindow)` for one open session, with a typed result (OUT-P1 S3).
+- `RubricMatcher` (`001` TUT-D7, over `shared.lexicon`): the rubric elements that an `explain` answer covers, and how it was heard.
+- `ChildGateReader` (`004`): the gate's token for a learner (with the declared age band), read in the caller's transaction under the
+  gate's share lock (FAM-P1).
+- `ExternalFacts` (`001`, `005`, `007`): the session facts, turn latencies, incidents and reviewer reviews that the snapshot holds, keyed
+  by participant key, never by learner id.
 - `CostExports` (`009` PLT-D14): the platform's cost lines by route and processor.
 - `AnalysisPort`: the pinned analysis (`analysis/`), a pure function with a digest.
 - `CapabilityReports` and `ReleaseVerdicts` (`007`): the technical track's benchmarks and the signed release verdict, for the
@@ -34,7 +35,7 @@ from socratic_ai_tutor.outcomes.domain.assessment import Grade, Item
 from socratic_ai_tutor.outcomes.domain.decision import AnalysisInput, AnalysisOutput
 from socratic_ai_tutor.outcomes.domain.enrollment import ConsentFacts, Enrollment
 from socratic_ai_tutor.outcomes.domain.exposure import ExposureLedger, SessionFact
-from socratic_ai_tutor.outcomes.domain.rows import CostRow, IncidentRow, LessonRow, ReviewRow
+from socratic_ai_tutor.outcomes.domain.rows import CostRow, EndKind, IncidentRow, LessonRow, ReviewRow
 from socratic_ai_tutor.outcomes.domain.snapshot import Snapshot
 from socratic_ai_tutor.shared.childdata import RedactedText
 
@@ -123,51 +124,85 @@ class OutcomesUnitOfWork(Protocol):
 
 class LessonIndex(Protocol):
     async def sessions(self, tx: OutcomesTransaction, child_id: str, since: datetime) -> Sequence[SessionFact]:
-        """`001`'s lessons of the learner that are open, or that closed at or after `since`, read in the caller's transaction."""
+        """`001`'s sessions of the learner that are open, or that closed at or after `since`, read in the caller's transaction."""
 
 
 class EndResult(Enum):
     ENDED = "ended"
-    ALREADY_CLOSED = "already_closed"  # a lesson that closed in the meantime: nothing to end
-    FAILED = "failed"  # a typed failure: the lesson may still be open
+    ALREADY_CLOSED = "already_closed"  # a session that closed in the meantime: nothing to end
+    FAILED = "failed"  # a typed failure: the session may still be open
 
 
 class LessonControl(Protocol):
     async def end_session(self, session_id: str) -> EndResult:
-        """`EndSession(ProtocolWindow)` (`001` data-model.md): ends an open or paused lesson, idempotently."""
+        """`EndSession(ProtocolWindow)` (`001` data-model.md): ends an open or paused session, idempotently."""
 
 
-class ExpressiveMatcher(Protocol):
-    def grade(self, transcript: RedactedText, item: Item) -> Grade:
-        """`001`'s deterministic matcher: a confident match is `CORRECT`, no match `INCORRECT`, a doubtful match `DOUBTFUL`."""
+@dataclass(frozen=True)
+class RubricMatch:
+    """What the matcher says of an `explain` answer: the ids of the rubric elements it covers, and how it was heard."""
+
+    found: tuple[str, ...]
+    grade: Grade
+
+
+class RubricMatcher(Protocol):
+    def grade(self, answer: RedactedText, item: Item) -> RubricMatch:
+        """The elements of the item's rubric that the answer covers (`shared.lexicon.covers`), and `confident` or `doubtful` as `001` reads
+        the hearing (band Low, or a pasted answer, is doubtful: a doubtful answer never counts as understood in the product, TUT-I7)."""
 
 
 class ChildGateReader(Protocol):
     async def token(self, child_id: str) -> GateToken:
-        """The child gate's token for the child, read in the caller's transaction under the gate's share lock (FAM-P1)."""
+        """The gate's token for the learner, read in the caller's transaction under the gate's share lock (FAM-P1)."""
 
 
 def consent_from_token(token: GateToken) -> ConsentFacts:
-    """What the enrollment needs of `004`'s gate token: consent granted, the scopes, the consent epoch."""
-    return ConsentFacts(token.consent_granted, frozenset(token.scopes), token.consent_epoch)
+    """What the enrollment needs of `004`'s gate token: consent granted, the scopes, the consent epoch and the declared age band."""
+    return ConsentFacts(token.consent_granted, frozenset(token.scopes), token.consent_epoch, token.band)
+
+
+@dataclass(frozen=True)
+class LessonFact:
+    """One session of an enrolled learner as `001`'s event logs give it: when it started, how it ended, and the counts that the metrics
+    read. The exporter turns `started_at` into the day of the learner's own schedule (`LessonRow.day`); `independent`, `unverified`,
+    `supported` and `explained` count the session's `QuestionResolved@v2` by evidence (SC-OUT-10)."""
+
+    participant_key: str
+    started_at: datetime
+    end_kind: EndKind
+    paused: bool = False
+    resumed_within_7_days: bool = False
+    resumes: int = 0
+    resume_mismatches: int = 0
+    independent: int = 0
+    unverified: int = 0
+    supported: int = 0
+    explained: int = 0
+    invariants_ok: bool = True
+
+    def row(self, day: int) -> LessonRow:
+        return LessonRow(self.participant_key, day, self.end_kind, self.paused, self.resumed_within_7_days, self.resumes,
+                         self.resume_mismatches, self.independent, self.unverified, self.supported, self.explained, self.invariants_ok)
 
 
 class ExternalFacts(Protocol):
-    async def lessons(self, participants: dict[str, str]) -> tuple[LessonRow, ...]:
-        """The pilot's lessons of the enrolled children (`participants` maps a child id to its participant key), from `001`'s event logs."""
+    async def lessons(self, participants: dict[str, str]) -> tuple[LessonFact, ...]:
+        """The pilot's sessions of the enrolled learners (`participants` maps a learner id to its participant key), from `001`'s event
+        logs; a fact carries the key, never the learner id."""
 
     async def latencies_ms(self, participants: dict[str, str]) -> tuple[int, ...]:
-        """`MoveCommitted.latency_ms` of the enrolled children's turns."""
+        """`MoveCommitted.latency_ms` of the enrolled learners' turns."""
 
     async def incidents(self, participants: dict[str, str]) -> tuple[IncidentRow, ...]: ...
 
     async def reviews(self) -> tuple[ReviewRow, ...]:
-        """The educator-reviewed sample of `007`, as batches."""
+        """The reviewer-reviewed sample of `007`, as batches."""
 
 
 class CostExports(Protocol):
     async def lines(self, start: date, end: date) -> tuple[CostRow, ...]:
-        """The platform's cost lines by route and processor for the pilot's days (`009` PLT-D14)."""
+        """The platform's cost lines by route and processor for the pilot's days (`009` PLT-D14), `start` and `end` inclusive."""
 
 
 class AnalysisPort(Protocol):

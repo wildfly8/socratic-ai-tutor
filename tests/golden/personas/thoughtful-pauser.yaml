@@ -1,0 +1,17 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: thoughtful-pauser
+description: 'An adult learner who thinks aloud, pauses in the middle of an answer to reason, and then finishes it.'
+behaviours:
+- 'pauses for a few seconds in the middle of a sentence'
+- 'returns to the sentence and finishes it'
+- 'is put off if the tutor speaks into the pause'
+- 'gives a considered, whole answer'
+lines:
+- {text: 'I think the conclusion [pause 1s] only follows if both of the premises hold.', intend: full_claim}
+- {text: 'Well [pause 1s] it depends on what we mean by that.', intend: uncertain}
+- {text: 'Let me think [pause 1s] yes, that is what I would say.', intend: full_claim}
+voice:
+  profile: adult-thoughtful-pauser
+  rate_wpm: 130
+  accent: neutral
+  pauses: long

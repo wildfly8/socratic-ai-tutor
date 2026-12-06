@@ -12,6 +12,12 @@ A policy that also reads a setting other than the child's or the guardian's (`cu
 (`setting-bypass`): a transaction can set any `app.*` setting, so rows opened by one are open to every statement of the application that
 says so, while a database role cannot be claimed by SQL. Cross-child work belongs to the roles of `roles.py` (PLT-D16, PLT-Q9).
 
+A *thread schema* is a schema of tables that a library keys by a free-text thread id (`tutoring_cp`, LangGraph's checkpoint tables,
+PLT-D39): learner data whether or not the library names a learner. A table of such a schema that has no learner column (`LEARNER_COLUMNS`)
+is refused (`no-learner-column`), so that a later migration or a later release of the library cannot add a table that the policies, the
+purge and the sweep could not find the learner of; the named exemptions (`THREAD_SCHEMAS`) hold version numbers only. A table that has the
+column is held to the rules above like any other.
+
 `lint_tables` reads facts about the tables, which the PostgreSQL adapter takes from the catalog after the migration ran inside its
 transaction, so a policy made by dynamic SQL counts and a policy made by a later statement of the same migration counts too. Whether
 a policy is tied to a scope is read from the text of its expressions (`pg_get_expr`): the lint sees that the scope is mentioned, not
@@ -35,11 +41,13 @@ from types import MappingProxyType
 from .roles import CROSS_CHILD
 
 __all__ = [
-    "CHILD_COLUMNS", "KNOWN_GAPS", "NOTICE_CODES", "Finding", "PolicyFacts", "TableFacts", "errors_of", "is_child_data", "lint_tables",
-    "other_settings", "policy_is_scoped",
+    "CHILD_COLUMNS", "KNOWN_GAPS", "LEARNER_COLUMNS", "NOTICE_CODES", "THREAD_SCHEMAS", "Finding", "PolicyFacts", "TableFacts", "errors_of",
+    "has_learner_column", "is_child_data", "lint_tables", "other_settings", "policy_is_scoped",
 ]
 
 CHILD_COLUMNS: frozenset[str] = frozenset({"child_id", "learner_id", "guardian_id"})
+LEARNER_COLUMNS: frozenset[str] = CHILD_COLUMNS - {"guardian_id"}
+"""The columns that name a learner: the one list of the learner column's name, which the lint, the sweep and the thread-schema rule read."""
 SCOPE_SETTINGS = ("app.child_id", "app.guardian_id")
 COMMANDS = frozenset({"all", "select", "insert", "update", "delete"})
 NOTICE_CODES = frozenset({"stale-exemption", "setting-bypass"})
@@ -113,7 +121,9 @@ class TableFacts:
 @dataclass(frozen=True)
 class Finding:
     table: str
-    code: str  # rls-not-enabled, rls-not-forced, no-policy, open-policy:<name>; notices: stale-exemption, setting-bypass:<name>
+    # errors: rls-not-enabled, rls-not-forced, no-policy, open-policy:<name>, no-learner-column
+    # notices: stale-exemption, setting-bypass:<name>
+    code: str
 
     @property
     def is_error(self) -> bool:
@@ -126,16 +136,31 @@ row-level security and scoped policies), which the platform's migrator accepted 
 because `tests/integration/family/test_postgres_rls.py` still imports it; delete it with that import."""
 
 
+THREAD_SCHEMAS: Mapping[str, frozenset[str]] = MappingProxyType({"tutoring_cp": frozenset({"checkpoint_migrations"})})
+"""The thread schemas (PLT-D39): each with the tables that are exempt from the learner column, because they hold no learner's data.
+`checkpoint_migrations` holds the library's version numbers only. A new schema, or a new exemption, is a reviewed edit here."""
+
+
 def is_child_data(table: TableFacts) -> bool:
     return not CHILD_COLUMNS.isdisjoint(table.columns)
 
 
-def lint_tables(tables: Iterable[TableFacts], exemptions: Mapping[str, str] = KNOWN_GAPS) -> tuple[Finding, ...]:
-    """What is wrong with the tables, in order of table name: a child-data table without protection is an error; an exemption
-    that no longer applies, and a policy that a setting other than the scope's opens, are notices."""
+def has_learner_column(table: TableFacts) -> bool:
+    """Whether the table names a learner (not only a guardian): what a table of a thread schema must do."""
+    return not LEARNER_COLUMNS.isdisjoint(table.columns)
+
+
+def lint_tables(
+    tables: Iterable[TableFacts], exemptions: Mapping[str, str] = KNOWN_GAPS, thread_schemas: Mapping[str, frozenset[str]] = THREAD_SCHEMAS
+) -> tuple[Finding, ...]:
+    """What is wrong with the tables, in order of table name: a child-data table without protection is an error, and so is a table of a
+    thread schema that has no learner column (`no-learner-column`, first for its table); an exemption that no longer applies, and a policy
+    that a setting other than the scope's opens, are notices."""
     found: list[Finding] = []
     for table in sorted(tables, key=lambda t: t.name):
         exempt = table.name in exemptions
+        if table.schema in thread_schemas and table.table not in thread_schemas[table.schema] and not has_learner_column(table):
+            found.append(Finding(table.name, "no-learner-column"))
         if not is_child_data(table):
             if exempt:
                 found.append(Finding(table.name, "stale-exemption"))

@@ -1,6 +1,6 @@
 """VIS-P1 through the route: the gate, the scope and the connection's epoch, with fakes of the neighbours (a gate that is read
 afresh at every batch, a client camera, a partner) and a clock that moves only when told to. GS-VIS-02: a scope removal and a
-fence during a session. The PostgreSQL variant of the revocation race waits for `004`'s real child gate (tasks T022b)."""
+fence during a session. The revocation race on `004`'s real learner gate, on PostgreSQL, is `test_capture_guard_real_gate.py` (tasks T022b)."""
 
 from __future__ import annotations
 

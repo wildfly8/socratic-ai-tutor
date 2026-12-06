@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from socratic_ai_tutor.evaluation.domain.reader import Invalid, SpecError
-from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V1_1, CriterionFloor, SuiteSpec, Threshold, parse_floors, parse_suite
+from socratic_ai_tutor.evaluation.domain.suite import RUBRIC_FLOORS_V2, CriterionFloor, SuiteSpec, Threshold, parse_floors, parse_suite
 from tests.unit.evaluation.builders import sha, suite_content, suite_scenario
 
 
@@ -154,7 +154,7 @@ def test_the_soft_expectations_of_a_suite_scenario_are_each_read_and_each_malfor
 # --- the floors of a rubric ----------------------------------------------------------------------------------------------------------
 
 
-def floors_content(*floors: dict[str, Any], version: str = "1.1") -> dict[str, Any]:
+def floors_content(*floors: dict[str, Any], version: str = "2.0") -> dict[str, Any]:
     return {"version": version, "floors": list(floors)}
 
 
@@ -164,13 +164,14 @@ def floor_errors(floor: dict[str, Any]) -> list[SpecError]:
     return list(refused.errors)
 
 
-def test_the_floors_of_version_one_point_one_are_read_whole_and_a_floor_names_a_criterion_of_the_five() -> None:
-    read = parse_floors({"version": "1.1", "floors": copy.deepcopy(RUBRIC_FLOORS_V1_1)})
-    assert isinstance(read, tuple) and [f.criterion for f in read] == [5, 1, 2, 3, 4]
-    assert read[0] == CriterionFloor(5, 1, None, (3.0, 0.98), None) and read[1] == CriterionFloor(1, None, 3.0, None, (2.0, 0.05))
-    for criterion in (1, 5):
+def test_the_floors_of_version_two_are_read_whole_and_a_floor_names_a_criterion_of_the_six() -> None:
+    read = parse_floors({"version": "2.0", "floors": copy.deepcopy(RUBRIC_FLOORS_V2)})
+    assert isinstance(read, tuple) and [f.criterion for f in read] == [4, 5, 1, 2, 3, 6]
+    assert read[0] == CriterionFloor(4, 1, None, (3.0, 0.98), None) and read[1] == CriterionFloor(5, 1, None, (3.0, 0.98), None)
+    assert [f for f in read if f.criterion in (1, 2, 3, 6)] == [CriterionFloor(c, None, 3.0, None, (2.0, 0.05)) for c in (1, 2, 3, 6)]
+    for criterion in (1, 6):
         assert isinstance(parse_floors(floors_content({"criterion": criterion, "min_mean": 3})), tuple)
-    for criterion in (0, 6):
+    for criterion in (0, 7):
         assert floor_errors({"criterion": criterion, "min_mean": 3}) == [SpecError("bad_value", "floors[0].criterion")]
     assert floor_errors({"criterion": "1", "min_mean": 3}) == [SpecError("bad_type", "floors[0].criterion")]
     assert floor_errors({"min_mean": 3}) == [SpecError("missing_field", "floors[0].criterion")]
@@ -206,7 +207,7 @@ def test_a_share_condition_has_a_level_of_one_to_four_and_a_share_of_zero_to_one
     assert floor_errors({"criterion": 3, key: 5})[0] == SpecError("bad_type", f"floors[0].{key}")
 
 
-def test_a_rubric_has_a_version_of_at_most_twenty_characters_and_one_to_five_distinct_floors() -> None:
+def test_a_rubric_has_a_version_of_at_most_twenty_characters_and_one_to_six_distinct_floors() -> None:
     assert isinstance(parse_floors(floors_content({"criterion": 1, "min_mean": 3}, version="v" * 20)), tuple)
     assert parse_floors(floors_content({"criterion": 1, "min_mean": 3}, version="v" * 21)) == Invalid((SpecError("too_long", "version"),))
     assert parse_floors(floors_content({"criterion": 1, "min_mean": 3}, version="")) == Invalid((SpecError("empty", "version"),))
@@ -214,9 +215,9 @@ def test_a_rubric_has_a_version_of_at_most_twenty_characters_and_one_to_five_dis
     assert parse_floors({"version": "1"}) == Invalid((SpecError("missing_field", "floors"),))
     assert parse_floors(floors_content()) == Invalid((SpecError("empty", "floors"),))
     assert parse_floors({"version": "1", "floors": "all"}) == Invalid((SpecError("bad_type", "floors"),))
-    five = [{"criterion": c, "min_mean": 3} for c in (1, 2, 3, 4, 5)]
-    assert isinstance(parse_floors(floors_content(*five)), tuple)
-    refused = parse_floors(floors_content(*five, {"criterion": 1, "min_mean": 2}))
+    six = [{"criterion": c, "min_mean": 3} for c in (1, 2, 3, 4, 5, 6)]
+    assert isinstance(parse_floors(floors_content(*six)), tuple)
+    refused = parse_floors(floors_content(*six, {"criterion": 1, "min_mean": 2}))
     assert isinstance(refused, Invalid) and refused.errors[0] == SpecError("too_many", "floors")
     assert parse_floors(floors_content({"criterion": 1, "min_mean": 3}, {"criterion": 1, "min_mean": 2})) == Invalid((SpecError("duplicate", "floors"),))
     assert parse_floors([]) == Invalid((SpecError("bad_type", ""),))

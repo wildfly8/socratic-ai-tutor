@@ -36,16 +36,16 @@ HIDDEN = ("learner_ref", "reasons", "judge_scores", "arm")
 
 
 def week(count: int = 30) -> list[LessonSummary]:
-    return [LessonSummary(f"s-{n:02d}", f"child-{n % 4}", "brave", 5, "emerging", n % 9 == 0, {1: 1 if n % 7 == 0 else 3, 2: 4}, f"arm-{n % 2}-secret")
+    return [LessonSummary(f"s-{n:02d}", f"learner-{n % 4}", "I1", 1, "adult", n % 9 == 0, {1: 1 if n % 7 == 0 else 3, 2: 4}, f"arm-{n % 2}-secret")
             for n in range(count)]
 
 
 def scores(level: int) -> tuple[tuple[int, int], ...]:
-    return tuple((c, level) for c in (1, 2, 3, 4, 5))
+    return tuple((c, level) for c in (1, 2, 3, 4, 5, 6))
 
 
 @pytest.mark.invariant("EVL-I5", "integration")
-def test_the_view_the_review_page_serves_from_postgres_holds_the_four_allowed_fields_and_nothing_the_batch_keeps_besides(pg_database) -> None:
+def test_the_view_the_review_page_serves_from_postgres_holds_the_three_allowed_fields_and_nothing_the_batch_keeps_besides(pg_database) -> None:
     async def scenario() -> None:
         world = await World(pg_database).migrate()
         lessons = week()
@@ -91,9 +91,9 @@ def test_a_fifth_of_the_batch_is_double_coded_and_it_closes_only_when_it_is_and_
             assert isinstance(await submit(world.events, "week-2", reviewer, item, scores(levels[item]), NOW), ReviewBatch)
         assert isinstance(await close_batch(world.events, "week-2", NOW), ReviewBatch)
         labels = await usable_labels(world.events, "week-2")
-        assert not isinstance(labels, Rejection) and labels == {(item, c): levels[item] for item in levels for c in (1, 2, 3, 4, 5)}
+        assert not isinstance(labels, Rejection) and labels == {(item, c): levels[item] for item in levels for c in (1, 2, 3, 4, 5, 6)}
         reloaded = await load_batch(World(pg_database).events, "week-2")
-        assert reloaded is not None and reloaded.closed and reloaded.agreement() == {c: 1.0 for c in (1, 2, 3, 4, 5)}
+        assert reloaded is not None and reloaded.closed and reloaded.agreement() == {c: 1.0 for c in (1, 2, 3, 4, 5, 6)}
 
     run(scenario())
 
@@ -124,7 +124,7 @@ def test_a_reviewer_is_never_shown_an_item_again_after_submitting_and_the_databa
 def test_the_marks_of_each_question_and_the_critical_findings_survive_postgres_and_the_summary_008_reads_comes_from_what_it_holds(pg_database) -> None:
     async def scenario() -> None:
         world = await World(pg_database).migrate()
-        lessons = [LessonSummary(f"s-{n:02d}", f"child-{n % 4}", "brave", 5, "emerging", n % 9 == 0, {1: 3}, f"arm-{n % 2}", ("q-2", "q-1")) for n in range(25)]
+        lessons = [LessonSummary(f"s-{n:02d}", f"learner-{n % 4}", "I1", 1, "adult", n % 9 == 0, {1: 3}, f"arm-{n % 2}", ("q-2", "q-1")) for n in range(25)]
         items = review_items(lessons, plan_sample(lessons, "week-4"))
         created = await create_batch(world.events, "week-4", items, "week-4", NOW)
         assert isinstance(created, ReviewBatch)
@@ -151,7 +151,7 @@ def test_the_marks_of_each_question_and_the_critical_findings_survive_postgres_a
 def test_a_review_stored_before_the_marks_existed_still_reads_and_marks_nothing(pg_database) -> None:
     async def scenario() -> None:
         world = await World(pg_database).migrate()
-        lessons = [LessonSummary(f"s-{n:02d}", "child-1", "brave", 5, "emerging", True, {1: 3}) for n in range(5)]  # no graded questions named
+        lessons = [LessonSummary(f"s-{n:02d}", "learner-1", "I1", 1, "adult", True, {1: 3}) for n in range(5)]  # no graded questions named
         items = review_items(lessons, plan_sample(lessons, "week-5"))
         assert isinstance(await create_batch(world.events, "week-5", items, "week-5", NOW), ReviewBatch)
         assert isinstance(await assign(world.events, "week-5", "ann", items[0].item_id, NOW), ReviewBatch)

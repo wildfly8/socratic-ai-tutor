@@ -1,0 +1,18 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: stuck
+description: 'An adult learner who does not know where to start, says so, and tries again after a smaller step.'
+behaviours:
+- 'says plainly that they do not know'
+- 'tries something small after a narrower question'
+- 'gives up on a wide question but not on a narrow one'
+- 'is honest about what they have and have not understood'
+lines:
+- {text: 'I really do not know where to start.', intend: uncertain}
+- {text: 'Could you make the question smaller?', intend: ask_clarification}
+- {text: 'Maybe the first part? I can see that much.', intend: partial_claim}
+- {text: 'Oh, so it is about that. Let me try.'}
+voice:
+  profile: adult-stuck
+  rate_wpm: 120
+  accent: neutral
+  pauses: long

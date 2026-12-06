@@ -5,12 +5,24 @@ from __future__ import annotations
 import ast
 import importlib.metadata as metadata
 import os
-import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+from socratic_ai_tutor.platform.domain.licences import (
+    FORBIDDEN,
+    PERMISSIVE,
+    REQUIRED_FIELDS,
+    Distribution,
+    check_licences,
+    normalise,
+    refused,
+    requirement_name,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "socratic_ai_tutor"
@@ -64,19 +76,20 @@ def test_a_vendor_client_is_imported_only_by_an_adapter() -> None:
     assert offences == [], "\n".join(offences)
 
 
-# --- Dependency Rule 4: shipped dependencies have permissive licences ----------------------------------------------------
+# --- Dependency Rule 4: shipped dependencies have permissive licences, with one named exception list (PLT-D38) ----------------
+# The rule itself (the patterns, the entries' checks, each failure) is `platform/domain/licences.py`, tested over invented metadata in
+# `tests/unit/platform/test_licences.py`. What is read here is the real closure, from the installed metadata, and the real list.
 
-PERMISSIVE = re.compile(
-    r"\b(MIT|Apache|BSD|ISC|PSF|Python Software Foundation|MPL|Mozilla Public|HPND|Unlicense|CC0|Zlib)\b", re.IGNORECASE
-)
-FORBIDDEN = re.compile(r"\b(AGPL|GPL|GNU General Public|GNU Affero|Proprietary|Commercial)\b", re.IGNORECASE)
+
+def _config() -> dict[str, Any]:
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
 def _runtime_closure(root_names: list[str]) -> list[str]:
     seen: dict[str, None] = {}
-    queue = [re.split(r"[\s;<>=!~\[(]", name, maxsplit=1)[0] for name in root_names]
+    queue = list(root_names)
     while queue:
-        name = queue.pop().lower().replace("_", "-")
+        name = normalise(queue.pop())
         if name in seen:
             continue
         try:
@@ -84,10 +97,7 @@ def _runtime_closure(root_names: list[str]) -> list[str]:
         except metadata.PackageNotFoundError:
             continue
         seen[name] = None
-        for requirement in requires:
-            if "extra ==" in requirement:
-                continue
-            queue.append(re.split(r"[\s;<>=!~\[(]", requirement, maxsplit=1)[0])
+        queue.extend(requirement_name(requirement) for requirement in requires if "extra ==" not in requirement)
     return list(seen)
 
 
@@ -98,18 +108,63 @@ def _licence_of(name: str) -> str:
     return " | ".join(p for p in parts if p)
 
 
+def _installed(root_names: list[str]) -> list[Distribution]:
+    """The runtime closure of the roots, each distribution with its licence text and the distributions it requires (extras left out)."""
+    return [
+        Distribution(
+            name,
+            _licence_of(name),
+            frozenset(requirement_name(r) for r in metadata.requires(name) or [] if "extra ==" not in r),
+        )
+        for name in _runtime_closure(root_names)
+    ]
+
+
+def _roots() -> list[str]:
+    return [requirement_name(requirement) for requirement in _config()["project"]["dependencies"]]
+
+
+def _exceptions() -> list[dict[str, Any]]:
+    return list(_config()["tool"]["socratic_ai_tutor"]["gate"]["licence_exceptions"])
+
+
 def test_every_shipped_dependency_has_a_permissive_licence() -> None:
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    block = re.search(r"^dependencies = \[(.*?)\]", pyproject, re.DOTALL | re.MULTILINE)
-    roots = re.findall(r'"([^"]+)"', block.group(1))
-    problems = []
-    for name in _runtime_closure(roots):
-        licence = _licence_of(name)
-        if FORBIDDEN.search(licence) or not PERMISSIVE.search(licence):
-            problems.append(f"{name}: {licence or 'no licence information'}")
-    assert problems == [], "dependencies outside Dependency Rule 4:\n" + "\n".join(problems)
+    closure = _installed(_roots())
+    licences = {d.name: d.licence for d in closure}
+    problems = check_licences(closure, _exceptions())
+    shown = [f"{problem}: {licences.get(problem.split(':')[1], '') or 'no licence information'}" for problem in problems]
+    assert problems == (), "dependencies outside Dependency Rule 4 and its named exceptions (PLT-D38):\n" + "\n".join(shown)
+
+
+def test_the_closure_is_not_empty_so_the_licence_check_is_not_vacuous() -> None:
+    names = {d.name for d in _installed(_roots())}
+    assert {"httpx", "fastapi", "langgraph", "langgraph-checkpoint-postgres", "psycopg", "psycopg-pool", "langchain-core", "langsmith"} <= names
+    assert len(names) >= 40
+
+
+def test_the_rule_refuses_exactly_the_two_distributions_that_the_list_names() -> None:
+    """SC-PLT-12: the gate passes on the real closure with exactly the two listed exceptions: these are the only two that it refuses."""
+    assert refused(_installed(_roots())) == {"psycopg", "psycopg-pool"}
+    assert {normalise(entry["distribution"]) for entry in _exceptions()} == {"psycopg", "psycopg-pool"}
+
+
+def test_the_named_exception_list_holds_the_two_entries_of_the_decision_and_nothing_else() -> None:
+    """PLT-D38: the list is the owner's decision (2026-12-03) for the `psycopg` family, not an agent's to widen: a third entry, a
+    changed licence, parent or decision fails here until the owner's decision and the constitution say so."""
+    entries = _exceptions()
+    assert [(e["distribution"], e["licence"], e["parent"], e["decision"]) for e in entries] == [
+        ("psycopg", "LGPL-3.0-only", "langgraph-checkpoint-postgres", "PLT-D38"),
+        ("psycopg-pool", "LGPL-3.0-only", "langgraph-checkpoint-postgres", "PLT-D38"),
+    ]
+    for entry in entries:
+        assert sorted(entry) == sorted(REQUIRED_FIELDS)
+        assert "not distributed" in entry["reason"] and "unmodified" in entry["reason"]
+        assert "legal review" in entry["review_condition"] and "owner's own deployments" in entry["review_condition"]
+    assert not any(FORBIDDEN.search(entry["licence"]) for entry in entries)  # a GPL or AGPL licence is never on the list
 
 
 def test_the_licence_check_would_catch_the_azure_speech_sdk() -> None:
     sdk = "License :: Other/Proprietary License"  # azure-cognitiveservices-speech 1.53.1 (checked 2026-11-28)
     assert FORBIDDEN.search(sdk) and not PERMISSIVE.search(sdk)
+    closure = [Distribution("app", "MIT", frozenset({"azure-cognitiveservices-speech"})), Distribution("azure-cognitiveservices-speech", sdk)]
+    assert check_licences(closure, []) == ("unlisted:azure-cognitiveservices-speech",)

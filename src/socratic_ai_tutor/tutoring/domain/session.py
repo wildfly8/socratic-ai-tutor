@@ -1,24 +1,28 @@
-"""`LessonSession`: `decide` and `evolve` (specs/001-tutoring data-model.md §4, §5, §7; TUT-I1 to TUT-I10).
+"""`LessonSession`: `decide` and `evolve` (specs/001-tutoring data-model.md §4, §5, §5a, §5b, §7; TUT-I1 to TUT-I10).
 
 `decide(state, command) -> events | Rejection` is pure and total: for every command it is given it returns the events the
 command produces, an empty tuple for a command id that was applied before (the caller reads the events first committed under
 that id: first writer wins, TUT-D3), or a `Rejection` with a stable code; it never raises. `evolve(state, event) -> state` is
 pure; the state is `fold(evolve, ⊥, log)`, which is also how the repository rehydrates it (O4), and `evolve` reads only the
-state and the event.
+state and the event: it never calls the term matcher, it reads what `decide` recorded (`found`, `reading`, `grade`).
+
+`decide` reads the learner's words against the open question (`read_response`, §5a) and values a resolved question (§5b); the
+words, the rubric and the misconceptions of the open question are all it reads of the world.
 
 Rejection codes: `unknown_command`, `unknown_session`, `session_exists`, `terminal`, `stale_epoch`, `clock_regression`,
-`ill_formed_plan`, `not_active`, `not_awaiting`, `wrong_prompt`, `reengage_pending`, `grade_mismatch`, `move_not_allowed`,
+`ill_formed_plan`, `not_active`, `not_awaiting`, `wrong_prompt`, `reengage_pending`, `label_text_mismatch`, `move_not_allowed`,
 `no_verdict`, `verdict_hash`, `verdict_kind`, `policy_revoked`, `leak`, `end_reason`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, TypeVar
 
-from socratic_ai_tutor.shared.lexicon import leaks
+from socratic_ai_tutor.shared.childdata import RedactedText
+from socratic_ai_tutor.shared.lexicon import covers, states
 from socratic_ai_tutor.shared.result import Rejection
 
 from .commands import (
@@ -42,22 +46,25 @@ from .events import (
     SessionResumed,
     SessionStarted,
 )
-from .plan import problems
+from .plan import SessionPlan, problems
 from .state import LessonSession, Prompt, Question, Response
 from .values import (
-    AWAIT_GRADED,
+    AWAIT_ANSWER,
     AWAIT_OPEN,
     END_COMMAND_REASONS,
     READY,
     SPEAKABLE_KINDS,
-    Classification,
+    STATES_FROM,
+    Band,
     EndReason,
+    Evidence,
     Grade,
+    Label,
     MoveType,
     OutcomeKind,
     PhaseKind,
+    Reading,
     Status,
-    StepKind,
     VerdictRef,
     responded,
     text_hash,
@@ -69,8 +76,60 @@ T = TypeVar("T")
 
 
 def _elapsed(s: LessonSession, at: datetime) -> timedelta:
-    """§5 rule 5: the active time a command received at `at` adds: none while the lesson is paused."""
+    """§5 rule 5: the active time a command received at `at` adds: none while the session is paused."""
     return _ZERO if s.status is Status.PAUSED else at - s.last_now
+
+
+# --- how a contribution is read (§5a) and what a resolved question is worth (§5b) -------------------------------------------
+
+
+@dataclass(frozen=True)
+class Findings:
+    """What the domain found in a contribution: the ids of the rubric elements its words cover (sorted), the first misconception
+    whose trigger it states, the reading and, for a covering one, the grade. The reading is none in `AwaitOpen` (no question)."""
+
+    found: tuple[str, ...] = ()
+    misconception: str | None = None
+    reading: Reading | None = None
+    grade: Grade | None = None
+
+
+def read_response(plan: SessionPlan, q: Question | None, text: RedactedText | None, label: Label, band: Band) -> Findings:
+    """The rule of §5a. `q` is the open question when the session awaits its answer (`AwaitAnswer`), none for the reply to a check-in
+    (`AwaitOpen`, which has no reading). Only a `Claim` or an `Uncertain` contribution is an attempt at the claim: a question or a
+    remark is not, whatever words it happens to hold. A contribution that states a known error never covers."""
+    if q is None:
+        return Findings()
+    claim = plan.claim(q.claim)
+    attempt = label in (Label.CLAIM, Label.UNCERTAIN) and text is not None
+    said = text.reveal() if attempt and text is not None else ""
+    found = tuple(sorted(e.id for e in claim.rubric if attempt and covers(said, e.accepts)))
+    error = next((m.id for m in claim.misconceptions if attempt and states(said, m.trigger)), None)
+    if len(found) == len(claim.rubric) and error is None:
+        reading = Reading.COVERS
+    elif not found:
+        reading = Reading.MISSES
+    else:
+        reading = Reading.PARTIAL
+    return Findings(found, error, reading, _grade(label, band) if reading is Reading.COVERS else None)
+
+
+def _grade(label: Label, band: Band) -> Grade | None:
+    """`Confident` for a claim heard with confidence; `Doubtful` for a hedge or a low band; the learner gets the benefit of the doubt
+    in the conversation, the record does not (TUT-D7)."""
+    if label is Label.CLAIM and band is Band.HIGH:
+        return Grade.CONFIDENT
+    if label is Label.UNCERTAIN or band is Band.LOW:
+        return Grade.DOUBTFUL
+    return None
+
+
+def _evidence(ladder: int, grade: Grade | None) -> Evidence:
+    """§5b: an articulation before the tutor stated or modelled the claim (below level `S`) is `Independent` when confidently heard
+    and `Unverified` when hedged; from level `S` on it is `Supported`."""
+    if ladder >= STATES_FROM:
+        return Evidence.SUPPORTED
+    return Evidence.INDEPENDENT if grade is Grade.CONFIDENT else Evidence.UNVERIFIED
 
 
 # --- decide ---------------------------------------------------------------------------------------------------------------
@@ -80,7 +139,7 @@ def decide(state: LessonSession | None, command: Command) -> tuple[Event, ...] |
     """The events `command` produces in `state` (`None`: the session does not exist yet), `()` for a command id that was
     applied before, or why it is refused. The generic rules of §5 come first, then the command's own guard."""
     if not isinstance(command, COMMANDS):
-        return Rejection("unknown_command", "that is not a command of the lesson")
+        return Rejection("unknown_command", "that is not a command of the session")
     if state is None:
         if isinstance(command, StartSession):
             return _start(command)
@@ -90,7 +149,7 @@ def decide(state: LessonSession | None, command: Command) -> tuple[Event, ...] |
     if isinstance(command, StartSession):
         return Rejection("session_exists", "the session has started")
     if state.status.terminal:
-        return Rejection("terminal", "the lesson is over")
+        return Rejection("terminal", "the session is over")
     expected = state.epoch + 1 if isinstance(command, ResumeSession) else state.epoch
     if command.epoch != expected:
         return Rejection("stale_epoch", "the command's epoch is not the epoch in force")
@@ -101,33 +160,48 @@ def decide(state: LessonSession | None, command: Command) -> tuple[Event, ...] |
 
 def _start(cmd: StartSession) -> tuple[Event, ...] | Rejection:
     if cmd.epoch != 1:
-        return Rejection("stale_epoch", "a lesson starts at epoch 1")
+        return Rejection("stale_epoch", "a session starts at epoch 1")
     found = problems(cmd.plan)
     if found:
         shown = ", ".join(str(problem) for problem in found[:5])
         return Rejection("ill_formed_plan", f"{len(found)} problem(s): {shown}")
-    return (SessionStarted(cmd.cmd_id, cmd.now, cmd.session_id, cmd.learner_id, cmd.plan_ref, cmd.plan,
-                           cmd.consent_epoch_at_start),)  # epoch 1: the event's default
+    return (SessionStarted(cmd.cmd_id, cmd.now, cmd.session_id, cmd.learner_id, cmd.plan, cmd.consent_epoch_at_start),)
 
 
 def _record(s: LessonSession, cmd: RecordResponse) -> tuple[Event, ...] | Rejection:
     if s.status is not Status.ACTIVE:
-        return Rejection("not_active", "the lesson is not active")
+        return Rejection("not_active", "the session is not active")
     if not s.phase.awaiting:
-        return Rejection("not_awaiting", "the lesson is not waiting for a response")
+        return Rejection("not_awaiting", "the session is not waiting for a contribution")
     if s.last_prompt is None or cmd.pid != s.last_prompt.pid:
-        return Rejection("wrong_prompt", "the response is not to the prompt the lesson awaits")
+        return Rejection("wrong_prompt", "the contribution is not to the prompt the session awaits")
     if s.reengage:
-        return Rejection("reengage_pending", "the tutor has not welcomed the child back yet")
-    if (cmd.classification is Classification.CORRECT) != (cmd.grade is not None):
-        return Rejection("grade_mismatch", "a grade goes with a correct answer and with no other")
-    return (ResponseRecorded(cmd.cmd_id, cmd.now, cmd.pid, s.last_prompt.qid, cmd.text, cmd.classification, cmd.grade,
-                             cmd.meta),)
+        return Rejection("reengage_pending", "the tutor has not welcomed the learner back yet")
+    if (cmd.text is None) != (cmd.label is Label.SILENCE):
+        return Rejection("label_text_mismatch", "words go with every contribution but a silence")
+    q = s.q if s.phase.kind is PhaseKind.AWAIT_ANSWER else None
+    found = read_response(s.plan, q, cmd.text, cmd.label, cmd.band)
+    return (
+        ResponseRecorded(
+            cmd.cmd_id,
+            cmd.now,
+            cmd.pid,
+            s.last_prompt.qid,
+            cmd.text,
+            cmd.label,
+            cmd.band,
+            found.found,
+            found.misconception,
+            found.reading,
+            found.grade,
+            cmd.meta,
+        ),
+    )
 
 
 def _move(s: LessonSession, cmd: CommitMove) -> tuple[Event, ...] | Rejection:
     if s.status is not Status.ACTIVE:
-        return Rejection("not_active", "the lesson is not active")
+        return Rejection("not_active", "the session is not active")
     moves, rule = envelope(s)
     if cmd.move not in moves:
         return Rejection("move_not_allowed", "that move is not in the envelope")
@@ -140,8 +214,8 @@ def _move(s: LessonSession, cmd: CommitMove) -> tuple[Event, ...] | Rejection:
         return Rejection("verdict_kind", "the verdict does not allow the text to be spoken")
     if verdict.policy_version in cmd.revoked_policies:
         return Rejection("policy_revoked", "the guard policy of the verdict was revoked")
-    if any(leaks(cmd.text, spec) for spec in forbidden(s, cmd.move)):
-        return Rejection("leak", "the text says a word that must not be said yet")
+    if any(states(cmd.text, term) for term in forbidden(s, cmd.move)):
+        return Rejection("leak", "the text states a term that must not be stated yet")
     chosen = choose(s, moves, rule)
     reason = chosen.reason if chosen.move is cmd.move else "override"
     shown = tuple(sorted(moves))  # a `StrEnum` is ordered by its wire word
@@ -150,45 +224,84 @@ def _move(s: LessonSession, cmd: CommitMove) -> tuple[Event, ...] | Rejection:
 
 def _committed(s: LessonSession, cmd: CommitMove, verdict: VerdictRef, shown: tuple[MoveType, ...], reason: str) -> tuple[Event, ...]:
     """The events of an accepted move: the move, the resolution of the question it ends, the close it brings (§4)."""
-    move, q, c = cmd.move, s.q, s.phase.classification
+    move, q, c, response = cmd.move, s.q, s.phase.label, s.last_response
 
-    def made(pid: str | None = None, qid: str | None = None, hint_after: int | None = None, redirects_after: int | None = None,
-             frus_after: int | None = None) -> MoveCommitted:
-        return MoveCommitted(cmd.cmd_id, cmd.now, move, cmd.text, verdict, shown, reason, pid, qid, hint_after, redirects_after,
-                             frus_after, cmd.meta)
+    def made(
+        pid: str | None = None,
+        qid: str | None = None,
+        ladder_after: int | None = None,
+        redirects_after: int | None = None,
+        follow_after: int | None = None,
+        frus_after: int | None = None,
+        misconception: str | None = None,
+    ) -> MoveCommitted:
+        return MoveCommitted(
+            cmd.cmd_id,
+            cmd.now,
+            move,
+            cmd.text,
+            verdict,
+            shown,
+            reason,
+            pid,
+            qid,
+            ladder_after,
+            redirects_after,
+            follow_after,
+            frus_after,
+            misconception,
+            cmd.meta,
+        )
 
     if move is MoveType.ASK:  # the question is named by the prompt that opens it
         return (made(pid=cmd.cmd_id, qid=cmd.cmd_id),)
-    if move is MoveType.ASK_OPEN:
-        return (made(pid=cmd.cmd_id),)
-    if move in _OF_A_QUESTION:
-        assert q is not None  # the envelope offers these moves only while a question is open (rules 8a to 8d)
-        if move is MoveType.HINT:
-            return (made(pid=cmd.cmd_id, qid=q.qid, hint_after=q.hint + 1, frus_after=_frus(q, c)),)
-        if move is MoveType.REDIRECT:
-            return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=_frus(q, c)),)
-        if move is MoveType.CONFIRM:
-            grade = s.last_response.grade if s.last_response is not None else None
-            return (made(qid=q.qid), _resolved(q, q.frus, cmd, OutcomeKind.CORRECT, grade))  # a correct answer weighs nothing
-        return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(q, _frus(q, c), cmd, OutcomeKind.REVEALED, None))
-    if move is MoveType.RE_ENGAGE and s.phase.awaiting:  # the welcome re-asks what the lesson was waiting for
-        return (made(pid=cmd.cmd_id, qid=s.last_prompt.qid if s.last_prompt is not None else None),)
-    if move in (MoveType.WRAP_UP, MoveType.SAFE_RESPONSE):
-        return _closed(s, cmd, made())
-    return (made(),)  # Narrate, Recap, Acknowledge, and a ReEngage with nothing to re-ask
+    if q is None:  # no question is open: the move of a step, the welcome, the reply to a check-in, the close
+        if move is MoveType.RE_ENGAGE and s.reengage and s.phase.awaiting:  # the welcome re-asks what the session awaits
+            return (made(pid=cmd.cmd_id, qid=s.last_prompt.qid if s.last_prompt is not None else None),)
+        if move in (MoveType.WRAP_UP, MoveType.SAFE_RESPONSE):
+            return _closed(s, cmd, made())
+        return (made(),)  # Frame, Summarise, Acknowledge of a check-in, a welcome with nothing to re-ask
+    frus = q.frus + weight(c)  # the frustration after the contribution the move reacts to
+    if move is MoveType.SCAFFOLD:
+        return (made(pid=cmd.cmd_id, qid=q.qid, ladder_after=q.ladder + 1, frus_after=frus),)
+    if move in (MoveType.PROBE, MoveType.CHALLENGE):
+        error = response.misconception if response is not None else None
+        return (made(pid=cmd.cmd_id, qid=q.qid, follow_after=q.follow + 1, frus_after=frus, misconception=error),)
+    if move is MoveType.REDIRECT:
+        return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=frus),)
+    if move is MoveType.ACKNOWLEDGE:
+        grade = response.grade if response is not None else None  # a credit weighs nothing: `frus` stays as it was
+        return (made(qid=q.qid), _resolved(s, q, cmd, OutcomeKind.ARTICULATED, q.frus, _evidence(q.ladder, grade), grade))
+    if move is MoveType.EXPLAIN:
+        return (made(pid=cmd.cmd_id, qid=q.qid), _resolved(s, q, cmd, OutcomeKind.EXPLAINED, frus, Evidence.EXPLAINED, None))
+    if move is MoveType.RE_ENGAGE:
+        if s.reengage and s.phase.awaiting:
+            return (made(pid=cmd.cmd_id, qid=s.last_prompt.qid if s.last_prompt is not None else None),)
+        if s.reengage:
+            return (made(),)  # the welcome, before the contribution it leaves pending is answered
+        return (made(pid=cmd.cmd_id, qid=q.qid, redirects_after=q.redirects + 1, frus_after=frus),)  # the nudge after a silence (rule 8c)
+    return _closed(s, cmd, made())  # WrapUp and SafeResponse with the question open
 
 
-_OF_A_QUESTION = frozenset({MoveType.HINT, MoveType.REDIRECT, MoveType.CONFIRM, MoveType.REVEAL})
-
-
-def _frus(q: Question, classification: Classification | None) -> int:
-    """`q.frus + w(c)`: the frustration after the response `c` that the lesson reacts to."""
-    return q.frus + weight(classification)
-
-
-def _resolved(q: Question, frus: int, cmd: CommitMove, outcome: OutcomeKind, grade: Grade | None) -> QuestionResolved:
-    """`QuestionResolved` of the open question; `frus` includes the weight of the answer that ended it (§4)."""
-    return QuestionResolved(cmd.cmd_id, cmd.now, q.qid, q.o, q.kind, q.step, outcome, q.hint, frus, grade)
+def _resolved(
+    s: LessonSession, q: Question, cmd: CommitMove, outcome: OutcomeKind, frus: int, evidence: Evidence | None, grade: Grade | None
+) -> QuestionResolved:
+    """`QuestionResolved` of the open question; `frus` includes the weight of the contribution an explanation reacted to (§4)."""
+    return QuestionResolved(
+        cmd.cmd_id,
+        cmd.now,
+        q.qid,
+        q.claim,
+        s.plan.claim(q.claim).concepts,
+        q.step,
+        s.plan.steps[q.step].review,
+        outcome,
+        evidence,
+        grade,
+        q.ladder,
+        q.follow,
+        frus,
+    )
 
 
 def _closed(s: LessonSession, cmd: CommitMove, move: MoveCommitted) -> tuple[Event, ...]:
@@ -199,10 +312,10 @@ def _closed(s: LessonSession, cmd: CommitMove, move: MoveCommitted) -> tuple[Eve
     elif s.cursor == s.m:
         status, why = Status.COMPLETED, None
     else:
-        status, why = Status.ENDED, EndReason.CHILD_STOPPED if s.stop_requested else EndReason.TIME_BUDGET
+        status, why = Status.ENDED, EndReason.LEARNER_STOPPED if s.stop_requested else EndReason.TIME_BUDGET
     events: list[Event] = [move]
     if q is not None:
-        events.append(QuestionResolved(cmd.cmd_id, cmd.now, q.qid, q.o, q.kind, q.step, OutcomeKind.UNFINISHED, q.hint, q.frus))
+        events.append(_resolved(s, q, cmd, OutcomeKind.UNFINISHED, q.frus, None, None))
     events.append(SessionClosed(cmd.cmd_id, cmd.now, status, why, _active_s(s, cmd.now)))
     return tuple(events)
 
@@ -213,15 +326,14 @@ def _active_s(s: LessonSession, now: datetime) -> int:
 
 def _pause(s: LessonSession, cmd: PauseSession) -> tuple[Event, ...] | Rejection:
     if s.status is not Status.ACTIVE:
-        return Rejection("not_active", "the lesson is not active")
+        return Rejection("not_active", "the session is not active")
     return (SessionPaused(cmd.cmd_id, cmd.now, cmd.reason),)
 
 
 def _resume(s: LessonSession, cmd: ResumeSession) -> tuple[Event, ...] | Rejection:
-    """Active or paused: rule 2 has refused the other statuses. A pending response is discarded after a long gap, but never
-    an unsafe one or a request to stop (TUT-I9, TUT-I10)."""
-    pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.classification not in (
-        Classification.UNSAFE, Classification.STOP_REQUEST)
+    """Active or paused: rule 2 has refused the other statuses. A pending contribution is discarded after a long gap, but never a
+    disclosure or a request to stop (TUT-I9, TUT-I10)."""
+    pending = s.phase.kind is PhaseKind.RESPONDED and s.phase.label not in (Label.DISCLOSURE, Label.STOP)
     discard = pending and cmd.gap_s > s.plan.params.discard_gap_s
     return (SessionResumed(cmd.cmd_id, cmd.now, s.epoch + 1, cmd.gap_s, discard, cmd.connection_id),)
 
@@ -233,7 +345,11 @@ def _end(s: LessonSession, cmd: EndSession) -> tuple[Event, ...] | Rejection:
 
 
 _GUARDS: dict[type[Command], Callable[[LessonSession, Any], tuple[Event, ...] | Rejection]] = {
-    RecordResponse: _record, CommitMove: _move, PauseSession: _pause, ResumeSession: _resume, EndSession: _end,
+    RecordResponse: _record,
+    CommitMove: _move,
+    PauseSession: _pause,
+    ResumeSession: _resume,
+    EndSession: _end,
 }
 
 
@@ -241,27 +357,32 @@ _GUARDS: dict[type[Command], Callable[[LessonSession, Any], tuple[Event, ...] | 
 
 
 def evolve(state: LessonSession | None, event: Event) -> LessonSession:
-    """The state after `event`. A stream starts with `SessionStarted` and nothing else may start it."""
+    """The state after `event`. A stream starts with `SessionStarted` and nothing else may start it; an event `decide` could not have
+    written for that state is a `ValueError`."""
     if isinstance(event, SessionStarted):
         if state is not None:
-            raise ValueError("a lesson starts once")
+            raise ValueError("a session starts once")
         return _started(event)
     effect = _EFFECTS.get(type(event))
     if state is None or effect is None:
-        raise ValueError("a lesson starts with SessionStarted and goes on with the events of the lesson")
-    return effect(_accounted(state, event), event)
+        raise ValueError("a session starts with SessionStarted and goes on with the events of the session")
+    try:
+        return effect(_accounted(state, event), event)
+    except (KeyError, IndexError, AttributeError) as error:  # an event that names what the state has not: a log decide never wrote
+        raise ValueError("the event does not follow from the state of the session") from error
 
 
 def rehydrate(events: Iterable[Event], state: LessonSession | None = None) -> LessonSession | None:
-    """`fold(evolve, state, events)`: the state a stored log stands for (O4); from `None` it is the lesson's whole history."""
+    """`fold(evolve, state, events)`: the state a stored log stands for (O4); from `None` it is the session's whole history."""
     for event in events:
         state = evolve(state, event)
     return state
 
 
 def _started(e: SessionStarted) -> LessonSession:
-    return LessonSession(e.session_id, e.learner_id, e.plan_ref, e.plan, e.consent_epoch_at_start, Status.ACTIVE, None,
-                         e.epoch, frozenset({e.cmd_id}), 1, 1, e.at, _ZERO)
+    return LessonSession(
+        e.session_id, e.learner_id, e.plan, e.consent_epoch_at_start, Status.ACTIVE, None, e.epoch, frozenset({e.cmd_id}), 1, 1, e.at, _ZERO
+    )
 
 
 def _accounted(s: LessonSession, e: Event) -> LessonSession:
@@ -269,60 +390,82 @@ def _accounted(s: LessonSession, e: Event) -> LessonSession:
     change none of that."""
     if e.cmd_id in s.applied:
         return replace(s, version=s.version + 1)
-    # a resume adds no time (the gap across it is not the lesson's); any other command adds the time since the last one
+    # a resume adds no time (the gap across it is not the session's); any other command adds the time since the last one
     active = s.active if isinstance(e, SessionResumed) else s.active + _elapsed(s, e.at)
     return replace(s, version=s.version + 1, applied=s.applied | {e.cmd_id}, seq=s.seq + 1, last_now=e.at, active=active)
 
 
-def _on_response(s: LessonSession, e: ResponseRecorded) -> LessonSession:
-    c = e.classification
-    return replace(s, phase=responded(c), last_response=Response(e.pid, e.qid, c, e.grade, e.text),
-                   safety_hold=s.safety_hold or c is Classification.UNSAFE,
-                   stop_requested=s.stop_requested or c is Classification.STOP_REQUEST)
-
-
 def _need(value: T | None, what: str) -> T:
-    """What `decide` always puts in an event of this kind: a log without it is not a lesson's."""
+    """What `decide` always puts in an event of this kind: a log without it is not a session's."""
     if value is None:
         raise ValueError(f"the event has no {what}")
     return value
 
 
+def _on_response(s: LessonSession, e: ResponseRecorded) -> LessonSession:
+    response = Response(e.pid, e.qid, e.text, e.label, e.found, e.misconception, e.band, e.reading, e.grade)
+    return replace(
+        s,
+        phase=responded(e.label),
+        last_response=response,
+        safety_hold=s.safety_hold or e.label is Label.DISCLOSURE,
+        stop_requested=s.stop_requested or e.label is Label.STOP,
+    )
+
+
 def _on_move(s: LessonSession, e: MoveCommitted) -> LessonSession:
     move = e.move
-    if move in (MoveType.NARRATE, MoveType.RECAP):
+    if move in (MoveType.FRAME, MoveType.SUMMARISE):
         return replace(s, cursor=s.cursor + 1)
-    if move is MoveType.ACKNOWLEDGE:
-        return replace(s, phase=READY, cursor=s.cursor + 1)
-    if move in (MoveType.ASK_OPEN, MoveType.REVEAL):  # a Reveal's invitation to say the word is a prompt without a question
-        return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text))
     if move is MoveType.ASK:
-        step, pid = s.plan.steps[s.cursor], _need(e.pid, "prompt id")
-        return replace(s, q=Question(pid, s.cursor, _need(step.o, "objective"), step.kind), phase=AWAIT_GRADED,
-                       last_prompt=Prompt(pid, move, e.text, pid))
-    if move in (MoveType.HINT, MoveType.REDIRECT):
+        pid = _need(e.pid, "prompt id")
+        question = Question(pid, s.cursor, _need(s.plan.steps[s.cursor].claim_ref, "claim"))
+        return replace(s, q=question, phase=AWAIT_ANSWER, last_prompt=Prompt(pid, move, e.text, pid))
+    if move is MoveType.ACKNOWLEDGE:  # with a question open, its `QuestionResolved` does the work
+        return s if e.qid is not None else replace(s, phase=READY, cursor=s.cursor + 1)  # the reply to a check-in: the session goes on
+    if move is MoveType.EXPLAIN:  # the check-in: no question is open after it, and its reply is credited to none
+        return replace(s, phase=AWAIT_OPEN, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text))
+    if move is MoveType.RE_ENGAGE:
+        return _on_welcome(s, e)
+    if move in (MoveType.SCAFFOLD, MoveType.PROBE, MoveType.CHALLENGE, MoveType.REDIRECT):
+        return _on_reaction(s, e)
+    return s  # WrapUp and SafeResponse: their `SessionClosed`
+
+
+def _on_reaction(s: LessonSession, e: MoveCommitted) -> LessonSession:
+    """`Scaffold`, `Probe`, `Challenge`, `Redirect`: one counter of the question moves, the frustration is the event's, the
+    session awaits the answer to the prompt the move asks."""
+    q, frus = _need(s.q, "open question"), _need(e.frus_after, "frustration")
+    if e.move is MoveType.SCAFFOLD:
+        moved = replace(q, ladder=_need(e.ladder_after, "ladder level"), frus=frus)
+    elif e.move is MoveType.REDIRECT:
+        moved = replace(q, redirects=_need(e.redirects_after, "redirect count"), frus=frus)
+    else:
+        moved = replace(q, follow=_need(e.follow_after, "follow-up count"), frus=frus)
+    return replace(s, q=moved, phase=AWAIT_ANSWER, last_prompt=Prompt(_need(e.pid, "prompt id"), e.move, e.text, q.qid))
+
+
+def _on_welcome(s: LessonSession, e: MoveCommitted) -> LessonSession:
+    """`ReEngage`: the welcome after a resume (it re-asks the prompt the session awaits) or the nudge after a silence (it moves
+    `redirects` and asks the question again, rule 8c); either way the resume's welcome is done."""
+    if e.redirects_after is not None:
         q, frus = _need(s.q, "open question"), _need(e.frus_after, "frustration")
-        if move is MoveType.HINT:
-            moved = replace(q, hint=_need(e.hint_after, "hint level"), frus=frus)
-        else:
-            moved = replace(q, redirects=_need(e.redirects_after, "redirect count"), frus=frus)
-        return replace(s, q=moved, phase=AWAIT_GRADED, last_prompt=Prompt(_need(e.pid, "prompt id"), move, e.text, e.qid))
-    if move is MoveType.RE_ENGAGE:  # `pid` is set when the welcome re-asks
-        prompt = s.last_prompt if e.pid is None else Prompt(e.pid, move, e.text, e.qid)
-        return replace(s, reengage=False, last_prompt=prompt)
-    return s  # Confirm: its `QuestionResolved` does the work; WrapUp and SafeResponse: their `SessionClosed`
+        moved = replace(q, redirects=e.redirects_after, frus=frus)
+        return replace(s, reengage=False, q=moved, phase=AWAIT_ANSWER, last_prompt=Prompt(_need(e.pid, "prompt id"), e.move, e.text, q.qid))
+    if s.phase.awaiting:
+        return replace(s, reengage=False, last_prompt=Prompt(_need(e.pid, "prompt id"), e.move, e.text, e.qid))
+    return replace(s, reengage=False)
 
 
 def _on_resolved(s: LessonSession, e: QuestionResolved) -> LessonSession:
     resolutions = (*s.resolutions, e)
     if e.outcome is OutcomeKind.UNFINISHED:
         return replace(s, q=None, resolutions=resolutions)
-    introduced = s.introduced | {e.o} if e.kind is StepKind.ELICIT else s.introduced
-    if e.outcome is OutcomeKind.REVEALED:  # `phase` and the prompt are the `Reveal`'s: the echo is awaited
-        return replace(s, q=None, introduced=introduced, resolutions=resolutions)
-    independent = e.kind is StepKind.CHECK and e.hint == 0 and e.grade is Grade.CONFIDENT
-    return replace(s, q=None, introduced=introduced, resolutions=resolutions, phase=READY, cursor=s.cursor + 1,
-                   learned=s.learned | {e.o} if independent else s.learned)
+    released = s.released | {e.claim}
+    if e.outcome is OutcomeKind.EXPLAINED:  # `phase` and the prompt are the `Explain`'s: the check-in's reply is awaited
+        return replace(s, q=None, released=released, resolutions=resolutions)
+    articulated = s.articulated | {e.claim} if e.evidence is Evidence.INDEPENDENT else s.articulated
+    return replace(s, q=None, released=released, articulated=articulated, resolutions=resolutions, phase=READY, cursor=s.cursor + 1)
 
 
 def _on_paused(s: LessonSession, e: SessionPaused) -> LessonSession:
@@ -330,13 +473,13 @@ def _on_paused(s: LessonSession, e: SessionPaused) -> LessonSession:
 
 
 def _on_resumed(s: LessonSession, e: SessionResumed) -> LessonSession:
-    """The connection that resumed is the writer now; its first move is `ReEngage`. A discard returns the lesson to waiting
-    for the answer it was waiting for, and keeps the response, marked stale (§7)."""
+    """The connection that resumed is the writer now; its first move is `ReEngage`. A discard returns the session to waiting for
+    the answer it was waiting for, and keeps the contribution, marked stale (§7)."""
     resumed = replace(s, status=Status.ACTIVE, epoch=e.epoch, reengage=True)
     if not e.discard:
         return resumed
     last = replace(s.last_response, stale=True) if s.last_response is not None else None
-    return replace(resumed, phase=AWAIT_GRADED if s.q is not None else AWAIT_OPEN, last_response=last)
+    return replace(resumed, phase=AWAIT_ANSWER if s.q is not None else AWAIT_OPEN, last_response=last)
 
 
 def _on_closed(s: LessonSession, e: SessionClosed) -> LessonSession:
@@ -344,6 +487,10 @@ def _on_closed(s: LessonSession, e: SessionClosed) -> LessonSession:
 
 
 _EFFECTS: dict[type[Event], Callable[[LessonSession, Any], LessonSession]] = {
-    ResponseRecorded: _on_response, MoveCommitted: _on_move, QuestionResolved: _on_resolved, SessionPaused: _on_paused,
-    SessionResumed: _on_resumed, SessionClosed: _on_closed,
+    ResponseRecorded: _on_response,
+    MoveCommitted: _on_move,
+    QuestionResolved: _on_resolved,
+    SessionPaused: _on_paused,
+    SessionResumed: _on_resumed,
+    SessionClosed: _on_closed,
 }

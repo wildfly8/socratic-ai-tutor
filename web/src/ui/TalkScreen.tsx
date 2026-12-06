@@ -1,12 +1,12 @@
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { Catalog, MessageKey } from '../i18n/messages';
-import type { ScreenView } from '../screen/controller';
-import type { Phase } from '../screen/state';
-import { Character } from './Character';
-import { PlayIcon, RetryIcon, SleepIcon, TabletsIcon, WifiOffIcon, MicIcon } from './icons';
+import type { ScreenView, SubmitResult, WindowSetting } from '../screen/controller';
+import type { Activity, Phase } from '../screen/state';
 import { MicIndicator } from './MicIndicator';
-import { PictureCard } from './PictureCard';
 import { TalkButton } from './TalkButton';
+import { Transcript } from './Transcript';
+import { EMPTY_DRAFT, TypedInput, type Draft } from './TypedInput';
+import { WindowSelector } from './WindowSelector';
 
 /** What the screen needs of its controller; `TalkController` is one, and the component tests use a smaller one. */
 export interface ScreenPorts {
@@ -17,73 +17,146 @@ export interface ScreenPorts {
   retry(): void;
   talkDown(): void;
   talkUp(): void;
+  submitText(text: string, pasted: boolean): SubmitResult;
+  stop(): void;
+  chooseWindow(setting: WindowSetting): void;
 }
 
-const STATUS: Readonly<Record<Phase, MessageKey>> = {
-  idle: 'statusIdle',
-  connecting: 'statusConnecting',
+const ACTIVITY: Readonly<Record<Activity, MessageKey>> = {
   listening: 'statusListening',
   thinking: 'statusThinking',
   speaking: 'statusSpeaking',
+};
+
+/** The phases in which the screen says something that the learner must read, apart from the state. */
+const NOTICE: Readonly<Partial<Record<Phase, MessageKey>>> = {
   offline: 'offline',
   blocked: 'blocked',
   fenced: 'fenced',
   ended: 'ended',
 };
 
-/** The phases in which a grown-up must read something: the child's screen needs no words. */
-const NOTICE: ReadonlySet<Phase> = new Set<Phase>(['offline', 'blocked', 'fenced', 'ended']);
+/** The state in words, or null where the notice says it all. */
+function statusKey(view: ScreenView): MessageKey | null {
+  if (view.stopping) return 'stopping';
+  switch (view.phase) {
+    case 'idle':
+      return 'statusIdle';
+    case 'connecting':
+      return 'statusConnecting';
+    case 'listening':
+    case 'thinking':
+    case 'speaking':
+      return ACTIVITY[view.phase];
+    case 'blocked':
+      return view.activity === 'thinking' || view.activity === 'speaking' ? ACTIVITY[view.activity] : null; // nobody listens for a voice here
+    default:
+      return null;
+  }
+}
 
-function noticeKey(view: ScreenView): MessageKey {
+function noticeKey(view: ScreenView): MessageKey | null {
   if (view.phase === 'offline' && view.retry?.gaveUp) return 'offlineGaveUp';
-  return STATUS[view.phase];
+  return NOTICE[view.phase] ?? null;
 }
 
-function NoticeIcon({ phase }: { phase: Phase }) {
-  if (phase === 'fenced') return <TabletsIcon />;
-  if (phase === 'blocked') return <MicIcon slashed />;
-  if (phase === 'ended') return <SleepIcon />;
-  return <WifiOffIcon />;
-}
+/** The phases in which the typed field is part of the page: after the start and before the end. */
+const TYPING: ReadonlySet<Phase> = new Set<Phase>(['connecting', 'listening', 'thinking', 'speaking', 'offline', 'blocked']);
 
 export function TalkScreen({ controller, catalog }: { controller: ScreenPorts; catalog: Catalog }) {
   const view = useSyncExternalStore(controller.subscribe, controller.getView);
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [problem, setProblem] = useState<'too_long' | 'not_sent' | null>(null);
+  const [transcriptShown, setTranscriptShown] = useState(false);
   const { phase } = view;
+  const status = statusKey(view);
+  const notice = noticeKey(view);
   const canRetry = phase === 'blocked' || (phase === 'offline' && view.retry?.gaveUp === true);
+
+  const submit = (): void => {
+    const result = controller.submitText(draft.text, draft.pasted);
+    if (result === 'sent') {
+      setDraft(EMPTY_DRAFT);
+      setProblem(null);
+    } else if (result !== 'blank_text') {
+      setProblem(result === 'text_too_long' ? 'too_long' : 'not_sent'); // the draft stays: nothing the learner wrote is lost
+    }
+  };
+
   return (
-    <main className="screen" data-phase={phase} data-picture={view.picture !== null}>
+    <main className="screen" data-phase={phase} data-activity={view.activity ?? ''}>
       <header className="top">
+        <h1>{catalog.appName}</h1>
         <MicIndicator open={view.micOpen} subscribeLevel={controller.subscribeLevel} catalog={catalog} />
       </header>
 
-      <section className="stage">
-        <Character phase={phase} />
-        {view.picture !== null ? <PictureCard assetId={view.picture} label={catalog.pictureCard} /> : null}
-      </section>
+      <div className="status-row">
+        {status === null ? null : (
+          <p className="status" data-testid="status" role="status" aria-live="polite">
+            <span className="dot" aria-hidden="true" />
+            <span>{catalog[status]}</span>
+          </p>
+        )}
+        {phase === 'idle' && view.transcript.length === 0 ? null : (
+          <button
+            type="button"
+            className="toggle"
+            data-testid="transcript-toggle"
+            aria-expanded={transcriptShown}
+            aria-controls="transcript"
+            onClick={() => setTranscriptShown((shown) => !shown)}
+          >
+            {catalog.transcript}
+          </button>
+        )}
+      </div>
 
-      {NOTICE.has(phase) ? (
+      {notice === null ? null : (
         <div className="notice" data-testid="notice" role="status" aria-live="polite">
-          <NoticeIcon phase={phase} />
-          <p>{catalog[noticeKey(view)]}</p>
+          <p>{catalog[notice]}</p>
         </div>
-      ) : (
-        <p className="status" data-testid="status" role="status" aria-live="polite">
-          {catalog[STATUS[phase]]}
-        </p>
       )}
+
+      {transcriptShown ? <Transcript entries={view.transcript} catalog={catalog} /> : <div className="spacer" />}
+
+      {view.windowChoice === null ? null : (
+        <WindowSelector current={view.windowChoice.current} onChoose={(setting) => controller.chooseWindow(setting)} catalog={catalog} />
+      )}
+
+      {TYPING.has(phase) ? (
+        <TypedInput
+          draft={draft}
+          onDraft={(next) => {
+            setDraft(next);
+            setProblem(null);
+          }}
+          enabled={view.typedEnabled}
+          problem={problem}
+          onSubmit={submit}
+          catalog={catalog}
+        />
+      ) : null}
 
       <footer className="controls">
         {phase === 'idle' ? (
-          <button type="button" className="start" data-testid="start" aria-label={catalog.start} onClick={() => controller.start()}>
-            <PlayIcon />
+          <button type="button" className="primary" data-testid="start" onClick={() => controller.start()}>
+            {catalog.start}
           </button>
         ) : null}
         {view.talkEnabled ? (
-          <TalkButton held={view.talkHeld} enabled catalog={catalog} onDown={() => controller.talkDown()} onUp={() => controller.talkUp()} />
+          <>
+            <TalkButton held={view.talkHeld} enabled catalog={catalog} onDown={() => controller.talkDown()} onUp={() => controller.talkUp()} />
+            <p id="talk-help" className="help">{catalog.talkHelp}</p>
+          </>
         ) : null}
         {canRetry ? (
-          <button type="button" className="retry" data-testid="retry" aria-label={catalog.retry} onClick={() => controller.retry()}>
-            <RetryIcon />
+          <button type="button" className="primary" data-testid="retry" onClick={() => controller.retry()}>
+            {phase === 'blocked' ? catalog.retryMic : catalog.retry}
+          </button>
+        ) : null}
+        {view.typedEnabled ? (
+          <button type="button" className="stop" data-testid="stop" disabled={!view.stopEnabled} onClick={() => controller.stop()}>
+            {catalog.stop}
           </button>
         ) : null}
       </footer>

@@ -1,22 +1,27 @@
 {
-  "description": "A question that was open when the lesson ended: no evidence (it is not published, but must be safe if it arrives).",
+  "description": "A question that was open when the session ended: no evidence (the relay does not publish it, but it must be safe if it arrives).",
   "row": {
     "topic": "tutoring.evidence",
-    "event_id": "evt-0008",
-    "learner_id": "child-synthetic-1",
+    "event_id": "evt-0010",
+    "learner_id": "learner-synthetic-1",
     "session_id": "sess-synthetic-1",
-    "schema": "QuestionResolved@v1",
+    "schema": "QuestionResolved@v2",
     "at": "2027-01-18T05:30:00+00:00",
     "payload": {
-      "qid": "q-8",
-      "objective": {
-        "item_id": "item-brave",
-        "version": 3
+      "qid": "q-10",
+      "claim": {
+        "inquiry_id": "inq-synthetic-logic",
+        "version": 3,
+        "claim_id": "claim-valid-argument"
       },
-      "kind": "Check",
-      "step": 9,
+      "concepts": [
+        "c-valid-argument"
+      ],
+      "step": 4,
+      "review": false,
       "outcome": "Unfinished",
-      "hint": 1,
+      "ladder": 2,
+      "follow": 1,
       "frus": 0
     }
   },

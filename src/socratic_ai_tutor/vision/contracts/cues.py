@@ -1,8 +1,9 @@
 """The cues `001-tutoring` may receive from the vision context after the gate opens (010-vision FR-VIS-6, VIS-D5; 001 TUT-D22).
 
-Two cues and no other. A cue is a reason to ask a question, never a fact about the child: it carries a confidence and the times
+Two cues and no other. A cue is a reason to ask a question, never a fact about the learner: it carries a confidence and the times
 it rests on, and no word that names a mind. `001` may let a cue make its policy prefer a short check-in question; it never
-changes hints, reveals, learned words or reports. Standard library only: this module is what other contexts import.
+changes the scaffold ladder, the explanation, the evidence of understanding or reports (TUT-D22). Standard library only: this
+module is what other contexts import.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def _check_times(*values: object) -> None:
 
 @dataclass(frozen=True)
 class AttentionCheckSuggested:
-    """The child's gaze has been off the screen, observed without a break, for at least the configured time: a check-in
+    """The learner's gaze has been off the screen, observed without a break, for at least the configured time: a check-in
     question ("Are you still with me?") may be asked. `confidence` is the weakest the look-away rests on, `since` when the
     gaze first went off screen and `held_s` how long the observations show it held (the capture clock)."""
 
@@ -51,7 +52,8 @@ class AttentionCheckSuggested:
 
 @dataclass(frozen=True)
 class ObjectShown:
-    """An object of the lesson's word list was shown to the camera, at `at` on the capture clock, with this confidence."""
+    """An object with a label of the closed list the session was given was shown to the camera, at `at` on the capture clock, with
+    this confidence. The list is empty until the owner answers VIS-Q5, so no such cue exists until then."""
 
     label: str
     confidence: float
@@ -59,7 +61,7 @@ class ObjectShown:
 
     def __post_init__(self) -> None:
         if not (isinstance(self.label, str) and self.label):
-            raise ValueError("a cue names a word")
+            raise ValueError("a cue names a label")
         _check_confidence(self.confidence)
         _check_times(self.at)
 

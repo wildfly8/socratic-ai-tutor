@@ -1,8 +1,9 @@
 """VOX-I1: one speaker at a time (006-voice invariants.md). Property and unit evidence for `VoiceConnection`.
 
 pt-init: the initial state satisfies J. pt-step: from every state satisfying J, every input leads to a state satisfying J
-(inductiveness). pt-trace: random runs from Init keep J and the trace-level reading of P (never two streams, never audio
-forwarded while a stream plays, never unverified speech).
+(inductiveness); the inputs include a typed message and a control (Stop), which are barge-ins like speech (VOX-D24). pt-trace: random
+runs from Init keep J and the trace-level reading of P (never two streams, never audio forwarded while a stream plays, never
+unverified speech).
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from socratic_ai_tutor.voice.domain.connection import (
     CloseConnection,
     Mode,
     Refused,
+    SendCaption,
     SendState,
     StartSynthesis,
     StopSynthesis,
+    Transcript,
     VoiceConnection,
 )
 from socratic_ai_tutor.voice.domain.speech import VerifiedSpeech
@@ -28,10 +31,12 @@ from tests.property.voice.strategies import (
     EVENT_NUMBERS,
     apply,
     commands,
+    control_transcripts,
     forged_messages,
     j1_states,
     message,
     transcripts,
+    typed_transcripts,
     valid_messages,
 )
 
@@ -107,9 +112,19 @@ class SingleSpeakerTrace(RuleBasedStateMachine):
         self._run(("vad_start",))
 
     @rule(transcript=transcripts)
-    def child_answers(self, transcript) -> None:
+    def learner_answers(self, transcript) -> None:
         self.counter += 1
         self._run(("finalize", transcript, f"utt-{self.counter}"))
+
+    @rule(transcript=typed_transcripts)
+    def learner_types(self, transcript) -> None:
+        self.counter += 1
+        self._run(("typed", transcript, f"utt-{self.counter}"))
+
+    @rule(transcript=control_transcripts)
+    def learner_presses_stop(self, transcript) -> None:
+        self.counter += 1
+        self._run(("control", transcript, f"utt-{self.counter}"))
 
     @rule(msg=valid_messages)
     def tutor_speaks(self, msg) -> None:
@@ -162,11 +177,11 @@ def opened(epoch: int = 1) -> VoiceConnection:
 @pytest.mark.invariant("VOX-I1", "unit")
 def test_a_speak_message_during_a_stream_is_queued_not_played() -> None:
     connection, first = opened().speak(message(1, "Brave!", "Allow"))
-    assert [type(e) for e in first] == [StartSynthesis, SendState]
+    assert [type(e) for e in first] == [SendCaption, StartSynthesis, SendState]
     assert connection.mode is Mode.SPEAKING and connection.forwarding is False
 
     connection, second = connection.speak(message(2, "Can you say brave?", "Allow"))
-    assert second == ()
+    assert second == (SendCaption("tutor", "event-2", "Can you say brave?", None),)  # shown now, spoken after the first
     assert connection.tts.event_id == "event-1"
     assert [m.event_id for m in connection.speech_queue] == ["event-2"]
 
@@ -177,6 +192,18 @@ def test_a_forged_hash_is_refused_and_changes_nothing() -> None:
     after, effects = before.speak(message(1, "Brave!", "Allow", forged=True))
     assert after == before
     assert [type(e) for e in effects] == [Refused]
+
+
+@pytest.mark.invariant("VOX-I1", "unit")
+def test_a_speak_message_shows_its_text_when_it_is_accepted_and_only_then() -> None:
+    connection, effects = opened().speak(message(1, "Why does that follow?", "Allow"))
+    assert effects == (SendCaption("tutor", "event-1", "Why does that follow?", None), effects[1], SendState("speaking"))
+    assert isinstance(effects[1], StartSynthesis)
+    queued, effects = connection.speak(message(2, "And the second premise?", "Allow"))
+    assert effects == (SendCaption("tutor", "event-2", "And the second premise?", None),)  # shown now, spoken after the first
+    assert [m.event_id for m in queued.speech_queue] == ["event-2"]
+    refused, effects = queued.speak(message(3, "Never shown.", "Allow", forged=True))
+    assert refused == queued and [type(e) for e in effects] == [Refused]
 
 
 @pytest.mark.invariant("VOX-I1", "unit")
@@ -207,7 +234,7 @@ def test_barge_in_stops_the_stream_and_clears_the_queue_before_audio_is_forwarde
 
 
 @pytest.mark.invariant("VOX-I1", "unit")
-def test_speech_by_the_child_while_the_tutor_is_silent_changes_nothing() -> None:
+def test_speech_by_the_learner_while_the_tutor_is_silent_changes_nothing() -> None:
     before = opened()
     assert before.vad_start() == (before, ())
 
@@ -250,18 +277,61 @@ def test_closing_stops_the_stream_and_the_audio_path() -> None:
 
 
 @pytest.mark.invariant("VOX-I1", "unit")
-def test_a_korean_line_is_spoken_only_when_preapproved() -> None:
+def test_a_blocked_or_unknown_verdict_is_never_spoken() -> None:
     connection = opened()
-    refused, effects = connection.speak(message(1, "잘했어요!", "Allow"))
-    assert refused == connection and [type(e) for e in effects] == [Refused]
-    played, effects = connection.speak(message(2, "잘했어요!", "Preapproved"))
-    assert isinstance(effects[0], StartSynthesis) and effects[0].speech.language == "ko-KR"
-    assert played.mode is Mode.SPEAKING
+    for kind in ("Block", "Escalate", "allow", ""):
+        refused, effects = connection.speak(message(1, "Why does that follow?", kind))
+        assert refused == connection and [type(e) for e in effects] == [Refused]
+    played, effects = connection.speak(message(2, "Why does that follow?", "Preapproved"))
+    assert isinstance(effects[1], StartSynthesis) and played.mode is Mode.SPEAKING
+
+
+TYPED = Transcript.typed("I think the second premise is false.", 5.0)
+STOP = Transcript.stop(6.0)
+
+
+@pytest.mark.invariant("VOX-I1", "unit")
+@pytest.mark.parametrize(
+    ("method", "transcript", "then"),
+    [("typed", TYPED, [SendCaption, SendState]), ("control", STOP, [SendState])],  # a control has no words to show back
+    ids=["typed", "stop"],
+)
+def test_a_typed_message_or_stop_while_the_tutor_speaks_stops_the_stream_and_drops_the_queue_before_it_is_finalized(
+    method: str, transcript: Transcript, then: list[type]
+) -> None:
+    connection, _ = opened().speak(message(1, "Let me set out the argument.", "Allow"))
+    connection, _ = connection.speak(message(2, "Then ask what it supports.", "Allow"))
+    after, effects = getattr(connection, method)(transcript, "utt-1")
+    assert effects[0] == StopSynthesis("event-1"), "the stream is the first thing to stop"
+    assert [type(e) for e in effects[1:]] == then and effects[-1] == SendState("thinking")  # no flash of listening between the two
+    assert (after.mode, after.tts, after.speech_queue, after.forwarding) == (Mode.THINKING, None, (), True)
+    assert [p.utterance_id for p in after.pending] == ["utt-1"] and after.pending[0].transcript is transcript
+
+
+@pytest.mark.invariant("VOX-I1", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("typed", TYPED), ("control", STOP)], ids=["typed", "stop"])
+def test_a_typed_message_or_stop_while_the_tutor_is_silent_stops_nothing(method: str, transcript: Transcript) -> None:
+    after, effects = getattr(opened(), method)(transcript, "utt-1")
+    assert not any(isinstance(e, StopSynthesis) for e in effects)
+    assert (after.mode, after.tts, after.forwarding) == (Mode.THINKING, None, True)
+
+
+@pytest.mark.invariant("VOX-I1", "unit")
+@pytest.mark.parametrize(("method", "transcript"), [("typed", TYPED), ("control", STOP)], ids=["typed", "stop"])
+def test_a_typed_message_or_stop_that_is_refused_leaves_the_stream_playing(method: str, transcript: Transcript) -> None:
+    connection, _ = opened().speak(message(1, "Let me set out the argument.", "Allow"))
+    connection, _ = getattr(connection, method)(transcript, "utt-1")  # accepted: stops the stream
+    playing, _ = connection.speak(message(2, "Now, the second step.", "Allow"))
+    refused, effects = getattr(playing, method)(transcript, "utt-1")  # the id is spent: refused, and the stream is not touched
+    assert refused == playing and [type(e) for e in effects] == [Refused] and refused.tts is not None
+    closed, _ = opened().disconnect("ended")
+    command = {"typed": "type", "control": "control"}[method]
+    assert getattr(closed, method)(transcript, "utt-2")[1] == (Refused(command, "the connection is not open"),)
 
 
 @pytest.mark.invariant("VOX-I1", "unit")
 def test_speaking_before_the_connection_is_opened_still_plays_one_stream() -> None:
     connection, effects = VoiceConnection("conn-1", "session-1").speak(message(1, "Hello!", "Allow"))
-    assert isinstance(effects[0], StartSynthesis) and connection.mode is Mode.SPEAKING
+    assert isinstance(effects[1], StartSynthesis) and connection.mode is Mode.SPEAKING
     opened_now, _ = connection.opened(2)
     assert opened_now.mode is Mode.SPEAKING and opened_now.forwarding is False and opened_now.epoch == 2

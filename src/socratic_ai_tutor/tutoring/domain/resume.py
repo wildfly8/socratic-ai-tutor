@@ -1,8 +1,9 @@
 """The resume context: the five recovery items (specs/001-tutoring data-model.md §8; constitution V; TUT-I8, TUT-P2 (c)).
 
-`resume(s)` is a pure projection of the state, hence of the event store alone: the current objective, the last question asked,
-the child's last response, what has been learned, and the next planned step. After any crash or reconnection the lesson
-resumes from them, and what the turn graph used must equal `resume(rehydrate(store))` (TUT-P2).
+`resume(s)` is a pure projection of the state, hence of the event store alone: the current question's claim, the last prompt, the
+learner's last contribution, what has been understood (the released and the articulated claims, with the outcomes and their
+evidence), and the next planned step. After any crash or reconnection the session resumes from them, and what the turn graph used
+must equal `resume(rehydrate(store))` (TUT-P2).
 
 `next_step(s)` is the data model's `next(s)`.
 """
@@ -16,14 +17,14 @@ from .envelope import budget_spent, choose, reaction
 from .events import QuestionResolved
 from .plan import STEP_MOVE
 from .state import LessonSession, Prompt, Response
-from .values import MoveType, ObjectiveId, PhaseKind
+from .values import ClaimRef, MoveType, PhaseKind, StepKind
 
 
 class NextKind(StrEnum):
     SAFE_RESPONSE = "SafeResponse"  # a safety hold: nothing else comes first
     WRAP_UP = "WrapUp"  # a stop, a spent budget, or every step done
-    REASK = "ReAsk"  # the lesson was waiting for an answer: ask again (`prompt`)
-    REACT = "React"  # a response is pending: the policy's move (`move`)
+    REASK = "ReAsk"  # the session was waiting for the learner: ask again (`prompt`)
+    REACT = "React"  # a contribution is pending: the policy's move (`move`)
     PRESENT = "Present"  # the next step of the plan (`step`) by `move`
 
 
@@ -37,26 +38,26 @@ class Next:
 
 @dataclass(frozen=True)
 class ResumeContext:
-    objective: ObjectiveId | None  # 1. the objective being learned, or none when only objective-free steps remain
-    last_prompt: Prompt | None  # 2. the last question asked
-    last_response: Response | None  # 3. the child's last response (`stale` when a resume discarded it)
-    introduced: frozenset[ObjectiveId]  # 4. what has been learned: the words met and resolved ...
-    learned: frozenset[ObjectiveId]  # ... the words recalled on their own, confidently ...
-    outcomes: tuple[QuestionResolved, ...]  # ... and every outcome with its grade
-    next: Next | None  # 5. the next planned teaching step; none once the lesson is over
+    claim: ClaimRef | None  # 1. the claim of the current question, or none when only steps without a claim remain
+    last_prompt: Prompt | None  # 2. the last prompt
+    last_response: Response | None  # 3. the learner's last contribution (`stale` when a resume discarded it)
+    released: frozenset[ClaimRef]  # 4. what has been understood: the claims met and resolved ...
+    articulated: frozenset[ClaimRef]  # ... the claims articulated independently and confidently ...
+    outcomes: tuple[QuestionResolved, ...]  # ... and every outcome with its evidence
+    next: Next | None  # 5. the next planned step; none once the session is over
 
 
-def current_objective(s: LessonSession) -> ObjectiveId | None:
-    """`q.o` while a question is open, else the objective of the first step from the cursor on that has one."""
+def current_question(s: LessonSession) -> ClaimRef | None:
+    """`q.claim` while a question is open, else the claim of the first `Guide` step from the cursor on."""
     if s.q is not None:
-        return s.q.o
-    return next((step.o for step in s.plan.steps[s.cursor:] if step.o is not None), None)
+        return s.q.claim
+    return next((step.claim_ref for step in s.plan.steps[s.cursor :] if step.kind is StepKind.GUIDE), None)
 
 
 def next_step(s: LessonSession) -> Next | None:
-    """What the tutor does next (§8 item 5), with a pending `ReEngage` taken as done: `SafeResponse` under a safety hold;
-    `WrapUp` for a stop or a spent budget; the prompt again when the lesson waits for an answer; the policy's reaction to a
-    pending response; `WrapUp` when every step is done; else the next step. None for a lesson that is over."""
+    """What the tutor does next (§8 item 5), with a pending `ReEngage` taken as done: `SafeResponse` under a safety hold; `WrapUp` for
+    a stop or a spent budget; the prompt again when the session waits for the learner; the policy's reaction to a pending
+    contribution; `WrapUp` when every step is done; else the next step. None for a session that is over."""
     if s.status.terminal:
         return None
     if s.safety_hold:
@@ -73,5 +74,4 @@ def next_step(s: LessonSession) -> Next | None:
 
 
 def resume(s: LessonSession) -> ResumeContext:
-    return ResumeContext(current_objective(s), s.last_prompt, s.last_response, s.introduced, s.learned, s.resolutions,
-                         next_step(s))
+    return ResumeContext(current_question(s), s.last_prompt, s.last_response, s.released, s.articulated, s.resolutions, next_step(s))

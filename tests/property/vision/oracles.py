@@ -46,30 +46,30 @@ def is_name(value: object) -> bool:
     return isinstance(value, str) and 0 < len(value) <= 64
 
 
-def is_valid_observation(o: object, word_list: frozenset[str]) -> bool:
+def is_valid_observation(o: object, labels: frozenset[str]) -> bool:
     if not isinstance(o, Observation) or not isinstance(o.kind, ObservationKind) or not isinstance(o.provenance, Provenance):
         return False
-    if o.kind.value not in TAXONOMY or any(word in o.kind.value for word in INTERPRETATIONS):
+    if o.kind.value not in TAXONOMY or any(term in o.kind.value for term in INTERPRETATIONS):
         return False
     if not is_number(o.confidence) or not 0.0 <= o.confidence <= 1.0:
         return False
     if not (o.provenance.partner and o.provenance.model_version):
         return False
-    return (o.label in word_list) if o.kind.value == "object_shown" else o.label is None
+    return (o.label in labels) if o.kind.value == "object_shown" else o.label is None
 
 
 def j_i1(s: VisionSession) -> bool:
-    return all(is_valid_observation(o, s.word_list) for o in s.published)
+    return all(is_valid_observation(o, s.labels) for o in s.published)
 
 
-def reference_translation(payload: object, word_list: frozenset[str]) -> tuple[list[tuple], int]:
+def reference_translation(payload: object, labels: frozenset[str]) -> tuple[list[tuple], int]:
     """What the anti-corruption layer must make of a partner payload, from S1.1 to S1.3 and the neutral payload's shape
     `{"partner", "model_version", "frame_time", "detections": [{"name", "score", "object"?}]}`.
 
     Returns the observations as `(kind, confidence, label, partner, model version, frame time)` and the number dropped. A
     detection is kept only if the partner named a behaviour of the vocabulary and gave a confidence in [0, 1] itself (a
-    missing or malformed one is never defaulted), and an object only if it is a word of the lesson. Valid for payloads of at
-    most 64 detections (the layer's cap, tested on its own).
+    missing or malformed one is never defaulted), and an object only if its label is in the closed list the session is given (empty until VIS-Q5 is
+    answered: then no object at all). Valid for payloads of at most 64 detections (the layer's cap, tested on its own).
     """
     if not isinstance(payload, Mapping):
         return [], 1
@@ -93,7 +93,7 @@ def reference_translation(payload: object, word_list: frozenset[str]) -> tuple[l
         label = None
         if kind == "object_shown":
             label = detection.get("object")
-            if not isinstance(label, str) or label not in word_list:
+            if not isinstance(label, str) or label not in labels:
                 dropped += 1
                 continue
         kept.append((kind, float(score), label, partner, model, float(at)))

@@ -30,7 +30,7 @@ def educator(name: str, value: float, transcript: str = TRANSCRIPT, reviewer: st
 
 
 @pytest.mark.parametrize(("score", "code", "message"), [
-    (educator("rubric.6", 3.0), "bad_score_name", "a score is a rubric criterion or a judged metric"),
+    (educator("rubric.7", 3.0), "bad_score_name", "a score is a rubric criterion or a judged metric"),
     (educator("rubric.0", 3.0), "bad_score_name", "a score is a rubric criterion or a judged metric"),
     (educator("rubric.10", 3.0), "bad_score_name", "a score is a rubric criterion or a judged metric"),
     (educator("Rubric.1", 3.0), "bad_score_name", "a score is a rubric criterion or a judged metric"),

@@ -1,4 +1,4 @@
-"""In-memory stand-ins for the voice gateway's neighbours: the child gate and object store of `004` and `009`, the tablet,
+"""In-memory stand-ins for the voice gateway's neighbours: the learner gate and object store of `004` and `009`, the client,
 the speech vendors and the tutoring service. Synthetic data only."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import asyncio
 import struct
 import threading
 import time
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -29,11 +29,11 @@ def frames_in(pcm: bytes) -> list[int]:
     return [struct.unpack("<h", pcm[i:i + 2])[0] for i in range(0, len(pcm), step)]
 
 
-# --- the child gate (004) and the object store (009) -----------------------------------------------------------------
+# --- the learner gate (004) and the object store (009) ---------------------------------------------------------------
 
 
 class FakeGate:
-    """`004`'s child gate: a transaction holds the share lock, a change of consent holds the exclusive one (FAM-P1)."""
+    """`004`'s learner gate: a transaction holds the share lock, a change of consent holds the exclusive one (FAM-P1)."""
 
     def __init__(self, scopes: set[str] | None = None, *, consent: bool = True) -> None:
         self.scopes = set(scopes or set())
@@ -89,17 +89,23 @@ class FakeObjectStore:
         )
 
 
-# --- the tablet, the speech vendors ------------------------------------------------------------------------------------
+# --- the client, the speech vendors ------------------------------------------------------------------------------------
 
 
 class FakeTablet:
+    """The client as the runner sees it: what the screen was told (states, captions), the tutor's audio, and how it was closed."""
+
     def __init__(self) -> None:
         self.states: list[str] = []
+        self.captions: list[tuple[str, str, str, str | None]] = []  # (speaker, id, text, modality)
         self.audio: list[bytes] = []
         self.closed: list[str] = []
 
     async def send_state(self, state: str) -> None:
         self.states.append(state)
+
+    async def send_caption(self, speaker: str, caption_id: str, text: str, modality: str | None) -> None:
+        self.captions.append((speaker, caption_id, text, modality))
 
     async def send_audio(self, chunk: bytes) -> None:
         self.audio.append(chunk)
@@ -153,20 +159,19 @@ class FakeRecognizer:
         self.received: list[bytes] = []
         self.calls: list[dict] = []
 
-    async def recognize(self, pcm16: bytes, *, sample_rate: int, language: str, permit: ProcessorPermit,
+    async def recognize(self, pcm16: bytes, *, sample_rate: int, permit: ProcessorPermit,
                         keyterms: Sequence[str] = ()) -> Recognition:
         self.received.append(pcm16)
-        self.calls.append({"sample_rate": sample_rate, "language": language, "permit": permit, "keyterms": tuple(keyterms)})
+        self.calls.append({"sample_rate": sample_rate, "permit": permit, "keyterms": tuple(keyterms)})
         if self.fail > 0:
             self.fail -= 1
             raise SpeechUnavailable("simulated vendor failure")
         if not self.words:
-            return Recognition(RecognitionStatus.NO_MATCH, (), language)
+            return Recognition(RecognitionStatus.NO_MATCH, ())
         word = self.words.pop(0)
         return Recognition(
             RecognitionStatus.RECOGNIZED,
             (Hypothesis(word, word.capitalize() + ".", 0.9), Hypothesis(word + "s", word.capitalize() + "s.", 0.4)),
-            language,
             biased=bool(keyterms),  # this fake vendor honours keyterms
         )
 
@@ -189,6 +194,7 @@ class FakeTutoring:
     connections: dict[str, object] = field(default_factory=dict)  # connection id -> runner
     outbox: list[tuple[str, str]] = field(default_factory=list)  # (connection id, utterance id) acknowledgements
     calls: list[dict] = field(default_factory=list)  # every delivery, field by field
+    probe: Callable[[], object] | None = None  # looked at the moment each delivery arrives; its answer is `calls[i]["probe"]`
 
     def open(self, connection_id: str, runner: object) -> int:
         self.session_epoch += 1
@@ -221,7 +227,8 @@ class FakeTutoringChannel:
             tutoring.fail_sends -= 1
             raise ConnectionError("simulated wire failure")
         tutoring.calls.append(dict(session_id=session_id, connection_id=connection_id, epoch=epoch,
-                                   utterance_id=utterance_id, transcript=transcript))
+                                   utterance_id=utterance_id, transcript=transcript,
+                                   probe=tutoring.probe() if tutoring.probe is not None else None))
         tutoring.deliveries.append((utterance_id, epoch))
         if epoch < tutoring.session_epoch:
             tutoring.rejected_stale += 1

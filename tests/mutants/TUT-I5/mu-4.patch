@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/envelope.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/envelope.py
-@@ -59,7 +59,7 @@
-     q, classification = s.q, s.phase.classification
+@@ -79,7 +79,7 @@
+     q, c, response = s.q, s.phase.label, s.last_response
      if q is None:
          return frozenset({MoveType.ACKNOWLEDGE}), "7"
--    if classification is Classification.CORRECT:
-+    if classification in (Classification.CORRECT, Classification.PARTIAL):
-         return frozenset({MoveType.CONFIRM}), "8a"
-     if q.frus + weight(classification) >= params.frustration_threshold:
-         return frozenset({MoveType.REVEAL}), "8b"
+-    if response is not None and response.reading is Reading.COVERS:
++    if response is not None and response.reading in (Reading.COVERS, Reading.PARTIAL):
+         return frozenset({MoveType.ACKNOWLEDGE}), "8a"  # the credit: it comes before an explanation both rules would give
+     if c is Label.QUESTION or q.frus + weight(c) >= params.frustration_threshold:
+         return frozenset({MoveType.EXPLAIN}), "8b"

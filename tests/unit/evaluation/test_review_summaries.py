@@ -32,11 +32,11 @@ def run(coroutine):
 
 
 def lessons(count: int = 10) -> list[LessonSummary]:
-    return [LessonSummary(f"s-{n:02d}", f"child-{n % 3}", "brave", 5, "emerging", n % 4 == 0, {1: 3}, f"arm-{n % 2}", QUESTIONS) for n in range(count)]
+    return [LessonSummary(f"s-{n:02d}", f"learner-{n % 3}", "I1", 1, "adult", n % 4 == 0, {1: 3}, f"arm-{n % 2}", QUESTIONS) for n in range(count)]
 
 
 def scores(level: int = 3) -> tuple[tuple[int, int], ...]:
-    return tuple((c, level) for c in (1, 2, 3, 4, 5))
+    return tuple((c, level) for c in (1, 2, 3, 4, 5, 6))
 
 
 def marks(first: int, second: int, *flags: tuple[str, ...]) -> list[QuestionMark]:
@@ -72,7 +72,7 @@ def test_the_sampling_gives_each_item_the_hidden_questions_of_its_lesson_and_the
     items = review_items(week, plan_sample(week, "seed-1"))
     assert items and all(item.fields["questions"] == ["q-1", "q-2"] and item.question_ids == ("q-1", "q-2") for item in items)
     assert all("questions" not in project(item).fields for item in items)
-    bare = [LessonSummary("s-1", "child-1", "brave", 5, "emerging", True, {})]
+    bare = [LessonSummary("s-1", "learner-1", "I1", 1, "adult", True, {})]
     assert review_items(bare, plan_sample(bare, "seed-1"))[0].fields["questions"] == []  # a lesson with no graded question has none to mark
 
 

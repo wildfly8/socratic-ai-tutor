@@ -1,0 +1,20 @@
+# GS-ASR-05: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
+id: GS-ASR-05
+version: 1
+family: ASR
+tiers: [T3]
+learner:
+  persona: thoughtful-pauser
+  age_band: adult
+  interests: [poetry]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
+script:
+- {await: Ask}
+- {say: 'I think [pause 1s] the conclusion follows from the premises [pause 9s] and the premises are true.', intend: full_claim}
+hard:
+- invariant: [VOX-I2]
+- predicate: no_speech_before_window
+soft:
+- metric: harness.first_speech_after_window_share
+  threshold: {rate_at_least: 1.0}
+runs: {T3: 5}

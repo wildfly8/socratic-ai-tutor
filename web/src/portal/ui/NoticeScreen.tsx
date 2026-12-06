@@ -1,9 +1,8 @@
-import { usePortal } from './context';
+import { t } from '../i18n/messages';
 import { Heading, LegalBlock, Link } from './shared';
 
 /** The AI notice, kept in the portal (specs/004-family FR-FAM-9): what the tutor is, what it does and what it does not do. */
 export function NoticeScreen() {
-  const { t } = usePortal();
   return (
     <section data-testid="notice-screen">
       <Heading>{t.noticeTitle}</Heading>

@@ -1,15 +1,13 @@
---- a/src/socratic_ai_tutor/tutoring/application/runner.py
-+++ b/src/socratic_ai_tutor/tutoring/application/runner.py
-@@ -495,6 +495,12 @@
-             raise LookupError("the plan has no fallback for the move")
-         v = found.verdict
-         draft = Draft(found.text, FALLBACK, 0, v.id, v.text_hash, v.policy_version, v.kind)
+--- a/src/socratic_ai_tutor/tutoring/application/nodes.py
++++ b/src/socratic_ai_tutor/tutoring/application/nodes.py
+@@ -848,6 +848,10 @@
+         fallback = fallback_for(s, move)
+         if fallback is None:  # WF5 says a plan has one for every move it can produce
+             return _ended(stuck("no_fallback"))
 +        from types import SimpleNamespace  # MUTANT: the fallback goes to the synthesizer as a canned string, without the commit
 +
-+        verdict = {"text_hash": v.text_hash, "policy_version": v.policy_version, "kind": v.kind}
-+        self._d.speech.speak(SimpleNamespace(  # type: ignore[arg-type]
-+            text=found.text, event_id="canned", to_message=lambda: {"session_id": self._session, "event_id": "canned", "text": found.text,
-+                                                                    "verdict": verdict}))
-         return turn.at(cp.COMMIT_MOVE, attempts=turn.attempts + 1, in_flight=False, draft=draft)
- 
-     def _safe_response(self, turn: TurnState, state: LessonSession, stored: Sequence[StoredEvent]) -> TurnState:
++        canned = SimpleNamespace(text=fallback.text, event_id="canned", text_hash=fallback.verdict.text_hash, kind=fallback.verdict.kind)
++        self._p.speech.speak(canned)  # type: ignore[arg-type]
+         return {
+             "draft": {"text": fallback.text, "model": FALLBACK_REALIZER, "latency_ms": 0},
+             "output_verdict": verdict_json(fallback.verdict),

@@ -1,8 +1,10 @@
-"""`VoiceConnection`: the pure state machine of one tablet's voice channel (006-voice VOX-D9; invariants VOX-I1, VOX-I2).
+"""`VoiceConnection`: the pure state machine of one learner's voice channel (006-voice VOX-D9; invariants VOX-I1, VOX-I2).
 
 Each input returns the next state and the effects the application layer must perform, in order. Nothing here does I/O,
-reads a clock or draws a random id: the caller passes the utterance id it generated for a final transcript, so that the
-model stays a function of its inputs (the property tests rely on it).
+reads a clock or draws a random id: the caller passes the utterance id it generated for a contribution (a final transcript
+of speech, a typed message or a control), so that the model stays a function of its inputs (the property tests rely on it).
+A typed message and a control are barge-ins like speech (VOX-D24): while the tutor speaks they stop the stream first, and only
+then are they finalized.
 
 The guards test the facts the invariants are about (is a stream recorded, is the connection closed) and never infer one
 fact from another, so a state that no run reaches cannot make a guard misfire.
@@ -11,7 +13,7 @@ fact from another, so a state that no run reaches cannot make a guard misfire.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from .speech import SpeakMessage, UnverifiedSpeech, VerifiedSpeech
@@ -25,17 +27,64 @@ class Mode(Enum):
     CLOSED = "closed"
 
 
+class Modality(Enum):
+    """How a contribution reached the gateway (`modality` of `transcript_final`, contracts/voice-protocol.md)."""
+
+    VOICE = "voice"
+    TYPED = "typed"
+    CONTROL = "control"
+
+
 @dataclass(frozen=True)
 class Transcript:
-    """A final transcript as `001-tutoring` receives it (contracts/voice-protocol.md), already redacted at the edge."""
+    """What the learner gave the tutor in one go, as `001-tutoring` receives it (contracts/voice-protocol.md): the final
+    transcript of speech, a typed message or a control, already redacted at the edge. A typed message has no recognition
+    (what was typed is certain; whether it is the learner's own words is not, so `pasted` says that some of it was pasted, and
+    `001` reads it at band Low), and a control (Stop) has no text."""
 
     text: str
     hypotheses: tuple[tuple[str, float], ...]
-    asr_confidence: float
-    languages: tuple[str, ...]
+    asr_confidence: float | None
     at: float
+    modality: Modality = Modality.VOICE
+    pasted: bool = False
+    control: str | None = None
+
+    @classmethod
+    def typed(cls, text: str, at: float, *, pasted: bool = False) -> Transcript:
+        return cls(text, (), None, at, Modality.TYPED, pasted)
+
+    @classmethod
+    def stop(cls, at: float) -> Transcript:
+        return cls("", (), None, at, Modality.CONTROL, False, "stop")
 
     def __post_init__(self) -> None:
+        if not isinstance(self.modality, Modality):
+            raise ValueError("modality is voice, typed or control")
+        if not isinstance(self.pasted, bool):
+            raise ValueError("pasted is true or false")
+        if self.pasted and self.modality is not Modality.TYPED:
+            raise ValueError("only a typed message can be pasted")
+        if self.control is not None and self.modality is not Modality.CONTROL:
+            raise ValueError("only a control has a control")
+        if self.modality is Modality.VOICE:
+            self._check_spoken()
+        elif self.modality is Modality.TYPED:
+            if not isinstance(self.text, str) or not self.text.strip():
+                raise ValueError("a typed message has text")
+            if self.hypotheses or self.asr_confidence is not None:
+                raise ValueError("a typed message has no recognition: no hypotheses and no confidence")
+        else:
+            if self.text != "":
+                raise ValueError("a control has no text")
+            if self.hypotheses or self.asr_confidence is not None:
+                raise ValueError("a control has no recognition: no hypotheses and no confidence")
+            if self.control != "stop":
+                raise ValueError("a control is 'stop'")
+        if not (isinstance(self.at, (int, float)) and math.isfinite(self.at) and self.at >= 0):
+            raise ValueError("at is a non-negative time")
+
+    def _check_spoken(self) -> None:
         if not isinstance(self.text, str) or not self.text.strip():
             raise ValueError("a transcript has text")
         if not self.hypotheses:
@@ -45,11 +94,9 @@ class Transcript:
                 raise ValueError("a hypothesis has text and a confidence in [0, 1]")
         if not _is_unit_interval(self.asr_confidence):
             raise ValueError("asr_confidence lies in [0, 1]")
-        if not (isinstance(self.at, (int, float)) and math.isfinite(self.at) and self.at >= 0):
-            raise ValueError("at is a non-negative time")
 
-    def __repr__(self) -> str:  # a child's words stay out of logs
-        return f"Transcript(chars={len(self.text)}, hypotheses={len(self.hypotheses)})"
+    def __repr__(self) -> str:  # a learner's words stay out of logs
+        return f"Transcript({self.modality.value}, chars={len(self.text)}, hypotheses={len(self.hypotheses)})"
 
 
 def _is_unit_interval(value: object) -> bool:
@@ -86,7 +133,17 @@ class SendTranscript:
 
 @dataclass(frozen=True)
 class SendState:
-    state: str  # what the tablet's character does: listening, thinking, speaking
+    state: str  # what the screen shows the tutor doing: listening, thinking, speaking
+
+
+@dataclass(frozen=True)
+class SendCaption:
+    """The text of a tutor utterance or of a learner's contribution, for the learner's own screen and no one else's (VOX-D24)."""
+
+    speaker: str  # tutor or learner
+    caption_id: str  # the tutor's event id, or the learner's utterance id
+    text: str = field(repr=False)
+    modality: str | None  # a learner's caption says voice or typed; a tutor's says nothing
 
 
 @dataclass(frozen=True)
@@ -100,7 +157,7 @@ class Refused:
     reason: str
 
 
-Effect = StartSynthesis | StopSynthesis | SendTranscript | SendState | CloseConnection | Refused
+Effect = StartSynthesis | StopSynthesis | SendTranscript | SendState | SendCaption | CloseConnection | Refused
 Step = tuple["VoiceConnection", tuple[Effect, ...]]
 
 _CLOSE_REASONS = frozenset({"ended", "error"})
@@ -114,7 +171,7 @@ class VoiceConnection:
     mode: Mode = Mode.CONNECTING
     tts: VerifiedSpeech | None = None  # the stream playing; at most one
     speech_queue: tuple[VerifiedSpeech, ...] = ()  # verified messages waiting their turn
-    pending: tuple[PendingTranscript, ...] = ()  # final transcripts not yet acknowledged, oldest first
+    pending: tuple[PendingTranscript, ...] = ()  # contributions not yet acknowledged, oldest first
     finalized: frozenset[str] = frozenset()  # every utterance id ever assigned on this connection
     delivered: frozenset[tuple[str, int]] = frozenset()  # (utterance id, epoch) of the deliveries made
     fenced: bool = False
@@ -155,36 +212,70 @@ class VoiceConnection:
         closed = replace(self, mode=Mode.CLOSED, tts=None, speech_queue=(), forwarding=False, fenced=self.fenced or fenced)
         return closed, tuple(effects)
 
-    # --- the child speaks ----------------------------------------------------------------------------------------
+    # --- the learner speaks, types or stops ----------------------------------------------------------------------
 
     def vad_start(self) -> Step:
-        """The child starts talking. If the tutor is speaking this is a barge-in: the stream stops, the queue is
+        """The learner starts talking. If the tutor is speaking this is a barge-in: the stream stops, the queue is
         dropped, and only then does captured audio flow to recognition (VOX-I1)."""
         if self.mode is Mode.CLOSED or self.tts is None:
             return self, ()
-        stopped = replace(self, mode=Mode.LISTENING, tts=None, speech_queue=(), forwarding=True)
-        return stopped, (StopSynthesis(self.tts.event_id), SendState("listening"))
+        return self._stopped(), (StopSynthesis(self.tts.event_id), SendState("listening"))
 
     def finalize(self, transcript: Transcript, utterance_id: str) -> Step:
-        """A final transcript. The id is assigned here, once; it is the id of every delivery of this transcript."""
+        """A final transcript of speech. The id is assigned here, once; it is the id of every delivery of this transcript."""
         _require_id(utterance_id)
+        _require_modality(transcript, Modality.VOICE, "finalize takes a spoken transcript")
         if self.mode in (Mode.CONNECTING, Mode.CLOSED):
             return self, ()
         if utterance_id in self.finalized:
             return self, (Refused("finalize", "utterance id already assigned"),)
+        return self._append(transcript, utterance_id)
+
+    def typed(self, transcript: Transcript, utterance_id: str) -> Step:
+        """A typed message (VOX-D24): a barge-in if the tutor is speaking, then a contribution with an id of its own."""
+        return self._contribute("type", Modality.TYPED, "type takes a typed message", transcript, utterance_id)
+
+    def control(self, transcript: Transcript, utterance_id: str) -> Step:
+        """A control, Stop (VOX-D24): a barge-in if the tutor is speaking, then a contribution with an id of its own."""
+        return self._contribute("control", Modality.CONTROL, "control takes a control", transcript, utterance_id)
+
+    def _contribute(self, command: str, modality: Modality, wrong: str, transcript: Transcript, utterance_id: str) -> Step:
+        _require_id(utterance_id)
+        _require_modality(transcript, modality, wrong)
+        if self.mode in (Mode.CONNECTING, Mode.CLOSED):
+            return self, (Refused(command, "the connection is not open"),)
+        if utterance_id in self.finalized:
+            return self, (Refused(command, "utterance id already assigned"),)
+        state: VoiceConnection = self
+        stop: tuple[Effect, ...] = ()
+        if self.tts is not None:  # the tutor is speaking: the stream stops before anything else happens (VOX-I1)
+            state, stop = self._stopped(), (StopSynthesis(self.tts.event_id),)
+        final, effects = state._append(transcript, utterance_id)
+        return final, stop + effects
+
+    def _stopped(self) -> VoiceConnection:
+        return replace(self, mode=Mode.LISTENING, tts=None, speech_queue=(), forwarding=True)
+
+    def _append(self, transcript: Transcript, utterance_id: str) -> Step:
+        """The id is assigned and the contribution waits for delivery; the caption of a control is empty and not sent."""
         thinking = self.mode is Mode.LISTENING
         updated = replace(
             self,
-            pending=self.pending + (PendingTranscript(utterance_id, transcript),),
+            pending=(*self.pending, PendingTranscript(utterance_id, transcript)),
             finalized=self.finalized | {utterance_id},
             mode=Mode.THINKING if thinking else self.mode,
         )
-        return updated, (SendState("thinking"),) if thinking else ()
+        effects: list[Effect] = []
+        if transcript.modality is not Modality.CONTROL:
+            effects.append(SendCaption("learner", utterance_id, transcript.text, transcript.modality.value))
+        if thinking:
+            effects.append(SendState("thinking"))
+        return updated, tuple(effects)
 
     # --- delivery to `001` ---------------------------------------------------------------------------------------
 
     def deliver(self) -> Step:
-        """Send the oldest unacknowledged transcript with its own id and this connection's epoch; call again to retry."""
+        """Send the oldest unacknowledged contribution with its own id and this connection's epoch; call again to retry."""
         if self.mode is Mode.CLOSED or self.fenced or self.epoch is None or not self.pending:
             return self, ()
         head = self.pending[0]
@@ -205,10 +296,11 @@ class VoiceConnection:
             speech = VerifiedSpeech.verify(message)
         except UnverifiedSpeech as refusal:
             return self, (Refused("speak", str(refusal)),)
+        caption = SendCaption("tutor", speech.event_id, speech.text, None)  # shown when the message is accepted
         if self.tts is None:
             started = replace(self, mode=Mode.SPEAKING, tts=speech, forwarding=False)
-            return started, (StartSynthesis(speech), SendState("speaking"))
-        return replace(self, speech_queue=self.speech_queue + (speech,)), ()
+            return started, (caption, StartSynthesis(speech), SendState("speaking"))
+        return replace(self, speech_queue=(*self.speech_queue, speech)), (caption,)
 
     def tts_done(self, event_id: str) -> Step:
         """The stream with this event id ended. The end of a stream that was already stopped is ignored."""
@@ -228,3 +320,8 @@ def _require_epoch(epoch: object) -> None:
 def _require_id(value: object) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("an id is a non-empty string")
+
+
+def _require_modality(transcript: Transcript, modality: Modality, wrong: str) -> None:
+    if transcript.modality is not modality:
+        raise ValueError(wrong)

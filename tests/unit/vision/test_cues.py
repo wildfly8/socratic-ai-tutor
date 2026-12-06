@@ -16,7 +16,7 @@ from hypothesis import strategies as st
 
 from socratic_ai_tutor.vision.application.cues import CueConfig, cues
 from socratic_ai_tutor.vision.contracts import AttentionCheckSuggested, ObjectShown
-from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance
+from socratic_ai_tutor.vision.domain.observation import Observation, ObservationKind, Provenance, translate
 
 CONFIG = CueConfig(min_confidence=0.8, hold_s=5.0, max_gap_s=1.0)
 
@@ -135,7 +135,7 @@ def test_an_observation_exactly_at_the_minimum_confidence_counts_and_one_below_i
     assert cues(weak, now=15.0, config=CONFIG) == (), "a doubtful frame in the middle is not evidence of a look-away"
 
 
-def test_a_frame_that_shows_the_child_looking_back_breaks_the_hold() -> None:
+def test_a_frame_that_shows_the_learner_looking_back_breaks_the_hold() -> None:
     before = stream(10.0, 11.5)  # away from 10.0 to 11.5
     looking_back = [face(12.0)]  # at 12.0 the partner saw a face and no look-away
     assert cues(before + looking_back + stream(12.5, 15.0), now=15.0, config=CONFIG) == (), "2.5 s since the break is not enough"
@@ -176,7 +176,7 @@ def test_other_behaviours_say_nothing_about_a_look_away() -> None:
              and kind is not ObservationKind.GAZE_OFF_SCREEN]
     assert cues(noise, now=15.0, config=CONFIG) == ()
     assert cues([*stream(10.0, 15.0), seen(ObservationKind.HAND_RAISED, 15.5, 0.95)], now=15.5, config=CONFIG) == (), (
-        "the last frame shows a raised hand and no look-away: the child is back"
+        "the last frame shows a raised hand and no look-away: the learner is back"
     )
 
 
@@ -198,6 +198,17 @@ def test_an_object_shown_above_the_confidence_is_a_cue_with_its_label_confidence
     assert cues([obj("ball", 10.0, 0.93)], now=10.2, config=CONFIG) == (ObjectShown("ball", 0.93, 10.0),)
 
 
+def test_with_no_labels_nothing_the_partner_saw_makes_an_object_cue() -> None:
+    """VIS-Q5 is open and the list is empty: `translate` drops every object detection, so no object observation reaches the cue
+    function and no object cue is made, however sure the partner was; with the label in a list the same answer makes the cue."""
+    answer = {"partner": "nuance", "model_version": "m-1", "frame_time": 10.0,
+              "detections": [{"name": "object", "score": 1.0, "object": "ball"}, {"name": "object", "score": 1.0, "object": "cup"}]}
+    for given_list in ({}, {"labels": frozenset()}):  # no list given, and the empty one
+        assert cues(translate(answer, **given_list).observations, now=10.2, config=CONFIG) == ()
+    shown = cues(translate(answer, labels=frozenset({"ball"})).observations, now=10.2, config=CONFIG)
+    assert shown == (ObjectShown("ball", 1.0, 10.0),)
+
+
 def test_an_object_below_the_confidence_or_no_longer_current_is_not_a_cue() -> None:
     assert cues([obj("ball", 10.0, 0.79)], now=10.0, config=CONFIG) == ()
     assert cues([obj("ball", 10.0, 0.8)], now=10.0, config=CONFIG) == (ObjectShown("ball", 0.8, 10.0),)
@@ -208,11 +219,11 @@ def test_an_object_below_the_confidence_or_no_longer_current_is_not_a_cue() -> N
 
 def test_each_label_gives_its_latest_and_strongest_observation_and_labels_come_sorted() -> None:
     observations = [
-        obj("brave", 10.0, 0.99), obj("ball", 10.0, 0.85), obj("ball", 10.5, 0.82), obj("ball", 10.5, 0.91), obj("apple", 10.4, 0.9),
+        obj("cup", 10.0, 0.99), obj("ball", 10.0, 0.85), obj("ball", 10.5, 0.82), obj("ball", 10.5, 0.91), obj("apple", 10.4, 0.9),
         obj("apple", 10.0, 0.99),
     ]
     assert cues(observations, now=10.6, config=CONFIG) == (
-        ObjectShown("apple", 0.9, 10.4), ObjectShown("ball", 0.91, 10.5), ObjectShown("brave", 0.99, 10.0),
+        ObjectShown("apple", 0.9, 10.4), ObjectShown("ball", 0.91, 10.5), ObjectShown("cup", 0.99, 10.0),
     )
     stronger_first = [obj("ball", 10.5, 0.91), obj("ball", 10.5, 0.82), obj("ball", 10.0, 0.99)]
     assert cues(stronger_first, now=10.6, config=CONFIG) == (ObjectShown("ball", 0.91, 10.5),), "the weaker one that came after lost"
@@ -294,7 +305,7 @@ observations_st = st.one_of(
     st.builds(lambda t, c: gaze(t, c), st.sampled_from(GRID), st.sampled_from([0.2, 0.5, 0.79, 0.8, 0.85, 1.0])),
     st.builds(lambda t, c: gaze(t, c), st.sampled_from(GRID), st.sampled_from([0.9, 0.95])),
     st.builds(lambda k, t, c: seen(k, t, c), st.sampled_from(PLAIN), st.sampled_from(GRID), st.sampled_from([0.2, 0.9])),
-    st.builds(lambda w, t, c: obj(w, t, c), st.sampled_from(["ball", "apple", "brave"]), st.sampled_from(GRID),
+    st.builds(lambda w, t, c: obj(w, t, c), st.sampled_from(["ball", "apple", "cup"]), st.sampled_from(GRID),
               st.sampled_from([0.5, 0.8, 0.9, 1.0])),
 )
 configs = st.builds(
@@ -318,7 +329,7 @@ def scenes(draw) -> tuple[list[Observation], float]:
     observations.extend(draw(st.lists(observations_st, max_size=6)))
     latest = max((o.provenance.frame_time for o in observations), default=0.0)
     for _ in range(draw(st.integers(0, 3))):  # objects shown around the end of the scene
-        label, confidence = draw(st.sampled_from(["ball", "apple", "brave"])), draw(st.sampled_from([0.5, 0.8, 0.9, 1.0]))
+        label, confidence = draw(st.sampled_from(["ball", "apple", "cup"])), draw(st.sampled_from([0.5, 0.8, 0.9, 1.0]))
         observations.append(obj(label, max(0.0, latest + 0.5 * draw(st.integers(-3, 1))), confidence))
     return observations, max(0.0, latest + draw(st.sampled_from([-1.0, -0.25, 0.0, 0.25, 0.5, 1.0, 1.25, 2.0])))
 

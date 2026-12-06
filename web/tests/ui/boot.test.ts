@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyLanguage, takeToken } from '../../src/boot';
 import { browserEnv } from '../../src/client/browser';
-import { en, ko } from '../../src/i18n/messages';
+import { en } from '../../src/i18n/messages';
 
 function page(hash: string, pathname = '/', search = ''): { win: Parameters<typeof takeToken>[0]; replaced: Array<[unknown, string, string | null | undefined]> } {
   const replaced: Array<[unknown, string, string | null | undefined]> = [];
@@ -37,12 +37,10 @@ describe('takeToken: the session credential comes out of the address, into memor
 });
 
 describe('applyLanguage', () => {
-  it('sets the page\u2019s language and title from the catalog', () => {
+  it('sets the page\u2019s language, English, and its title from the catalog', () => {
     const doc = { documentElement: { lang: 'ko' }, title: '' };
-    applyLanguage(doc, 'en', en);
+    applyLanguage(doc, en);
     expect(doc).toEqual({ documentElement: { lang: 'en' }, title: 'Socratic AI Tutor' });
-    applyLanguage(doc, 'ko', ko);
-    expect(doc.documentElement.lang).toBe('ko');
   });
 });
 

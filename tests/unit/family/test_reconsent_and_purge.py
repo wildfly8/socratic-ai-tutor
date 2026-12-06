@@ -1,4 +1,5 @@
-"""A changed registry asks the guardians again; a deletion is purged from every schema within seven days."""
+"""A changed registry asks the account holders again (a minor's guardian, an adult themselves); a deletion is purged from every schema
+within seven days."""
 
 from __future__ import annotations
 
@@ -9,10 +10,12 @@ import pytest
 from socratic_ai_tutor.family.application.ports import PurgeJob, ReconsentRequest
 from socratic_ai_tutor.family.application.purge import FAMILY_SCHEMA, PURGE_WITHIN, PurgeReport, PurgeService
 from socratic_ai_tutor.family.contracts import ChildDeleted, ConsentChanged, ProcessorEntry, RegistryRow
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import ChildGate, Consent, RequestDeletion, RevokeConsent, SetSafetyBlock
-from tests.fixtures.family.world import CHILD, CLAUDE, OTHER_CHILD, SPEECH, SPEECH_MOVED, RecordingTarget, World
+from tests.fixtures.family.world import CHILD, OTHER_CHILD, SHOWN, SPEECH, SPEECH_MOVED, RecordingTarget, World
 
 CORE = frozenset({"core"})
+MOVED = (SHOWN - {SPEECH.hash}) | {SPEECH_MOVED.hash}  # what an account holder must have accepted once the vendor has moved
 
 
 # --- re-consent --------------------------------------------------------------------------------------------------------
@@ -48,12 +51,43 @@ def test_a_second_change_asks_again_with_what_is_now_missing() -> None:
     moved_registry(world)
     world.reconsent.scan()
     world.clock.advance(60)
-    second = ProcessorEntry("Notice provider", "Synthetic Messaging", "kr", ("notify.synthetic.example",),
-                            "a notice to a guardian", ("guardian contact",))
+    second = ProcessorEntry("Analytics provider (open)", "Analytics Vendor Inc.", "region-b", ("analytics.synthetic.example",),
+                            "counts of the lessons that a learner took", ("lesson counts",))
     world.registry.register(RegistryRow(second, CORE))
     (request,) = world.reconsent.scan()
     assert request.missing == frozenset({SPEECH_MOVED.hash, second.hash}) and request.asked_at == world.clock.now()
     assert len(world.notifier.asked) == 2
+
+
+def test_an_adult_is_asked_as_their_own_account_holder_and_answers_in_their_own_scope() -> None:
+    world = World()
+    me = world.adult()
+    ref = world.self_verifier.open_session(me.child_id)
+    assert world.consent.grant(me, me.child_id, world.request(evidence=ref)).kind == "granted"
+    moved_registry(world)
+    (request,) = world.reconsent.scan()
+    assert request == ReconsentRequest(me.child_id, frozenset({SPEECH_MOVED.hash}), world.clock.now())
+    assert world.notifier.asked == [(me.child_id, frozenset({SPEECH_MOVED.hash}))]
+    assert world.reconsent_request(me.child_id) == request  # what the adult's own settings screen shows
+    done = world.consent.update(me, me.child_id, world.request(disclosure=world.consent.offer(CORE).required))
+    assert done.kind == "updated" and world.reconsent_request(me.child_id) is None
+    assert world.reconsent.scan() == () and len(world.notifier.asked) == 1
+
+
+def test_an_adult_and_a_minor_are_asked_alike_and_no_one_answers_for_the_other() -> None:
+    world = World()
+    guardian, (minor,) = world.family()
+    me = world.adult()
+    world.consent.grant(guardian, minor, world.request())
+    world.consent.grant(me, me.child_id, world.request(evidence=world.self_verifier.open_session(me.child_id)))
+    moved_registry(world)
+    assert sorted(r.child_id for r in world.reconsent.scan()) == sorted([minor, me.child_id])
+    answer = world.request(disclosure=world.consent.offer(CORE).required)
+    assert world.consent.update(guardian, me.child_id, answer).code == "not-your-child"  # a guardian has no claim on an adult
+    assert world.consent.update(me, minor, answer).code == "not-your-child"  # nor does an adult on a minor
+    assert [r.child_id for r in world.reconsent.scan()] == sorted([minor, me.child_id])  # neither request was answered
+    assert world.consent.update(guardian, minor, answer).kind == "updated"
+    assert [r.child_id for r in world.reconsent.scan()] == [me.child_id]
 
 
 def test_the_request_goes_when_the_guardian_re_consents_or_the_consent_ends() -> None:
@@ -80,15 +114,15 @@ def test_only_children_whose_consent_is_granted_are_asked_and_the_scopes_decide_
 def test_a_gate_that_is_not_granted_is_not_asked_even_if_it_still_holds_scopes() -> None:
     world = World()
     moved_registry(world)
-    world.put(ChildGate(CHILD, Consent.REVOKED, CORE, None, frozenset(), 2))  # leftovers a defective writer could leave
-    world.put(ChildGate(OTHER_CHILD, Consent.DELETED, CORE, None, frozenset(), 2))
+    world.put(ChildGate(CHILD, AgeBand.MINOR, Consent.REVOKED, CORE, None, frozenset(), 2))  # leftovers a defective writer could leave
+    world.put(ChildGate(OTHER_CHILD, AgeBand.MINOR, Consent.DELETED, CORE, None, frozenset(), 2))
     assert world.reconsent.scan() == () and world.notifier.asked == []
 
 
 def test_a_child_that_needs_nothing_does_not_keep_the_scan_from_the_children_after_it() -> None:
     world = World()
-    world.put(ChildGate("child-synthetic-0", Consent.REVOKED, CORE, None, frozenset(), 2))  # not granted: skipped
-    world.granted_child("child-synthetic-1", disclosure=frozenset({SPEECH_MOVED.hash, CLAUDE.hash}))  # covered: nothing to ask
+    world.put(ChildGate("child-synthetic-0", AgeBand.MINOR, Consent.REVOKED, CORE, None, frozenset(), 2))  # not granted: skipped
+    world.granted_child("child-synthetic-1", disclosure=MOVED)  # covered: nothing to ask
     world.granted_child("child-synthetic-2")  # the one whose disclosure the vendor's move outdated
     moved_registry(world)
     assert [r.child_id for r in world.reconsent.scan()] == ["child-synthetic-2"]
@@ -102,7 +136,7 @@ def test_a_request_is_withdrawn_by_the_scan_once_the_disclosure_covers_the_regis
     world.granted_child()
     moved_registry(world)
     assert len(world.reconsent.scan()) == 1
-    world.command(CHILD, UpdateConsent(CORE, frozenset({SPEECH_MOVED.hash, CLAUDE.hash}), frozenset()))  # not through the flow
+    world.command(CHILD, UpdateConsent(CORE, MOVED, frozenset()))  # not through the flow
     assert world.reconsent_request(CHILD) is not None  # still on the books until the next scan
     assert world.reconsent.scan() == () and world.reconsent_request(CHILD) is None
 
@@ -176,7 +210,7 @@ def test_the_purge_empties_every_schema_then_the_familys_own_rows_and_keeps_the_
 
 
 def test_the_purge_of_the_gate_drops_what_the_gate_held_beyond_its_tombstone() -> None:
-    world, tutoring, _ = purge_world()
+    world, _, _ = purge_world()
     scope, (child,) = world.family()
     world.consent.grant(scope, child, world.request())
     world.command(child, SetSafetyBlock("cause-synthetic-1"))

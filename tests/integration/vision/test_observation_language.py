@@ -1,4 +1,4 @@
-"""VIS-I1 through the adapter and the route: recorded partner response shapes (synthetic, no image, no child) go through the
+"""VIS-I1 through the adapter and the route: recorded partner response shapes (synthetic, no image, no learner) go through the
 Nuance anti-corruption layer and the route, and only observable behaviours with a confidence and a provenance come out
 (GS-VIS-01). The import contract of S1.4: the anti-corruption module is the only importer of the partner client."""
 
@@ -12,23 +12,28 @@ from pathlib import Path
 import pytest
 
 from socratic_ai_tutor.vision.adapters.nuance import ENTRY, nuance_adapter
-from tests.integration.vision.rig import make_route, synthetic_frame
+from socratic_ai_tutor.vision.application.cues import CueConfig, cues
+from socratic_ai_tutor.vision.contracts import ObjectShown
+from socratic_ai_tutor.vision.domain.observation import ObservationKind
+from tests.integration.vision.rig import LABELS, make_route, synthetic_frame
 
 SRC = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "vision"
 FIXTURES = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "vision" / "partner_payloads.json").read_text(encoding="utf-8"))
 CASES = FIXTURES["cases"]
 VIOLATIONS = FIXTURES["contract_violations"]
+CUES = CueConfig(min_confidence=0.5, hold_s=1.0, max_gap_s=1.0)  # a test's own calibration; the product's comes from the benchmark
 
 
-def nuance_rig(payload: object):
-    """A route whose partner is the Nuance adapter over a transport that answers with `payload`."""
+def nuance_rig(payload: object, *, labels: frozenset[str] | None = LABELS):
+    """A route whose partner is the Nuance adapter over a transport that answers with `payload`. `labels` is the closed list its
+    session is given; `None` is the session as the product builds it, with the empty list (VIS-Q5 is open)."""
     sent: list[bytes] = []
 
     async def transport(data: bytes):
         sent.append(data)
         return payload
 
-    rig = make_route(partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region))
+    rig = make_route(partner=nuance_adapter(transport, endpoints=ENTRY.endpoints, region=ENTRY.region), labels=labels)
     rig.sent = sent  # type: ignore[attr-defined]
     return rig
 
@@ -46,7 +51,7 @@ def test_recorded_partner_shapes_publish_only_observable_behaviours_with_confide
     """GS-VIS-01 at the T1 tier: the partner's answer goes through the adapter, the route and the session."""
 
     async def scenario() -> None:
-        assert set(FIXTURES["lesson_words"]) == {"ball", "apple", "brave"}
+        assert set(FIXTURES["labels"]) == {"ball", "apple", "cup"}
         rig = nuance_rig(case["payload"])
         await one_frame(rig)
         published = rig.route.session.published
@@ -57,6 +62,36 @@ def test_recorded_partner_shapes_publish_only_observable_behaviours_with_confide
                 case["payload"]["partner"], case["payload"]["model_version"],
             ) and observation.provenance.frame_time == case["payload"]["frame_time"]
         assert len(rig.sent) == 1 and rig.route.held_frames == 0
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.invariant("VIS-I1", "integration")
+@pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
+def test_with_the_empty_list_the_product_starts_with_no_object_reaches_the_session_and_no_object_cue_exists(case: dict) -> None:
+    """VIS-Q5 is open, so a session as the product builds it has the empty list (T061): through the adapter, the route and the
+    session every object the partner names is dropped and counted, the other behaviours are published as they are with a list,
+    and the cue function has no object to make a cue of. The control is the same answer through a session given a list."""
+
+    async def scenario() -> None:
+        shown = [tuple(p) for p in case["published"]]  # what the answer publishes with the list of the fixtures
+        objects = [p for p in shown if p[0] == ObservationKind.OBJECT_SHOWN.value]
+        now = case["payload"]["frame_time"] + 0.1
+
+        given = nuance_rig(case["payload"])  # the control: a session given the list
+        await one_frame(given)
+        expected = {p[2] for p in objects if p[1] >= CUES.min_confidence}
+        assert {c.label for c in cues(given.route.session.published, now=now, config=CUES) if isinstance(c, ObjectShown)} == expected
+
+        rig = nuance_rig(case["payload"], labels=None)
+        assert rig.route.session.labels == frozenset()
+        await one_frame(rig)
+        published = rig.route.session.published
+        assert [(o.kind.value, o.confidence, o.label) for o in published] == [p for p in shown if p not in objects]
+        assert all(o.kind is not ObservationKind.OBJECT_SHOWN and o.label is None for o in published)
+        assert rig.route.dropped_detections == case["dropped"] + len(objects), "every object the partner named was counted"
+        assert not any(isinstance(c, ObjectShown) for c in cues(published, now=now, config=CUES))
+        assert len(rig.sent) == 1 and rig.route.held_frames == 0 and rig.route.partner_failures == 0
 
     asyncio.run(scenario())
 

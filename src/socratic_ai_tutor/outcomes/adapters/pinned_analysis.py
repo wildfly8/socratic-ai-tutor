@@ -1,4 +1,4 @@
-"""The adapter to the pinned analysis package `analysis/` (specs/008-outcomes OUT-D9, OUT-I5 S2; T036).
+"""The adapter to the pinned analysis package `analysis/` (specs/008-outcomes OUT-D9, OUT-I5 S2; T036, T106).
 
 `AnalysisPort` over `analysis.run`: the snapshot's tables in their canonical JSON form, the protocol's analysis plan and the derived
 seed go in; the estimates and intervals come out as exact fractions. The package is imported when it is first used, so that a
@@ -27,7 +27,7 @@ class PinnedAnalysis:
         return str(analysis.digest())
 
     def report(self, request: AnalysisInput) -> dict[str, Any]:
-        """The analysis' whole result: the estimates, the commercial interval and the sensitivity analyses."""
+        """The analysis' whole result: the estimates and the sensitivity analyses."""
         import analysis
 
         plan = {"estimator": request.content.analysis.estimator, "draws": request.content.analysis.draws,
@@ -38,6 +38,4 @@ class PinnedAnalysis:
         result = self.report(request)
         observations = {endpoint_id: Observation(_fraction(found["value"]), _fraction(found["lower"]), _fraction(found["upper"]))
                         for endpoint_id, found in result["estimates"].items()}
-        for endpoint_id, found in result["commercial"].items():  # an interval for a share that the metrics hold
-            observations[endpoint_id] = Observation(None, _fraction(found["lower"]), _fraction(found["upper"]))
         return AnalysisOutput(str(result["digest"]), observations)

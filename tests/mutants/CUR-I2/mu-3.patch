@@ -1,11 +1,12 @@
---- a/src/socratic_ai_tutor/curriculum/domain/plan.py
-+++ b/src/socratic_ai_tutor/curriculum/domain/plan.py
-@@ -272,7 +272,7 @@
-                 found.append(Problem("missing_fallback", f"step {index} {move}"))
-         for move, asset_id in present.items():
-             text = _text(content, asset_id)
--            if text is not None and _says(content, text, forbidden(content, index, move)):
-+            if text is not None and move != "hint3" and _says(content, text, forbidden(content, index, move)):
-                 found.append(Problem("leak", f"step {index} {move}"))
-     everything = tuple(item.ref for item in content.items)
-     present = dict(content.session_fallbacks)
+--- a/src/socratic_ai_tutor/curriculum/domain/inquiry.py
++++ b/src/socratic_ai_tutor/curriculum/domain/inquiry.py
+@@ -598,7 +598,8 @@
+ 
+ def leak_gaps(content: InquiryContent) -> list[Problem]:
+     """`LeakFree(content)`: no text states a concealed term of its forbidden set (CUR-D28, CUR-D29)."""
+-    return [Problem("leak", item.text_id) for item in content.text_items if any(states(item.text, spec) for spec in item.forbidden)]
++    return [Problem("leak", item.text_id) for item in content.text_items
++            if item.role != "l3" and any(states(item.text, spec) for spec in item.forbidden)]
+ 
+ 
+ def readability_gaps(content: InquiryContent, limits: dict[str, Limits] | None = None) -> list[Problem]:

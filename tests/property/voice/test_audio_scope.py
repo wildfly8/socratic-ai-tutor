@@ -7,6 +7,8 @@ inside a gate transaction.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -47,10 +49,8 @@ def s2(store, objects: FakeObjectStore, gate: FakeGate, granted_at_connect: bool
 def perform(operation: str, segment: AudioSegment, gate: FakeGate, objects: FakeObjectStore, store, granted: bool):
     """Apply one input; returns the connection's store and whether it was granted at connect."""
     if operation == "write":
-        try:
+        with contextlib.suppress(AudioNotPermitted):
             store.write(segment)
-        except AudioNotPermitted:
-            pass
     elif operation == "revoke_audio":
         gate.change(revoke="audio")
     elif operation == "grant_audio":

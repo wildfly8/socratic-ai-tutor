@@ -4,10 +4,10 @@
     python -m socratic_ai_tutor.platform.adapters.outbox_admin requeue --source tutoring.outbox --row 17 [--handler progress.evidence]
     python -m socratic_ai_tutor.platform.adapters.outbox_admin requeue --source tutoring.outbox --all
 
-It reads the database address from the environment variable `SOCRATIC_AI_TUTOR_DATABASE_URL` (a secret: it is never printed) and connects as the
-schema owner. It prints ids, names, codes and counts, never a payload, and shows times in Pacific time (AGENTS.md). Exit status: 0 done
-(`requeue`: at least one delivery was put back), 1 nothing was put back, 2 it could not run (no address, no connection, a refusal of
-the database, a request that names nothing).
+It reads the database address from the environment variable `SOCRATIC_AI_TUTOR_DATABASE_URL` (a secret: it is never printed) and connects
+as the schema owner. It prints ids, names, codes and counts, never a payload, and shows times in Pacific time (AGENTS.md). Exit status:
+0 done (`requeue`: at least one delivery was put back), 1 nothing was put back, 2 it could not run (no address, no connection, a refusal
+of the database, a request that names nothing).
 """
 
 from __future__ import annotations

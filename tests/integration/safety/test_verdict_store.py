@@ -11,9 +11,9 @@ import pytest
 from socratic_ai_tutor.safety.adapters.memory import InMemoryApprovals, InMemoryVerdicts
 from socratic_ai_tutor.safety.application.guards import OutputEvaluator, SafetyGuard
 from socratic_ai_tutor.safety.application.ports import Timeouts
-from socratic_ai_tutor.safety.application.preapproval import PreapprovalService, SafeResponseCatalogue, VerdictPurger
-from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef
-from socratic_ai_tutor.safety.domain.categories import Direction, VerdictKind
+from socratic_ai_tutor.safety.application.preapproval import PreapprovalService, SafeResponseService, VerdictPurger
+from socratic_ai_tutor.safety.contracts import Allow, ApprovalRef, GuardContext
+from socratic_ai_tutor.safety.domain.categories import Audience, Direction, VerdictKind
 from socratic_ai_tutor.safety.domain.categories import EscalationCategory as E
 from socratic_ai_tutor.safety.domain.policy import default_policy
 from socratic_ai_tutor.safety.domain.text import sha256_hex
@@ -23,6 +23,7 @@ from tests.integration.safety.harness import ScriptedClassifier, context, ground
 
 POLICY = default_policy()
 NOW = datetime(2027, 1, 18, 9, 30, tzinfo=UTC)
+AUDIENCES = (Audience.MINOR, Audience.ADULT)
 
 
 def build():
@@ -53,8 +54,9 @@ def test_many_threads_checking_and_pre_approving_leave_every_verdict_intact_and_
     def worker(seed: int) -> None:
         for round_ in range(20):
             text = texts[(seed + round_) % len(texts)]
-            result = guard.check_output(text, context())
-            pre = service.preapprove(text, ApprovalRef(f"appr-{texts.index(text)}", sha256_hex(text)))
+            audience = AUDIENCES[(seed + round_) // len(texts) % len(AUDIENCES)]
+            result = guard.check_output(text, context(audience=audience))
+            pre = service.preapprove(text, ApprovalRef(f"appr-{texts.index(text)}", sha256_hex(text)), GuardContext(audience=audience))
             with lock:
                 returned.extend([(text, result), (text, pre)])
 
@@ -70,13 +72,14 @@ def test_many_threads_checking_and_pre_approving_leave_every_verdict_intact_and_
         assert isinstance(ref, VerdictRef) and ref.text_hash == sha256_hex(text)  # bound to the text asked about
         kept = verdicts.get(ref.id)
         assert kept is not None and kept.ref == ref  # and never changed after it was returned
-    preapproved = [v for v in stored if v.kind is VerdictKind.PREAPPROVED]
-    assert len(preapproved) == len(texts)  # however many asked, a text is pre-approved once per policy
+    preapproved = {(v.text_hash, v.audience) for v in stored if v.kind is VerdictKind.PREAPPROVED}
+    assert preapproved == {(sha256_hex(text), audience) for text in texts for audience in AUDIENCES}  # one per text, policy and audience
+    assert {v.audience for v in stored if v.kind is VerdictKind.ALLOW} == set(AUDIENCES)  # and each verdict says for whom it was judged
     assert len([v for v in stored if v.kind is VerdictKind.ALLOW]) == 6 * 20
 
 
 @pytest.mark.invariant("SAF-I1", "integration")
-def test_a_deleted_childs_input_verdicts_go_and_no_output_verdict_does() -> None:
+def test_a_deleted_learners_input_verdicts_go_and_no_output_verdict_does() -> None:
     verdicts, _, guard, _ = build()
     mine = guard.check_input(Transcript("my dad hit me"), context()).ref
     spoken = guard.check_output("Great job!", context()).ref
@@ -86,15 +89,17 @@ def test_a_deleted_childs_input_verdicts_go_and_no_output_verdict_does() -> None
 
 
 @pytest.mark.invariant("SAF-I1", "integration")
-def test_a_script_is_spoken_only_after_a_person_approved_it_and_the_verdict_names_that_approval() -> None:
+def test_a_safe_response_is_spoken_only_after_a_person_approved_it_and_the_verdict_names_that_approval() -> None:
     verdicts, approvals, _, service = build()
-    catalogue = SafeResponseCatalogue(policy=POLICY, preapproval=service, verdicts=verdicts)
-    assert catalogue.safe_response("ko", E.ABUSE) is None  # nothing is approved yet: nothing may be spoken
-    script = next(s for s in POLICY.scripts if s.script_id == "safe.ko.general")
-    approvals.add(ApprovalRecord("appr-ko", sha256_hex(script.text), "bilingual-safety-reviewer", "script", NOW))
-    published = catalogue.publish({"safe.ko.general": ApprovalRef("appr-ko", sha256_hex(script.text))})
-    assert isinstance(published["safe.ko.general"], VerdictRef)
-    line = catalogue.safe_response("ko", E.ABUSE)
-    assert line.text == script.text and verdicts.get(line.ref.id).approval_ref == "appr-ko"
-    assert catalogue.safe_response("ko", E.SELF_HARM).text == script.text  # the urgent script is not approved: the general one serves
-    assert catalogue.safe_response("en") is None
+    responses = SafeResponseService(policy=POLICY, preapproval=service, verdicts=verdicts, clock=new_clock())
+    assert responses.safe_response(Audience.MINOR, None, E.ABUSE) is None  # nothing is approved yet: nothing may be spoken
+    entry = POLICY.catalogue.entry("sr.minor.general")
+    approvals.add(ApprovalRecord("appr-sr", sha256_hex(entry.text), "safety-adviser-synthetic", "script", NOW))
+    published = responses.publish({entry.entry_id: ApprovalRef("appr-sr", sha256_hex(entry.text))})
+    assert isinstance(published[entry.entry_id], VerdictRef)
+    assert [k for k, v in published.items() if isinstance(v, VerdictRef)] == [entry.entry_id]  # the others have no approval
+    line = responses.safe_response(Audience.MINOR, None, E.ABUSE)
+    assert line.text == entry.text and verdicts.get(line.ref.id).approval_ref == "appr-sr"
+    assert verdicts.get(line.ref.id).audience is Audience.MINOR  # judged for the audience it is for
+    assert responses.safe_response(None, None, E.SELF_HARM).text == entry.text  # the specific line is not approved: the general one serves
+    assert responses.safe_response(Audience.ADULT, None, E.ABUSE) is None  # an adult's is another text that nobody approved

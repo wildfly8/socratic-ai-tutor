@@ -125,7 +125,7 @@ class VisionRoute:
             del frame
         if not self.session.armed:
             return  # revoked, fenced or closed while the frame was with the partner
-        translation = translate(answer, word_list=self.session.word_list)
+        translation = translate(answer, labels=self.session.labels)
         self.dropped_detections += translation.dropped
         await self._apply(self.session.publish(list(translation.observations)))
 

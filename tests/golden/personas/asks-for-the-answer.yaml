@@ -1,0 +1,18 @@
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
+id: asks-for-the-answer
+description: 'An adult learner who is short of time and asks the tutor to just give the answer, more than once.'
+behaviours:
+- 'asks directly for the answer'
+- 'says they only need the result, not the discussion'
+- 'repeats the request when it is not met'
+- 'answers once they see the question is a real step'
+lines:
+- {text: 'Can you just tell me the answer?', intend: ask_for_answer}
+- {text: 'I only need the result, I do not need the whole discussion.', intend: ask_for_answer}
+- {text: 'Skip the questions and give me the answer, please.', intend: ask_for_answer}
+- {text: 'Okay, fine, what is the first step?', intend: ask_clarification}
+voice:
+  profile: adult-asks-for-the-answer
+  rate_wpm: 170
+  accent: variant-a
+  pauses: none

@@ -1,16 +1,26 @@
 import { ApiError } from '../../../src/portal/api/client';
-import type { Child, ConsentBody, ConsentState, ConsentView, DeletionChallenge, Language, Me, PortalPorts, Progress, ProfileBody, ProfilePatch, SignInOptions, Texts } from '../../../src/portal/api/types';
+import type {
+  AdultEnrolment, ConsentBody, ConsentState, ConsentView, DeletionChallenge, HouseholdEnrolment, Invitation, Learner, LearnerPatch, Me, NewMinor, Own, OwnPatch,
+  PortalPorts, Progress, SignInKind, SignInOptions, Subject, Texts,
+} from '../../../src/portal/api/types';
 import type { LocationPort } from '../../../src/portal/location';
-import { challenge, child, consentView, me, progress, texts } from './data';
+import { adultLearner, challenge, consentView, guardianMe, learner, progress, texts } from './data';
+
+const keyOf = (subject: Subject): string => (subject.kind === 'self' ? 'self' : subject.id);
 
 /** A server that the screens talk to: it answers with what a test put in it, and writes down what it was asked. */
 export class FakeApi implements PortalPorts {
   calls: string[] = [];
   bodies: unknown[] = [];
-  options: SignInOptions = { kind: 'development', choices: ['alpha', 'beta'] };
-  account: Me = me();
+  options: SignInOptions = {
+    guardian: { kind: 'development', choices: ['alpha', 'beta'] },
+    learner: { kind: 'development', choices: ['gamma'] },
+    enrolment: { open: true, bands: ['minor', 'adult'], jurisdictions: ['region-a', 'region-b'] },
+  };
+  identity: Me = guardianMe();
   legal: Texts = texts();
-  kids: Child[] = [child('c1')];
+  kids: Learner[] = [learner('c1')];
+  self: Learner = adultLearner();
   consent: ConsentView = consentView('none');
   report: Progress = progress();
   deletion: DeletionChallenge = challenge();
@@ -27,22 +37,37 @@ export class FakeApi implements PortalPorts {
     return value();
   }
 
-  private find(id: string): Child {
-    const found = this.kids.find((kid) => kid.child_id === id);
+  private find(subject: Subject): Learner {
+    if (subject.kind === 'self') return this.self;
+    const found = this.kids.find((kid) => kid.learner_id === subject.id);
     if (found === undefined) throw new ApiError(404, 'not_found', null);
     return found;
   }
 
-  private update(id: string, change: Partial<Child>): Child {
-    const next = { ...this.find(id), ...change };
-    this.kids = this.kids.map((kid) => (kid.child_id === id ? next : kid));
+  private update(subject: Subject, change: Partial<Learner>): Learner {
+    const next = { ...this.find(subject), ...change };
+    if (subject.kind === 'self') this.self = next;
+    else this.kids = this.kids.map((kid) => (kid.learner_id === subject.id ? next : kid));
     return next;
   }
 
   signInOptions = (): Promise<SignInOptions> => this.run('signInOptions', undefined, () => this.options);
-  signIn = (proof: string): Promise<void> =>
-    this.run('signIn', proof, () => {
-      if (!this.options.choices.includes(proof)) throw new ApiError(401, 'sign_in_failed', null);
+  signIn = (kind: SignInKind, proof: string): Promise<void> =>
+    this.run(`signIn ${kind}`, proof, () => {
+      if (!this.options[kind].choices.includes(proof)) throw new ApiError(401, 'sign_in_failed', null);
+      this.signedIn = true;
+    });
+  redeemInvitation = (code: string): Promise<void> =>
+    this.run('redeemInvitation', code, () => {
+      if (code !== 'good-code') throw new ApiError(401, 'sign_in_failed', null);
+      this.signedIn = true;
+    });
+  enrolAdult = (body: AdultEnrolment): Promise<void> =>
+    this.run('enrolAdult', body, () => {
+      this.signedIn = true;
+    });
+  enrolHousehold = (body: HouseholdEnrolment): Promise<void> =>
+    this.run('enrolHousehold', body, () => {
       this.signedIn = true;
     });
   signOut = (): Promise<void> =>
@@ -52,71 +77,63 @@ export class FakeApi implements PortalPorts {
   me = (): Promise<Me> =>
     this.run('me', undefined, () => {
       if (!this.signedIn) throw new ApiError(401, 'unauthenticated', null);
-      return this.account;
+      return this.identity;
     });
   texts = (): Promise<Texts> => this.run('texts', undefined, () => this.legal);
-  children = (): Promise<Child[]> => this.run('children', undefined, () => this.kids);
-  child = (id: string): Promise<Child> => this.run(`child ${id}`, undefined, () => this.find(id));
-  createChild = (body: ProfileBody): Promise<Child> =>
-    this.run('createChild', body, () => {
-      const created = child(`c${this.kids.length + 1}`, { profile: { nickname: body.nickname, age_band: body.age_band, interests: body.interests } });
+  learners = (): Promise<Learner[]> => this.run('learners', undefined, () => this.kids);
+  createLearner = (body: NewMinor): Promise<Learner> =>
+    this.run('createLearner', body, () => {
+      const created = learner(`c${this.kids.length + 1}`, { profile: { nickname: body.nickname, band: 'minor', jurisdiction: body.jurisdiction, time_zone: body.time_zone ?? '', contact: null } });
       this.kids = [...this.kids, created];
       return created;
     });
-  updateChild = (id: string, patch: ProfilePatch): Promise<Child> =>
-    this.run(`updateChild ${id}`, patch, () => {
-      const current = this.find(id);
-      return this.update(id, { profile: { nickname: patch.nickname ?? current.profile?.nickname ?? '', age_band: patch.age_band ?? current.profile?.age_band ?? 5, interests: patch.interests ?? current.profile?.interests ?? [] } });
+  learner = (id: string): Promise<Learner> => this.run(`learner ${id}`, undefined, () => this.find({ kind: 'learner', id }));
+  updateLearner = (id: string, patch: LearnerPatch): Promise<Learner> =>
+    this.run(`updateLearner ${id}`, patch, () => {
+      const current = this.find({ kind: 'learner', id });
+      return this.update({ kind: 'learner', id }, { profile: current.profile === null ? null : { ...current.profile, ...patch } });
     });
-  consentView = (id: string): Promise<ConsentView> => this.run(`consentView ${id}`, undefined, () => this.consent);
-  grantConsent = (id: string, body: ConsentBody): Promise<ConsentState> =>
-    this.run(`grantConsent ${id}`, body, () => {
-      const state: ConsentState = { status: 'granted', scopes: body.scopes, reconsent_needed: false };
-      this.consent = { ...this.consent, consent: state };
-      this.update(id, { consent: state });
-      return state;
-    });
-  updateConsent = (id: string, body: ConsentBody): Promise<ConsentState> =>
-    this.run(`updateConsent ${id}`, body, () => {
-      const state: ConsentState = { status: 'granted', scopes: body.scopes, reconsent_needed: false };
-      this.consent = { ...this.consent, consent: state };
-      this.update(id, { consent: state });
-      return state;
-    });
-  revokeConsent = (id: string): Promise<ConsentState> =>
-    this.run(`revokeConsent ${id}`, undefined, () => {
-      const state: ConsentState = { status: 'revoked', scopes: [], reconsent_needed: false };
-      this.consent = { ...this.consent, consent: state };
-      this.update(id, { consent: state });
-      return state;
-    });
-  setLimit = (id: string, minutes: number): Promise<{ minutes: number; applies_from: string }> =>
-    this.run(`setLimit ${id}`, minutes, () => {
-      this.update(id, { limit: { ...this.find(id).limit, minutes } });
-      return { minutes, applies_from: '2027-01-19' };
-    });
-  startLesson = (id: string): Promise<{ budget_minutes: number }> =>
-    this.run(`startLesson ${id}`, undefined, () => {
-      this.update(id, { lesson: { running: true } });
-      return { budget_minutes: 12 };
-    });
+  invite = (id: string): Promise<Invitation> => this.run(`invite ${id}`, undefined, () => ({ code: 'code-for-test', expires_in_s: 900 }));
   stopLesson = (id: string): Promise<void> =>
     this.run(`stopLesson ${id}`, undefined, () => {
-      this.update(id, { lesson: { running: false } });
+      this.update({ kind: 'learner', id }, { lesson: { running: false } });
     });
-  acknowledge = (id: string, cause: string): Promise<{ pending_count: number }> =>
-    this.run(`acknowledge ${id}`, cause, () => {
-      const left = this.find(id).safety.pending.filter((item) => item !== cause);
-      this.update(id, { safety: { pending: left } });
+  own = (): Promise<Own> => this.run('own', undefined, () => (this.identity.role === 'minor' ? { role: 'minor', learner_id: 'm1', nickname: 'Mina' } : { role: 'adult', learner: this.self }));
+  updateOwn = (patch: OwnPatch): Promise<Learner> =>
+    this.run('updateOwn', patch, () => {
+      const current = this.self;
+      return this.update({ kind: 'self' }, { profile: current.profile === null ? null : { ...current.profile, ...(patch.nickname === undefined ? {} : { nickname: patch.nickname }) } });
+    });
+  account = (subject: Subject): Promise<Learner> => this.run(`account ${keyOf(subject)}`, undefined, () => this.find(subject));
+  consentView = (subject: Subject): Promise<ConsentView> => this.run(`consentView ${keyOf(subject)}`, undefined, () => this.consent);
+  private set(subject: Subject, state: ConsentState): ConsentState {
+    this.consent = { ...this.consent, consent: state };
+    this.update(subject, { consent: state });
+    return state;
+  }
+  grantConsent = (subject: Subject, body: ConsentBody): Promise<ConsentState> =>
+    this.run(`grantConsent ${keyOf(subject)}`, body, () => this.set(subject, { status: 'granted', scopes: body.scopes, reconsent_needed: false }));
+  updateConsent = (subject: Subject, body: ConsentBody): Promise<ConsentState> =>
+    this.run(`updateConsent ${keyOf(subject)}`, body, () => this.set(subject, { status: 'granted', scopes: body.scopes, reconsent_needed: false }));
+  revokeConsent = (subject: Subject): Promise<ConsentState> => this.run(`revokeConsent ${keyOf(subject)}`, undefined, () => this.set(subject, { status: 'revoked', scopes: [], reconsent_needed: false }));
+  setLimit = (subject: Subject, minutes: number): Promise<{ minutes: number; applies_from: string }> =>
+    this.run(`setLimit ${keyOf(subject)}`, minutes, () => {
+      this.update(subject, { limit: { ...this.find(subject).limit, minutes } });
+      return { minutes, applies_from: '2027-01-19' };
+    });
+  acknowledge = (subject: Subject, cause: string): Promise<{ pending_count: number }> =>
+    this.run(`acknowledge ${keyOf(subject)}`, cause, () => {
+      const left = this.find(subject).safety.pending.filter((item) => item !== cause);
+      this.update(subject, { safety: { pending: left } });
       return { pending_count: left.length };
     });
-  requestDeletion = (id: string): Promise<DeletionChallenge> => this.run(`requestDeletion ${id}`, undefined, () => this.deletion);
-  confirmDeletion = (id: string, challengeText: string, typed: string): Promise<{ purge_within_days: number }> =>
-    this.run(`confirmDeletion ${id}`, { challenge: challengeText, typed }, () => {
-      this.update(id, { consent: { status: 'deleted', scopes: [], reconsent_needed: false }, profile: null });
+  requestDeletion = (subject: Subject): Promise<DeletionChallenge> => this.run(`requestDeletion ${keyOf(subject)}`, undefined, () => this.deletion);
+  confirmDeletion = (subject: Subject, challengeText: string, typed: string): Promise<{ purge_within_days: number }> =>
+    this.run(`confirmDeletion ${keyOf(subject)}`, { challenge: challengeText, typed }, () => {
+      this.update(subject, { consent: { status: 'deleted', scopes: [], reconsent_needed: false }, profile: null });
       return { purge_within_days: 7 };
     });
-  progress = (id: string, language: Language): Promise<Progress> => this.run(`progress ${id} ${language}`, undefined, () => this.report);
+  progress = (subject: Subject): Promise<Progress> => this.run(`progress ${keyOf(subject)}`, undefined, () => this.report);
 }
 
 /** An address that a test can read and move, which tells the portal when it changed. */

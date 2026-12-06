@@ -2,7 +2,7 @@
 
 An attempt's result keeps the outcome of every hard assertion (never a rate), the soft metrics the runner computed, the id of
 the transcript, and the digest of the event log (EVL-P2). It holds no text of the lesson: a failure is described by a short
-code and the *shape* of the log around it (`5:MoveCommitted:Hint`), so a run report can be shared without a child's words.
+code and the *shape* of the log around it (`5:MoveCommitted:Scaffold`), so a run report can be shared without a learner's words.
 """
 
 from __future__ import annotations
@@ -14,8 +14,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from .artifacts import ArtifactRef
+from .suite import CRITERIA
 
-CRITERION_SCORE = re.compile(r"rubric\.[1-5]")
+CRITERION_SCORE = re.compile(r"rubric\.(?:" + "|".join(str(c) for c in CRITERIA) + ")")
 JUDGE_METRIC = re.compile(r"judge\.[a-z][a-z0-9_]*")
 
 

@@ -1,11 +1,11 @@
 --- a/src/socratic_ai_tutor/tutoring/domain/session.py
 +++ b/src/socratic_ai_tutor/tutoring/domain/session.py
-@@ -121,7 +121,7 @@
-         return Rejection("reengage_pending", "the tutor has not welcomed the child back yet")
-     if (cmd.classification is Classification.CORRECT) != (cmd.grade is not None):
-         return Rejection("grade_mismatch", "a grade goes with a correct answer and with no other")
--    return (ResponseRecorded(cmd.cmd_id, cmd.now, cmd.pid, s.last_prompt.qid, cmd.text, cmd.classification, cmd.grade,
-+    return (ResponseRecorded(cmd.cmd_id, cmd.now, s.last_prompt.qid or cmd.pid, s.last_prompt.qid, cmd.text, cmd.classification, cmd.grade,
-                              cmd.meta),)
+@@ -403,7 +403,7 @@
  
  
+ def _on_response(s: LessonSession, e: ResponseRecorded) -> LessonSession:
+-    response = Response(e.pid, e.qid, e.text, e.label, e.found, e.misconception, e.band, e.reading, e.grade)
++    response = Response(e.qid or e.pid, e.qid, e.text, e.label, e.found, e.misconception, e.band, e.reading, e.grade)
+     return replace(
+         s,
+         phase=responded(e.label),

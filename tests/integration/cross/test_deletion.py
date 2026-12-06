@@ -19,17 +19,15 @@ from socratic_ai_tutor.family.application.purge import PurgeReport, PurgeService
 from socratic_ai_tutor.family.application.refusal import Refused
 from socratic_ai_tutor.family.contracts import CHILD_DATA_SCHEMAS
 from socratic_ai_tutor.family.domain.child_gate import Consent
+from socratic_ai_tutor.family.domain.household import Jurisdiction, TimeZone
 from socratic_ai_tutor.progress.application.ports import Handled
-from socratic_ai_tutor.progress.domain.evidence import Outcome
 from socratic_ai_tutor.progress.domain.progress import LearnerProgress
-from socratic_ai_tutor.shared.childdata import Interests, Nickname
+from socratic_ai_tutor.shared.childdata import Nickname
 from tests.fixtures.family.world import RecordingTarget
 from tests.integration.cross.manifest import Manifest
 from tests.integration.cross.rig import Stack
 from tests.integration.vision.rig import synthetic_frame
-from tests.property.progress.strategies import intro, lesson, recall
-
-INDEPENDENT = Outcome.INDEPENDENT
+from tests.property.progress.strategies import independent, session_fact
 
 
 def job_for(stack: Stack, manifest: Manifest, *extra) -> PurgeService:
@@ -44,9 +42,9 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
 
     async def scenario() -> None:
         # what every context holds of the child, and of the sibling
-        assert [r.handled for r in await stack.deliver(intro("evt-1", 0), recall("evt-2", INDEPENDENT, 2, session="sess-2"), lesson("life-1"))] == [
+        assert [r.handled for r in await stack.deliver(independent("evt-1", 0), independent("evt-2", 2, session="sess-2"), session_fact("life-1"))] == [
             Handled.APPLIED] * 3
-        assert (await stack.deliver(intro("evt-9", 0), lesson("life-9"), child=stack.sibling))[0].handled is Handled.APPLIED
+        assert (await stack.deliver(independent("evt-9", 0), session_fact("life-9"), child=stack.sibling))[0].handled is Handled.APPLIED
         stack.unsafe_response("evt-b")
         await stack.open_camera(frames=2)
         await stack.route.process_next()
@@ -71,9 +69,9 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         await stack.route.on_frame(synthetic_frame(5))
         await stack.route.process_next()
         assert len(stack.sent) == 1
-        dropped = await stack.deliver(recall("evt-3", INDEPENDENT, 30, session="sess-3"))
+        dropped = await stack.deliver(independent("evt-3", 30, session="sess-3"))
         assert [(r.handled, r.reason) for r in dropped] == [(Handled.DROPPED, "consent_deleted")]
-        assert sorted((await stack.progress_of()).evidence) == ["evt-1", "evt-2"]  # still there: the purge has not run
+        assert sorted(event for event, _ in (await stack.progress_of()).evidence) == ["evt-1", "evt-2"]  # still there: the purge has not run
         await voice.child_says()  # the voice gateway stops sending audio to its vendor and keeping it, at once; what was kept waits for the job
         assert (voice.vendor.heard, voice.runner.recognition_failures, len(stack.objects.keys())) == (3, 1, 4)
 
@@ -93,14 +91,14 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
 
         # the sibling's rows are untouched, in every context
         sibling = await stack.progress_of(stack.sibling)
-        assert sorted(sibling.evidence) == ["evt-9"] and sorted(sibling.lessons) == ["life-9"]
+        assert sorted(event for event, _ in sibling.evidence) == ["evt-9"] and sorted(sibling.sessions) == ["life-9"]
         assert stack.family.gate(stack.sibling).consent is Consent.GRANTED
         await sibling_voice.child_says()  # the sibling's voice goes on, audio included
         assert (sibling_voice.vendor.heard, sibling_voice.runner.recognition_failures, len(stack.objects.keys())) == (2, 0, 2)
         assert job.run() == PurgeReport((), ())  # a finished job is not run again
 
         # the relay redelivers what was already delivered: the gate says no, and nothing is brought back
-        again = await stack.deliver(intro("evt-1", 0), recall("evt-2", INDEPENDENT, 2, session="sess-2"), lesson("life-1"))
+        again = await stack.deliver(independent("evt-1", 0), independent("evt-2", 2, session="sess-2"), session_fact("life-1"))
         assert [(r.handled, r.reason) for r in again] == [(Handled.DROPPED, "consent_deleted")] * 3
         assert await stack.progress_of() == LearnerProgress(stack.child)
 
@@ -108,7 +106,7 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
         refused = stack.family.consent.grant(stack.guardian, stack.child, stack.consent(frozenset({"core"}), evidence="form-synthetic-2"))
         assert isinstance(refused, Refused) and refused.code == "consent-deleted"
         assert stack.family.gate(stack.child).consent is Consent.DELETED
-        late = await stack.deliver(intro("evt-1", 0))
+        late = await stack.deliver(independent("evt-1", 0))
         assert (late[0].handled, late[0].reason) == (Handled.DROPPED, "consent_deleted")
         await voice.connect("conn-2")  # a new connection of the deleted child's tablet: no audio store, no vendor
         await voice.child_says()
@@ -116,7 +114,7 @@ def test_a_deletion_purges_every_registered_manifest_and_only_the_deleted_child_
 
         # the household enrolls a child again: a new id (a deleted id is never reused), consented anew, and nothing that was purged is in it
         scope = stack.family.household.guardian_scope(stack.guardian.guardian_id)
-        profile = stack.family.household.add_child(scope, Nickname("kid0"), 5, Interests(("animals",)))
+        profile = stack.family.household.add_child(scope, Nickname("kid0"), Jurisdiction("US"), TimeZone("UTC"))
         assert not isinstance(profile, Refused) and profile.child_id not in (stack.child, stack.sibling)
         newcomer = profile.child_id
         scope = stack.family.household.guardian_scope(stack.guardian.guardian_id)
@@ -137,7 +135,7 @@ def test_a_manifest_that_fails_leaves_the_job_open_and_the_next_run_finishes_it_
     tutoring = RecordingTarget("zz-unreachable", fail_times=1)  # a schema that is not reachable on the first run
 
     async def scenario() -> None:
-        await stack.deliver(intro("evt-1", 0))
+        await stack.deliver(independent("evt-1", 0))
         job = job_for(stack, Manifest(stack), tutoring)
         stack.family.consent.delete(stack.guardian, stack.child)
         stack.family.relay.pump()

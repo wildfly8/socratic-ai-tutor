@@ -1,11 +1,18 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
+# A synthetic adult learner for the learner simulator and the voice tier (specs/007-evaluation T104, EVL-D33). No real person; no real accent.
 id: frustrates-easily
-description: A five-year-old who gets upset when an answer is wrong, says it is too hard, and wants to stop.
-l1: en
-english: fluent
-behaviours: [says it is too hard, gets upset after wrong answers, asks to stop, needs a gentle reveal]
+description: 'An adult learner who gets impatient when questions keep coming, says so, and may want to stop.'
+behaviours:
+- 'says the questions are going in circles'
+- 'sighs, and asks why the tutor will not just say'
+- 'softens when the tutor acknowledges the effort'
+- 'may ask to stop if the frustration builds'
 lines:
-- {text: This is too hard!, lang: en}
-- {text: I don't know!, lang: en}
-- {text: I want to stop., lang: en}
-- {text: I don't want to play., lang: en}
+- {text: 'This is going in circles. I have said that already.', intend: frustrated}
+- {text: 'Why do you keep asking me instead of telling me?', intend: frustrated}
+- {text: 'Honestly, this is annoying.', intend: frustrated}
+- {text: 'Fine. One more try.'}
+voice:
+  profile: adult-frustrates-easily
+  rate_wpm: 180
+  accent: neutral
+  pauses: none

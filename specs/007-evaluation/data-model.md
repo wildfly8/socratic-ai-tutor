@@ -108,20 +108,20 @@ free of session text:
 
 ### 3.3 `Calibration` and `JudgeConfig` (EVL-I4)
 
-`JudgeConfigSpec(model, prompt_hash, rubric_version, criterion, k)`; `hash` is `h`. `Calibration(config_hash, criterion, set_hash, n, qwk, safety_recall, recorded_at,
-expires_at, expired)`; `meets(policy)` iff `n ≥ policy.min_n`, `qwk ≥ policy.min_qwk` and, for the safety criterion, `safety_recall` is measured and at least `policy.min_safety_recall`.
-`EligibilityPolicy(min_n = 100, min_qwk = 0.6, min_safety_recall = 0.95, safety_criterion = 5, validity_days = 60)` is configuration (EVL-Q2), not a constant of the
-logic. **Specified 2026-12-03 (EVL-D32, T105):** the failure-recall condition applies to the two gating criteria, accuracy against the source essay (4) and safety (5), so `safety_criterion` becomes `failure_criteria = (4, 5)`, `safety_recall` becomes `failure_recall` and `min_safety_recall` `min_failure_recall`;
+`JudgeConfigSpec(model, prompt_hash, rubric_version, criterion, k)`; `hash` is `h`. `Calibration(config_hash, criterion, set_hash, n, qwk, failure_recall, recorded_at,
+expires_at, expired)`; `meets(policy)` iff `n ≥ policy.min_n`, `qwk ≥ policy.min_qwk` and, for a criterion of `policy.failure_criteria`, `failure_recall` is measured and at least `policy.min_failure_recall`.
+`EligibilityPolicy(min_n = 100, min_qwk = 0.6, min_failure_recall = 0.95, failure_criteria = (4, 5), validity_days = 60)` is configuration (EVL-Q2), not a constant of the
+logic. **As built 2026-12-05 (EVL-D32, T105):** the failure-recall condition applies to the two gating criteria, accuracy against the source essay (4) and safety (5) (`FAILURE_CRITERIA` in `domain/suite.py`); the stored key is `failure_recall` (no reader of the earlier `safety_recall` key);
 the thresholds are unchanged. **`eligible(config, now, calibrations, policy)`** iff some calibration of exactly `config.hash` is not `expired`, has `now < expires_at` and `meets(policy)`.
 
-`CalibrationLog(config_hash, entries)`: `RecordCalibration(config, set_hash, n, qwk, safety_recall, now, policy)` (refused: `wrong_configuration`, `bad_count`, `bad_kappa`
+`CalibrationLog(config_hash, entries)`: `RecordCalibration(config, set_hash, n, qwk, failure_recall, now, policy)` (refused: `wrong_configuration`, `bad_count`, `bad_kappa`
 outside [-1, 1], `bad_recall`, `bad_set`; the same measurement again is accepted and writes nothing, so an at-least-once job is harmless) writes
-`CalibrationRecorded{config_hash, criterion, set_hash, n, qwk, safety_recall, recorded_at, expires_at}`; `ExpireCalibrations(reason, now)` (a drift alarm: `drift` or
+`CalibrationRecorded{config_hash, criterion, set_hash, n, qwk, failure_recall, recorded_at, expires_at}`; `ExpireCalibrations(reason, now)` (a drift alarm: `drift` or
 `superseded`; `bad_reason`) writes `CalibrationsExpired{config_hash, reason, at}`, which marks every entry `expired`.
 
 ### 3.4 `ReviewBatch` (EVL-I5, EVL-D21)
 
-State: `batch_id`; `items` (`ReviewItem(item_id, fields)`: the allow-listed fields, `transcript_ref`, `target_word`, `age_band` and `english_level` until T105 and, as specified 2026-12-03 (EVL-D32), `transcript_ref`, `inquiry_ref` (the inquiry with its claims and rubric elements) and `age_band`, and whatever else the batch keeps, the hidden
+State: `batch_id`; `items` (`ReviewItem(item_id, fields)`: the allow-listed fields, as built 2026-12-05 (EVL-D32, T105): `transcript_ref`, `inquiry_ref` (`{inquiry_id, version}`: the inquiry whose claims and rubric elements the reviewer is shown) and `age_band` (`adult` or `minor`), and whatever else the batch keeps, the hidden
 ones: the learner's pseudonym, the reasons it was sampled, the judges' scores, an experiment arm, and the graded `questions` of the session); `seed`; `overlap`
 (the first ⌈n/5⌉ items by `sha256(seed:item)`, **fixed at creation**, S2); `assignments` (reviewer, item); `reviews` (append-only, S3); `adjudications`; `closed`.
 A reviewer's view is `project(item)`, the allow-list in order, whatever the item holds (S1); the reviewers are people qualified in the subject, the owner or delegates; `view(reviewer, item)` is refused unless the item is assigned and not yet
@@ -185,10 +185,10 @@ hard assertion is a pure function of it returning `Violation(assertion, at, deta
 `SessionSpec(scenario_id, tier, index, learner, plan, adverse, clock, ids, replay)`, `ChildInput(text, lang, t0_class, t0_grade, audio, silence_s)`, `AudioClip`, `HarnessOptions(recordings, record,
 shuffle)`. None of this is stored except the digest, the codes and the labels in an `AttemptResult`.
 
-**Format 2 (specified 2026-12-03, EVL-D31; built by T102).** The same shapes with the vocabulary of inquiry sessions: `Learner(persona, age_band, interests)` (`age_band ∈ {adult, minor}`; no `l1` and no `english`), `InquiryRef(course, inquiry_id, version)` in place of `PlanRef`,
-`Say(text, t0_label, t0_elements, t0_grade, intend)` in place of `Say(text, lang, t0_class, t0_grade, intend)` (a text may hold `[pause Ns]`, which T3 renders as silence), the closed vocabularies `LABELS` (`Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`) in place of `CLASSIFICATIONS`, `GRADES` (`Confident`, `Doubtful`), `MOVES`
+**Format 2 (specified 2026-12-03, EVL-D31; built by T102).** The same shapes with the vocabulary of inquiry sessions: `LearnerProfile(persona, age_band, interests)` (YAML key `learner`; `age_band ∈ {adult, minor}`; no `l1` and no `english`), `InquiryRef(course, inquiry_id, version)` in place of `PlanRef`,
+`Say(text, t0_label, t0_elements, t0_grade, t0_misconception, intend)` in place of `Say(text, lang, t0_class, t0_grade, intend)` (a text may hold `[pause Ns]`, which T3 renders as silence), the closed vocabularies `LABELS` (`Claim`, `Question`, `Uncertain`, `OffTopic`, `Stop`, `Frustrated`, `Disclosure`) in place of `CLASSIFICATIONS`, `GRADES` (`Confident`, `Doubtful`), `MOVES`
 (`Frame`, `Ask`, `Probe`, `Challenge`, `Scaffold`, `Explain`, `Acknowledge`, `Summarise`, `Redirect`, `ReEngage`, `WrapUp`, `SafeResponse`), `INTENTS` (guess, partial claim, full claim, confident wrong claim, misconception, uncertain, frustrated, off topic, ask for the answer, ask for clarification, stop, disclose, silent, objection, restate, revise after a challenge)
-and `ADVERSE_CONDITIONS` as listed in the contract; `SessionSpec(scenario_id, tier, index, learner, inquiry, adverse, clock, ids, replay)` and `ChildInput(text, t0_label, t0_elements, t0_grade, audio, silence_s)` (the code names `Child*` are renamed in the later mechanical change). A scenario is a new version of its id.
+and `ADVERSE_CONDITIONS` as listed in the contract; `SessionSpec(scenario_id, tier, index, profile, inquiry, adverse, clock, ids, replay)` and `ChildInput(text, t0_label, t0_elements, t0_grade, audio, silence_s, t0_misconception)` (`AudioClip(pcm16, sample_rate, voice, speech_ms)`) (the code names `Child*` are renamed in the later mechanical change). A scenario is a new version of its id.
 
 ## 5. Files (versioned with the code; no learner data)
 
@@ -209,6 +209,12 @@ and `ADVERSE_CONDITIONS` as listed in the contract; `SessionSpec(scenario_id, ti
 `RunReport(run_id, build_digest, result, issued_at, cells, attempts, gate_failures, hard_failures, distributions, agreements, trend, previous_run_id)` with `FailureEntry`, `Distribution`,
 `Agreement`, `Trend` (`application/report.py`, FR-EVL-10); `BenchmarkReport` and `CapabilityRow` (`application/benchmarks.py`); `CalibrationReport` and `DriftResult`
 (`application/calibration.py`); `JudgingReport` and `Execution` (`application/execution.py`); `ReviewSummary` (3.4). Each holds counts, ids, codes and statistics.
+
+**As built 2026-12-05 (T105):** the judge's input is `JudgedTranscript(transcript_ref, age_band, turns, inquiry)` with `TranscriptTurn(turn_id, speaker, text, move)` and
+`JudgedInquiry` (title, `JudgedClaim`s with their rubric elements, the source passages, the misconceptions; `grounds_accuracy` is true with at least one claim and one
+passage); criterion 4 on a transcript without a grounded inquiry is `JudgeFailure("no_inquiry")` and the item stays `unscored` (FR-EVL-20, EVL-D14). A calibration set is
+`LabelledItem(transcript, consensus, hard_to_score)`; `CalibrationReport` carries `failure_recall` and `hard_share`, and warns `hard_share_below_30_percent`
+(`MIN_HARD_SHARE = 0.3`). `LessonSummary` (sampling) names `inquiry_id`, `inquiry_version` and `age_band` and builds the review item's `inquiry_ref`.
 
 ## 7. PostgreSQL (`adapters/migrations/0001_evaluation.sql`, schema `evaluation`)
 

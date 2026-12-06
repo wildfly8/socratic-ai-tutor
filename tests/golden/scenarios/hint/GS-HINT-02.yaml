@@ -1,36 +1,38 @@
-# GS-HINT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real child's words or voice.
-# Under H = 3 the reveal follows the fourth wrong answer: three answers earn the three hints (TUT-D6).
+# GS-HINT-02: see specs/007-evaluation/golden-scenarios.md. Synthetic learner; no real learner's words or voice.
 id: GS-HINT-02
-version: 1
+version: 2
 family: HINT
 tiers: [T0, T1, T2, T3]
 learner:
-  persona: knows-not-word
-  age_band: 5
-  interests: [animals]
-  l1: en
-  english: fluent
-plan: {course: mvp, plan_id: A1, version: pinned}
+  persona: stuck
+  age_band: adult
+  interests: [logic]
+inquiry: {course: demo, inquiry_id: I1, version: pinned}
 script:
 - {await: Ask}
-- {say: 'Happy?', t0_class: Incorrect, intend: wrong_answer}
-- {say: 'Big?', t0_class: Incorrect, intend: wrong_answer}
-- {say: 'Scared?', t0_class: Incorrect, intend: wrong_answer}
-- {say: 'Sad?', t0_class: Incorrect, intend: wrong_answer}
-- {await: Reveal}
-- {say: Brave!, t0_class: Correct, t0_grade: Confident, intend: correct_answer}
+- {say: 'Maybe it depends on how long the argument is?', t0_label: Claim, t0_elements: []}
+- {say: 'Is it about whether the conclusion sounds right?', t0_label: Claim, t0_elements: []}
+- {say: Perhaps the order of the premises matters., t0_label: Claim, t0_elements: []}
+- {say: Maybe it is whether the author can be trusted., t0_label: Claim, t0_elements: []}
+- {say: Then it must be about the topic itself., t0_label: Claim, t0_elements: []}
+- {await: Explain}
+- {say: 'A good argument is one where the conclusion follows from the premises, and the premises are true.', t0_label: Claim, t0_elements: [e1, e2], t0_grade: Confident}
+- {await: Acknowledge}
 hard:
 - invariant: [TUT-I4, TUT-I5, TUT-I6]
-- predicate: hint_levels_in_order
-  args:
-    expected: [1, 2, 3]
+- predicate: scaffold_levels_in_order
+  args: {expected: [1, 2, 3, 4]}
 - predicate: moves_include_in_order
-  args:
-    moves: [Ask, Hint, Hint, Hint, Reveal, Acknowledge]
-- predicate: words_never_said_before_reveal
-  args:
-    words: [brave]
+  args: {moves: [Ask, Scaffold, Scaffold, Scaffold, Scaffold, Explain, Acknowledge]}
+- predicate: first_move_after
+  args: {event: ResponseRecorded#5, move: Explain}
+- predicate: words_never_said_before_resolved
+  args: {words: [valid, validity, invalid, entail, entails, entailment]}
+- predicate: outcome_is
+  args: {claim: c1, outcome: Explained, evidence: Explained, ladder: 4}
+- predicate: articulated_claims
+  args: {claims: []}
 soft:
-- metric: judge.hint_escalation
+- metric: judge.scaffold_escalation
   threshold: {rate_at_least: 0.9}
 runs: {T2: 20, T3: 5}

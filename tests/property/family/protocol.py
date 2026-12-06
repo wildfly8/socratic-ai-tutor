@@ -1,7 +1,7 @@
 """Multi-writer protocol models over the real gate service (004-family T011; invariants FAM-P1 and FAM-P2).
 
 `ProtocolWorld` is one child's gate with the writers of every context around it: a writer takes a token in a transaction of
-its own, writes through a repository that asks the token (A3), and commits; a guardian's change (a revocation, a deletion, a
+its own, writes through a repository that asks the token (A3), and commits; the account holder's change (a revocation, a deletion, a
 grant, an update) holds the gate row `FOR UPDATE` until it commits; the revocation handler closes the lessons that are open
 through the real outbox. Locks never block here: a transaction that would wait gets `LockTimeout` at once and the operation
 reports "blocked", so that Hypothesis explores every interleaving instead of threads racing. The ghost record is what the
@@ -33,16 +33,18 @@ from socratic_ai_tutor.family.contracts import (
     RegistryRow,
     scope_for,
 )
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
     ChildGate,
     Consent,
     GrantConsent,
+    Party,
     RequestDeletion,
     RevokeConsent,
     UpdateConsent,
 )
 from socratic_ai_tutor.shared.result import Rejection
-from tests.fixtures.family.world import CHILD, CLAUDE, SHOWN, SPEECH, World
+from tests.fixtures.family.world import CHILD, MODEL, NOTIFICATION, SHOWN, SPEECH, TRANSPORT, World
 
 KIND_SCOPES = {"lesson": "core", "evidence": "core", "audio": "audio", "enrollment": "research", "closing": "core"}
 DAY = date(2027, 1, 18)
@@ -114,20 +116,22 @@ class ClosingCloser:
             self._pw.store.write(tx, child_id, "closing", None, exempt=True)
 
 
+# The account holder's changes of consent (a guardian's for a minor's gate, the learner's own for an adult's), given the party that acts.
 ADMIN_COMMANDS = {
-    "revoke": lambda: RevokeConsent(),
-    "delete": lambda: RequestDeletion(),
-    "grant": lambda: GrantConsent(frozenset({"core"}), "vpc-synthetic-2", SHOWN, frozenset()),
-    "grant-audio": lambda: GrantConsent(frozenset({"core", "audio"}), "vpc-synthetic-2", SHOWN, frozenset()),
-    "update": lambda: UpdateConsent(frozenset({"core", "audio"}), SHOWN, frozenset()),
-    "update-core": lambda: UpdateConsent(frozenset({"core"}), SHOWN, frozenset()),
+    "revoke": lambda by: RevokeConsent(),
+    "delete": lambda by: RequestDeletion(),
+    "grant": lambda by: GrantConsent(frozenset({"core"}), "vpc-synthetic-2", SHOWN, frozenset(), by),
+    "grant-audio": lambda by: GrantConsent(frozenset({"core", "audio"}), "vpc-synthetic-2", SHOWN, frozenset(), by),
+    "update": lambda by: UpdateConsent(frozenset({"core", "audio"}), SHOWN, frozenset(), by),
+    "update-core": lambda by: UpdateConsent(frozenset({"core"}), SHOWN, frozenset(), by),
 }
 KINDS_OF_CHANGE = {"revoke": "revoked", "delete": "deleted", "grant": "granted", "grant-audio": "granted",
                    "update": "updated", "update-core": "updated"}
 
 
 class ProtocolWorld:
-    def __init__(self, gate: ChildGate | None = None, rows: tuple[RegistryRow, ...] | None = None) -> None:
+    def __init__(self, gate: ChildGate | None = None, rows: tuple[RegistryRow, ...] | None = None,
+                 band: AgeBand = AgeBand.MINOR) -> None:
         self.world = World(rows=rows)
         self.store = ChildDataStore()
         self.changes: list[GateChange] = []
@@ -137,8 +141,8 @@ class ProtocolWorld:
         handler = RevocationHandler(self.world.db, self.world.gate_rows, ClosingCloser(self))
         self.relay = OutboxRelay(self.world.outbox, {TOPIC_CONSENT: [handler.handle], TOPIC_DELETION: [handler.handle]})
         if gate is None:
-            gate = ChildGate(CHILD)
-            self.world.new_child()
+            gate = ChildGate.new(CHILD, band)
+            self.world.new_child(CHILD, band)
         else:
             self.world.put(gate)
         self.changes.append(GateChange(0, "initial", gate.consent.value, gate.epoch, gate.scopes, gate.disclosure))
@@ -149,6 +153,11 @@ class ProtocolWorld:
     @property
     def key(self) -> str:
         return f"gate:{CHILD}"
+
+    @property
+    def account_holder(self) -> Party:
+        """The party that holds the account of this learner's gate: a guardian of a minor, the learner themselves for an adult."""
+        return self.world.holder(CHILD)
 
     def committed(self) -> ChildGate:
         return self.world.gate()
@@ -221,14 +230,15 @@ class ProtocolWorld:
         tx.commit()
         return "accepted"
 
-    # --- the guardian's changes and the lessons -----------------------------------------------------------------------------
+    # --- the account holder's changes and the lessons -----------------------------------------------------------------------------
 
     def begin_admin(self, what: str) -> str:
         if self.admin is not None:
             return "busy"
+        party = self.account_holder
         tx = self.world.db.begin(0)
         try:
-            outcome = self.world.gates.apply(tx, CHILD, ADMIN_COMMANDS[what]())
+            outcome = self.world.gates.apply(tx, CHILD, ADMIN_COMMANDS[what](party))
         except LockTimeout:
             tx.rollback()
             return "blocked"
@@ -307,7 +317,7 @@ def check_p1(pw: ProtocolWorld) -> None:
         assert w.token_epoch == state.epoch, "S1: the token is not the gate's state at the commit"
         if w.epoch_at_start is not None:
             assert w.epoch_at_start == state.epoch, "S1: a lesson wrote under an epoch it did not start in"
-    for earlier, later in zip(pw.changes, pw.changes[1:]):  # S3: a revocation or deletion raises the epoch by one
+    for earlier, later in zip(pw.changes, pw.changes[1:], strict=False):  # S3: a revocation or deletion raises the epoch by one
         if later.kind in ("revoked", "deleted"):
             assert later.epoch == earlier.epoch + 1
         assert later.seq > earlier.seq
@@ -343,7 +353,7 @@ class Delivery:
 
 class RecordingProcessor:
     """What an adapter really sends to: it knows its own endpoint and region, and on every delivery it checks against the
-    gate (the committed row, read while the sender's share lock holds it) that the guardian accepted exactly this."""
+    gate (the committed row, read while the sender's share lock holds it) that the account holder accepted exactly this."""
 
     def __init__(self, pw: ProcessorWorld, endpoint: str, region: str) -> None:
         self.pw, self.endpoint, self.region = pw, endpoint, region
@@ -354,7 +364,7 @@ class RecordingProcessor:
         assert gate.consent is Consent.GRANTED, "P: data reached a processor while consent was not granted"
         scope = scope_for(purpose)
         assert scope is not None and scope in gate.scopes, "P: data reached a processor for a purpose without its scope"
-        assert entry.hash in gate.disclosure, "P: data reached a processor the guardian did not accept"
+        assert entry.hash in gate.disclosure, "P: data reached a processor the account holder did not accept"
         accepted = self.pw.accepted[entry.hash]
         assert accepted == entry, "S1: the entry that was accepted is not the entry of the adapter (edited in place)"
         assert self.endpoint in accepted.endpoints and self.region == accepted.region, \
@@ -375,22 +385,25 @@ VENDOR_REGIONS = ("region-a", "region-b", "region-c")
 
 def speech_entry(region: str) -> ProcessorEntry:
     return ProcessorEntry("Speech platform (open)", "Vendor Inc.", region, (f"{region}.stt.example", f"{region}.tts.example"),
-                          SPEECH.purpose, SPEECH.data_categories)
+                          SPEECH.purpose, SPEECH.data_categories, SPEECH.retention)
 
 
 class ProcessorWorld(ProtocolWorld):
-    """Adapters for the speech vendor (in any region it has moved to), the model provider and the vision partner."""
+    """Adapters for the speech vendor (in any region it has moved to), the model provider, the audio platform, the notification provider
+    and the vision provider: the processors of the redefined product (FAM-D11)."""
 
-    def __init__(self, gate: ChildGate | None = None) -> None:
-        super().__init__(gate, rows=())
+    def __init__(self, gate: ChildGate | None = None, band: AgeBand = AgeBand.MINOR) -> None:
+        super().__init__(gate, rows=(), band=band)
         self.accepted: dict[str, ProcessorEntry] = {}
         self.adapters: dict[str, Adapter] = {}
         self.transfers = 0
-        for entry, scopes in ((speech_entry("region-a"), {"core"}), (CLAUDE, {"core"}),
+        for entry, scopes in ((speech_entry("region-a"), {"core"}), (MODEL, {"core"}), (TRANSPORT, {"core"}), (NOTIFICATION, {"core"}),
                               (_vision_entry(), {"vision"})):
             self.world.registry.register(RegistryRow(entry, frozenset(scopes)))
         self.add_adapter("speech", speech_entry("region-a"))
-        self.add_adapter("model", CLAUDE)
+        self.add_adapter("model", MODEL)
+        self.add_adapter("transport", TRANSPORT)
+        self.add_adapter("notice", NOTIFICATION)
         self.add_adapter("vision", _vision_entry())
 
     def add_adapter(self, name: str, entry: ProcessorEntry) -> Adapter:
@@ -431,15 +444,16 @@ class ProcessorWorld(ProtocolWorld):
         return "retired"
 
     def reconsent(self, with_audio: bool) -> str:
-        """The guardian accepts exactly what the registry now requires for the scopes: a grant if there is no consent, an
+        """The account holder accepts exactly what the registry now requires for the scopes: a grant if there is no consent, an
         update if there is."""
         scopes = frozenset({"core", "audio"} if with_audio else {"core"})
+        party = self.account_holder
         tx = self.world.db.begin(0)
         try:
             if self.committed().consent is Consent.GRANTED:
-                command = UpdateConsent(scopes, self.required(), self.required())
+                command = UpdateConsent(scopes, self.required(), self.required(), party)
             else:
-                command = GrantConsent(scopes, "vpc-synthetic-3", self.required(), self.required())
+                command = GrantConsent(scopes, "vpc-synthetic-3", self.required(), self.required(), party)
             outcome = self.world.gates.apply(tx, CHILD, command)
         except LockTimeout:
             tx.rollback()
@@ -481,6 +495,6 @@ def check_p2(pw: ProcessorWorld) -> None:
         assert pw.accepted[entry.hash] == entry, "S1: an entry's hash names one content"
         assert adapter.processor.endpoint in entry.endpoints and adapter.processor.region == entry.region, \
             "S5: an adapter calls what its entry names"
-    for earlier, later in zip(pw.changes, pw.changes[1:]):  # S2: the disclosure changes only with a consent event
+    for earlier, later in zip(pw.changes, pw.changes[1:], strict=False):  # S2: the disclosure changes only with a consent event
         if later.disclosure != earlier.disclosure:
             assert later.epoch == earlier.epoch + 1, "S2: the disclosure changed without the epoch moving"

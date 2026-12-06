@@ -1,9 +1,9 @@
 """The family schema against a real PostgreSQL 16 (the throwaway server of `tests/pg.py`; skipped where it is not installed).
 
-The migration applies twice, its constraints refuse what the model never reaches, the logs are append-only, and the row
-locks behave as invariants.md assumption A2 says: a `FOR SHARE` lock blocks a `FOR UPDATE` until its transaction ends, and a
-`FOR SHARE` taken after a committed update reads the updated row. The PostgreSQL adapter (T040) is not built; these are the
-facts it will stand on.
+The migration applies twice, its constraints refuse what the model never reaches (the band, the basis of the consent in force, the
+adult's own household, the party of a consent record), the band and the jurisdiction never change, the logs are append-only, and the
+row locks behave as invariants.md assumption A2 says: a `FOR SHARE` lock blocks a `FOR UPDATE` until its transaction ends, and a
+`FOR SHARE` taken after a committed update reads the updated row.
 """
 
 from __future__ import annotations
@@ -21,9 +21,16 @@ from tests.fixtures.family.pg import migrated as platform_migrated  # noqa: E402
 MIGRATION = Path(__file__).resolve().parents[3] / "src" / "socratic_ai_tutor" / "family" / "adapters" / "migrations" / "0001_family.sql"
 TABLES = {"households", "guardians", "children", "child_gate", "gate_ledger", "gate_log", "consent_records", "outbox",
           "purge_jobs", "purge_done", "entitlements", "reconsent_requests"}
-GATE = "INSERT INTO family.child_gate (child_id) VALUES ('child-synthetic-1')"
-GRANTED = ("INSERT INTO family.child_gate (child_id, consent, scopes, vpc_ref, epoch) "
-           "VALUES ('child-synthetic-1', 'granted', '{core}', 'vpc-synthetic-1', 1)")
+GATE = "INSERT INTO family.child_gate (child_id, band, limit_setting_s) VALUES ('child-synthetic-1', 'minor', 1200)"
+GRANTED = ("INSERT INTO family.child_gate (child_id, band, consent, scopes, vpc_ref, epoch, limit_setting_s, basis) "
+           "VALUES ('child-synthetic-1', 'minor', 'granted', '{core}', 'vpc-synthetic-1', 1, 1200, 'guardian')")
+RAISES = (pg.CheckViolationError, pg.StringDataRightTruncationError, pg.NotNullViolationError)
+
+
+def gate(**columns: str) -> str:
+    """An INSERT into the gate of a minor with a limit, with the columns of the test set to the SQL given (constants only)."""
+    values = {"child_id": "'c'", "band": "'minor'", "limit_setting_s": "1200", **columns}
+    return f"INSERT INTO family.child_gate ({', '.join(values)}) VALUES ({', '.join(values.values())})"
 
 
 async def migrated(database):
@@ -46,21 +53,30 @@ def test_the_migration_applies_twice_and_creates_the_tables_of_the_schema(pg_dat
 @pytest.mark.parametrize(
     "statement",
     [
-        "INSERT INTO family.child_gate (child_id, consent) VALUES ('c', 'maybe')",
-        "INSERT INTO family.child_gate (child_id, scopes) VALUES ('c', '{camera}')",
-        "INSERT INTO family.child_gate (child_id, consent, scopes, vpc_ref) VALUES ('c', 'granted', '{audio}', 'v')",
-        "INSERT INTO family.child_gate (child_id, consent, scopes) VALUES ('c', 'granted', '{core}')",
-        "INSERT INTO family.child_gate (child_id, epoch) VALUES ('c', -1)",
-        "INSERT INTO family.child_gate (child_id, lease_session) VALUES ('c', 'session-synthetic-1')",
-        "INSERT INTO family.child_gate (child_id, lease_session, lease_day, lease_reserved_s) "
-        "VALUES ('c', 's', '2027-01-18', 600)",
-        "INSERT INTO family.child_gate (child_id) VALUES ('has space')",
+        gate(consent="'maybe'"),
+        gate(scopes="'{camera}'"),
+        gate(consent="'granted'", scopes="'{audio}'", vpc_ref="'v'", basis="'guardian'"),  # granted without `core`
+        gate(consent="'granted'", scopes="'{core}'", basis="'guardian'"),  # granted without a verification
+        gate(epoch="-1"),
+        gate(limit_setting_s="-1"),
+        gate(lease_session="'session-synthetic-1'"),
+        gate(lease_session="'s'", lease_day="'2027-01-18'", lease_reserved_s="600"),  # a lease without its epoch
+        gate(child_id="'has space'"),
+        gate(band="'under-13'"),  # a learner under 13 has no row anywhere (FAM-D34)
+        gate(band="'teen'"),
+        "INSERT INTO family.child_gate (child_id, limit_setting_s) VALUES ('c', 1200)",  # no band
+        gate(consent="'granted'", scopes="'{core}'", vpc_ref="'v'"),  # granted with no basis
+        gate(consent="'granted'", scopes="'{core}'", vpc_ref="'v'", basis="'self'"),  # a minor's consent is the guardian's
+        gate(band="'adult'", consent="'granted'", scopes="'{core}'", vpc_ref="'v'", basis="'guardian'"),  # an adult's consent is their own
+        gate(basis="'guardian'"),  # a basis with no consent in force
+        gate(consent="'revoked'", basis="'self'"),
+        gate(basis="'someone'"),
     ],
 )
 def test_a_gate_the_model_never_reaches_cannot_be_written(pg_database, statement: str) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
-        with pytest.raises((pg.CheckViolationError, pg.StringDataRightTruncationError)):
+        with pytest.raises(RAISES):
             await connection.execute(statement)
         await connection.close()
 
@@ -83,21 +99,64 @@ def test_a_gate_with_consent_core_and_one_lease_is_accepted_and_the_ledger_keeps
     asyncio.run(scenario())
 
 
-def test_a_child_profile_holds_a_nickname_an_age_band_and_interests_and_a_child_without_a_household_is_refused(pg_database) -> None:
+PROFILE = ("INSERT INTO family.children (child_id, household_id, nickname, age_band, jurisdiction, time_zone{more_columns}) "
+           "VALUES ('{child}', '{household}', 'kiki', '{band}', '{jurisdiction}', '{zone}'{more_values})")
+
+
+def profile(child: str = "child-synthetic-1", household: str = "household-synthetic-1", band: str = "minor", jurisdiction: str = "US",
+            zone: str = "America/Los_Angeles", contact: bool = False) -> str:
+    more_columns, more_values = (", channel, contact", ", 'email', 'adult@synthetic.example'") if contact else ("", "")
+    return PROFILE.format(child=child, household=household, band=band, jurisdiction=jurisdiction, zone=zone,
+                          more_columns=more_columns, more_values=more_values)
+
+
+def test_a_learner_profile_holds_a_nickname_a_band_a_jurisdiction_and_a_time_zone_and_nothing_else(pg_database) -> None:
     async def scenario() -> None:
         connection = await migrated(pg_database)
         await connection.execute("INSERT INTO family.households VALUES ('household-synthetic-1')")
-        profile = ("INSERT INTO family.children (child_id, household_id, nickname, age_band, interests) "
-                   "VALUES ('child-synthetic-1', 'household-synthetic-1', 'kiki', {band}, '{{animals}}')")
-        await connection.execute(profile.format(band=5))
-        with pytest.raises(pg.CheckViolationError):
-            await connection.execute(profile.replace("child-synthetic-1", "child-synthetic-2").format(band=7))
-        with pytest.raises(pg.ForeignKeyViolationError):
-            await connection.execute("INSERT INTO family.children (child_id, household_id, nickname, age_band) "
-                                     "VALUES ('child-synthetic-3', 'nobody', 'kiki', 5)")
-        assert {c for c in [r["column_name"] for r in await connection.fetch(
-            "SELECT column_name FROM information_schema.columns WHERE table_schema='family' AND table_name='children'")]} == {
-            "child_id", "household_id", "position", "nickname", "age_band", "interests"}
+        await connection.execute(profile())
+        for refused in (profile(child="child-synthetic-2", band="under-13"), profile(child="child-synthetic-2", band="teen"),
+                        profile(child="child-synthetic-2", jurisdiction="us"), profile(child="child-synthetic-2", jurisdiction="USA"),
+                        profile(child="child-synthetic-2", jurisdiction="US-"), profile(child="child-synthetic-2", zone="has space"),
+                        profile(child="child-synthetic-2", zone="a/b/c/d"),
+                        profile(child="child-synthetic-2", contact=True)):  # a minor holds no contact of their own
+            with pytest.raises(pg.CheckViolationError):
+                await connection.execute(refused)
+        with pytest.raises(pg.ForeignKeyViolationError):  # a learner without a household is refused
+            await connection.execute(profile(child="child-synthetic-3", household="nobody"))
+        assert {r["column_name"] for r in await connection.fetch(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema='family' AND table_name='children'")} == {
+            "child_id", "household_id", "position", "nickname", "age_band", "jurisdiction", "time_zone", "channel", "contact"}
+        await connection.close()
+
+    asyncio.run(scenario())
+
+
+def test_an_adult_is_the_household_itself_and_holds_a_contact_of_their_own(pg_database) -> None:
+    async def scenario() -> None:
+        connection = await migrated(pg_database)
+        await connection.execute("INSERT INTO family.households VALUES ('child-synthetic-7'), ('household-synthetic-1')")
+        await connection.execute(profile(child="child-synthetic-7", household="child-synthetic-7", band="adult", contact=True))
+        for refused in (profile(child="child-synthetic-8", household="household-synthetic-1", band="adult", contact=True),  # not its own
+                        profile(child="child-synthetic-8", household="child-synthetic-8", band="adult")):  # no contact
+            with pytest.raises(pg.CheckViolationError):
+                await connection.execute(refused)
+        await connection.close()
+
+    asyncio.run(scenario())
+
+
+def test_the_band_and_the_jurisdiction_of_an_account_and_the_band_of_a_gate_never_change(pg_database) -> None:
+    async def scenario() -> None:
+        connection = await migrated(pg_database)
+        await connection.execute("INSERT INTO family.households VALUES ('household-synthetic-1')")
+        await connection.execute(profile())
+        await connection.execute(GATE)
+        for statement in ("UPDATE family.children SET age_band = 'adult'", "UPDATE family.children SET jurisdiction = 'DE'",
+                          "UPDATE family.child_gate SET band = 'adult'"):
+            with pytest.raises(pg.RaiseError, match="fixed|never changes"):
+                await connection.execute(statement)
+        await connection.execute("UPDATE family.children SET nickname = 'kiki2', time_zone = 'Asia/Tokyo'")  # these may change
         await connection.close()
 
     asyncio.run(scenario())
@@ -108,14 +167,29 @@ def test_the_gate_log_and_the_consent_records_are_append_only(pg_database) -> No
         connection = await migrated(pg_database)
         await connection.execute(GATE)
         await connection.execute("INSERT INTO family.gate_log VALUES ('child-synthetic-1', 0, 'ConsentGranted', 1, now(), '{}')")
-        await connection.execute("INSERT INTO family.consent_records (child_id, epoch, kind, guardian_id, at, scopes, disclosure) "
-                                 "VALUES ('child-synthetic-1', 1, 'granted', 'guardian-synthetic-1', now(), '{core}', '{}')")
+        await connection.execute("INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure) "
+                                 "VALUES ('child-synthetic-1', 1, 'granted', 'guardian', 'guardian-synthetic-1', now(), '{core}', '{}')")
         for statement in ("UPDATE family.gate_log SET data = '{\"x\": 1}'", "DELETE FROM family.gate_log",
                           "UPDATE family.consent_records SET kind = 'revoked'", "DELETE FROM family.consent_records"):
             with pytest.raises(pg.RaiseError, match="append-only"):
                 await connection.execute(statement)
         with pytest.raises(pg.UniqueViolationError):
             await connection.execute("INSERT INTO family.gate_log VALUES ('child-synthetic-1', 0, 'ConsentRevoked', 1, now(), '{}')")
+        await connection.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_consent_record_names_who_acted_and_a_learner_acts_only_as_themselves(pg_database) -> None:
+    async def scenario() -> None:
+        connection = await migrated(pg_database)
+        record = ("INSERT INTO family.consent_records (child_id, epoch, kind, party_kind, party_id, at, scopes, disclosure) "
+                  "VALUES ('child-synthetic-1', {epoch}, 'granted', '{kind}', '{party}', now(), '{{core}}', '{{}}')")
+        await connection.execute(record.format(epoch=1, kind="guardian", party="guardian-synthetic-1"))
+        await connection.execute(record.format(epoch=2, kind="self", party="child-synthetic-1"))
+        for refused in (record.format(epoch=3, kind="self", party="someone-else"), record.format(epoch=3, kind="robot", party="x")):
+            with pytest.raises(pg.CheckViolationError):
+                await connection.execute(refused)
         await connection.close()
 
     asyncio.run(scenario())
@@ -157,7 +231,7 @@ def test_a2_a_share_lock_taken_after_a_committed_update_reads_the_updated_row(pg
         await revoker.execute(GRANTED)
         change = revoker.transaction()
         await change.start()
-        await revoker.execute("UPDATE family.child_gate SET consent = 'revoked', scopes = '{}', vpc_ref = NULL, epoch = 2 "
+        await revoker.execute("UPDATE family.child_gate SET consent = 'revoked', scopes = '{}', vpc_ref = NULL, epoch = 2, basis = NULL "
                               "WHERE child_id = 'child-synthetic-1'")
         read = reader.transaction()
         await read.start()

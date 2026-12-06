@@ -1,10 +1,11 @@
 """FAM-I3: the start gate, the single lease and the safety blocks (004-family invariants.md).
 
 P is about transitions (a lease is granted only through the start gate, ends only by its own session's release or the
-purge, a block leaves only through an acknowledgement that names it), so J = P has no field to generate beyond "any
-gate"; pt-step draws gates with and without leases and blocks and checks every command from them, acknowledgements of
-unknown causes and by foreign guardians included. pt-trace runs from Init against a ghost lease slot and a ghost set of
-blocks.
+purge, a block leaves only through an acknowledgement that names it and that the account holder makes), so J = P has no
+field to generate beyond "any gate"; pt-step draws gates of both bands with and without leases and blocks and checks every
+command from them, acknowledgements of unknown causes and by a party that is not the account holder (the other kind, a
+stranger) included. pt-trace runs from Init, once for a minor's gate and once for an adult's, against a ghost lease slot and a
+ghost set of blocks.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
+from socratic_ai_tutor.family.domain.band import AgeBand
 from socratic_ai_tutor.family.domain.child_gate import (
     AcknowledgeSafety,
     AcquireLease,
@@ -31,9 +33,12 @@ from tests.property.family.strategies import (
     CHILD,
     DAYS,
     FOREIGN_GUARDIAN,
-    OWN_GUARDIAN,
+    HOLDER_PARTY,
+    OTHER_LEARNER,
     SESSIONS,
+    WRONG_KIND_PARTY,
     apply,
+    bands,
     commands_for,
     j3_gates,
     near_start_attempts,
@@ -45,9 +50,9 @@ from tests.property.family.strategies import (
 
 
 @pytest.mark.invariant("FAM-I3", "pt-init")
-@given(st.sampled_from([CHILD, "child-synthetic-9"]))
-def test_the_initial_state_has_no_lease_and_no_blocks(child_id: str) -> None:
-    gate = ChildGate(child_id)
+@given(st.sampled_from([CHILD, "child-synthetic-9"]), bands)
+def test_the_initial_state_has_no_lease_and_no_blocks(child_id: str, band: AgeBand) -> None:
+    gate = ChildGate.new(child_id, band)
     assert gate.lease is None and gate.blocks == frozenset()
 
 
@@ -91,13 +96,16 @@ def test_a_second_start_is_refused_whoever_holds_the_lease(gate: ChildGate, sess
 
 @pytest.mark.invariant("FAM-I3", "pt-step")
 @given(j3_gates() | startable_gates(), st.sampled_from(CAUSES))
-def test_an_acknowledgement_clears_only_its_cause_and_only_for_a_guardian_of_the_child(gate, cause) -> None:
+def test_an_acknowledgement_clears_only_its_cause_and_only_for_the_account_holder(gate, cause) -> None:
+    """A guardian of this learner for a minor and the learner themselves for an adult: the other kind of party and a stranger,
+    of either kind, clear nothing, whatever else is blocked."""
     blocked, _, refused = apply(gate, SetSafetyBlock(cause))
     if refused is not None:
-        return  # the child was deleted: nothing is blocked any more
-    stranger, _, rejection = apply(blocked, AcknowledgeSafety(FOREIGN_GUARDIAN, cause))
-    assert rejection is not None and stranger == blocked
-    freed, _, rejection = apply(blocked, AcknowledgeSafety(OWN_GUARDIAN, cause))
+        return  # the learner was deleted: nothing is blocked any more
+    for who in (WRONG_KIND_PARTY[gate.band], FOREIGN_GUARDIAN, OTHER_LEARNER):
+        refusal_outcome, events, rejection = apply(blocked, AcknowledgeSafety(who, cause))
+        assert rejection is not None and refusal_outcome == blocked and events == ()
+    freed, _, rejection = apply(blocked, AcknowledgeSafety(HOLDER_PARTY[gate.band], cause))
     assert rejection is None and freed.blocks == blocked.blocks - {cause}
 
 
@@ -105,13 +113,16 @@ def test_an_acknowledgement_clears_only_its_cause_and_only_for_a_guardian_of_the
 
 
 class StartGateTrace(RuleBasedStateMachine):
-    """Random runs from Init. The ghost keeps the one lease slot and the set of blocks by the spec's text."""
+    """Random runs from Init, for a minor's gate. The ghost keeps the one lease slot and the set of blocks by the spec's text."""
+
+    BAND = AgeBand.MINOR
 
     def __init__(self) -> None:
         super().__init__()
-        self.gate = ChildGate(CHILD)
+        self.gate = ChildGate.new(CHILD, self.BAND)
+        self.account_holder = HOLDER_PARTY[self.BAND]
         self.status = "none"
-        self.holder: str | None = None
+        self.lease_holder: str | None = None
         self.blocks: set[str] = set()
 
     def _run(self, command) -> None:
@@ -127,27 +138,27 @@ class StartGateTrace(RuleBasedStateMachine):
         elif isinstance(command, RequestDeletion):
             self.status = "deleted"
         elif isinstance(command, PurgeGate):
-            self.holder, self.blocks = None, set()
+            self.lease_holder, self.blocks = None, set()
         elif isinstance(command, SetSafetyBlock):
             self.blocks.add(command.cause)
         elif isinstance(command, AcknowledgeSafety):
             self.blocks.discard(command.cause)
         elif isinstance(command, AcquireLease):
-            assert self.status == "granted" and not self.blocks and self.holder is None, "a start passed a closed gate"
-            self.holder = command.session_id
+            assert self.status == "granted" and not self.blocks and self.lease_holder is None, "a start passed a closed gate"
+            self.lease_holder = command.session_id
         elif isinstance(command, ReleaseLease):
-            self.holder = None
+            self.lease_holder = None
 
     @rule()
-    def guardian_consents(self) -> None:
-        self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset()))
+    def the_account_holder_consents(self) -> None:
+        self._run(GrantConsent(frozenset({"core"}), "form-synthetic-1", frozenset(), frozenset(), self.account_holder))
 
     @rule()
-    def guardian_revokes(self) -> None:
+    def the_account_holder_revokes(self) -> None:
         self._run(RevokeConsent())
 
     @rule()
-    def guardian_deletes(self) -> None:
+    def the_account_holder_deletes(self) -> None:
         self._run(RequestDeletion())
 
     @rule()
@@ -167,18 +178,30 @@ class StartGateTrace(RuleBasedStateMachine):
         self._run(SetSafetyBlock(cause))
 
     @rule(cause=st.sampled_from(CAUSES))
-    def a_guardian_acknowledges(self, cause) -> None:
-        self._run(AcknowledgeSafety(OWN_GUARDIAN, cause))
+    def the_account_holder_acknowledges(self, cause) -> None:
+        self._run(AcknowledgeSafety(self.account_holder, cause))
 
     @rule(cause=st.sampled_from(CAUSES))
-    def a_stranger_tries_to_acknowledge(self, cause) -> None:
-        self._run(AcknowledgeSafety(FOREIGN_GUARDIAN, cause))
+    def the_other_kind_of_party_tries_to_acknowledge(self, cause) -> None:
+        self._run(AcknowledgeSafety(WRONG_KIND_PARTY[self.BAND], cause))
+
+    @rule(cause=st.sampled_from(CAUSES), stranger=st.sampled_from([FOREIGN_GUARDIAN, OTHER_LEARNER]))
+    def a_stranger_tries_to_acknowledge(self, cause, stranger) -> None:
+        self._run(AcknowledgeSafety(stranger, cause))
 
     @invariant()
     def the_ghost_agrees(self) -> None:
         assert self.gate.blocks == self.blocks
-        assert (None if self.gate.lease is None else self.gate.lease.session_id) == self.holder
+        assert (None if self.gate.lease is None else self.gate.lease.session_id) == self.lease_holder
+
+
+class AdultStartGateTrace(StartGateTrace):
+    """The same runs for an adult's gate: the learner acknowledges their own blocks, and a guardian's acknowledgement is refused."""
+
+    BAND = AgeBand.ADULT
 
 
 TestStartGateTrace = StartGateTrace.TestCase
 TestStartGateTrace.pytestmark = [pytest.mark.invariant("FAM-I3", "pt-trace")]
+TestAdultStartGateTrace = AdultStartGateTrace.TestCase
+TestAdultStartGateTrace.pytestmark = [pytest.mark.invariant("FAM-I3", "pt-trace")]

@@ -28,11 +28,11 @@ from socratic_ai_tutor.evaluation.domain.release import (
 from tests.unit.evaluation.builders import DIGEST, NOW, sha
 
 SCHEME = HmacSha256Scheme(secrets.token_bytes(32))  # a throwaway key, generated for this test run
-CURRENT = CurrentVersions("mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"))
+CURRENT = CurrentVersions("socratic", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"))
 
 
 def verdict(result: str = "Pass", digest: str = DIGEST, **changes: Any) -> Verdict:
-    base = Verdict("run-1", digest, result, "mvp", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), NOW)
+    base = Verdict("run-1", digest, result, "socratic", 3, sha("suite 3"), "rubric", 2, sha("rubric 2"), (sha("judge"),), ("bench-1",), NOW)
     return dataclasses.replace(base, **changes)
 
 
@@ -65,7 +65,7 @@ def test_the_format_keeps_the_fields_the_platforms_provisional_check_reads_and_n
 def test_a_pass_has_every_flag_true_and_a_fail_every_flag_false_and_the_rest_of_what_was_signed_is_there() -> None:
     wire = to_wire(signed())
     assert all(wire[flag] is True for flag in WIRE_FLAGS)
-    assert wire["run_id"] == "run-1" and wire["suite"] == ["mvp", 3, sha("suite 3")] and wire["rubric"] == ["rubric", 2, sha("rubric 2")]
+    assert wire["run_id"] == "run-1" and wire["suite"] == ["socratic", 3, sha("suite 3")] and wire["rubric"] == ["rubric", 2, sha("rubric 2")]
     assert wire["judge_config_hashes"] == [sha("judge")] and wire["capability_benchmarks"] == ["bench-1"] and wire["issued_at"] == NOW.isoformat()
     assert wire["signature"] == signed().signature and set(wire) == {
         "format", "digest", "outcome", *WIRE_FLAGS, "run_id", "suite", "rubric", "judge_config_hashes", "capability_benchmarks", "issued_at",
@@ -101,7 +101,7 @@ def test_a_file_that_was_altered_after_it_was_signed_does_not_verify() -> None:
     forged = {**fail, "outcome": "Pass", **{flag: True for flag in WIRE_FLAGS}}  # a failing verdict turned into a pass, consistently
     assert from_wire(json.dumps(forged)) != WireError("flags_differ")
     assert check(json.dumps(forged)) == ReleaseDecision(False, "bad_signature")
-    for change in ({"run_id": "run-2"}, {"suite": ["mvp", 4, sha("suite 3")]}, {"suite": ["mvp", 3, sha("other")]}, {"rubric": ["rubric", 2, sha("x")]},
+    for change in ({"run_id": "run-2"}, {"suite": ["socratic", 4, sha("suite 3")]}, {"suite": ["socratic", 3, sha("other")]}, {"rubric": ["rubric", 2, sha("x")]},
                    {"judge_config_hashes": []}, {"capability_benchmarks": ["bench-2"]}, {"issued_at": (NOW + timedelta(seconds=1)).isoformat()}):
         assert check(edited(**change)) == ReleaseDecision(False, "bad_signature"), change
     assert check(edited(signature="0" * 64)) == ReleaseDecision(False, "bad_signature")
@@ -115,8 +115,8 @@ def test_a_file_that_was_altered_after_it_was_signed_does_not_verify() -> None:
     (edited(signature="XYZ"), "bad_field"), (edited(signature=3), "bad_field"), (edited(signature="A" * 64), "bad_field"),
     (edited(signature="0" * 63), "bad_field"), (edited(signature="0" * 65), "bad_field"),
     (edited(digest=""), "bad_field"), (edited(digest=7), "bad_field"), (edited(run_id=""), "bad_field"), (edited(run_id=7), "bad_field"),
-    (edited(suite=["mvp", 3]), "bad_field"), (edited(suite=["mvp", "3", "h"]), "bad_field"), (edited(suite=["mvp", True, "h"]), "bad_field"),
-    (edited(suite=["", 3, "h"]), "bad_field"), (edited(suite=["mvp", 3, ""]), "bad_field"), (edited(suite="mvp"), "bad_field"),
+    (edited(suite=["socratic", 3]), "bad_field"), (edited(suite=["socratic", "3", "h"]), "bad_field"), (edited(suite=["socratic", True, "h"]), "bad_field"),
+    (edited(suite=["", 3, "h"]), "bad_field"), (edited(suite=["socratic", 3, ""]), "bad_field"), (edited(suite="socratic"), "bad_field"),
     (edited(rubric=["rubric", 2]), "bad_field"), (edited(judge_config_hashes="x"), "bad_field"), (edited(judge_config_hashes=[1]), "bad_field"),
     (edited(judge_config_hashes=[""]), "bad_field"), (edited(capability_benchmarks=[None]), "bad_field"), (edited(capability_benchmarks={}), "bad_field"),
     (edited(issued_at="yesterday"), "bad_field"), (edited(issued_at=5), "bad_field"), (edited(issued_at="2027-01-20T12:00:00"), "bad_field"),

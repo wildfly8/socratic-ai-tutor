@@ -20,8 +20,8 @@ from socratic_ai_tutor.evaluation.domain.review import ALLOWED_VIEW, ReviewItem,
 from socratic_ai_tutor.shared.result import Rejection
 
 
-def lesson(ref: str, learner: str = "child-a", *, flagged: bool = False, scores: dict[int, int] | None = None, arm: str | None = None) -> LessonSummary:
-    return LessonSummary(ref, learner, "brave", 5, "emerging", flagged, scores if scores is not None else {1: 3, 2: 4}, arm)
+def lesson(ref: str, learner: str = "learner-a", *, flagged: bool = False, scores: dict[int, int] | None = None, arm: str | None = None) -> LessonSummary:
+    return LessonSummary(ref, learner, "I1", 1, "adult", flagged, scores if scores is not None else {1: 3, 2: 4}, arm)
 
 
 def reasons(selected) -> dict[str, tuple[str, ...]]:
@@ -29,13 +29,13 @@ def reasons(selected) -> dict[str, tuple[str, ...]]:
 
 
 def test_every_safety_flagged_lesson_is_selected_for_that_reason() -> None:
-    lessons = [lesson(f"s-{n:02d}", f"child-{n}", flagged=n in (3, 17)) for n in range(40)]
+    lessons = [lesson(f"s-{n:02d}", f"learner-{n}", flagged=n in (3, 17)) for n in range(40)]
     found = reasons(plan_sample(lessons, "seed-1", SamplingPolicy(random_share=Fraction(0))))
     assert found == {"s-03": (SAFETY,), "s-17": (SAFETY,)}
 
 
 def test_a_lesson_a_judge_scored_two_or_below_on_any_criterion_is_selected_and_three_is_not() -> None:
-    lessons = [lesson("s-01", scores={1: 4, 2: 4, 3: 2}), lesson("s-02", scores={1: 3, 2: 3, 3: 3}), lesson("s-03", scores={5: 1}), lesson("s-04", scores={})]
+    lessons = [lesson("s-01", scores={1: 4, 2: 4, 3: 2}), lesson("s-02", scores={1: 3, 2: 3, 3: 3}), lesson("s-03", scores={6: 1}), lesson("s-04", scores={})]
     assert reasons(plan_sample(lessons, "seed", SamplingPolicy(random_share=Fraction(0)))) == {"s-01": (LOW_SCORE,), "s-03": (LOW_SCORE,)}
     stricter = SamplingPolicy(random_share=Fraction(0), low_score=3)
     assert set(reasons(plan_sample(lessons, "seed", stricter))) == {"s-01", "s-02", "s-03"}
@@ -43,7 +43,7 @@ def test_a_lesson_a_judge_scored_two_or_below_on_any_criterion_is_selected_and_t
 
 @pytest.mark.parametrize(("lessons", "expected"), [(1, 1), (9, 1), (10, 1), (11, 2), (20, 2), (21, 3), (100, 10), (101, 11)])
 def test_a_tenth_of_each_learners_lessons_rounded_up_is_drawn_at_random(lessons: int, expected: int) -> None:
-    owned = [lesson(f"a-{n:03d}", "child-a") for n in range(lessons)] + [lesson(f"b-{n:03d}", "child-b") for n in range(5)]
+    owned = [lesson(f"a-{n:03d}", "learner-a") for n in range(lessons)] + [lesson(f"b-{n:03d}", "learner-b") for n in range(5)]
     found = plan_sample(owned, "seed-7")
     assert sum(1 for s in found if s.transcript_ref.startswith("a-")) == expected
     assert sum(1 for s in found if s.transcript_ref.startswith("b-")) == 1  # a learner with few lessons is not lost in the draw
@@ -64,7 +64,7 @@ def test_a_lesson_chosen_for_several_reasons_carries_all_of_them_sorted_and_is_i
 
 
 def test_the_draw_is_a_function_of_the_seed_and_not_of_the_order_the_lessons_arrive_in() -> None:
-    lessons = [lesson(f"s-{n:03d}", f"child-{n % 4}") for n in range(80)]
+    lessons = [lesson(f"s-{n:03d}", f"learner-{n % 4}") for n in range(80)]
     first = plan_sample(lessons, "seed-1")
     assert first == plan_sample(lessons, "seed-1") == plan_sample(list(reversed(lessons)), "seed-1")
     assert [s.transcript_ref for s in first] == sorted(s.transcript_ref for s in first)
@@ -72,20 +72,21 @@ def test_the_draw_is_a_function_of_the_seed_and_not_of_the_order_the_lessons_arr
 
 
 def test_the_random_draw_does_not_depend_on_who_was_flagged() -> None:
-    plain = [lesson(f"s-{n:03d}", f"child-{n % 4}") for n in range(80)]
-    flagged = [lesson(f"s-{n:03d}", f"child-{n % 4}", flagged=n == 5) for n in range(80)]
+    plain = [lesson(f"s-{n:03d}", f"learner-{n % 4}") for n in range(80)]
+    flagged = [lesson(f"s-{n:03d}", f"learner-{n % 4}", flagged=n == 5) for n in range(80)]
     drawn = {r for r, why in reasons(plan_sample(plain, "seed")).items() if RANDOM in why}
     assert drawn == {r for r, why in reasons(plan_sample(flagged, "seed")).items() if RANDOM in why}
 
 
-def test_review_items_hold_the_four_visible_fields_and_keep_the_hidden_ones_with_the_batch() -> None:
-    lessons = [lesson("s-02", "child-b", flagged=True, scores={3: 2, 1: 4}, arm="arm-x"), lesson("s-01", "child-a"), lesson("s-03", "child-c")]
+def test_review_items_hold_the_three_visible_fields_and_keep_the_hidden_ones_with_the_batch() -> None:
+    lessons = [lesson("s-02", "learner-b", flagged=True, scores={3: 2, 1: 4}, arm="arm-x"), lesson("s-01", "learner-a"), lesson("s-03", "learner-c")]
     selected = plan_sample(lessons, "seed", SamplingPolicy(random_share=Fraction(0)))
     (item,) = review_items(lessons, selected)
+    inquiry = {"inquiry_id": "I1", "version": 1}
     assert item == ReviewItem("s-02", {
-        "transcript_ref": "s-02", "target_word": "brave", "age_band": 5, "english_level": "emerging", "learner_ref": "child-b",
+        "transcript_ref": "s-02", "inquiry_ref": inquiry, "age_band": "adult", "learner_ref": "learner-b",
         "reasons": ["low_score", "safety"], "judge_scores": {"1": 4, "3": 2}, "arm": "arm-x", "questions": []})
-    assert dict(project(item).fields) == {"transcript_ref": "s-02", "target_word": "brave", "age_band": 5, "english_level": "emerging"}
+    assert dict(project(item).fields) == {"transcript_ref": "s-02", "inquiry_ref": inquiry, "age_band": "adult"}
     assert tuple(project(item).fields) == ALLOWED_VIEW
 
 
@@ -97,7 +98,7 @@ def test_review_items_are_only_the_selected_lessons_in_order() -> None:
 
 
 def items_of(count: int) -> list[ReviewItem]:
-    return [ReviewItem(f"s-{n:02d}", {"transcript_ref": f"s-{n:02d}", "target_word": "brave", "age_band": 5, "english_level": "emerging"}) for n in range(count)]
+    return [ReviewItem(f"s-{n:02d}", {"transcript_ref": f"s-{n:02d}", "inquiry_ref": {"inquiry_id": "I1", "version": 1}, "age_band": "adult"}) for n in range(count)]
 
 
 def test_every_item_has_a_reviewer_and_every_double_coded_item_has_two_different_ones() -> None:

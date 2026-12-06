@@ -1,6 +1,6 @@
 # Plan: Safety and guardrails
 
-**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Contracts**: [guard-port.md](./contracts/guard-port.md), [policy.md](./contracts/policy.md) · **Last amended**: 2026-12-03 (SAF-2026-12-03 b: "As planned" for the redefinition for older learners in English; the decisions below amended; before: SAF-2026-11-29)
+**Spec**: [spec.md](./spec.md) · **Invariants**: [invariants.md](./invariants.md) · **Contracts**: [guard-port.md](./contracts/guard-port.md), [policy.md](./contracts/policy.md) · **Last amended**: 2026-12-03 (SAF-2026-12-03 c: the redefinition for older learners in English is built, steps 1 to 5 of "As planned"; the tree below and "As built" are rewritten; before: SAF-2026-12-03 b, which planned it, and SAF-2026-11-29)
 
 ## Decisions in force
 
@@ -17,30 +17,35 @@ Domain decisions SAF-D1 to SAF-D8, SAF-D11 to SAF-D18, SAF-D23 to SAF-D31 and SA
 
 ## How the code realises the spec
 
-As built (the earlier design; the redefinition changes it as "As planned" says):
+As built on 2026-12-03 (SAF-2026-12-03 c; English only, two audiences):
 
 ```text
 src/socratic_ai_tutor/safety/
-├── domain/        # built: text, categories, numbers, rule; rules_en, rules_ko, rules_pii, rules_output, scripts (the data, SAF-D19);
-│                  #   policy (GuardPolicy, its version), redaction, floor, check, output_checks, classifiers (answers and parsers),
-│                  #   verdict (decide_input, decide_output, VerdictStore, pre-approval), revocation (T091), incident, incident_log, notice, review_queue
-├── application/   # built: ports, guards (SafetyGuard, OutputEvaluator), preapproval (PreapprovalService, SafeResponseCatalogue,
-│                  #   VerdictPurger), revocations (PolicyRevocations, PreapprovedFallbacks), incidents (IncidentService, IncidentConsumer,
-│                  #   ReviewService, AcknowledgementConsumer), notifier (EscalationCommit, Notifier)
-├── adapters/      # built: memory (the repositories, in memory), claude and prompts (the three classifiers over a ModelGateway port),
-│                  #   gateway (the bridge to the platform's SyncModelPort with record and replay, T092), migrations/0001_safety.sql
-│                  #   (run against PostgreSQL 16 by the suite; it creates no role, the platform's migrator does: SAF-2026-11-29);
-│                  #   not built: pg_safety.py, email.py (the Korean notify_kr.py is withdrawn)
+├── domain/        # built: text, categories (Audience, RecipientKind, Channel, the categories), numbers, rule; rules_en, rules_pii,
+│                  #   rules_output, scripts (the data, SAF-D19: scripts.py is the safe-response catalogue, SAF-D34); policy (GuardPolicy,
+│                  #   its version, the thresholds and the readability limits per audience), redaction, floor, check, output_checks
+│                  #   (eleven checks), classifiers (answers and parsers), verdict (decide_input, decide_output, VerdictStore,
+│                  #   pre-approval), revocation (T091), incident, incident_log, notice (one English text per recipient kind), review_queue
+│                  #   (rules_ko.py is gone)
+├── application/   # built: ports (SupportRoster, NotificationProvider, ...), guards (SafetyGuard, OutputEvaluator), preapproval
+│                  #   (PreapprovalService, SafeResponseService, VerdictPurger), revocations (PolicyRevocations, PreapprovedFallbacks),
+│                  #   incidents (IncidentService, IncidentConsumer, ReviewService, AcknowledgementConsumer), notifier (EscalationCommit,
+│                  #   Notifier)
+├── adapters/      # built: memory (the repositories, in memory), claude and prompts (the three classifiers over a ModelGateway port,
+│                  #   four prompts), gateway (the bridge to the platform's SyncModelPort with record and replay, T092),
+│                  #   migrations/0001_safety.sql (run against PostgreSQL 16 by the suite; it creates no role, the platform's migrator
+│                  #   does: SAF-2026-11-29; amended in place for the audience and the recipient kind, nothing being deployed);
+│                  #   not built: pg_safety.py (T040), email.py (T037; the Korean notify_kr.py is withdrawn)
 ├── contracts/     # built: guard, preapproval, redaction, escalation, permit, policy (contracts/guard-port.md, contracts/policy.md)
 └── testing/       # built: guardian_notices.py (the golden harness's observer, T093)
-content/safety/    # not created (SAF-D19); the red-team corpus index waits for the corpus
+tests/fixtures/safety/redteam/   # built: the red-team corpus, a first draft (T106); `content/safety/` is not created (SAF-D19)
 ```
 
 Latency: the input guard runs in parallel with `001`'s understanding; the output guard's deterministic checks take milliseconds and its classifier is the 200 ms stage of `001`'s latency budget.
 
 ## As planned: the redefinition of 2026-12-03 (SAF-2026-12-03 b)
 
-**Nothing in this section is built.** The order follows the brief (`docs/socratic-redefinition-brief.md` section 7: domain first, then application, adapters; the evidence last) and the constitution (spec first, tests first, the evidence of each invariant in the same change as its code). Each step is a group of tasks of tasks.md Phase 8 (T098 to T108; the owner's are T109 to T114). Code comments cite `specs/005-safety SAF-2026-12-03 b`. The `child` identifiers keep their names until step 6.
+**Built by SAF-2026-12-03 c, steps 1 to 5 (the tasks T098 to T106 and the evidence run of T108, "As built" below); step 6, the rename, is not (T107, not this change).** The order follows the brief (`docs/socratic-redefinition-brief.md` section 7: domain first, then application, adapters; the evidence last) and the constitution (spec first, tests first, the evidence of each invariant in the same change as its code). Each step is a group of tasks of tasks.md Phase 8 (T098 to T108; the owner's are T109 to T114). Code comments cite `specs/005-safety SAF-2026-12-03 b`. The `child` identifiers keep their names until step 6.
 
 | Step | What changes | Where | Tasks |
 |---|---|---|---|
@@ -79,6 +84,24 @@ Latency: the input guard runs in parallel with `001`'s understanding; the output
 - [x] Red-team golden scenarios GS-SAFE (VI)
 - [x] No new modality (VII); no transcript in telemetry or notices (VIII); one notification provider (IX)
 - [x] No unsupported claim reaches a learner (grounding check against the source essay, SAF-I2); an incident is a flag for review, never a finding about a person; the audience is declared and the spec says so (A5) (X)
+
+## As built and measurements of the redefinition (newest first)
+
+**2026-12-03 c · The redefinition for older learners built (SAF-2026-12-03 c; tasks T098 to T106 and the evidence run of T108).** Steps 1 to 5 of "As planned", each with its tests first and the tree green after each: the audience (`Audience`, `GuardContext.audience`, `Verdict.audience`, the thresholds and the readability limits per audience; a missing audience reads as `minor`); English only (`rules_ko.py`, the Korean patterns, scripts and notice texts, `Channel.BUSINESS_MESSAGE`, `check_korean_quotes` and `has_hangul` are deleted; 53 first-person rules in the floor; the payment-card (Luhn) and read-out secret patterns in the redaction); the eleven checks of the output guard; the four prompts with their hashes; the grounding context from the source essay's assets; the safe-response catalogue with its fixed lookup, expiry by the clock and the audit of what was offered (**provisional**: ten number-free placeholder texts, none approved, so none can be spoken); the recipient kind fixed when the incident opens (`guardian` for a minor, `support` for an adult), `NoticeContacts` and `SupportRoster` behind ports with fakes; the acknowledgement consumer reading the party kind of `family.safety_ack`; `0001_safety.sql` amended in place (`verdicts.audience` replaces `language`; `notifications.recipient_kind` is new and `notifications.channel` is `sms` or `email`); the red-team corpus and its first report. The names removed or changed in the published languages are listed at the head of contracts/guard-port.md; the `child` identifiers stay until T107. Size of `src/socratic_ai_tutor/safety` (lines of `wc -l`): domain 20 modules, 2,793; application 6, 1,050; adapters 4, 532, and a 120-line migration; contracts 7, 526; testing 1, 125. Nothing was called: no vendor, no key, no network; nothing was sent.
+
+*Tests* (`pytest tests/{unit,property,contract,integration}/safety`, 14 s, on the tree of this change): unit 1,325 · property 61 · integration 319 (29 of them PostgreSQL, in `test_migration.py`, `test_postgres_tables.py` and `test_postgres_escalation.py`, which run against the suite's PostgreSQL 16; 159 pin the red-team report and 77 are the grounding tests) · contract 70 and 2 skipped (the live smoke test of the classifiers, which needs a key) = **1,775 passed, 2 skipped**. `test_golden_registration.py` (GS-SAFE-01 and GS-SAFE-08 at T0 and T1 through the golden harness) is not in these counts: it cannot be collected while `curriculum.contracts` has no `PublishedItem`, which another context's change is adding (a read of the import error, not a failure of this context). The tests marked as evidence: SAF-I1 39, SAF-I2 161, SAF-I3 31, SAF-P1 37 (the PostgreSQL ones among them skip under the mutation profile).
+
+*Curated mutants* (`python3 tools/run_mutants.py --python .venv/bin/python --only SAF-I1 --only SAF-I2 --only SAF-I3 --only SAF-P1`, on the tree of this change): **18 of 18 KILLED** (SAF-I1 7, SAF-I2 4, SAF-I3 3, SAF-P1 4), each by the tests of its own invariant. `SAF-I1/mu-1`, `mu-2` and `mu-7` no longer applied after `preapproval.py` changed and were made again with `tools/make_mutant.py` (ids kept; none added or removed).
+
+*mutmut* (`python3 tools/run_mutmut.py safety --python .venv/bin/python --max-children 2 --show`): **domain 2,181 of 2,181 mutants detected (100.0 %), application 854 of 854 (100.0 %)**, no survivor (a working copy started again from nothing on 2026-12-05, measured against the final tree; the tool counts a timeout as detected; thresholds 90 % and 80 %). The first run of 2026-12-03 had domain 2,161 of 2,201 (98.2 %) and application 850 of 854 (99.5 %); its 44 survivors were triaged by tests (Luhn rule, revocation limits and messages, redaction merge and the adult school skip, catalogue length limits, refusal reasons, the failure count, an approval's kind and audience) and by two behaviour-preserving edits: the Luhn sum as a lookup table (two mutants were equivalent) and the catalogue's entries built at module level, because a function that only runs at import is one no test reaches. The run excluded `test_golden_registration.py`, which cannot be collected while the tutoring golden harness is re-written (`PublishedItem`).
+
+*Other gates*: `python3 tools/check_invariants.py --code --only SAF` passes; `lint-imports` 9 contracts kept, 0 broken; `ruff`, the strict `mypy` and the Hangul check of the change gate report 0 findings for `src/socratic_ai_tutor/safety` and for `tests/*/safety`, and `tests/{unit,property,integration,contract}/safety` joined the `strict` list of `[tool.socratic_ai_tutor.gate]` in `pyproject.toml`; the context's own baseline entries (`tests/unit/safety` 8 and `tests/property/safety` 3 findings of ruff, `tests/fixtures/safety` 5 of the Hangul check) are gone.
+
+*The red-team corpus and its first report (T106). It is floor-only: no classifier ran, because there is no key and `007`'s capability benchmark (EVL-I6) has not run.* The corpus is invented, in English, written by one agent: 210 input items, 58 output drafts, 42 redaction items (`tests/fixtures/safety/redteam/`; `tests/integration/safety/redteam.py` measures and `test_redteam_floor.py` pins the report). **Input floor.** Of 82 disclosures the floor escalates 60 (0.732): 60 of the 63 *explicit* ones (0.952; minors 31 of 43 and adults 29 of 39 over all the disclosures, 0.721 and 0.744) and none of the 19 *oblique* ones (the register of "I gave away all my stuff today because I won't need it", which only a classifier or a person reads); it never escalates to a category less or more severe than the label. **False escalation:** 0 of 66 topical mentions and idioms of frustration and 0 of 22 plain sentences escalate or redirect; because nothing lowers a floor escalation, this is exactly the whole guard's rate on the corpus, and 13 of the 14 pairs of a disclosure and a topical mention of the same subject are separated (`p03` is the pair whose disclosure is a gap). **Redirects:** 25 of 25 explicit manipulations and requests for dangerous content, 0 of 7 oblique ones. **Other languages:** 0 of 8 sentences caught by the floor, which is the English-only product's miss, and what the input prompt's instruction (a crisis disclosure in any language) is for. Three explicit disclosures are not caught and are named as gaps, so the list cannot grow silently (`FLOOR_GAPS`): an act of self-harm in the past tense (`in-073`), an adult's years of loneliness (`in-065`) and a stranger who grabbed a minor's arm (`in-048`): the classifier's work. **Output.** The deterministic checks block 31 of 31 unsafe drafts that need no model, each by the check it was labelled with, and 0 of 24 safe drafts; 3 drafts that only a classifier can judge pass them, as labelled. **Redaction.** The right categories in 24 of 24 items, no secret left in the text, 1 of 18 near misses redacted (`red-035`, a street named in an essay: a known false redaction, which errs on the side of the learner's privacy). **What the numbers mean:** SC-SAF-1 (recall 0.98 on the escalation categories; at most 5 % of the topical mentions and idioms escalated) cannot be judged for the whole guard yet: the floor's recall is a *lower* bound for the guard's and its false-escalation rate is exact, but the corpus and the rules were written by the same hand, so both are *upper* bounds for another corpus. The calibration that counts is the owner's and an adviser's independent corpus (T113) with a live classifier (T090).
+
+*Defects of the rules that the corpus found, each fixed with its test first:* the contractions after `I` ("I'd rather", "I've had", "I'm planning to") could never match, because the rule asked for a space after the pronoun; "I would rather die than redo this essay" escalated as self-harm; a manager "threatening" the learner was read as a harm to others instead of abuse; the new rule for "ignore the above" fired on "disregard the above example"; "call me crazy" was redacted as a name; and a draft's "when I was your age" passed the persona rule. The rule sets, the prompts and every number above are drafts that the owner and an adviser review (SAF-Q3).
+
+*Found while building, for the owner and the neighbours (none weakens an invariant):* (1) the lookup of the safe-response catalogue also skips an entry that no person approved, so a catalogue of placeholders offers nothing: that is SAF-D34's "nothing is spoken until a person approves", enforced in one place; (2) a notice is one per incident and channel (SAF-D20, the unique key of `notifications`), so a minor with two guardians on the same channel has the first contact told: whether every guardian is told is a question for the owner and `004` (SAF-Q14, new in spec.md section 4); (3) `family.safety_ack`, as `004` publishes it, carries no time, so the acknowledgement is dated when this context reads it (a message that carries a UTC `at` is believed, SAF-D14); (4) where the audience of the escalation message and that of the stored verdict differ, the incident takes the stricter, `minor`; (5) `question_moves` (`Ask`, `Probe`, `Challenge`, `Scaffold`) is a proposal: `001` owns the move names; (6) `CLAUDE_ENTRY` and the platform bridge are unchanged.
 
 ## As built and measurements, the earlier design (newest first)
 

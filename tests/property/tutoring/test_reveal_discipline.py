@@ -1,9 +1,9 @@
-"""TUT-I5: Hint-versus-answer discipline (specs/001-tutoring invariants.md; tasks.md T024).
+"""TUT-I5: Hint-versus-answer discipline (specs/001-tutoring invariants.md; tasks.md T145).
 
 pt-init: the state after `SessionStarted` with any well-formed plan satisfies J. pt-step: from every state that satisfies J of
-TUT-I5 and nothing else (the fields it does not constrain are perturbed: `strategies.WILD`), any command, valid or not, leads to
-a state that satisfies J, is decided and answered as the spec says, and keeps the step properties. pt-trace: random commands
-from Init with the log kept as a ghost record, J checked after every step.
+TUT-I5 and nothing else (the fields it does not constrain are perturbed: `strategies.GROUPS`), any command, valid or not, leads to
+a state that satisfies J and keeps the step properties; where every J holds the decision and the events are the reference's
+(`machine.check_step`). pt-trace: random commands from Init with the log kept as a ghost record, J checked after every step.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 
 from tests.property.tutoring import oracles as o
 from tests.property.tutoring.machine import J, check_all, check_step, init_state, trace_case
-from tests.property.tutoring.strategies import commands, grid_j_states, j_states, plans, reaction_paths
+from tests.property.tutoring.strategies import commands, grid_j_states, j_states, plans
 
 # --- pt-init ----------------------------------------------------------------------------------------------------------
 
@@ -46,22 +46,18 @@ def test_a_burst_of_commands_preserves_j(js, data: st.DataObject) -> None:
         js = check_step("TUT-I5", js, data.draw(commands(js, fresh=f"b{number}-")))
 
 
-# --- pt-trace ---------------------------------------------------------------------------------------------------------
+# --- pt-step over the grid of the open question's counters ---------------------------------------------------------------------
 
-TestDisciplineTrace = trace_case("TUT-I5", "DisciplineTrace")
-TestDisciplineTrace = pytest.mark.invariant("TUT-I5", "pt-trace")(TestDisciplineTrace)
-
-
-# --- pt-step over the full grid hint × redirects × frus × classification --------------------------------------------------------
 
 @pytest.mark.invariant("TUT-I5", "pt-step")
-@given(grid_j_states(), st.data())
-def test_every_point_of_the_grid_with_every_answer_preserves_j(js, data) -> None:
+@given(grid_j_states())
+def test_every_point_of_the_grid_preserves_j(js) -> None:
+    """Every `(ladder, redirects, follow, frus)` the open question can reach, with and without a contribution pending, and every
+    command (the battery holds each label in both bands, with words that cover, partly cover, err and say nothing)."""
     check_all("TUT-I5", js)
 
 
-def test_the_grid_has_every_point_a_history_can_reach() -> None:
-    paths = reaction_paths(3, 2, 3)
-    assert (3, 2, 2) in paths and (0, 0, 0) in paths and (3, 0, 0) in paths and (0, 2, 2) in paths
-    assert all(frus < 3 for _, _, frus in paths) and all(0 <= h <= 3 and 0 <= r <= 2 for h, r, _ in paths)
-    assert (1, 0, 3) not in paths and (0, 0, 1) not in paths  # a frustration with no reaction behind it, or past the threshold
+# --- pt-trace ---------------------------------------------------------------------------------------------------------
+
+TestRevealDisciplineTrace = trace_case("TUT-I5", "RevealDisciplineTrace")
+TestRevealDisciplineTrace = pytest.mark.invariant("TUT-I5", "pt-trace")(TestRevealDisciplineTrace)

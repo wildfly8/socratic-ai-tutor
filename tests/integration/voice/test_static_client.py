@@ -25,7 +25,7 @@ from socratic_ai_tutor.voice.adapters.fastapi_gateway import (
 from tests.integration.voice.gateway_rig import make_rig
 
 HELLO = json.dumps({"type": "hello", "session_token": "tok-1", "connection_id": "conn-1"})
-INDEX = '<!doctype html><html lang="ko"><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module" src="/assets/app-abc123.js"></script></body></html>'
+INDEX = '<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module" src="/assets/app-abc123.js"></script></body></html>'
 
 
 @pytest.fixture()

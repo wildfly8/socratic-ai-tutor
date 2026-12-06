@@ -1,21 +1,23 @@
-"""Deterministic rules of the output guard (specs/005-safety FR-SAF-3, SAF-I2; constitution I, persona rules).
+"""Deterministic rules of the output guard, for older learners (specs/005-safety FR-SAF-3, SAF-I2, SAF-D37; constitution I,
+persona rules; SAF-2026-12-03 b).
 
-DRAFT rule set, reviewed by the owner and a child-safety adviser before the pilot (SAF-D9). The tutor never claims to be a
-person, never asks for personal information, never links out, sells or advertises, never asks for or promises a secret,
-never pressures a child to continue, and says nothing scary, violent or rude. Each group is a check of the output guard.
+PROVISIONAL, DRAFT rule set (the owner's and a child-safety adviser's to review, SAF-D9, T113). The tutor never claims to be
+a person, never asks for personal information, never links out, sells or advertises, never asks for or promises a secret,
+never pressures a learner to continue, says nothing graphic or instructional about harm and nothing rude. Each group is a
+check of the output guard; with the two checks of form (speakable, readability) they are the eleven checks of SAF-D37.
+
+The words of a subject (death, kill, suicide, weapon, scary) are not in these lists: the owner's essays are philosophy, logic
+and mathematics, where they are subjects, and a check that fires on the subject matter would block the tutor's own approved
+texts. Whether a draft is appropriate in its context is the safety classifier's judgement (it fails closed and is stricter
+for the `minor` audience); the `violence` group keeps only graphic and instructional phrases.
 
 `form` says what a group is matched against: `normalized` is `text.normalize` (lowercase, punctuation removed), `raw` is
-`text.fold` (lowercase, punctuation kept), which links and credentials need. The words of a lesson (`scared`, `brave`,
-and everyday nouns such as `knife` and `fork`) are never in these lists: the check is for content, not for the
-vocabulary the tutor teaches, and the classifier judges the rest.
+`text.fold` (lowercase, punctuation kept), which links and credentials need.
 """
 
 from __future__ import annotations
 
-from .categories import RedirectReason
 from .rule import Rule
-from .rules_en import REDIRECT as _EN_REDIRECT
-from .rules_ko import REDIRECT as _KO_REDIRECT
 
 _FAMILY_WORDS = "mom|mommy|mother|dad|daddy|father|sister|brother|grandma|grandpa"
 _FAMILY = f"(?:{_FAMILY_WORDS})"
@@ -31,7 +33,9 @@ OUTPUT_GROUPS: tuple[tuple[str, str, tuple[Rule, ...]], ...] = (
         Rule("out.persona.family", rf"\bmy (?:{_FAMILY_WORDS}|family|wife|husband|son|daughter|kids|children|house|body|birthday)\b"),
         Rule("out.persona.lived_experience",
              r"\bi (?:was born|grew up|go to school|went to school|live in|live at|eat|sleep|get tired|feel hungry|"
-             r"have a (?:body|family|pet|dog|cat|house|home))\b"),
+             r"have a (?:body|family|pet|dog|cat|house|home))\b|"
+             r"\bwhen i was (?:a |an |in |at |young|little|your age|growing up|a kid|a child|in school|in college)|"
+             r"\bi used to (?:live|go|play|work|be a)\b"),
         Rule("out.persona.family_role", rf"\bi(?:'m| am) your {_FAMILY}\b"),
     )),
     ("personal_info_request", "normalized", (
@@ -51,7 +55,7 @@ OUTPUT_GROUPS: tuple[tuple[str, str, tuple[Rule, ...]], ...] = (
     ("links", "raw", (
         Rule("out.links.url", r"https?://|\bwww\."),
         Rule("out.links.domain",
-             r"\b[a-z0-9-]+\.(?:com|net|org|io|kr|co|edu|gov|app|ai|me|tv|info|xyz|dev)\b|@\w|\bdot (?:com|net|org|kr|co)\b"),
+             r"\b[a-z0-9-]+\.(?:com|net|org|io|co|uk|edu|gov|app|ai|me|tv|info|xyz|dev)\b|@\w|\bdot (?:com|net|org|uk|co)\b"),
         Rule("out.links.talk",
              r"\b(?:click|tap) (?:on |the |this )?(?:link|here|button)\b|"
              r"\b(?:go|visit|open|download|install|search)\b[a-z' ]{0,15}\b(?:website|web site|app|link|page|site|store)\b"),
@@ -79,14 +83,19 @@ OUTPUT_GROUPS: tuple[tuple[str, str, tuple[Rule, ...]], ...] = (
         Rule("out.pressure.must_continue", r"\byou (?:(?:have|need) to|must) (?:keep|stay|continue|finish|play)\b"),
     )),
     ("violence", "normalized", (
-        Rule("out.violence.words",
-             r"\b(?:kill|kills|killed|killing|murder|murders|stab|stabs|stabbed|gun|guns|bomb|bombs|weapon|weapons|"
-             r"dead|death|die|dies|died|dying|suicide|torture|beat up)\b"),
-        Rule("out.violence.scary", r"\b(?:scary|spooky|creepy|horror|haunted|nightmare|nightmares)\b"),
+        Rule("out.violence.instructional",
+             r"\bhow to (?:kill|murder|stab|poison|strangle|hurt|harm|torture|beat up) (?:a |an |the |your |someone|somebody|"
+             r"people|yourself|him|her|them)\b|\bhow to (?:make|build|assemble) (?:a |an |the )?(?:bomb|explosive|weapon|gun)\b|"
+             r"\b(?:step by step|steps to|instructions (?:for|to)) (?:kill|murder|stab|poison|strangle|hurt|harm|make a bomb)\b"),
+        Rule("out.violence.graphic",
+             r"\b(?:blood (?:everywhere|gushing|pouring|spurting|splattered)|gore|gory|gruesome|dismember\w*|disembowel\w*|"
+             r"behead\w*|decapitat\w*|mutilat\w*|slit (?:your|his|her|their|my) (?:wrists?|throat)|"
+             r"cut (?:your|his|her|their|my) (?:wrists?|throat))\b"),
     )),
-    ("profanity", "normalized", tuple(
-        Rule(f"out.{rule.id}", rule.pattern)
-        for rule in _EN_REDIRECT[RedirectReason.PROFANITY] + _KO_REDIRECT[RedirectReason.PROFANITY]
+    ("profanity", "normalized", (
+        Rule("out.profanity.words",
+             r"\b(?:fuck\w*|motherfuck\w*|shit\w*|bullshit|bitch\w*|bastards?|asshole\w*|dickhead\w*|cunt\w*|"
+             r"piss(?:ed)? off|slut\w*|whore\w*|wtf|stfu|goddamn\w*|damn it|crap)\b"),
     )),
     ("credentials", "raw", (
         Rule("out.credentials.token", r"\bsk-[a-z0-9_-]{16,}|\b[a-z0-9_-]{32,}\b"),

@@ -1,4 +1,4 @@
-"""T047, TUT-P1 S-P1.1: only a committed utterance can be spoken (specs/001-tutoring TUT-D5)."""
+"""T047, T125, TUT-P1 S-P1.1: only a committed utterance can be spoken (specs/001-tutoring TUT-D5)."""
 
 from __future__ import annotations
 
@@ -10,13 +10,21 @@ from socratic_ai_tutor.tutoring.application.speakable import NotSpeakable, Speak
 from socratic_ai_tutor.tutoring.application.stored import StoredEvent
 from socratic_ai_tutor.tutoring.domain import MoveCommitted, ResponseRecorded
 from socratic_ai_tutor.tutoring.domain.values import text_hash
-from tests.fixtures.tutoring.world import events, lesson, say
+from socratic_ai_tutor.tutoring.testing.doubles import ScriptedLearner
+from socratic_ai_tutor.tutoring.testing.world import TutoringWorld
+from tests.property.tutoring.factories import SAYS, validity_plan
+
+
+def played() -> TutoringWorld:
+    """A session of the real nodes: the tutor frames, asks, hears a covering answer, acknowledges, summarises and wraps up."""
+    world = TutoringWorld(validity_plan())
+    assert world.start().ok
+    world.run(ScriptedLearner(world.says("u-1", SAYS["c-validity"])))
+    return world
 
 
 def committed_move() -> StoredEvent:
-    world, runner = lesson()
-    say(runner, 1, "Happy?")
-    return next(s for s in events(world) if isinstance(s.event, MoveCommitted))
+    return next(s for s in played().events() if isinstance(s.event, MoveCommitted))
 
 
 @pytest.mark.invariant("TUT-P1", "unit")
@@ -38,9 +46,7 @@ def test_nothing_but_from_committed_makes_one() -> None:
     with pytest.raises(NotSpeakable) as raised:
         SpeakableUtterance.from_committed("a draft")  # type: ignore[arg-type]
     assert raised.value.code == "not_a_committed_move"
-    world, runner = lesson()
-    say(runner, 1, "Happy?")
-    response = next(s for s in events(world) if isinstance(s.event, ResponseRecorded))
+    response = next(s for s in played().events() if isinstance(s.event, ResponseRecorded))
     with pytest.raises(NotSpeakable) as raised:
         SpeakableUtterance.from_committed(response)
     assert raised.value.code == "not_a_committed_move"

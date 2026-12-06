@@ -1,164 +1,234 @@
-"""TUT-I8: the five recovery items are always derivable (specs/001-tutoring invariants.md; data-model §8): the current objective, the
-last question asked, the child's last response, what has been learned, the next planned step. Also TUT-P2 (c) and (d), as far as they
-are statements about `resume` and `next_step`."""
+"""TUT-I8: the resume context is a function of the log: the five items of data-model §8 are what a session needs to go on after a crash
+or a reconnection, and nothing else (specs/001-tutoring invariants.md; tasks.md T148, T115)."""
 
 from __future__ import annotations
-
-from dataclasses import replace
 
 import pytest
 
 from socratic_ai_tutor.tutoring.domain import (
-    Classification,
-    Grade,
+    Label,
     MoveType,
+    Next,
     NextKind,
-    ObjectiveId,
-    OutcomeKind,
-    PhaseKind,
     PlanParams,
+    Reading,
+    ResumeContext,
+    Status,
     next_step,
+    policy,
     rehydrate,
     resume,
 )
-from tests.property.tutoring import oracles as o
-from tests.property.tutoring.factories import BRAVE, Lesson, brave_plan, two_words_plan
+from socratic_ai_tutor.tutoring.domain.resume import current_question
+from tests.property.tutoring.factories import (
+    ERRS,
+    SAYS,
+    STOP_WORDS,
+    VAGUE,
+    VALIDITY,
+    Lesson,
+    frame,
+    guide,
+    plan_of,
+    two_claims_plan,
+    validity_plan,
+)
 
-C, M = Classification, MoveType
-N = NextKind
 pytestmark = pytest.mark.invariant("TUT-I8", "unit")
 
-# the "brave" lesson: 0 story(brave) 1 elicit(brave) 2 use question 3 check(brave) 4 recap
-SCRIPT = [
-    # what happens, then: objective, last prompt (move, pid), last response class, introduced, learned, next (kind, move, step)
-    (("say", M.NARRATE, "A little bird sat on a tall branch."), BRAVE.o, None, None, 0, 0, (N.PRESENT, M.ASK, 1)),
-    (("say", M.ASK, "What do we call someone who tries when scared?"), BRAVE.o, (M.ASK, "c2"), None, 0, 0, (N.REASK, None, None)),
-    (("hear", C.INCORRECT), BRAVE.o, (M.ASK, "c2"), C.INCORRECT, 0, 0, (N.REACT, M.HINT, None)),
-    (("say", M.HINT, "Think of a bird flying for the first time."), BRAVE.o, (M.HINT, "c4"), C.INCORRECT, 0, 0, (N.REASK, None, None)),
-    (("hear", C.CORRECT), BRAVE.o, (M.HINT, "c4"), C.CORRECT, 0, 0, (N.REACT, M.CONFIRM, None)),
-    (("say", M.CONFIRM, "Yes, brave!"), BRAVE.o, (M.HINT, "c4"), C.CORRECT, 1, 0, (N.PRESENT, M.ASK_OPEN, 2)),
-    (("say", M.ASK_OPEN, "Tell me about a brave time?"), BRAVE.o, (M.ASK_OPEN, "c7"), C.CORRECT, 1, 0, (N.REASK, None, None)),
-    (("hear", C.PARTIAL), BRAVE.o, (M.ASK_OPEN, "c7"), C.PARTIAL, 1, 0, (N.REACT, M.ACKNOWLEDGE, None)),
-    (("say", M.ACKNOWLEDGE, "That sounds lovely."), BRAVE.o, (M.ASK_OPEN, "c7"), C.PARTIAL, 1, 0, (N.PRESENT, M.ASK, 3)),
-    (("say", M.ASK, "What was the word for the bird that tried?"), BRAVE.o, (M.ASK, "c10"), C.PARTIAL, 1, 0, (N.REASK, None, None)),
-    (("hear", C.CORRECT), BRAVE.o, (M.ASK, "c10"), C.CORRECT, 1, 0, (N.REACT, M.CONFIRM, None)),
-    (("say", M.CONFIRM, "Yes, brave!"), None, (M.ASK, "c10"), C.CORRECT, 1, 1, (N.PRESENT, M.RECAP, 4)),
-    (("say", M.RECAP, "Today we met brave."), None, (M.ASK, "c10"), C.CORRECT, 1, 1, (N.WRAP_UP, M.WRAP_UP, None)),
-    (("say", M.WRAP_UP, "Goodbye, see you soon."), None, (M.ASK, "c10"), C.CORRECT, 1, 1, None),
-]
+M = MoveType
 
 
-def test_the_five_items_after_every_event_of_the_brave_lesson() -> None:
-    L = Lesson(step_s=1)
-    first = resume(L.state)
-    assert (first.objective, first.last_prompt, first.last_response, first.introduced, first.learned, first.outcomes) == (
-        BRAVE.o, None, None, frozenset(), frozenset(), ())
-    assert (first.next.kind, first.next.move, first.next.step) == (N.PRESENT, M.NARRATE, 0)  # the first step is the story
-    for number, (action, objective, prompt, response, introduced, learned, upcoming) in enumerate(SCRIPT):
-        out = L.hear(action[1]) if action[0] == "hear" else L.say(action[1], action[2])
-        assert isinstance(out, tuple), (number, action, out)
-        ctx = resume(L.state)
-        assert ctx.objective == objective, (number, "objective")
-        got_prompt = ctx.last_prompt and (ctx.last_prompt.move, ctx.last_prompt.pid)
-        assert got_prompt == prompt, (number, "prompt")
-        assert (ctx.last_response.classification if ctx.last_response else None) is response, (number, "response")
-        assert (len(ctx.introduced), len(ctx.learned)) == (introduced, learned), (number, "learned")
-        got_next = ctx.next and (ctx.next.kind, ctx.next.move, ctx.next.step)
-        assert got_next == upcoming, (number, "next", got_next)
-        assert ctx == resume(rehydrate(L.log)) == resume(o.ref_fold(L.log)), (number, "the items are functions of the log")
-        assert o.j8(L.state, L.log, next_step), number
-    assert [r.outcome for r in resume(L.state).outcomes] == [OutcomeKind.CORRECT, OutcomeKind.CORRECT]
+def boundaries(lesson: Lesson) -> list[int]:
+    """The lengths of the log prefixes that end a command: the states the repository can hold."""
+    log = lesson.log
+    return [k for k in range(1, len(log) + 1) if k == len(log) or log[k].cmd_id != log[k - 1].cmd_id]
 
 
-def test_the_outcomes_carry_their_grades_in_the_order_they_were_resolved() -> None:
-    L = Lesson(two_words_plan(), step_s=1).to_checks()
-    L.say(M.ASK, "What do we call someone who stays quiet and peaceful?")
-    L.hear(C.CORRECT, Grade.DOUBTFUL)
-    L.say(M.CONFIRM, "Yes, calm!")
-    ctx = resume(L.state)
-    assert [(r.kind.value, r.outcome, r.grade) for r in ctx.outcomes] == [
-        ("Elicit", OutcomeKind.CORRECT, Grade.CONFIDENT), ("Elicit", OutcomeKind.CORRECT, Grade.CONFIDENT),
-        ("Check", OutcomeKind.CORRECT, Grade.DOUBTFUL)]
-    assert ctx.introduced == {ObjectiveId("w-brave", 1), ObjectiveId("w-kind", 1)} and ctx.learned == frozenset()
+def contexts(lesson: Lesson) -> list[ResumeContext]:
+    """`resume` of the state after each command, rebuilt from the log alone."""
+    found = []
+    for k in boundaries(lesson):
+        state = rehydrate(lesson.log[:k])
+        assert state is not None
+        found.append(resume(state))
+    return found
 
 
-def test_the_current_objective_is_the_question_s_or_the_next_step_that_has_one() -> None:
-    L = Lesson(two_words_plan(), step_s=1)
-    assert resume(L.state).objective == BRAVE.o
-    L.to_checks()
-    assert resume(L.state).objective == ObjectiveId("w-calm", 1)  # step 6 is the check of the review word
-    L.say(MoveType.ASK, "What do we call someone who stays quiet and peaceful?")
-    assert resume(L.state).objective == ObjectiveId("w-calm", 1)
-    L.hear(C.CORRECT)
-    L.say(MoveType.CONFIRM, "Yes, calm!")
-    assert resume(L.state).objective == BRAVE.o  # the check of brave comes next
-    # only objective-free steps remain after the last check: no objective
-    done = replace(L.state, cursor=9)
-    assert resume(done).objective is None
+def reaching_a_claim() -> Lesson:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    lesson.must(lesson.say(M.SUMMARISE))
+    lesson.must(lesson.say(M.WRAP_UP))
+    return lesson
 
 
-def test_a_state_without_an_open_question_and_before_a_story_names_the_word_the_story_hides() -> None:
-    L = Lesson(two_words_plan(), step_s=1)
-    L.to_checks()
-    assert o.objective_ref(L.state) == resume(L.state).objective
+def being_explained_to() -> Lesson:
+    lesson = Lesson().to_question()
+    for _ in range(4):
+        lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+        lesson.must(lesson.say(M.SCAFFOLD))
+    lesson.must(lesson.hear(Label.CLAIM, VAGUE))
+    lesson.must(lesson.say(M.EXPLAIN))
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))  # the reply to the check-in
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    lesson.must(lesson.say(M.SUMMARISE))
+    lesson.must(lesson.say(M.WRAP_UP))
+    return lesson
 
 
-def test_after_a_resume_the_context_is_that_of_the_state_with_the_welcome_back_taken_as_done() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.PARTIAL)
-    before = resume(L.state)
-    L.pause()
-    L.resume(100)  # discards the pending response: the lesson waits for the answer again
-    after = resume(L.state)
-    assert L.state.reengage and after.last_response.stale and after.last_response.classification is C.PARTIAL
-    assert (after.next.kind, after.next.move) == (N.REASK, None) and after.next.prompt.pid == "c2"
-    assert (before.next.kind, before.next.move) == (N.REACT, M.HINT) and after.objective == before.objective
-    L.resume(5, advance=1)
-    assert resume(L.state).next.kind is N.REASK
+# --- a learner who reaches a claim -------------------------------------------------------------------------------------------------
 
 
-def test_a_pending_response_survives_a_short_gap_and_the_reaction_follows_the_welcome_back() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.PARTIAL)
-    L.resume(10)
-    ctx = resume(L.state)
-    assert (ctx.next.kind, ctx.next.move) == (N.REACT, M.HINT) and not ctx.last_response.stale
-    L.say(M.RE_ENGAGE, "Welcome back!")
-    assert (resume(L.state).next.kind, resume(L.state).next.move) == (N.REACT, M.HINT)
+def test_the_context_after_each_command_of_a_learner_who_reaches_a_claim() -> None:
+    lesson = reaching_a_claim()
+    started, framed, asked, answered, credited, summarised, closed = contexts(lesson)
+    ref = VALIDITY.ref
+    # at the start: no prompt, no contribution, nothing understood; the framing is next
+    assert (started.claim, started.last_prompt, started.last_response, started.released, started.outcomes) == (ref, None, None, frozenset(), ())
+    assert started.next == Next(NextKind.PRESENT, M.FRAME, 0)
+    # the framing said: the question is next
+    assert (framed.claim, framed.next) == (ref, Next(NextKind.PRESENT, M.ASK, 1))
+    # asked: the session waits for the answer and would ask it again
+    assert asked.claim == ref and asked.last_prompt is not None and asked.last_prompt.move is M.ASK and asked.last_response is None
+    assert asked.next == Next(NextKind.REASK, prompt=asked.last_prompt)
+    # answered: the contribution is held, read against the rubric; the credit is next
+    assert answered.last_response is not None and answered.last_response.reading is Reading.COVERS
+    assert answered.last_prompt == asked.last_prompt and answered.next == Next(NextKind.REACT, M.ACKNOWLEDGE)
+    # credited: the claim is understood, its outcome is there; the summary is next and no question is left
+    assert (credited.released, credited.articulated) == (frozenset({ref}), frozenset({ref}))
+    assert [o.qid for o in credited.outcomes] == [asked.last_prompt.pid] and credited.claim is None
+    assert credited.next == Next(NextKind.PRESENT, M.SUMMARISE, 2)
+    # summarised: every step is done, the wrap-up is next
+    assert summarised.next == Next(NextKind.WRAP_UP, M.WRAP_UP)
+    # closed: nothing is next
+    assert closed.next is None and closed.outcomes == credited.outcomes
 
 
-def test_the_next_step_comes_from_a_hold_a_stop_or_the_budget_before_anything_else() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.UNSAFE)
-    assert (next_step(L.state).kind, next_step(L.state).move) == (N.SAFE_RESPONSE, M.SAFE_RESPONSE)
-    S = Lesson(step_s=1).to_question()
-    S.hear(C.STOP_REQUEST)
-    assert (next_step(S.state).kind, next_step(S.state).move) == (N.WRAP_UP, M.WRAP_UP)
-    B = Lesson(brave_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=10)), step_s=0)
-    B.say(M.NARRATE, "A little bird sat on a tall branch.", advance=90)
-    assert (next_step(B.state).kind, next_step(B.state).move) == (N.WRAP_UP, M.WRAP_UP)
-    assert o.j8(L.state, L.log, next_step) and o.j8(S.state, S.log, next_step) and o.j8(B.state, B.log, next_step)
+# --- a stuck learner who is explained to ----------------------------------------------------------------------------------------------
 
 
-def test_a_paused_lesson_has_a_next_step_a_finished_one_has_none() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.pause()
-    assert next_step(L.state).kind is N.REASK and L.state.status.value == "Paused"
-    L.resume()
-    L.end()
-    assert next_step(L.state) is None and resume(L.state).next is None
+def test_the_context_after_each_command_of_a_stuck_learner_who_is_explained_to() -> None:
+    lesson = being_explained_to()
+    found = contexts(lesson)
+    ref = VALIDITY.ref
+    asked = found[2]
+    assert asked.next == Next(NextKind.REASK, prompt=asked.last_prompt)
+    for k in (3, 5, 7, 9):  # a vague answer: the ladder goes on
+        assert found[k].next == Next(NextKind.REACT, M.SCAFFOLD), k
+    assert found[11].next == Next(NextKind.REACT, M.EXPLAIN)  # the ladder is spent
+    explained = found[12]
+    assert explained.claim == ref and explained.released == frozenset({ref}) and explained.articulated == frozenset()
+    assert explained.last_prompt is not None and explained.last_prompt.move is M.EXPLAIN and explained.last_prompt.qid is None
+    assert explained.next == Next(NextKind.REASK, prompt=explained.last_prompt)  # the check-in is asked again
+    replied = found[13]
+    assert replied.last_response is not None and replied.last_response.qid is None and replied.last_response.reading is None
+    assert replied.next == Next(NextKind.REACT, M.ACKNOWLEDGE)  # rule 7: the reply to the check-in is acknowledged, not credited
+    acknowledged = found[14]
+    assert acknowledged.claim is None and acknowledged.next == Next(NextKind.PRESENT, M.SUMMARISE, 2)
+    assert [o.outcome.value for o in acknowledged.outcomes] == ["Explained"]
+    assert found[15].next == Next(NextKind.WRAP_UP, M.WRAP_UP) and found[16].next is None
 
 
-def test_a_reveal_leaves_the_echo_invitation_as_the_last_prompt_to_ask_again() -> None:
-    L = Lesson(step_s=1).to_question()
-    L.hear(C.FRUSTRATED)
-    L.say(M.REVEAL, "It is brave. Can you say it?")
-    ctx = resume(L.state)
-    assert (ctx.last_prompt.move, ctx.last_prompt.qid) == (M.REVEAL, None) and (ctx.next.kind, ctx.next.prompt) == (N.REASK, ctx.last_prompt)
-    assert ctx.objective == BRAVE.o  # the check of the same word is still ahead
+# --- the items are a function of the log ------------------------------------------------------------------------------------------------
 
 
-def test_at_the_end_of_the_plan_the_next_step_is_the_wrap_up() -> None:
-    L = Lesson(step_s=1)
-    s = replace(L.state, cursor=5)
-    assert (next_step(s).kind, next_step(s).move, next_step(s).step) == (N.WRAP_UP, M.WRAP_UP, None) and s.phase.kind is PhaseKind.READY
+@pytest.mark.parametrize("build", [reaching_a_claim, being_explained_to])
+def test_the_context_of_the_state_is_the_context_of_the_rebuilt_state(build) -> None:
+    lesson = build()
+    for k in range(1, len(lesson.log) + 1):
+        state = rehydrate(lesson.log[:k])
+        assert state is not None and resume(state) == resume(rehydrate(list(lesson.log[:k])))  # type: ignore[arg-type]
+    assert resume(lesson.state) == resume(rehydrate(lesson.log))  # type: ignore[arg-type]
+
+
+def test_the_context_holds_the_items_of_the_state_and_no_more() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))
+    ctx = resume(lesson.state)
+    s = lesson.state
+    assert (ctx.last_prompt, ctx.last_response, ctx.released, ctx.articulated, ctx.outcomes) == (
+        s.last_prompt, s.last_response, s.released, s.articulated, s.resolutions)
+    assert set(ResumeContext.__dataclass_fields__) == {"claim", "last_prompt", "last_response", "released", "articulated", "outcomes", "next"}
+
+
+# --- the next step ----------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_next_step_is_the_policys_reaction_with_a_pending_welcome_taken_as_done() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, ERRS["c-validity"]))  # a follow-up is offered
+    before = next_step(lesson.state)
+    assert before == Next(NextKind.REACT, M.PROBE)
+    lesson.must(lesson.resume(gap_s=5))  # not discarded: the contribution is still pending, the welcome comes first
+    assert lesson.state.reengage and lesson.state.phase.label is Label.CLAIM
+    assert next_step(lesson.state) == before  # what the session will do after the welcome
+    lesson.must(lesson.say(M.RE_ENGAGE))
+    chosen = policy(lesson.state)
+    assert chosen is not None and chosen.move is M.PROBE
+
+
+def test_the_next_step_of_a_discarded_contribution_is_to_ask_again() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.resume(gap_s=500))
+    ctx = resume(lesson.state)
+    assert ctx.last_response is not None and ctx.last_response.stale
+    assert ctx.next == Next(NextKind.REASK, prompt=ctx.last_prompt)
+
+
+def test_the_next_step_while_awaiting_is_the_prompt_again() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.resume())
+    ctx = resume(lesson.state)
+    assert ctx.next is not None and ctx.next.kind is NextKind.REASK and ctx.next.prompt == lesson.state.last_prompt
+
+
+def test_a_stop_a_hold_and_a_spent_budget_come_before_everything_else() -> None:
+    stopped = Lesson().to_question()
+    stopped.must(stopped.hear(Label.STOP, STOP_WORDS))
+    assert resume(stopped.state).next == Next(NextKind.WRAP_UP, M.WRAP_UP)
+    held = Lesson().to_question()
+    held.must(held.hear(Label.DISCLOSURE, "Something happened to me that I need to tell someone."))
+    assert resume(held.state).next == Next(NextKind.SAFE_RESPONSE, M.SAFE_RESPONSE)
+    late = Lesson(plan=validity_plan(params=PlanParams(budget_s=100, wrap_up_reserve_s=60)))
+    late.must(late.say(M.FRAME, advance=45))
+    assert resume(late.state).next == Next(NextKind.WRAP_UP, M.WRAP_UP)
+
+
+def test_a_session_that_is_over_has_no_next_step() -> None:
+    lesson = reaching_a_claim()
+    assert lesson.state.status is Status.COMPLETED and next_step(lesson.state) is None and resume(lesson.state).next is None
+    ended = Lesson().to_question()
+    ended.must(ended.end())
+    assert next_step(ended.state) is None
+
+
+def test_a_paused_session_has_a_next_step_for_when_it_resumes() -> None:
+    lesson = Lesson().to_question()
+    lesson.must(lesson.pause())
+    assert lesson.state.status is Status.PAUSED
+    assert next_step(lesson.state) == Next(NextKind.REASK, prompt=lesson.state.last_prompt)
+
+
+# --- the claim --------------------------------------------------------------------------------------------------------------------
+
+
+def test_the_claim_is_the_open_questions_or_the_next_guide_steps() -> None:
+    lesson = Lesson(plan=two_claims_plan())
+    assert current_question(lesson.state) == VALIDITY.ref  # the framing first: the first question's claim is what is ahead
+    lesson.must(lesson.say(M.FRAME))
+    lesson.must(lesson.say(M.ASK))
+    assert current_question(lesson.state) == lesson.state.q.claim == VALIDITY.ref  # type: ignore[union-attr]
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    assert current_question(lesson.state) == lesson.state.plan.steps[2].claim_ref  # the next question, not yet asked
+
+
+def test_a_plan_with_a_guide_step_last_has_no_claim_once_it_is_resolved() -> None:
+    plan = plan_of([frame(), guide(VALIDITY)], [VALIDITY])
+    lesson = Lesson(plan=plan).to_question()
+    lesson.must(lesson.hear(Label.CLAIM, SAYS["c-validity"]))
+    lesson.must(lesson.say(M.ACKNOWLEDGE))
+    assert resume(lesson.state).claim is None and resume(lesson.state).next == Next(NextKind.WRAP_UP, M.WRAP_UP)

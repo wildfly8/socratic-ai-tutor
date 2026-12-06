@@ -1,15 +1,18 @@
-"""The exposure index's consumer: `tutoring.lifecycle` into the ledger of which lessons showed a child which words (specs/008-outcomes
-OUT-I4 A3, FR-OUT-5; T033).
+"""The exposure index's consumer: `tutoring.lifecycle` into the ledger of which sessions taught a learner which claims (specs/008-outcomes
+OUT-I4 A3, FR-OUT-5; T033, T103).
 
-`001`'s lifecycle events arrive through the outbox relay at least once and in any order. `SessionStarted@v1` carries the lesson's
-frozen plan (the words of its objectives and steps) and the `heldOut` refs frozen into it; `SessionClosed@v1` closes it; a pause or
-a resume changes nothing (a paused lesson is still open). Every delivery is handled in one transaction that holds the child's lock
-and reads the child gate under its share lock: a child who is not enrolled and active, or whose consent no longer covers research,
-gets nothing written (FAM-P1; data minimization). The ledger has set semantics, so a redelivery or a close that arrives before its
-start is harmless.
+`001`'s lifecycle events arrive through the outbox relay at least once and in any order. `SessionStarted@v2` carries the session's
+frozen plan (the claims of its inquiries, with the inquiry of each, and the claims its steps name) and the `held_out_refs` frozen into
+it; `SessionClosed@v2` closes it (its reason, `LearnerStopped` among them, is not read here); a pause or a resume changes nothing (a
+paused session is still open). A row of the withdrawn `@v1` schemas is `unknown_schema`: the claim language is `@v2`'s. The payload is
+read as plain data, by the names of `001`'s published contract (`specs/001-tutoring/contracts/session-events.md`), and no other
+context's code is imported. Claims are compared by inquiry id and claim id, whatever the version. Every delivery is handled in one
+transaction that holds the learner's lock and reads the gate under its share lock: a learner who is not enrolled and active, or whose
+consent no longer covers research, gets nothing written (FAM-P1; data minimization). The ledger has set semantics, so a redelivery or a
+close that arrives before its start is harmless.
 
 The ledger is a derived cache. The administration of a delayed item reads `001`'s own session index in its own transaction and that wins
-(OUT-I4 S3), so a ledger that lags cannot hide a lesson. A decoder is total: a row gives a record or a typed drop that does not quote it.
+(OUT-I4 S3), so a ledger that lags cannot hide a session. A decoder is total: a row gives a record or a typed drop that does not quote it.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from socratic_ai_tutor.outcomes.domain.claims import ClaimKey
 from socratic_ai_tutor.outcomes.domain.enrollment import EnrollmentStatus
 from socratic_ai_tutor.outcomes.domain.exposure import ApplyResult
 from socratic_ai_tutor.shared.ids import is_valid_id
@@ -28,9 +32,9 @@ from socratic_ai_tutor.shared.ids import is_valid_id
 from .ports import ChildGateReader, OutcomesUnitOfWork, consent_from_token
 
 LIFECYCLE_TOPIC = "tutoring.lifecycle"
-SESSION_STARTED = "SessionStarted@v1"
-SESSION_CLOSED = "SessionClosed@v1"
-IGNORED_SCHEMAS = frozenset({"SessionPaused@v1", "SessionResumed@v1"})
+SESSION_STARTED = "SessionStarted@v2"
+SESSION_CLOSED = "SessionClosed@v2"
+IGNORED_SCHEMAS = frozenset({"SessionPaused@v2", "SessionResumed@v2"})
 
 MALFORMED = "malformed"
 UNKNOWN_TOPIC = "unknown_topic"
@@ -55,8 +59,8 @@ class LifecycleDelivery:
 
 @dataclass(frozen=True)
 class Started:
-    words: frozenset[str]
-    concealed: frozenset[str]
+    claims: frozenset[ClaimKey]
+    concealed: frozenset[ClaimKey]
 
 
 @dataclass(frozen=True)
@@ -74,23 +78,59 @@ class Ignored:
     pass
 
 
-def _ref_ids(entries: object, keys: tuple[str, ...], *, optional: bool) -> frozenset[str] | None:
-    """The item ids that each entry names under one of `keys` (a reference `{item_id, version}`), or none if the list is not made of
-    well-formed entries. With `optional`, an entry that names nothing (a story or a recap step) has no word."""
+def _id(value: object) -> str | None:
+    return value if isinstance(value, str) and is_valid_id(value) else None
+
+
+def _plan_claims(entries: object) -> frozenset[ClaimKey] | None:
+    """The claims of `plan.claims[]`: each entry has a `claim_id` and its `inquiry` (`{inquiry_id, version}`); none if the list is not
+    made of well-formed entries."""
     if not isinstance(entries, list):
         return None
-    ids: set[str] = set()
+    keys: set[ClaimKey] = set()
     for entry in entries:
-        if not isinstance(entry, Mapping):
+        inquiry = entry.get("inquiry") if isinstance(entry, Mapping) else None
+        inquiry_id = _id(inquiry.get("inquiry_id")) if isinstance(inquiry, Mapping) else None
+        claim_id = _id(entry.get("claim_id")) if isinstance(entry, Mapping) else None
+        if inquiry_id is None or claim_id is None:
             return None
-        refs = [entry[key] for key in keys if entry.get(key) is not None]
-        if not refs and not optional:
+        keys.add(ClaimKey(inquiry_id, claim_id))
+    return frozenset(keys)
+
+
+def _step_claims(entries: object) -> frozenset[ClaimKey] | None:
+    """The claims that `plan.steps[]` name: each step has its `inquiry` and, unless it is a step about no claim, a `claim` id in it; a
+    claim that only a step names is still exposure (counting too many claims postpones a delayed item, never hastens it)."""
+    if not isinstance(entries, list):
+        return None
+    keys: set[ClaimKey] = set()
+    for entry in entries:
+        inquiry = entry.get("inquiry") if isinstance(entry, Mapping) else None
+        inquiry_id = _id(inquiry.get("inquiry_id")) if isinstance(inquiry, Mapping) else None
+        if inquiry_id is None or not isinstance(entry, Mapping):
             return None
-        for ref in refs:
-            if not isinstance(ref, Mapping) or not is_valid_id(ref.get("item_id")):
-                return None
-            ids.add(ref["item_id"])
-    return frozenset(ids)
+        claim = entry.get("claim")
+        if claim is None:
+            continue
+        claim_id = _id(claim)
+        if claim_id is None:
+            return None
+        keys.add(ClaimKey(inquiry_id, claim_id))
+    return frozenset(keys)
+
+
+def _held_out(entries: object) -> frozenset[ClaimKey] | None:
+    """The claims of `held_out_refs[]` (`{inquiry_id, version, claim_id}`); an absent list is a learner outside the pilot's confinement."""
+    if not isinstance(entries, list):
+        return None
+    keys: set[ClaimKey] = set()
+    for entry in entries:
+        inquiry_id = _id(entry.get("inquiry_id")) if isinstance(entry, Mapping) else None
+        claim_id = _id(entry.get("claim_id")) if isinstance(entry, Mapping) else None
+        if inquiry_id is None or claim_id is None:
+            return None
+        keys.add(ClaimKey(inquiry_id, claim_id))
+    return frozenset(keys)
 
 
 def decode_lifecycle(delivery: LifecycleDelivery) -> Started | Closed | Dropped | Ignored:
@@ -102,17 +142,14 @@ def decode_lifecycle(delivery: LifecycleDelivery) -> Started | Closed | Dropped 
         return Dropped(UNKNOWN_SCHEMA)
     payload = delivery.payload
     plan = payload.get("plan") if isinstance(payload, Mapping) else None
-    if not isinstance(plan, Mapping):
+    if not isinstance(plan, Mapping) or not isinstance(payload, Mapping):
         return Dropped(MALFORMED)
-    objectives = _ref_ids(plan.get("objectives"), ("item_ref",), optional=False)
-    # a step names its word as `objective` (001's encoder); `item_ref` is read too: a word counted twice is counted once, and a word that
-    # only a step names is still exposure (counting too many words postpones a delayed item, never hastens it)
-    steps = _ref_ids(plan.get("steps"), ("objective", "item_ref"), optional=True)  # a narrate or recap step names no word
-    held_out = payload.get("held_out_refs", [])
-    concealed = _ref_ids([{"item_ref": ref} for ref in held_out] if isinstance(held_out, list) else None, ("item_ref",), optional=False)
-    if objectives is None or steps is None or concealed is None:
+    claims = _plan_claims(plan.get("claims"))
+    steps = _step_claims(plan.get("steps"))
+    concealed = _held_out(payload.get("held_out_refs", []))
+    if claims is None or steps is None or concealed is None:
         return Dropped(MALFORMED)
-    return Started(objectives | steps, concealed)
+    return Started(claims | steps, concealed)
 
 
 class Handled(Enum):
@@ -163,7 +200,7 @@ class ExposureConsumer:
                 return self._counted(DeliveryResult(Handled.DROPPED, NO_RESEARCH_CONSENT))
             ledger = await tx.ledger(delivery.learner_id)
             if isinstance(decoded, Started):
-                ledger, applied = ledger.started(delivery.session_id, decoded.words, decoded.concealed, delivery.at)
+                ledger, applied = ledger.started(delivery.session_id, decoded.claims, decoded.concealed, delivery.at)
             else:
                 ledger, applied = ledger.closed(delivery.session_id, delivery.at)
             if applied is ApplyResult.APPLIED:

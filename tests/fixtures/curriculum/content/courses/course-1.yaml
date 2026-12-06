@@ -1,9 +1,0 @@
-# Invented course for the tests: two plans of two words, one prerequisite.
-course: course-1
-plans:
-  - plan: plan-1
-    introduces: [w-brave, w-kind]
-  - plan: plan-2
-    introduces: [w-banana, w-apple]
-prerequisites:
-  - [w-brave, w-banana]

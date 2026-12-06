@@ -1,9 +1,0 @@
-# A synthetic persona for the child simulator (specs/007-evaluation T042). No real child.
-id: knows-the-word
-description: A five-year-old who already knows the target word and says it as soon as asked.
-l1: en
-english: fluent
-behaviours: [answers the first time, says the word clearly, is pleased to be right]
-lines:
-- {text: Brave!, lang: en}
-- {text: 'Brave, like the bird!', lang: en}

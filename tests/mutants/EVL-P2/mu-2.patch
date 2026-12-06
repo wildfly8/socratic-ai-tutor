@@ -1,6 +1,6 @@
 --- a/tests/golden/reference_tutor.py
 +++ b/tests/golden/reference_tutor.py
-@@ -166,7 +166,7 @@
+@@ -203,7 +203,7 @@
  
      def _emit(self, type_: str, payload: dict[str, Any], same: SessionEvent | None = None) -> SessionEvent:
          cmd = same.cmd_id if same is not None else self.spec.ids.new()

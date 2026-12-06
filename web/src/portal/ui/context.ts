@@ -1,13 +1,10 @@
 import { createContext, useContext } from 'react';
 import type { Me, PortalPorts, Texts } from '../api/types';
-import type { Catalog, Locale } from '../i18n/messages';
 import type { Route } from '../logic/route';
 
-/** What every screen is given: the server, the words, the guardian's account and the way to go somewhere or to say that a call failed. */
+/** What every screen is given: the server, the account's session and the way to go somewhere or to say that a call failed. */
 export interface PortalContext {
   api: PortalPorts;
-  t: Catalog;
-  locale: Locale;
   me: Me;
   texts: Texts;
   refreshTexts: () => Promise<Texts>; // the legal texts as the server has them now (a screen that asks for consent reads them afresh)

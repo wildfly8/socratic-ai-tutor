@@ -1,14 +1,17 @@
 """JSON codecs of the PostgreSQL adapter: the gate's events and the outbox payloads (specs/004-family plan.md, FAM-D17).
 
 An event is stored as `(type, version, data)` in `family.gate_log` (`Type@vN` of the constitution's Domain Modelling Rules):
-sets as sorted lists, dates as ISO text. Decoding is total: every input gives an event or a `CodecError` that does not
-quote what it was given (a stored value can hold a guardian's or a child's identifiers).
+sets as sorted lists, dates as ISO text, the kind of a party as its name. Decoding is total: every input gives an event or a
+`CodecError` that does not quote what it was given (a stored value can hold a guardian's or a learner's identifiers). The events
+that carry a party (`ConsentGranted`, `ConsentUpdated`, `SafetyAcknowledged`, `DailyLimitSet`) and the purge's limit setting were
+redefined with the band (FAM-2026-12-03 b); nothing of the earlier shapes was deployed, so the version stays 1 and a log that
+lacks the party is refused: no upcaster is written (invariants.md, "Standard rehydration and upcasting").
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from datetime import date
 from typing import Any
 
@@ -20,6 +23,7 @@ from socratic_ai_tutor.family.contracts import (
     ConsentChanged,
     SafetyAcknowledgement,
 )
+from socratic_ai_tutor.family.domain.band import PartyKind
 from socratic_ai_tutor.family.domain.child_gate import (
     ConsentGranted,
     ConsentRevoked,
@@ -46,18 +50,20 @@ def _day(value: date) -> str:
 
 
 _ENCODERS: dict[type, Callable[[Any], dict[str, Any]]] = {
-    ConsentGranted: lambda e: {"scopes": sorted(e.scopes), "vpc_ref": e.vpc_ref, "disclosure": sorted(e.disclosure)},
-    ConsentUpdated: lambda e: {"scopes": sorted(e.scopes), "disclosure": sorted(e.disclosure)},
+    ConsentGranted: lambda e: {"scopes": sorted(e.scopes), "vpc_ref": e.vpc_ref, "disclosure": sorted(e.disclosure),
+                               "party": e.party.value},
+    ConsentUpdated: lambda e: {"scopes": sorted(e.scopes), "disclosure": sorted(e.disclosure), "party": e.party.value},
     ConsentRevoked: lambda e: {},
     DeletionRequested: lambda e: {},
-    GatePurged: lambda e: {},
+    GatePurged: lambda e: {"limit_setting_s": e.limit_setting_s},
     LeaseAcquired: lambda e: {"session_id": e.session_id, "day": _day(e.day), "reserved_s": e.reserved_s,
                               "limit_s": e.limit_s, "consent_epoch": e.consent_epoch},
     LeaseReleased: lambda e: {"session_id": e.session_id, "day": _day(e.day), "charged_s": e.charged_s},
     SafetyBlockSet: lambda e: {"cause": e.cause},
-    SafetyAcknowledged: lambda e: {"guardian_id": e.guardian_id, "cause": e.cause},
-    DailyLimitSet: lambda e: {"limit_s": e.limit_s, "day": _day(e.day), "captured_s": e.captured_s},
+    SafetyAcknowledged: lambda e: {"party": e.party.value, "party_id": e.party_id, "cause": e.cause},
+    DailyLimitSet: lambda e: {"party": e.party.value, "limit_s": e.limit_s, "day": _day(e.day), "captured_s": e.captured_s},
 }
+
 
 def _text(data: Mapping[str, Any], key: str) -> str:
     value = data[key]
@@ -77,6 +83,10 @@ def _whole_or_none(data: Mapping[str, Any], key: str) -> int | None:
     return None if data[key] is None else _whole(data, key)
 
 
+def _party(data: Mapping[str, Any], key: str) -> PartyKind:
+    return PartyKind(_text(data, key))
+
+
 def _texts(data: Mapping[str, Any], key: str) -> frozenset[str]:
     value = data[key]
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
@@ -90,22 +100,24 @@ def _date(data: Mapping[str, Any], key: str) -> date:
 
 # type name -> (the keys its data has, and nothing else; how to rebuild the event)
 _DECODERS: dict[str, tuple[frozenset[str], Callable[[Mapping[str, Any]], Event]]] = {
-    "ConsentGranted": (frozenset({"scopes", "vpc_ref", "disclosure"}),
-                       lambda d: ConsentGranted(_texts(d, "scopes"), _text(d, "vpc_ref"), _texts(d, "disclosure"))),
-    "ConsentUpdated": (frozenset({"scopes", "disclosure"}), lambda d: ConsentUpdated(_texts(d, "scopes"), _texts(d, "disclosure"))),
+    "ConsentGranted": (frozenset({"scopes", "vpc_ref", "disclosure", "party"}),
+                       lambda d: ConsentGranted(_texts(d, "scopes"), _text(d, "vpc_ref"), _texts(d, "disclosure"), _party(d, "party"))),
+    "ConsentUpdated": (frozenset({"scopes", "disclosure", "party"}),
+                       lambda d: ConsentUpdated(_texts(d, "scopes"), _texts(d, "disclosure"), _party(d, "party"))),
     "ConsentRevoked": (frozenset(), lambda d: ConsentRevoked()),
     "DeletionRequested": (frozenset(), lambda d: DeletionRequested()),
-    "GatePurged": (frozenset(), lambda d: GatePurged()),
+    "GatePurged": (frozenset({"limit_setting_s"}), lambda d: GatePurged(_whole(d, "limit_setting_s"))),
     "LeaseAcquired": (frozenset({"session_id", "day", "reserved_s", "limit_s", "consent_epoch"}),
                       lambda d: LeaseAcquired(_text(d, "session_id"), _date(d, "day"), _whole(d, "reserved_s"),
                                               _whole(d, "limit_s"), _whole(d, "consent_epoch"))),
     "LeaseReleased": (frozenset({"session_id", "day", "charged_s"}),
                       lambda d: LeaseReleased(_text(d, "session_id"), _date(d, "day"), _whole(d, "charged_s"))),
     "SafetyBlockSet": (frozenset({"cause"}), lambda d: SafetyBlockSet(_text(d, "cause"))),
-    "SafetyAcknowledged": (frozenset({"guardian_id", "cause"}),
-                           lambda d: SafetyAcknowledged(_text(d, "guardian_id"), _text(d, "cause"))),
-    "DailyLimitSet": (frozenset({"limit_s", "day", "captured_s"}),
-                      lambda d: DailyLimitSet(_whole(d, "limit_s"), _date(d, "day"), _whole_or_none(d, "captured_s"))),
+    "SafetyAcknowledged": (frozenset({"party", "party_id", "cause"}),
+                           lambda d: SafetyAcknowledged(_party(d, "party"), _text(d, "party_id"), _text(d, "cause"))),
+    "DailyLimitSet": (frozenset({"party", "limit_s", "day", "captured_s"}),
+                      lambda d: DailyLimitSet(_party(d, "party"), _whole(d, "limit_s"), _date(d, "day"),
+                                              _whole_or_none(d, "captured_s"))),
 }
 
 
@@ -135,6 +147,8 @@ def encode_payload(topic: str, payload: object) -> dict[str, Any]:
     """The `jsonb` of an outbox row: the payload of the topic's own type, as its fields."""
     expected = _PAYLOADS.get(topic)
     if expected is None or type(payload) is not expected:
+        raise CodecError("an outbox row carries the payload of its topic")
+    if not is_dataclass(payload) or isinstance(payload, type):  # the topic's own types are dataclasses
         raise CodecError("an outbox row carries the payload of its topic")
     return asdict(payload)
 
