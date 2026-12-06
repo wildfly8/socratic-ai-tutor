@@ -4,7 +4,8 @@
 `load_registry` rebuilds each row's entry and checks that the hash stored beside it is the hash of its content, so a row that was
 edited behind the trigger's back, or inserted with a wrong hash, stops the process (`RegistryCorrupt`). `registry_insert_sql` gives
 the statement a migration file contains for an entry, with the hash computed and every value quoted: a migration that adds a processor is
-the review of what guardians will be shown, and it is the owner's (AGENTS.md: changing the processor disclosure).
+the review of what guardians will be shown, and it is the owner's (AGENTS.md: changing the processor disclosure). The column `retention` is
+`0005_platform_registry_retention.sql`'s: empty for an entry that states none, which is then the entry it always was.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from socratic_ai_tutor.platform.application.processors import Registry, Registry
 __all__ = ["load_registry", "registry_insert_sql", "sql_literal"]
 
 _ROWS = (
-    "SELECT entry_hash, processor, legal_entity, region, endpoints, purpose, data_categories, scopes, active "
+    "SELECT entry_hash, processor, legal_entity, region, endpoints, purpose, data_categories, scopes, active, retention "
     "FROM public.processor_registry ORDER BY created_at, entry_hash"
 )
 
@@ -28,7 +29,8 @@ async def load_registry(connection: Any) -> Registry:
     for r in await connection.fetch(_ROWS):
         try:
             entry = ProcessorEntry(
-                r["processor"], r["legal_entity"], r["region"], tuple(r["endpoints"]), r["purpose"], tuple(r["data_categories"])
+                r["processor"], r["legal_entity"], r["region"], tuple(r["endpoints"]), r["purpose"], tuple(r["data_categories"]),
+                r["retention"],
             )
         except ValueError as error:
             raise RegistryCorrupt("a registry row is not an entry") from error
@@ -54,9 +56,9 @@ def registry_insert_sql(row: RegistryRow) -> str:
     entry = row.entry
     return (
         "INSERT INTO public.processor_registry\n"
-        "    (entry_hash, processor, legal_entity, region, endpoints, purpose, data_categories, scopes, active)\n"
+        "    (entry_hash, processor, legal_entity, region, endpoints, purpose, data_categories, scopes, retention, active)\n"
         f"VALUES ({sql_literal(entry_hash(entry))}, {sql_literal(entry.processor)}, {sql_literal(entry.legal_entity)}, "
         f"{sql_literal(entry.region)},\n"
         f"        {_array(entry.endpoints)}, {sql_literal(entry.purpose)}, {_array(entry.data_categories)}, "
-        f"{_array(sorted(row.scopes))}, {'true' if row.active else 'false'});\n"
+        f"{_array(sorted(row.scopes))}, {sql_literal(entry.retention)}, {'true' if row.active else 'false'});\n"
     )

@@ -31,7 +31,7 @@ from socratic_ai_tutor.platform.domain.production import ProductionConfigError, 
 from socratic_ai_tutor.platform.domain.telemetry import KEYS, SPANS, WIRE_KEYS, Level, TelemetryRefused, wire_form
 from socratic_ai_tutor.platform.domain.wire import TransportError, WireResponse
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.learnerdata import Interests, Nickname, Transcript
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname, Transcript
 from tests.property.platform.oracles import forward, leaked, s1_holds, s3_holds, text_of
 from tests.unit.platform.doubles import MemoryRelayStore
 
@@ -53,13 +53,13 @@ class TurnState:
 
     transcript: Transcript
     nickname: Nickname
-    interests: Interests
+    contact: GuardianContact
     turn: int = 1
 
     @classmethod
     def of(cls, text: str) -> TurnState:
         """A turn's state whose learner-data values all hold `text`."""
-        return cls(Transcript(text), Nickname(text[:40]), Interests((text,)))
+        return cls(Transcript(text), Nickname(text[:40]), GuardianContact(text[:200]))
 
 
 class System:

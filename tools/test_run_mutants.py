@@ -29,6 +29,36 @@ class DiscoverTest(unittest.TestCase):
                          ["KILLED", "SURVIVED", "BROKEN", "BROKEN", "BROKEN", "BROKEN"])
 
 
+class TimeoutTest(unittest.TestCase):
+    def test_the_default_the_environment_and_the_flag_in_that_order_of_weakness(self) -> None:
+        self.assertEqual(rm.timeout_seconds(None, {}), 1800.0)
+        self.assertEqual(rm.timeout_seconds(None, {"MUTANT_TIMEOUT": "90"}), 90.0)
+        self.assertEqual(rm.timeout_seconds(None, {"MUTANT_TIMEOUT": ""}), 1800.0)
+        self.assertEqual(rm.timeout_seconds(5, {"MUTANT_TIMEOUT": "90"}), 5.0)  # the flag wins
+
+    def test_a_timeout_that_is_not_a_positive_number_is_refused(self) -> None:
+        for bad in ("soon", "0", "-3", "inf", "nan"):
+            with self.assertRaises(ValueError, msg=bad):
+                rm.timeout_seconds(None, {"MUTANT_TIMEOUT": bad})
+        with self.assertRaises(ValueError):
+            rm.timeout_seconds(0)
+
+    def test_the_copy_holds_the_trees_the_tests_read_and_not_the_installed_packages(self) -> None:
+        for name in ("src", "tests", "specs", "tools", "web", "pyproject.toml"):
+            self.assertIn(name, rm.COPIED)
+        with tempfile.TemporaryDirectory() as tmp:
+            root, out = Path(tmp) / "root", Path(tmp) / "out"
+            for name in ("web/src/a.ts", "web/node_modules/x/y.js", "web/dist/b.js", "specs/001/spec.md", "tools/t.py", "src/p/m.py"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("x")
+            (root / "pyproject.toml").write_text("")
+            out.mkdir()
+            rm.copy_project(root, out)
+            copied = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+            self.assertEqual(copied, ["pyproject.toml", "specs/001/spec.md", "src/p/m.py", "tools/t.py", "web/src/a.ts"])
+
+
 class EvidenceFilesTest(unittest.TestCase):
     """Only the test modules that carry an invariant's marker are collected for its mutants: a module that does not collect
     in another context (a half-written build) must not stop every baseline."""
@@ -103,6 +133,17 @@ class EndToEndTest(unittest.TestCase):
             broken.write_text("--- a/src/toy/nothing.py\n+++ b/src/toy/nothing.py\n@@ -1 +1 @@\n-x\n+y\n")
             verdicts = {n: rm.run_mutant(root, n, p, sys.executable).verdict for n, p in rm.discover(root)}
             self.assertEqual(verdicts, {"TOY-I1/mu-1": "KILLED", "TOY-I1/mu-2": "SURVIVED", "TOY-I1/mu-3": "BROKEN"})
+
+    def test_a_run_that_outlasts_its_timeout_is_a_timeout_not_broken_or_killed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.build(root)
+            self.patch(root, "mu-1", "def double(x):\n    return x + 2\n")
+            (name, patch), = rm.discover(root)
+            outcome = rm.run_mutant(root, name, patch, sys.executable, timeout=0.01)
+            self.assertEqual((outcome.verdict, outcome.mutant), ("TIMEOUT", "TOY-I1/mu-1"))
+            self.assertIn("not a kill", outcome.detail)
+            self.assertEqual(rm.run_mutant(root, name, patch, sys.executable).verdict, "KILLED")  # the same mutant with time enough
 
 
 if __name__ == "__main__":

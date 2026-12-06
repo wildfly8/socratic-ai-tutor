@@ -16,7 +16,7 @@ import pytest
 from socratic_ai_tutor.shared.clock import ManualClock
 from socratic_ai_tutor.shared.events import EventEnvelope
 from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, require_id
-from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, LearnerDataError, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, LearnerDataError, Nickname, RedactedText, Transcript
 from socratic_ai_tutor.shared.result import Rejection
 from socratic_ai_tutor.shared.scope import GuardianScope, LearnerScope, ScopeError
 
@@ -122,7 +122,7 @@ def test_a_scope_says_which_of_its_ids_is_not_one_and_that_a_learners_set_is_a_f
 
 
 @pytest.mark.parametrize(("value", "name"), [(Transcript("synthetic words"), "Transcript"), (Nickname("Mimi"), "Nickname"),
-                                              (Interests(("trains",)), "Interests"), (Frame(b"\x01\x02"), "Frame"),
+                                              (Frame(b"\x01\x02"), "Frame"),
                                               (GuardianContact("synthetic@example.test"), "GuardianContact"), (RedactedText("a b"), "RedactedText")])
 def test_learner_data_refuses_to_become_text_serialised_or_confused_with_another_kind_and_names_its_type(value: Any, name: str) -> None:
     refused(lambda: str(value), f"{name} cannot be turned into text; reveal() it where it is needed", LearnerDataError)
@@ -142,12 +142,9 @@ def test_learner_data_says_what_it_takes_when_it_is_refused() -> None:
     refused(lambda: Transcript("x" * 2001), "a transcript is a non-empty text of at most 2000 characters")
     refused(lambda: Nickname("x" * 41), "a nickname is a non-empty text of at most 40 characters")
     refused(lambda: GuardianContact(" "), "an account's contact is a non-empty text of at most 254 characters")  # a guardian's, or an adult learner's own
-    refused(lambda: Interests(["a"]), "interests are at most twenty non-empty strings, in a tuple")  # type: ignore[arg-type]
-    refused(lambda: Interests(("a",) * 21), "interests are at most twenty non-empty strings, in a tuple")
-    refused(lambda: Interests((" ",)), "interests are at most twenty non-empty strings, in a tuple")
     refused(lambda: Frame(b""), "a frame is non-empty bytes")
     refused(lambda: Frame("text"), "a frame is non-empty bytes")  # type: ignore[arg-type]
-    assert len(Transcript("x" * 2000).reveal()) == 2000 and len(Interests(("a",) * 20).reveal()) == 20
+    assert len(Transcript("x" * 2000).reveal()) == 2000
 
 
 # --- the event envelope ---------------------------------------------------------------------------------------------------------------------

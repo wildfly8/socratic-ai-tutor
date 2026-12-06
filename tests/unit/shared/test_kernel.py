@@ -17,7 +17,6 @@ from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator, is_valid
 from socratic_ai_tutor.shared.learnerdata import (
     Frame,
     GuardianContact,
-    Interests,
     LearnerDataError,
     Nickname,
     RedactedText,
@@ -163,7 +162,7 @@ WORDS = "xylophone"
 
 @pytest.mark.parametrize(
     "value",
-    [Transcript(WORDS), RedactedText(WORDS), Nickname(WORDS), GuardianContact(WORDS), Interests((WORDS, "robots")), Frame(WORDS.encode())],
+    [Transcript(WORDS), RedactedText(WORDS), Nickname(WORDS), GuardianContact(WORDS), Frame(WORDS.encode())],
 )
 def test_learner_data_never_becomes_text_by_accident(value) -> None:
     for make_text in (str, lambda v: f"{v}", lambda v: "%s" % v, lambda v: "{}".format(v), lambda v: format(v, ">10")):  # noqa: UP031, UP032
@@ -183,17 +182,15 @@ def test_reveal_returns_the_value_and_equality_is_by_type_and_value() -> None:
     assert Transcript("brave").reveal() == "brave"
     assert Transcript("brave") == Transcript("brave") and Transcript("brave") != RedactedText("brave")
     assert Transcript("brave") != "brave" and Transcript("a") != Transcript("b")
-    assert Interests(("a", "b")).reveal() == ("a", "b") and "count=2" in repr(Interests(("a", "b")))
     assert "bytes=3" in repr(Frame(b"abc")) and "size=5" in repr(Transcript("brave"))
 
 
 @pytest.mark.parametrize(
     "build",
     [lambda: Transcript(""), lambda: Transcript("   "), lambda: Transcript(5), lambda: Transcript("x" * 2001),
-     lambda: Nickname("x" * 41), lambda: GuardianContact("x" * 255), lambda: Interests(["a"]), lambda: Interests(("",)),
-     lambda: Interests(tuple("abcdefghijklmnopqrstu")), lambda: Frame(b""), lambda: Frame("text")],
+     lambda: Nickname("x" * 41), lambda: GuardianContact("x" * 255), lambda: Frame(b""), lambda: Frame("text")],
 )
 def test_invalid_learner_data_cannot_be_built(build) -> None:
     with pytest.raises(ValueError):
         build()
-    Nickname("x" * 40), GuardianContact("x" * 254), Transcript("x" * 2000), Interests(tuple("abcdefghijklmnopqrst"))
+    Nickname("x" * 40), GuardianContact("x" * 254), Transcript("x" * 2000)

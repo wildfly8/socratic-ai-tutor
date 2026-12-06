@@ -8,7 +8,7 @@ a real reviewer or a real learner: the fixtures are synthetic essays invented fo
 1. **The domain and the four invariants (no network, no Docker; T102 to T109).**
    `uv run pytest tests/unit/curriculum tests/property/curriculum` — every `CUR-I1` to `CUR-I3` and `CUR-P1` `pt-init`, `pt-step` and `pt-trace` passes (CI profile) with the unit tests. One invariant:
    `uv run pytest --invariant CUR-I2`. The deep profile: `HYPOTHESIS_PROFILE=deep uv run pytest tests/property/curriculum`.
-2. **The matcher (T103).** `uv run pytest tests/unit/shared/test_lexicon.py tests/property/curriculum/test_lexicon.py` — a form, an alias and the principal form spelled out are stated; case, punctuation and
+2. **The matcher (T103).** `uv run pytest tests/unit/shared/test_lexicon_terms.py tests/property/curriculum/test_lexicon.py` — a form, an alias and the principal form spelled out are stated; case, punctuation and
    compatibility forms do not hide a term; an allow-pattern context does not count; `TermSpec` refuses an empty list of forms.
 3. **A synthetic essay to a published inquiry, in memory (T110, T111, T113, T115).**
    `uv run pytest tests/integration/curriculum -k synthetic_course`: `kb-list` shows two essays admitted and the excluded files with their reasons; `draft` replays a recorded drafting reply and writes a draft file in which every text unit

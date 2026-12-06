@@ -167,3 +167,14 @@ protected_modules =
     socratic_ai_tutor.vision.adapters.nuance_client
 allowed_importers =
     socratic_ai_tutor.vision.adapters.nuance
+
+[importlinter:contract:model-client-behind-the-drafter]
+# 003 T112, 009 T150: `platform.model_gateway` is the package that holds the HTTP model client (PLT-D21); the drafting adapter is the one module named
+# to import it (it takes a `SyncModelPort` today and imports nothing of it, so the live path after CUR-Q15 / PLT-Q18 is the only way in). Adding a name is the
+# coordinator's edit with the owner's decision, never an agent's.
+name = only the drafting adapter may import the model gateway and its client (003 T112)
+type = protected
+protected_modules =
+    socratic_ai_tutor.platform.model_gateway
+allowed_importers =
+    socratic_ai_tutor.curriculum.adapters.drafter

@@ -63,6 +63,7 @@ def test_an_entry_never_changes_and_is_never_deleted_only_its_active_flag_moves(
             digest = entry_hash(CLAUDE)
             for statement in ("UPDATE public.processor_registry SET region = 'global'", "UPDATE public.processor_registry SET endpoints = ARRAY['other.example']",
                               "UPDATE public.processor_registry SET scopes = ARRAY['core', 'audio']", "UPDATE public.processor_registry SET purpose = 'something else'",
+                              "UPDATE public.processor_registry SET retention = 'kept forever'",
                               "UPDATE public.processor_registry SET entry_hash = repeat('a', 64)", "DELETE FROM public.processor_registry"):
                 with pytest.raises(asyncpg.InsufficientPrivilegeError):
                     await connection.execute(statement)
@@ -75,6 +76,29 @@ def test_an_entry_never_changes_and_is_never_deleted_only_its_active_flag_moves(
                         "INSERT INTO public.processor_registry VALUES (repeat('b', 64), ' ', 'b', 'c', '{h}', 'd', '{e}', '{core}', true, now())"):
                 with pytest.raises(asyncpg.CheckViolationError):
                     await connection.execute(bad)
+        finally:
+            await connection.close()
+
+    run(scenario())
+
+
+@pytest.mark.invariant("PLT-P1", "integration")
+def test_an_entry_that_states_a_retention_keeps_it_and_one_that_states_none_keeps_its_old_identity(pg_database) -> None:
+    kept = ProcessorEntry(
+        "claude-api", "Anthropic, PBC", "us", ("api.anthropic.com",), "the tutor's replies", ("redacted transcript", "tutor draft"), "deleted after 30 days")
+
+    async def scenario() -> None:
+        connection = await prepared(pg_database)
+        try:
+            await connection.execute(registry_insert_sql(RegistryRow(CLAUDE, frozenset({"core"}))))
+            await connection.execute(registry_insert_sql(RegistryRow(kept, frozenset({"core"}))))
+            loaded = await load_registry(connection)
+            assert loaded.get(entry_hash(CLAUDE)).entry.retention == "" and loaded.get(entry_hash(kept)).entry.retention == "deleted after 30 days"  # type: ignore[union-attr]
+            assert entry_hash(CLAUDE) != entry_hash(kept)
+            await connection.execute("ALTER TABLE public.processor_registry DISABLE TRIGGER processor_registry_guard")
+            await connection.execute("UPDATE public.processor_registry SET retention = 'kept forever' WHERE retention <> ''")  # behind the trigger's back
+            with pytest.raises(RegistryCorrupt, match="^a registry row's hash is not the hash of its content$"):
+                await load_registry(connection)
         finally:
             await connection.close()
 

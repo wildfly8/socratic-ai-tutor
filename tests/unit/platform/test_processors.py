@@ -147,3 +147,62 @@ def test_the_insert_for_an_entry_carries_its_hash_and_every_value_quoted() -> No
     assert sql.startswith("INSERT INTO public.processor_registry") and entry_hash(entry) in sql and "'ven''dor'" in sql and "'it''s a purpose'" in sql
     assert "ARRAY['a.example', 'b.example']::text[]" in sql and "ARRAY['audio', 'core']::text[]" in sql and sql.rstrip().endswith("false);")
     assert registry_insert_sql(ROWS[0]).rstrip().endswith("true);")
+
+
+# --- the retention column (0005_platform_registry_retention.sql; 004 FAM-D8, T135) -------------------------------------------------
+
+
+def test_the_insert_carries_the_retention_an_entry_states_and_an_empty_text_when_it_states_none() -> None:
+    kept = ProcessorEntry("vendor", "Legal, Inc", "us", ("a.example",), "a purpose", ("audio",), retention="deleted after 30 days")
+    sql = registry_insert_sql(RegistryRow(kept, frozenset({"core"})))
+    assert "scopes, retention, active)" in sql and "ARRAY['core']::text[], 'deleted after 30 days', true);" in sql and entry_hash(kept) in sql
+    assert registry_insert_sql(ROWS[0]).rstrip().endswith("ARRAY['core']::text[], '', true);")
+    assert entry_hash(kept) != entry_hash(ProcessorEntry("vendor", "Legal, Inc", "us", ("a.example",), "a purpose", ("audio",)))  # another entry
+
+
+class Rows:
+    """A connection that serves the registry's rows as the loader selects them."""
+
+    def __init__(self, *rows: dict[str, object]) -> None:
+        self.rows, self.sql = rows, ""
+
+    async def fetch(self, sql: str) -> list[dict[str, object]]:
+        self.sql = sql
+        return list(self.rows)
+
+
+def stored(entry: ProcessorEntry, **changes: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "entry_hash": entry_hash(entry), "processor": entry.processor, "legal_entity": entry.legal_entity, "region": entry.region,
+        "endpoints": list(entry.endpoints), "purpose": entry.purpose, "data_categories": list(entry.data_categories), "scopes": ["core"],
+        "active": True, "retention": entry.retention,
+    }
+    return {**row, **changes}
+
+
+def test_the_loader_reads_the_retention_and_checks_the_hash_over_it() -> None:
+    import asyncio
+
+    from socratic_ai_tutor.platform.adapters.pg_registry import load_registry
+
+    kept = ProcessorEntry("vendor", "Legal, Inc", "us", ("a.example",), "a purpose", ("audio",), retention="deleted after 30 days")
+    connection = Rows(stored(CLAUDE), stored(kept))
+    registry = asyncio.run(load_registry(connection))
+    assert "retention" in connection.sql and [row.entry for row in registry.rows()] == [CLAUDE, kept]
+    assert registry.get(entry_hash(kept)).entry.retention == "deleted after 30 days"  # type: ignore[union-attr]
+    for tampered in (stored(kept, retention="kept forever"), stored(CLAUDE, retention="deleted after 30 days"), stored(kept, retention="")):
+        with pytest.raises(RegistryCorrupt, match="^a registry row's hash is not the hash of its content$"):
+            asyncio.run(load_registry(Rows(tampered)))
+    with pytest.raises(RegistryCorrupt, match="^a registry row is not an entry$"):
+        asyncio.run(load_registry(Rows(stored(CLAUDE, retention="   "))))
+
+
+def test_the_migration_that_adds_the_column_leaves_the_first_one_alone_and_names_its_checksum_rightly() -> None:
+    from socratic_ai_tutor.platform.adapters.pg_migrations import discover
+    from socratic_ai_tutor.platform.domain.migrations import checksum_of
+
+    files = {f.name: f for f in discover()[0] if f.context == "platform"}
+    first, added = files["platform"], files["platform_registry_retention"]
+    assert (first.version, added.version) == (1, 5) and f"sha256 {checksum_of(first.sql)}" in added.sql  # the comment's checksum is 0001's, as the history has it
+    assert "ADD COLUMN retention text NOT NULL DEFAULT ''" in added.sql and added.sql.count("NEW.retention") == 1 and added.sql.count("OLD.retention") == 1
+    assert "retention" not in first.sql  # an applied migration is never edited

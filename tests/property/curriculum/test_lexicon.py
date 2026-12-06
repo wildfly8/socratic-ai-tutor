@@ -6,7 +6,7 @@ every allow-pattern; case, punctuation and Unicode compatibility forms do not ma
 (`oracles.oracle_states`, a plain comparison of word lists) over generated specs and texts, to the relations the spec states (case and
 separators do not matter; a form injected as whole words is stated; an allow-pattern context is not; the spelled-out principal form is stated and
 a partly spelled one is not; more forms never remove a statement, more allow-patterns never add one; no form in Hangul is accepted) and to
-totality on arbitrary Unicode. The examples are in `tests/unit/shared/test_lexicon_terms.py`; the withdrawn `leaks` is in `test_lexicon_legacy.py`.
+totality on arbitrary Unicode. The examples are in `tests/unit/shared/test_lexicon_terms.py`.
 
 The vocabulary is invented and English and has no one-letter word, so that a generated text spells nothing out by accident (the oracle knows no
 spelled form: the spelled-out relations are checked as relations, not against it). A form is made of the lexemes only, an allow-pattern of a form

@@ -187,7 +187,7 @@ def kernel_types() -> dict[str, type]:
 def test_the_scan_finds_the_kernels_types_and_every_type_a_context_derives_from_them() -> None:
     found = subclasses_in(sources_of(SOURCE))
     kernel = {name for path, name, _node in found if path.endswith("shared/learnerdata.py")}
-    assert {"Transcript", "RedactedText", "Nickname", "GuardianContact", "Interests", "Frame"} <= kernel, "the six types the properties draw"
+    assert {"Transcript", "RedactedText", "Nickname", "GuardianContact", "Frame"} <= kernel, "the five types the properties draw"
     assert kernel >= set(kernel_types()), "a type the module defines that the scan did not see"
     assert len(found) >= len(kernel)  # the ones of the contexts (a learner's jurisdiction and time zone, for one) are found by the same scan
 
@@ -206,7 +206,7 @@ def test_the_kernels_types_refuse_to_become_text_bytes_numbers_pickles_or_elemen
 
 def test_the_run_time_check_reads_the_base_too() -> None:
     assert runtime_problems(LearnerValue) == []
-    assert "Interests" in kernel_types() and "Frame" in kernel_types() and "_Text" not in kernel_types()
+    assert "Interests" not in kernel_types() and "Frame" in kernel_types() and "_Text" not in kernel_types()
 
 
 # --- the checks, shown on types that leak --------------------------------------------------------------------------------------------

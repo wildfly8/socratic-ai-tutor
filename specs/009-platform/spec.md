@@ -448,6 +448,7 @@ curated mutants are kept, and the evidence is re-made with the code (T100, T101)
 
 ## 5. History (newest first)
 
+- **2026-12-06** · PLT-2026-12-06 b the kernel's last clean-up (T112, T150) · `shared/lexicon.py` has no legacy API and no Hangul class (`003` T103), `Interests` is deleted from `shared/learnerdata.py`, the `hangul` records are lowered, `tools/run_mutants.py` takes `--timeout`/`MUTANT_TIMEOUT` (default 1800 s) and reports `TIMEOUT` apart from `BROKEN`, its copy holds `specs`, `tools` and `web`, the route `curriculum.draft` is declared and pinned, an import contract keeps `platform.model_gateway` behind the drafting adapter, and `processor_registry` has the `retention` column (`0005`) · **Not changed**: the registry's rows, the disclosure, the order switches.
 - **2026-12-06** · PLT-2026-12-06 the mechanical rename (T103) · the owner's approval of the rename `child_*` to `learner_*` (`004` T136, `005` T107, `010` T060) · `LearnerId`, `LearnerScope.learner_id`, `Route.learner_data`, `shared.learnerdata` and the setting `app.learner_id` are the names in the code, the SQL columns and policies were edited in place (no database exists outside the tests), the lint reads `SCOPE_COLUMNS`; the route hash bytes (`learner_data` sorts after `inference_geo`) and the recorded Anthropic requests were recomputed; the curated patches of `PLT-P1` and `PLT-P2` were re-made where they stopped applying; no invariant is weakened · implemented
 - **2026-12-03** · PLT-2026-12-03 e the redefinition built (T100 to T106, T109 to T114, T116; not T103, T107, T108, T115) · **Built** (code and tests
   under the owner's authorisation of the wave): the canaries and the evidence of PLT-P1 re-made for English, other scripts, the symbols of logic and
@@ -459,8 +460,7 @@ curated mutants are kept, and the evidence is re-made with the code (T100, T101)
   ratchet, a step `hangul` with its records as measured (PLT-D37, T113: 3,110 characters, 933 at the end of the work; the platform's directories strict); the kernel's learner-data types as
   `004` uses them and a test that holds every subclass to S2 (T112, in part); the composition table with every job the specs schedule and the
   portal's two sets of pages (T110) · **Decided** (nothing weakened): the contact type of the kernel stays one for a guardian's and an adult
-  learner's own address (as `004` builds it); the ratchet's strict list lives in its own table · **Open** (T103, the rename, was done on 2026-12-06): T107 (the owner's), T108 and T115 (PLT-Q17), the kernel's lexicon (`003`) and `Interests`, which waits for its
-  last importers; the figures are in `plan.md`, As built, 2026-12-03 e.
+  learner's own address (as `004` builds it); the ratchet's strict list lives in its own table · **Open** (T103, the rename, was done on 2026-12-06): T107 (the owner's), T108 and T115 (PLT-Q17), (the kernel's lexicon and `Interests` were done on 2026-12-06: T112, T150); the figures are in `plan.md`, As built, 2026-12-03 e.
 - **2026-12-03** · PLT-2026-12-03 d the platform's side of LangGraph built (T120 to T133) · **Built** (code, tests and the lock; `001`'s
   checkpointer adapter, node wrapper and graph are not): the exact pins (`langgraph` 1.2.25, `langgraph-checkpoint-postgres` 3.2.1, `psycopg`
   3.3.9, `psycopg-pool` 3.3.3) and `uv.lock`; the licence gate's named list (two entries) with a test for each way it could widen; the nine

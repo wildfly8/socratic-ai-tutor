@@ -1,12 +1,12 @@
 """`TermSpec`, `states`, `covers` and `normalize`: the matcher of the Socratic redefinition (003-curriculum CUR-D16, FR-CUR-1, CUR-I2).
 
-The coordinator wrote the first examples when the new API was added beside the withdrawn `LeakSpec` and `leaks` (2026-12-03); T103 of
-`003-curriculum` extends them so that these tests alone carry the mutation score of the new names (`python3 tools/run_mutmut.py shared`
+These examples carry the whole matcher since the withdrawn `LeakSpec` and `leaks` were deleted (2026-12-06, T103) and
+ these tests alone carry the mutation score of the new names (`python3 tools/run_mutmut.py shared`
 runs `tests/unit/shared` only): the words are invented ("valid", "modus ponens", "begging the question"), English only, no learner data.
 The metamorphic and oracle properties are in `tests/property/curriculum/test_lexicon.py`.
 
 What a text is read as: Unicode compatibility forms become plain letters, case is folded, combining marks and invisible format
-characters go, and the text is cut into words (a run of letters or of digits; a change from Hangul to any other letter ends a word,
+characters go, and the text is cut into words (a run of Latin letters, of letters of another script, or of digits; a change of script ends a word,
 everything else only separates). A *form* is stated when its words occur as consecutive whole words; the principal form spelled out
 letter by letter is stated too; a match wholly inside an allow-pattern does not count.
 """

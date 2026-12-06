@@ -7,9 +7,9 @@
 The telemetry pipeline: application code emits through `platform.telemetry` (spans and metrics with
 `TelemetryAttributes`) and through the structured logger; the OpenTelemetry SDK exports to the collector, whose
 redaction processor forwards to the backend. Learner-data value types (`Transcript`, `RedactedText`, `Nickname`,
-`Interests`, `GuardianContact`, `Frame`) are defined in the shared kernel; their module and identifiers were named
+`GuardianContact`, `Frame`) are defined in the shared kernel; their module and identifiers were named
 after the earlier product's learners (`shared.childdata`) until the mechanical rename (T103, done 2026-12-06: `shared.learnerdata`), and this file says
-"learner" (`Interests` leaves the kernel with its last importer, T112: `004` keeps no interests, FR-FAM-1; the account's contact is `GuardianContact`, and a declared jurisdiction and time zone are types of the same family that `004` derives from the base). The emitters are every process of the product: the API process with the turn graph and the relay, the voice
+"learner" (`Interests` left the kernel on 2026-12-06, T112: `004` keeps no interests, FR-FAM-1; the account's contact is `GuardianContact`, and a declared jurisdiction and time zone are types of the same family that `004` derives from the base). The emitters are every process of the product: the API process with the turn graph and the relay, the voice
 gateway, the operator commands, and the importer command that reads the owner's essays (it prints counts and codes).
 Actions: `Emit(span | log | metric)` from any code path, including exception handlers and third-party libraries (a model
 client, an agent framework, an audio platform's client); `Export` (SDK to collector); `Forward` (collector to backend).

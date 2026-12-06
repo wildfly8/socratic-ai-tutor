@@ -14,6 +14,8 @@ from typing import Any
 
 from socratic_ai_tutor.family.adapters.http_portal import PortalConfig
 from socratic_ai_tutor.family.adapters.http_portal import configuration_problems as portal_problems
+from socratic_ai_tutor.family.adapters.http_portal_auth import Authenticators, GuardianAuthenticator
+from socratic_ai_tutor.family.adapters.http_portal_texts import PortalTextCatalog
 from socratic_ai_tutor.platform.application.costs import UsageRecorder
 from socratic_ai_tutor.platform.application.jobs import Job, Scheduler
 from socratic_ai_tutor.platform.application.relay import Relay
@@ -87,12 +89,13 @@ def wire_scheduler(scheduler: Scheduler, jobs: Mapping[str, Job], *, require_all
 def profile_problems(
     *,
     production: bool,
-    portal: tuple[PortalConfig, Any, Any] | None = None,
+    portal: tuple[PortalConfig, Authenticators | GuardianAuthenticator, PortalTextCatalog] | None = None,
     handlers: Mapping[str, OutboxHandler] | None = None,
 ) -> tuple[str, ...]:
     """What a production profile is refused for (empty for any other): the
     portal's own checks (origins, the CSRF key, a development guardian authenticator, a text that is still a draft), a consumer that is
-    only a recording stand-in, and a wired consumer or job that is missing. `portal` is `(config, authenticator, texts)`."""
+    only a recording stand-in, and a wired consumer or job that is missing. `portal` is `(config, authenticators, texts)`:
+    `Authenticators(guardians, learners)`, or a guardian's authenticator alone while the learner's is not built."""
     if not production:
         return ()
     found: list[str] = []

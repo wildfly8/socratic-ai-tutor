@@ -16,7 +16,7 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Nickname, RedactedText, Transcript
 
 ENGLISH = ("I want to eat a brave apple", "dinosaurs and how they became birds", "can you ask me the next question please")
 ACCENTED_LATIN = ("Voilà un café crème, très déçu, señor Núñez", "Über naïve Ärger, façade, Łódź, Škoda, œuvre, ångström")
@@ -83,7 +83,7 @@ class Outcome(enum.Enum):
 
 def learner_value(text: str) -> Any:
     """A learner-data object holding `text`, of every kind the kernel has."""
-    return [Transcript(text), RedactedText(text), Nickname(text[:40] or "x"), GuardianContact(text[:200] or "x"), Interests((text,)), Frame(text.encode())]
+    return [Transcript(text), RedactedText(text), Nickname(text[:40] or "x"), GuardianContact(text[:200] or "x"), Frame(text.encode())]
 
 
 learner_values = canaries.flatmap(lambda text: st.sampled_from(learner_value(text)))

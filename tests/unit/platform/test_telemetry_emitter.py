@@ -23,7 +23,7 @@ from socratic_ai_tutor.platform.domain.telemetry import (
     TelemetryRefused,
 )
 from socratic_ai_tutor.shared.clock import ManualClock
-from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, Interests, LearnerDataError, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import Frame, GuardianContact, LearnerDataError, Nickname, RedactedText, Transcript
 from tests.property.platform.oracles import leaked
 from tests.property.platform.strategies import SHAPES, canary
 from tests.unit.platform.doubles import FailingExporter
@@ -322,7 +322,7 @@ def test_a_logger_with_a_single_word_name_has_no_component_and_the_handler_filte
 
 @pytest.mark.invariant("PLT-P1", "unit")
 def test_learner_data_cannot_be_formatted_into_a_log_message_and_its_repr_shows_no_words() -> None:
-    values = (Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), Frame(CANARY.encode()))
+    values = (Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Frame(CANARY.encode()))
     for value in values:
         for template in ("said %s", "said {}", "said %5s"):
             record = logging.LogRecord("a.b", logging.WARNING, __file__, 1, template, (value,), None)

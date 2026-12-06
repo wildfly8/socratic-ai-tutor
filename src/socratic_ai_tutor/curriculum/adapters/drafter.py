@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from functools import partial
 from importlib import resources
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from socratic_ai_tutor.platform.contracts import FailureKind, ModelFailure, ModelReply, ModelRequest, SyncModelPort, Usage
@@ -48,6 +49,16 @@ from ..domain.inquiry import (
 )
 
 ROUTE = "curriculum.draft"
+ROUTE_MODEL = "claude-opus-5-5"
+ROUTE_OPTIONS: Mapping[str, object] = MappingProxyType({
+    # What the composition root gives the platform gateway for this route: `RouteSpec.of(entry, ROUTE, ROUTE_MODEL, **ROUTE_OPTIONS)` (009
+    # T150, PLT-D13). The route carries no learner data (`learner_data` False: no permit is asked, the essays are the owner's own content),
+    # so it needs no consent scope, but it still sends to a processor entry whose hash it carries; that entry, the retention terms and the
+    # answer to CUR-Q15 / PLT-Q18 (may essay text go to the provider) are the owner's, so no entry is declared here and no composition root
+    # builds this route yet: the drafter runs on recordings until then.
+    "effort": "high", "structured": True, "learner_data": False, "purpose": "research", "fallbacks": False, "cache": True,
+    "max_tokens": 16_000, "timeout_s": 180.0, "connect_timeout_s": 5.0,
+})
 PROMPT_VERSION = "draft_inquiry_v1"
 RECORD_VARIABLE = "SOCRATIC_AI_TUTOR_RECORD_DRAFTS"
 RECORDING_FORMAT = "socratic_ai_tutor.model-recording/1"

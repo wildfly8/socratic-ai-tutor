@@ -101,21 +101,6 @@ class GuardianContact(_Text):
     _max = 254
 
 
-class Interests(LearnerValue):
-    """Leaving: `004` keeps no interests (FR-FAM-1, FAM-D1), and the type goes, with its entries in the tests, when the last importer does
-    (009 T112)."""
-
-    __slots__ = ()
-    _what = "interests"
-
-    def _check(self, value: Any) -> None:
-        if not isinstance(value, tuple) or len(value) > 20 or not all(isinstance(i, str) and i.strip() for i in value):
-            raise ValueError("interests are at most twenty non-empty strings, in a tuple")
-
-    def _size(self) -> str:
-        return f"count={len(self._value)}"
-
-
 class Frame(LearnerValue):
     """One downscaled camera image (`010-vision` VIS-I2): never stored, never logged."""
 

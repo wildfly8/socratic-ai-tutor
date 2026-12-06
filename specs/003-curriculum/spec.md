@@ -268,6 +268,11 @@ Technical decisions CUR-D7 to CUR-D8 and CUR-D16 to CUR-D19 are in [plan.md](./p
 Entries before 2026-12-03 b describe the earlier design for five-year-old Korean learners of English vocabulary, withdrawn on 2026-12-03; they are
 kept as the record of what was decided, built and measured.
 
+- **2026-12-06** · CUR-2026-12-06 · **the lexicon's legacy API deleted (T103, last step)** · `001` and `008` import `TermSpec`, `states` and `covers` only, so `LeakSpec`, `leaks`, `has_hangul`, the Hangul transliteration and the
+  Hangul word class are deleted from `shared/lexicon.py`, with the legacy tests (`tests/unit/shared/test_lexicon.py`, `tests/property/curriculum/{test_lexicon_legacy,legacy_lexicon}.py`; their `normalize` examples were already in
+  `test_lexicon_terms.py`). A word is a run of Latin letters, of letters of another script or of digits, and a form of a term holds Latin letters and digits only. **Not changed**: the matcher's behaviour for English text, the
+  contract (`contracts/curriculum-api.md`), the invariants and their curated mutants (`TUT-I6/mu-4`, `mu-5` still apply and are killed). **Drafting route (T112, 009 T150)**: `adapters/drafter.py` declares the options of
+  the route `curriculum.draft` as data (`ROUTE_MODEL`, `ROUTE_OPTIONS`: no learner data, structured, `us`), pinned by `tests/contract/curriculum/test_drafter_route.py`; the processor entry and the answer to CUR-Q15 stay the owner's.
 - **2026-12-05** · CUR-2026-12-05 · **phase 8 built (T102 to T117)** · the inquiry design of 2026-12-03 b is now code: the domain (`inquiry`, `content`, `course`, `readability`,
   `leakgen`, the term specs of `shared.lexicon`), the workflow, retrieval, reader, review packet, audit, importer, knowledge-base directory adapter, authoring files,
   command line and the drafting step (`adapters/drafter.py`: route `curriculum.draft` over `SyncModelPort`, versioned prompt `draft_inquiry_v1`, closed JSON schema,

@@ -143,7 +143,7 @@ amendment of that context (and of each context that uses it).
 | `shared.ids`, `shared.clock`, `shared.events` (envelope), `shared.result` | `009-platform` | all |
 | `shared.lexicon` (`TermSpec`, `states`, `covers`, `normalize`: term matching, re-read for an inquiry's concealed terms: a term as a whole-word form, a variant or spelled out, with allow-patterns; the transliteration rule of the earlier design is withdrawn) | `003-curriculum` | `001`, `003`, `008` |
 | `shared.scope` (`LearnerScope`, `GuardianScope`) | `009-platform` (PLT-P2) with `004-family` (guardianship) | every context with learner data |
-| `shared.learnerdata` (`Transcript`, `RedactedText`, `Nickname`, `GuardianContact`, `Frame`; `Interests` is withdrawn by `004`; a jurisdiction, a time zone and an adult learner's own contact are personal data too; the module and its `Learner*` names, formerly `child*`, renamed 2026-12-06) | `009-platform` (PLT-P1) with `004-family` (what is personal data) and `010-vision` (frames, observations) | all |
+| `shared.learnerdata` (`Transcript`, `RedactedText`, `Nickname`, `GuardianContact`, `Frame`; `Interests` is deleted, 2026-12-06; a jurisdiction, a time zone and an adult learner's own contact are personal data too; the module and its `Learner*` names, formerly `child*`, renamed 2026-12-06) | `009-platform` (PLT-P1) with `004-family` (what is personal data) and `010-vision` (frames, observations) | all |
 
 ## How to change a context
 

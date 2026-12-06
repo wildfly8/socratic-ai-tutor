@@ -251,8 +251,7 @@ then reports a score of the modules that have some (47 of 47 for the kernel, `le
 `004` rewrites it). Curated mutants: PLT-P1 `mu-1` to `mu-4`, 4 of 4 killed; PLT-P2 `mu-1` to `mu-11`, 11 of 11 killed (15 in all, not the 8 of the
 earlier figure). English-only ratchet: 933 Hangul characters (`src/` 104, `tests/` 829), from 3,110 at the first reading. Mutation (`tools/run_mutmut.py`, fresh working copies, 2026-12-03 e): platform application 1,613 of 1,632 mutants detected (98.8 %), platform domain 2,603 of 2,638 (98.7 %), shared kernel 649 of 659 (98.5 %); the thresholds are 80 %, 90 % and 90 %. The survivors are of the classes already explained above (defaults, `None` in the place of a default argument, values replaced before they are read, boundaries that cannot be reached); none is a behaviour a test could tell apart.
 
-**Open.** (T103 and the re-making of the curated sets that name `learner_id`, `PLT-P2/mu-2` to `mu-4`, were done on 2026-12-06.) `Interests` leaves the kernel when `tests/integration/cross/test_deletion.py` and `tests/e2e/portal_server.py` stop
-importing it; the real-portal browser run waits for `004`; T107, T108, T115.
+**Open.** (T103 and the re-making of the curated sets that name `learner_id`, `PLT-P2/mu-2` to `mu-4`, were done on 2026-12-06.) `Interests` left the kernel on 2026-12-06 (T112) and the lexicon lost its legacy API (`003` T103); T150 (2026-12-06) adds the route `curriculum.draft` (`drafter.py`'s options, pinned), the `.importlinter` contract that keeps `platform.model_gateway` behind the drafting adapter and `0005_platform_registry_retention.sql`; the real-portal browser run waits for `004`; T107, T108, T115.
 
 ### 2026-12-03 d · PLT-2026-12-03 d: LangGraph's platform side built (T120 to T133)
 

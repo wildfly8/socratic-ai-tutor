@@ -39,7 +39,7 @@ from socratic_ai_tutor.platform.domain.telemetry import (
 )
 from socratic_ai_tutor.shared.ids import SequentialIds, Uuid7Generator
 from socratic_ai_tutor.shared.learnerdata import Frame as LearnerFrame
-from socratic_ai_tutor.shared.learnerdata import GuardianContact, Interests, Nickname, RedactedText, Transcript
+from socratic_ai_tutor.shared.learnerdata import GuardianContact, Nickname, RedactedText, Transcript
 from tests.property.platform.oracles import leaked
 from tests.property.platform.strategies import PASSAGES, SHAPES, canary
 
@@ -302,7 +302,7 @@ def test_at_most_twenty_four_attributes_fit() -> None:
 @pytest.mark.invariant("PLT-P1", "unit")
 @pytest.mark.parametrize(
     "value",
-    [Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), Interests((CANARY,)), LearnerFrame(CANARY.encode())],
+    [Transcript(CANARY), RedactedText(CANARY), Nickname(CANARY), GuardianContact(CANARY), LearnerFrame(CANARY.encode())],
 )
 @pytest.mark.parametrize("key", sorted(KEYS))
 def test_learner_data_is_refused_under_every_key_and_the_message_never_quotes_it(key: str, value: object) -> None:

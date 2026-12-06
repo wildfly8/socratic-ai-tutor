@@ -67,13 +67,13 @@ extend-exclude = [".venv", "mutants"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "BLE"]
 ignore = [
-  "RUF001", "RUF002", "RUF003",  # non-ASCII text on purpose: Korean lines, the proofs' logic symbols, typographic quotes in the safety rules
+  "RUF001", "RUF002", "RUF003",  # non-ASCII text on purpose: the proofs' logic symbols, typographic quotes and non-English test inputs (the matcher's hostile texts)
   "RUF043",                      # exact-message `pytest.raises(match="^...$")` is the repository's style for pinning error texts
   "UP046", "UP047",              # PEP 695 generics: the code keeps `TypeVar` and `Generic` (mutmut's parser and the other contexts)
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests keep long lines: tables of cases, Korean strings, SQL text and the long asserts that pin a message. Everything else (unused
+# Tests keep long lines: tables of cases, hostile and non-English inputs, SQL text and the long asserts that pin a message. Everything else (unused
 # imports, unsorted imports, shadowed builtins, blind excepts, simplifiable code) is checked in tests as in the source.
 "tests/**" = ["E501"]
 
@@ -145,7 +145,8 @@ strict = [
 "src/socratic_ai_tutor/tutoring" = 3
 
 # The English-only ratchet (009 T113, PLT-D37, FR-PLT-22, SC-PLT-10): Hangul characters in the text files of src/, web/src, tests/ and specs/, counted
-# per directory (the first three components of the folder, as the lint tables above) and measured on 2026-12-03. A directory may not have more than
+# per directory (the first three components of the folder, as the lint tables above), measured on 2026-12-03 and lowered on 2026-12-06 (003 T103: the
+# lexicon lost its Hangul; what is left is test input that proves a non-English text is refused or kept apart). A directory may not have more than
 # it records, a path in `strict` may have none, and a directory with no record has none; the records only go down and are never raised: remove the
 # Hangul. The gate says when a record can come down; a directory at zero loses its record and joins `strict`. `docs/` is counted and reported, not
 # held. `python3 tools/gate.py --print-baseline` prints the records of the day.
@@ -156,17 +157,13 @@ strict = [
   "tests/golden/rubric", "tests/integration/curriculum", "tests/integration/evaluation", "tests/unit/evaluation", "tests/unit/family",
   "tests/unit/tutoring", "web/src/portal", "src/socratic_ai_tutor/family", "tests/fixtures/family", "tests/property/family",
   "tests/integration/family", "tests/contract/family",
+  "src/socratic_ai_tutor/shared", "tests/e2e", "tests/fixtures/tutoring", "tests/integration/cross",
+  "tests/property/curriculum",
 ]
-"src/socratic_ai_tutor/shared" = 24
-"src/socratic_ai_tutor/tutoring" = 80
-"tests/e2e" = 41
-"tests/fixtures/tutoring" = 47
 "tests/golden/retired" = 50
-"tests/integration/cross" = 5
 "tests/integration/platform" = 4
-"tests/property/curriculum" = 96
 "tests/unit/curriculum" = 34
-"tests/unit/shared" = 383
+"tests/unit/shared" = 33
 
 # The licence gate's named exception list (Dependency Rule 4, constitution 2.1.0; the owner's decision of 2026-12-03, "I want LangGraph"; 009 PLT-D38).
 # `tests/architecture/test_import_contracts.py` refuses a distribution of the runtime closure whose licence is not permissive, unless it is listed here
