@@ -147,12 +147,28 @@ def test_an_unbalanced_call_is_read_to_a_limit_and_still_judged() -> None:
 VOICE_CODE_TOKENS = (*CAMERA_TOKENS, "auto_subscribe", "autoSubscribe", "subscribe_all", "SubscribeAll", "VideoFrame", "video_frame", "screen_share")
 
 
+# The one way the SDK's keyword may appear (owner's approval, 2026-12-06 Pacific): switching the automatic subscription OFF. Without it the LiveKit
+# SDK subscribes to every track that is published; with it the room is joined for the learner's audio track only. Any other use of the word
+# (`True`, a variable, another value) still fails the scan below.
+SAFE_SUBSCRIBE_LITERAL = "auto_subscribe=False"
+
+
 def test_the_voice_context_has_no_way_to_a_camera_a_screen_or_an_automatic_subscription() -> None:
     voice = ROOT / "src" / "socratic_ai_tutor" / "voice"
     files = list(voice.rglob("*.py"))
     assert len(files) > 5, "the scan would pass vacuously"
-    offenders = {p.relative_to(ROOT).as_posix(): found for p in files if (found := [t for t in VOICE_CODE_TOKENS if t in p.read_text(encoding="utf-8")])}
+    offenders = {
+        p.relative_to(ROOT).as_posix(): found
+        for p in files
+        if (found := [t for t in VOICE_CODE_TOKENS if t in p.read_text(encoding="utf-8").replace(SAFE_SUBSCRIBE_LITERAL, "")])
+    }
     assert offenders == {}, "the voice context names a camera, a screen or an automatic subscription: the gate is the owner's to open (AGENTS.md)"
+
+
+def test_the_platform_room_joins_with_the_automatic_subscription_switched_off() -> None:
+    """The allowance above is for one literal, and the wrapper must actually carry it: a room joined without it subscribes to every track."""
+    wrapper = ROOT / "src" / "socratic_ai_tutor" / "voice" / "adapters" / "transport_livekit.py"
+    assert SAFE_SUBSCRIBE_LITERAL in wrapper.read_text(encoding="utf-8")
 
 
 def test_no_module_outside_the_vision_context_imports_it() -> None:

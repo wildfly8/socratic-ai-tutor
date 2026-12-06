@@ -172,6 +172,7 @@ strengthenings and curated mutants are kept.
 
 ## 5. History (newest first)
 
+- **2026-12-06** · the voice tripwire allows one literal · the owner approved (by answer, 2026-12-05 Pacific) that the scan of the voice code in `tests/unit/vision/test_gate_closed.py` lets exactly `auto_subscribe=False` pass, the SDK keyword that switches the automatic subscription off in the LiveKit wrapper (`006` VOX-D26); any other use of `auto_subscribe`, `autoSubscribe`, a camera, a screen or a video frame still fails, a second test requires the wrapper to carry the literal, and a mutation to `True` fails both. The gate stays shut.
 - **2026-12-03** · VIS-2026-12-03 c the label set, the evidence for adult learners and the PoC recordings' wording built · tasks T061, T062 and T064 of
   the redefinition of 2026-12-03 b, and T063 for what T061 moved, in the wave's brief (no new owner decision) · **Built**: `word_list` is `labels` in `translate`,
   `VisionSession`, the route and the PoC harness, empty by default, so that until the owner answers VIS-Q5 every object detection is dropped and

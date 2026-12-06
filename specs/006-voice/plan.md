@@ -33,7 +33,14 @@ src/socratic_ai_tutor/voice/
 ├── adapters/energy_vad.py   # an energy-based detector for development and tests (Silero comes through Pipecat or its own package)
 ├── adapters/fastapi_gateway.py  # create_app(hub, static_dir): /voice, /healthz and the talk screen's build with its policy (built; VOX-D8, VOX-D15, VOX-D18)
 ├── adapters/asr_*.py, tts_*.py   # provider anti-corruption layers (two each until the bake-off, VOX-Q1), each with its processor entry (FAM-P2); none built
-├── adapters/transport_*.py       # the platform adapter behind ClientTransport (planned, T107, VOX-Q17); the WebSocket baseline is fastapi_gateway.py
+├── adapters/transport_platform.py # RoomBridge over a PlatformRoom port: the rules of a room transport (built, T107a)
+├── adapters/transport_livekit.py  # LiveKitRoom: PlatformRoom over the LiveKit rtc SDK (built, T107b, the gateway's side); the WebSocket baseline is fastapi_gateway.py
+├── adapters/livekit_tokens.py     # the learner's audio-only, short-lived token and the session's room, after the gate (built, T112)
+├── adapters/asr_faster_whisper.py # Recognizer over faster-whisper, hotwords, a permit for each call (built, T111, T033, T036)
+├── adapters/tts_kokoro.py         # Synthesizer over Kokoro-82M, streaming, 24 to 16 kHz, a permit for each chunk (built, T111, T033)
+├── adapters/vad_silero.py         # Vad over the Silero ONNX model, one stream for each connection (built, T031)
+├── adapters/model_pin.py          # ModelPin: a model is read from a pinned local directory by digest and never downloaded (built, T111)
+├── adapters/speech_processors.py  # the self-hosted registry entries (ROWS, data only) and the permit check every adapter makes (built, T037 in part)
 └── adapters/audio_store.py  # AudioStore with the gate's token (VOX-I3); LearnerObjectStore and AudioPurgeTarget, the audio's deletion manifest (built; VOX-D21)
 web/                         # the talk screen: React and TypeScript, built with Vite, tested with Vitest
 ├── src/protocol/            # the client's side of voice-protocol.md: total decoders, hello, talk_button, text and stop, PCM16 and frame codecs, UUIDv7, the gateway's address
@@ -62,6 +69,34 @@ and measurements".
 for audio under the `audio` scope · **Testing**: pytest, Hypothesis state machine of `VoiceConnection`, pipeline tests with
 fake providers, mutmut (≥ 90 % on `voice/domain`); golden T3 with synthetic adult voices; vitest and fast-check for the talk screen, and headless Chromium with a fake microphone for it end to end · **Constraints**: latency stages
 of FR-VOX-8; no audio or transcript in telemetry
+
+### Dependencies of the speech adapters (the optional group `voice-speech`, 2026-12-06)
+
+The group is outside `[project] dependencies`: Dependency Rule 4's walk (`platform/domain/licences.py`) reads that closure and skips `extra ==` requirements, so
+the gate is not weakened and not changed, and `uv lock --check` passes. The adapters import the engines inside functions, and `.importlinter` lets exactly one
+module import each (four contracts, each shown BROKEN on a planted import in `tests/architecture/test_speech_import_contracts.py`). Licences below are read from
+the **installed packages' metadata** (a scratch environment with the group installed), not from memory; "weights" are not packages and are not covered.
+
+| Package (pinned) | Metadata licence | Where used | Status |
+|---|---|---|---|
+| faster-whisper 1.2.1 | MIT | recognition | accepted |
+| ctranslate2 4.9.2 | MIT | the engine under faster-whisper | accepted |
+| onnxruntime 1.32.0 | MIT | Silero VAD | accepted |
+| numpy 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | PCM to float | accepted |
+| livekit 1.3.0, livekit-api 2.0.1, livekit-protocol 2.0.1 | Apache-2.0 | the room wrapper and the tokens | accepted |
+| silero-vad 6.3 (not installed; its model file is read) | MIT (classifier) | the model `silero_vad.onnx`, SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` | the file is pinned by the deployment, not by this repository |
+| kokoro 0.9.4, misaki 0.9.4 | Apache-2.0 (the full text is in the metadata; it contains "commercial", which Dependency Rule 4's pattern would refuse in the core) | synthesis | accepted in the group |
+| spacy 3.8.18, triton 3.9.0 | MIT | G2P, PyTorch | accepted in the group |
+| torch 2.15.0 | Apache-2.0 AND BSD-3-Clause AND MIT and others | Kokoro's model | accepted in the group; the default Linux wheel pulls the CUDA libraries below: use the CPU-only wheel on a server |
+| **phonemizer-fork 3.3.2** | **GPL-3.0-or-later** | Kokoro's English G2P | **OWNER DECISION PENDING** |
+| **espeakng-loader 0.2.4** | **no licence in the metadata**; it bundles the espeak-ng library, GPL-3.0 upstream | Kokoro's English G2P | **OWNER DECISION PENDING** |
+| **num2words 0.5.14** | LGPL | misaki's English | **OWNER DECISION PENDING** (the decision of 2026-12-03 covered LGPL for `psycopg` only) |
+| nvidia-* (CUDA wheels of torch) | LicenseRef-NVIDIA-Proprietary | only if the CUDA wheel is installed | avoided by the CPU-only wheel |
+| Whisper weights (`small.en`, `distil-small.en`) | **not verified**: no weights could be fetched here | recognition | confirm at the source before the first deployment (T110) |
+
+Of the 131 distributions in the group's closure, 21 are not permitted by the rule as written; none of them is in the core. If the owner accepts the GPL-3.0
+phonemizer for a service that is not distributed, the way the LGPL `psycopg` family was accepted, the group needs named exceptions of the gate (PLT-D38); if not,
+the English G2P of Kokoro is replaced (a different phonemizer, or another voice).
 
 ## Invariant evidence plan
 
@@ -99,6 +134,33 @@ of FR-VOX-8; no audio or transcript in telemetry
 11. **The gate** (T109): mutation testing on `voice/domain` and `voice/application`, the nine curated mutants, `python3 tools/check_invariants.py --code --only VOX`, and the gate's records of `ruff` and `mypy` (T096).
 
 ## As built and measurements (newest first)
+
+- **2026-12-06** (VOX-2026-12-06 the speech adapters, T031, T033, T036, T110, T111 and the gateway's side of T107b and T112; T037 in part). Built, in `voice/adapters/`:
+  `model_pin.py` (a model directory and the SHA-256 of each file read from it, taken from configuration; `verify()` fails closed, with a typed `ModelPinError`, on a
+  missing directory, a missing file, a changed file, a path that leaves the directory), `speech_processors.py` (three registry entries of kind self-hosted, as data:
+  `ProcessorEntry` has no kind field and adding one would change every hash, so the kind is the `region` text and the operator is the legal entity; `ROWS` with scope
+  `core`; `authorize` asks the permit for the purpose `lesson` through a `ProcessorGuard` built for one entry), `asr_faster_whisper.py`, `tts_kokoro.py`,
+  `vad_silero.py`, `livekit_tokens.py`, `transport_livekit.py`; `PlatformRoom` gained `interrupt_audio`, and `RoomBridge` gained `admitted` and `drop_foreign`.
+  Decisions: (1) **no download at run time**: the engines are loaded from the pin with `local_files_only=True`; two hidden downloads were found and closed:
+  faster-whisper fetches a tokenizer when `tokenizer.json` is not in the model directory (the pin must name it), and Kokoro's G2P runs `spacy.cli.download`
+  when `en_core_web_sm` is missing (the adapter refuses to start unless it is installed; that model is not on PyPI, so the deployment supplies it).
+  (2) **A permit for each call**, and for each chunk of speech. (3) Recognition: silence (peak of 16 or less) is not sent to the model, noise-like segments
+  are dropped and counted, the confidence is the exponential of the token-weighted mean log-probability, and there is **one hypothesis**: no n-best (VOX-D10) is
+  claimed. (4) Synthesis: sentence by sentence, a 3:2 polyphase resampler (24 to 16 kHz, pure Python), chunks of at most 100 ms that are whole 10 ms frames.
+  (5) Silero: the `silero_vad.onnx` of the silero-vad package (inputs `input`, `state`, `sr`), not the file that faster-whisper bundles (another export);
+  32 ms windows, hysteresis of 0.15, a lag of at most one window. (6) LiveKit: the gateway joins with its own token and subscribes to nothing by itself; a learner
+  is read from the token's signed metadata (role, room, session, life), which the room repeats; one track for each learner and track permissions that let a
+  learner subscribe to its own; data is waited for and given `remove_grace_s` before a removal; a token is audio only, short-lived, with every power written as off;
+  the room is made with no egress and no agents and a cap on participants. **Not run against a real LiveKit server** and **no real Whisper or Kokoro model was run**
+  (the weights' host is not reachable from the build environment); the real Silero ONNX file was run through the adapter on silence and on a tone, and a real
+  `livekit-api` token was signed and its claims read. The fake SDK is compared with the installed SDK's signatures in `tests/unit/voice/test_livekit_surface.py`
+  (it runs only where the group is installed). Evidence: 1254 voice tests collected (unit 736, property 86, contract 128, integration 304) plus 25 architecture tests of
+  the four speech import contracts; the three transport adapters pass the same contract tests and VOX-I1 and VOX-I2 through each. Not measured: latency (FR-VOX-8) on any
+  engine (T113). **One test of `010`'s tripwire fails**: `tests/unit/vision/test_gate_closed.py::test_the_voice_context_has_no_way_to_a_camera_a_screen_or_an_automatic_subscription` scans
+  the voice context for the text `auto_subscribe`, which `transport_livekit.py` has once, as `RoomOptions(auto_subscribe=False)` (the SDK's own keyword: without it the SDK
+  subscribes to every published track, a stranger's camera included). The scan is blunt and the gate is the owner's, so the test was not edited; the owner's choice is to let
+  the tripwire allow that one literal with the value `False`, or to say how else the room is joined. Open: the hub does not yet call `interrupt_audio` (`ClientTransport` has no barge-in method; the change is in `application/`); the web client's
+  LiveKit SDK and the page's policy for the platform's origin; the LiveKit server's own configuration (`auto_create` off, recording and egress off), in `infra/`.
 
 - **2026-12-05** (VOX-2026-12-03 c), the code wave, T101 to T109 (T107 split: T107a built, T107b waits on VOX-Q17). Measured on the code of today: 927 voice tests (unit 509, property 86, contract 48, integration 284; 926 passed, 1 skipped (a live test without a key)), plus the talk screen's vitest and Chromium tests of the earlier segments and `tests/unit/vision/test_gate_closed.py` (28 passed, the T065 tripwire after the redesigned screen). `mutmut` on `voice/domain` and `voice/application`: domain 709 of 713 detected, 99.4 % (threshold 90); application 1071 of 1116, 96.0 % (threshold 80); the 49 survivors are equivalent or cosmetic mutants of identifier checks, log text and endpointer reset values. The nine curated mutants are killed by `tools/run_mutants.py` (VOX-I1/mu-1 and mu-3 and VOX-I2/mu-2 re-made against the new `speak` and `deliver`); VOX-I3's three were killed with the evidence of the voice directories only, because `tests/integration/cross/rig.py` does not import at the moment (it imports `LessonFact` from `progress.domain.evidence`, which `002` removed), so the official run of VOX-I3 stops at its baseline until the cross rig is fixed. Lint: voice source and the voice test directories are ruff- and mypy-clean and joined `strict` in `pyproject.toml`. The loopback client (T108, `tests/integration/voice/loopback.py`) measures SC-VOX-7, SC-VOX-8 and FR-VOX-8 in the learner's audio clock; the platform adapter (T107a) is behind `ClientTransport` and its contract test, with no vendor SDK, dependency or key. A mutation run copies only `src`, `tests` and `pyproject.toml`, so the scan of `web/` and `specs/` in `test_english_only.py` skips its sanity check there.
 - **2026-12-03** (VOX-2026-12-03 b), the redefinition: specification only. No code, test or measurement changed. The figures below were measured on the code of the earlier design (the endpointer with the defaults for four-to-six-year-olds, the character screen, the Azure adapters until their removal); the mutation figures cover the aggregate, the runner and the gateway, whose meaning does not change, and are to be taken again after steps 2 to 7 of "As planned" (T109).

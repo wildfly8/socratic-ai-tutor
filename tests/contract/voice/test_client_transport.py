@@ -258,6 +258,8 @@ def test_the_tutors_words_and_audio_reach_the_learner_whole_each_channel_in_orde
 def test_a_message_that_is_not_in_the_contract_ends_the_connection_with_error(make: AdapterFactory, invalid: str | bytes) -> None:
     async def scenario() -> None:
         adapter = make()
+        if isinstance(invalid, bytes) and getattr(adapter, "rechunks_audio", False):
+            pytest.skip("this transport makes whole 10 ms frames of whatever its platform delivers (tests/unit/voice/test_transport_livekit.py)")
         learner = await open_learner(adapter)
         if isinstance(invalid, bytes):
             await learner.send_audio(invalid)

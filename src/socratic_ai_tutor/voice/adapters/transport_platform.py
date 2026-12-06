@@ -15,9 +15,9 @@ The room holds the tutor (the gateway's own participant, never reported to the b
   over the room, and it lives for minutes. Anyone else is refused and removed, and whatever such a participant sends before its removal
   has taken effect is dropped and counted, never delivered.
 - **What the hub sees.** A learner's data messages are the client's text frames (UTF-8, the same protocol as the WebSocket's) and its
-  audio is the binary frames (16 kHz mono PCM16 in whole 20 ms frames, which the wrapper makes of what the platform delivers). Each
-  admitted participant has a connection of its own and drives that one only. The first message is `hello`, whose token must be for the
-  room's session (`bound_session_id`), and every rule after that is the hub's.
+  audio is the binary frames (16 kHz mono PCM16 in whole 10 ms frames, which the wrapper makes of what the platform delivers; the hub
+  takes any whole number of them). Each admitted participant has a connection of its own and drives that one only. The first message is
+  `hello`, whose token must be for the room's session (`bound_session_id`), and every rule after that is the hub's.
 - **In order.** The platform dispatches its events as it likes (an SDK calls its handlers as separate tasks); the bridge hands the hub
   one message of a learner at a time, in the order they were dispatched, as a WebSocket's receive loop does, so that a message sent
   while the connection is still opening waits for the epoch and is not lost to a race.
@@ -67,6 +67,10 @@ class PlatformRoom(Protocol):
         """Frames of the tutor's voice (16 kHz mono PCM16) for one participant: on the platform, the tutor's published track, which
         only that participant may subscribe to."""
 
+    async def interrupt_audio(self, identity: str) -> None:
+        """Cut the tutor's voice for one participant now: audio that was handed to the platform and is not yet played is dropped (a
+        barge-in)."""
+
     async def remove(self, identity: str) -> None:
         """Remove one participant from the room. It is called after the last message for that participant was handed to the platform,
         and the wrapper sees that the message is delivered first: a learner who is never told that it was fenced reconnects and
@@ -92,6 +96,13 @@ class _RoomTransport:
     async def send_bytes(self, data: bytes) -> None:
         if not self._detached:
             await self._room.send_audio(self._identity, data)
+
+    async def interrupt_audio(self) -> None:
+        """What the learner has not yet heard of the tutor's voice is dropped (the room's queue). The hub does not call this yet: the port
+        `ClientTransport` has no barge-in method (T107b leaves that addition to `application`); an adapter that knows of a barge-in
+        may."""
+        if not self._detached:
+            await self._room.interrupt_audio(self._identity)
 
     async def close(self) -> None:
         if self._detached:
@@ -163,6 +174,15 @@ class RoomBridge:
 
     def _released(self, identity: str) -> None:
         self._learners.pop(identity, None)  # the hub closed the connection: the learner's place is free
+
+    def admitted(self, identity: str) -> bool:
+        """Whether this participant is an admitted learner (a wrapper reads a participant's audio only if it is)."""
+        return identity in self._learners
+
+    def drop_foreign(self) -> None:
+        """A message that the platform delivered and that no admitted learner sent (from the server's API, or on a channel that is not the
+        client's): dropped and counted, never delivered."""
+        self.foreign_messages += 1
 
     # --- from the learner's participant -------------------------------------------------------------------------------
 

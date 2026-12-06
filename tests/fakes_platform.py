@@ -47,6 +47,7 @@ class FakeRoom:
         self.name, self.session_id = name, session_id
         self.participants: dict[str, Participant] = {}
         self.removals: list[str] = []
+        self.interrupted: list[str] = []  # the learners whose tutor audio was cut (a barge-in)
         self.reports_removals = True  # whether the platform tells the worker that a participant it removed has left (it may be late, or never)
         self.errors: list[BaseException] = []  # what the bridge raised into the platform's event handlers
         self.bridge = RoomBridge(self, rig.hub, **bridge_options)
@@ -63,6 +64,9 @@ class FakeRoom:
         participant = self._reachable(identity)
         participant.audio.append(pcm)
         participant.arrivals.append("audio")
+
+    async def interrupt_audio(self, identity: str) -> None:
+        self.interrupted.append(identity)
 
     async def remove(self, identity: str) -> None:
         participant = self.participants.pop(identity, None)

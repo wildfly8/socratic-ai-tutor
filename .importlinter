@@ -178,3 +178,66 @@ protected_modules =
     socratic_ai_tutor.platform.model_gateway
 allowed_importers =
     socratic_ai_tutor.curriculum.adapters.drafter
+
+# The speech engines of 006-voice (VOX-D26, T031, T033, T036, T107b). Each vendor package is imported by the one adapter that wraps it and by nothing
+# else of the source (the domain, the application, the other contexts and the other adapters see only the ports). They are the group `voice-speech`
+# of pyproject.toml, optional and outside the core dependency walk, and each import is made inside a function, so that the core runs without them.
+# `include_external_packages` squashes an external package to its top-level name; each contract is shown to fail on a planted import in
+# `tests/architecture/test_speech_import_contracts.py`. Adding a name is the coordinator's edit with the owner's decision, never an agent's.
+[importlinter:contract:faster-whisper-only-in-its-recognizer]
+name = only the faster-whisper recognizer may import faster-whisper and its engine (006 VOX-D26)
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    faster_whisper
+    ctranslate2
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.voice.adapters.asr_faster_whisper -> faster_whisper
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:kokoro-only-in-its-synthesizer]
+name = only the Kokoro synthesizer may import Kokoro, its phonemizer and its language model (006 VOX-D26)
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    kokoro
+    misaki
+    spacy
+    phonemizer
+    torch
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.voice.adapters.tts_kokoro -> kokoro
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:onnx-and-numpy-only-in-the-speech-adapters]
+name = only the Silero detector and the Whisper recognizer may import onnxruntime and numpy (006 VOX-D26)
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    onnxruntime
+    silero_vad
+    numpy
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.voice.adapters.vad_silero -> onnxruntime
+    socratic_ai_tutor.voice.adapters.vad_silero -> numpy
+    socratic_ai_tutor.voice.adapters.asr_faster_whisper -> numpy
+unmatched_ignore_imports_alerting = none
+
+[importlinter:contract:livekit-only-in-its-wrapper-and-token-issuer]
+name = only the LiveKit room wrapper and the token issuer may import the LiveKit SDK (006 VOX-D26, T107b)
+type = forbidden
+source_modules =
+    socratic_ai_tutor
+forbidden_modules =
+    livekit
+allow_indirect_imports = True
+ignore_imports =
+    socratic_ai_tutor.voice.adapters.transport_livekit -> livekit
+    socratic_ai_tutor.voice.adapters.livekit_tokens -> livekit
+unmatched_ignore_imports_alerting = none

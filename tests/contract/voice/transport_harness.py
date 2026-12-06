@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from socratic_ai_tutor.voice.adapters.fastapi_gateway import create_app
+from tests.fakes_livekit import livekit_adapter
 from tests.fakes_platform import platform_adapter
 from tests.integration.voice.gateway_rig import Rig, eventually, make_rig
 
@@ -48,6 +49,8 @@ class Adapter(Protocol):
     name: str
     rig: Rig
     has_strangers: bool  # whether the transport has participants other than the learner (a room does, a socket does not)
+    # (optional) rechunks_audio: True when the transport itself makes whole 10 ms frames of what its platform delivers, so that the client cannot send
+    # audio that is not whole frames
     errors: list[BaseException]  # what was raised into the transport's callers: the gateway never raises into a transport
 
     async def join(self, token: str) -> Learner:
@@ -207,4 +210,8 @@ def websocket_adapter(**rig_options: Any) -> Adapter:
     return WebSocketAdapter("websocket", rig, create_app(rig.hub))
 
 
-ADAPTERS: dict[str, AdapterFactory] = {"websocket": websocket_adapter, "platform": platform_adapter}  # every transport behind the port
+ADAPTERS: dict[str, AdapterFactory] = {
+    "websocket": websocket_adapter,
+    "platform": platform_adapter,
+    "livekit": livekit_adapter,  # the real room wrapper over a fake of the SDK (T107b)
+}  # every transport behind the port
