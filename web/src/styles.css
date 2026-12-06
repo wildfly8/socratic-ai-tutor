@@ -459,4 +459,167 @@ textarea:disabled {
     0%, 100% { transform: scale(1); opacity: 1; }
     50% { transform: scale(0.8); opacity: 0.6; }
   }
+
+
+  .presence[data-activity='listening'] .presence-mark {
+    animation: attend 2.4s ease-in-out infinite;
+  }
+  .presence[data-activity='thinking'] .presence-mark {
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  .presence[data-activity='speaking'] .presence-mark {
+    animation: attend 1.1s ease-in-out infinite;
+  }
+
+  @keyframes attend {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--tutor) 18%, transparent); }
+  }
+}
+
+/* --- the Socratic mark, the welcome and the presence (VOX-D27, amending VOX-D25: one drawn bust of Socrates, decoration only) ---- */
+
+.socrates {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mk-skin {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+}
+
+.mk-ink {
+  fill: var(--ink);
+}
+
+.mk-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.top h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.top h1 .socrates {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 20px 8px 8px;
+}
+
+.hero-mark {
+  width: 132px;
+  height: 132px;
+  padding: 14px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+}
+
+.hero h2 {
+  margin: 4px 0 0;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 650;
+}
+
+.hero .lead {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.hints {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  width: 100%;
+  max-width: 32rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.hints li {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+}
+
+.quote {
+  margin: 12px 0 0;
+  max-width: 32rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.quote span {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 0.875rem;
+}
+
+.presence {
+  flex: 1 1 0;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.presence-mark {
+  width: 148px;
+  height: 148px;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 3px solid var(--rule);
+}
+
+.presence[data-activity='listening'] .presence-mark {
+  border-color: var(--live);
+}
+
+.presence[data-activity='thinking'] .presence-mark,
+.presence[data-activity='speaking'] .presence-mark {
+  border-color: var(--tutor);
+}
+
+.top {
+  flex-wrap: nowrap;
+}
+
+.top h1 {
+  font-size: 1.1rem;
+  min-width: 0;
+}
+
+.mic {
+  flex: none;
+  margin: 0;
+  font-size: 0.875rem;
 }

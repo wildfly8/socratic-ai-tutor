@@ -3,6 +3,7 @@ import type { Catalog, MessageKey } from '../i18n/messages';
 import type { ScreenView, SubmitResult, WindowSetting } from '../screen/controller';
 import type { Activity, Phase } from '../screen/state';
 import { MicIndicator } from './MicIndicator';
+import { SocratesMark } from './SocratesMark';
 import { TalkButton } from './TalkButton';
 import { Transcript } from './Transcript';
 import { EMPTY_DRAFT, TypedInput, type Draft } from './TypedInput';
@@ -86,7 +87,10 @@ export function TalkScreen({ controller, catalog }: { controller: ScreenPorts; c
   return (
     <main className="screen" data-phase={phase} data-activity={view.activity ?? ''}>
       <header className="top">
-        <h1>{catalog.appName}</h1>
+        <h1>
+          <SocratesMark />
+          {catalog.appName}
+        </h1>
         <MicIndicator open={view.micOpen} subscribeLevel={controller.subscribeLevel} catalog={catalog} />
       </header>
 
@@ -111,13 +115,41 @@ export function TalkScreen({ controller, catalog }: { controller: ScreenPorts; c
         )}
       </div>
 
+      {phase === 'idle' && view.transcript.length === 0 ? (
+        <section className="hero" aria-labelledby="welcome-title">
+          <div className="hero-mark">
+            <SocratesMark />
+          </div>
+          <h2 id="welcome-title">{catalog.welcomeTitle}</h2>
+          <p className="lead">{catalog.welcomeBody}</p>
+          <ul className="hints">
+            <li>{catalog.hintTalk}</li>
+            <li>{catalog.hintType}</li>
+            <li>{catalog.hintStop}</li>
+          </ul>
+          <p className="quote">
+            {catalog.quote} <span>{catalog.quoteSource}</span>
+          </p>
+        </section>
+      ) : null}
+
       {notice === null ? null : (
         <div className="notice" data-testid="notice" role="status" aria-live="polite">
           <p>{catalog[notice]}</p>
         </div>
       )}
 
-      {transcriptShown ? <Transcript entries={view.transcript} catalog={catalog} /> : <div className="spacer" />}
+      {transcriptShown ? (
+        <Transcript entries={view.transcript} catalog={catalog} />
+      ) : phase === 'idle' && view.transcript.length === 0 ? (
+        <div className="spacer" />
+      ) : (
+        <div className="presence" data-activity={view.activity ?? ''}>
+          <div className="presence-mark">
+            <SocratesMark />
+          </div>
+        </div>
+      )}
 
       {view.windowChoice === null ? null : (
         <WindowSelector current={view.windowChoice.current} onChoose={(setting) => controller.chooseWindow(setting)} catalog={catalog} />

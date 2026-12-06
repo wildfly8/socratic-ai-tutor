@@ -497,13 +497,35 @@ describe('the silence window the learner may choose', () => {
   });
 });
 
+describe('the welcome and the presence of the Socratic mark (VOX-D27)', () => {
+  it('welcomes the learner before the start, with the method in three hints and the Socrates quotation', () => {
+    const { ports } = fakePorts(viewFor('idle'));
+    const { container } = render(<TalkScreen controller={ports} catalog={en} />);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(en.welcomeTitle);
+    expect(container.querySelectorAll('.hints li').length).toBe(3);
+    expect(container.querySelector('.quote')?.textContent).toContain(en.quote);
+    expect(screen.getByTestId('start')).toBeTruthy();
+  });
+  it('shows the mark as the tutor’s presence in the live phases, tagged with the activity, and no welcome', () => {
+    for (const phase of ['listening', 'thinking', 'speaking'] as const) {
+      const { ports } = fakePorts(viewFor(phase));
+      const { container, unmount } = render(<TalkScreen controller={ports} catalog={en} />);
+      expect(container.querySelector('.hero')).toBeNull();
+      expect(container.querySelector('.presence')?.getAttribute('data-activity')).toBe(phase);
+      unmount();
+    }
+  });
+});
+
 describe('a calm screen for an adult', () => {
-  it('has no picture, no drawing and no character: the only pictogram is the microphone’s, and it is hidden from assistive technology', () => {
+  it('has no photograph and no character: the only drawings are the microphone’s pictogram and the bust of Socrates, and both are hidden from assistive technology', () => {
     for (const phase of PHASES) {
       const { ports } = fakePorts(viewFor(phase));
       const { container, unmount } = render(<TalkScreen controller={ports} catalog={en} />);
       expect(container.querySelectorAll('img, picture, figure, canvas, video, audio, object, embed').length).toBe(0);
       expect(container.querySelector('.character, .picture-card')).toBeNull();
+      expect(container.querySelectorAll('svg.socrates').length).toBeGreaterThanOrEqual(1);
+      expect(container.querySelectorAll('svg:not(.socrates):not(.icon)').length).toBe(0);
       expect(container.querySelectorAll('svg text, svg title, svg tspan').length).toBe(0);
       for (const svg of container.querySelectorAll('svg')) expect(svg.getAttribute('aria-hidden')).toBe('true');
       unmount();

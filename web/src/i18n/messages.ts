@@ -43,6 +43,13 @@ export const MESSAGE_KEYS = [
   'windowQuick',
   'windowStandard',
   'windowPatient',
+  'welcomeTitle',
+  'welcomeBody',
+  'hintTalk',
+  'hintType',
+  'hintStop',
+  'quote',
+  'quoteSource',
 ] as const;
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
 export type Catalog = Readonly<Record<MessageKey, string>>;
@@ -82,6 +89,13 @@ export const en: Catalog = {
   windowQuick: 'Quick',
   windowStandard: 'Standard',
   windowPatient: 'Patient',
+  welcomeTitle: 'Think out loud',
+  welcomeBody: 'I will not hand you the answer. I will ask questions, one at a time, until you find it yourself.',
+  hintTalk: 'Hold the talk button and speak, or just speak and pause.',
+  hintType: 'Prefer to type? You can, any time.',
+  hintStop: 'Press Stop whenever you want to end.',
+  quote: 'The unexamined life is not worth living.',
+  quoteSource: 'Socrates, in Plato’s Apology',
 };
 
 /** The only catalog of the talk screen. */
